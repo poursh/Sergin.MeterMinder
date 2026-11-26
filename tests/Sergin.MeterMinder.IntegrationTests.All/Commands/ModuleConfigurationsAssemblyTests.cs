@@ -1,6 +1,8 @@
 using System.Reflection;
 using Sergin.MeterMinder.DeviceManagement;
 using Sergin.MeterMinder.DeviceManagement.Application.Configurations;
+using Sergin.Administration.Notifications;
+using Sergin.Administration.Notifications.Application.Configurations;
 using Sergin.Administration.Settings;
 using Sergin.Administration.Settings.Application.Configurations;
 using Sergin.SharedKernel.Application.Localizations;
@@ -42,6 +44,16 @@ public sealed class ModuleConfigurationsAssemblyTests
         SettingsModule module = new();
 
         Assert.Same(SettingsApplicationConfigurationsAssemblyReference.Assembly, module.ConfigurationsAssembly);
+        Assert.NotSame(module.ContractsAssembly, module.ConfigurationsAssembly);
+        Assert.NotSame(module.ApplicationAssembly, module.ConfigurationsAssembly);
+    }
+
+    [Fact]
+    public void Notifications_NamesItsConfigurationsAssembly()
+    {
+        NotificationsModule module = new();
+
+        Assert.Same(NotificationsApplicationConfigurationsAssemblyReference.Assembly, module.ConfigurationsAssembly);
         Assert.NotSame(module.ContractsAssembly, module.ConfigurationsAssembly);
         Assert.NotSame(module.ApplicationAssembly, module.ConfigurationsAssembly);
     }

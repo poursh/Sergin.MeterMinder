@@ -33,6 +33,7 @@ public sealed partial class ModulePageRenderingTests(SerginWebApiFactory<Program
     [InlineData("/")]
     [InlineData("/dm/devices")]
     [InlineData("/ua/users")]
+    [InlineData("/nt/inbox")]
     [InlineData("/dm/manufacturers")]
     [InlineData("/dm/devices/new")]
     [InlineData("/ua/users/new")]
@@ -69,6 +70,7 @@ public sealed partial class ModulePageRenderingTests(SerginWebApiFactory<Program
     [InlineData("/ua/users/new", "Administration")]
     [InlineData("/ua/scopes", "Administration")]
     [InlineData("/st/languages", "Administration")]
+    [InlineData("/nt/inbox", "Administration")]
     public async Task Drawer_GroupsEntriesByModule_AndOpensTheCurrentPagesGroup(string path, string openGroup)
     {
         HttpClient client = factory.CreateClient();
@@ -94,7 +96,7 @@ public sealed partial class ModulePageRenderingTests(SerginWebApiFactory<Program
         SerginNavSection administration = factory.Services.GetRequiredService<SerginUiModuleCatalog>().NavSections
             .Single(section => section.Group == SerginNavGroups.Administration);
 
-        Assert.Equal(["/ua/users", "/ua/scopes", "/st/languages", "/sys/tasks/runs"], administration.Items.Select(item => item.Href));
+        Assert.Equal(["/ua/users", "/ua/scopes", "/st/languages", "/sys/tasks/runs", "/nt/inbox"], administration.Items.Select(item => item.Href));
     }
 
     /// <summary>
@@ -108,7 +110,7 @@ public sealed partial class ModulePageRenderingTests(SerginWebApiFactory<Program
 
         string html = await client.GetStringAsync("/");
 
-        Assert.Equal(["User Access", "Settings", "Tasks"], NavCaption().Matches(html).Select(match => match.Groups["caption"].Value.Trim()));
+        Assert.Equal(["User Access", "Settings", "Tasks", "Notifications"], NavCaption().Matches(html).Select(match => match.Groups["caption"].Value.Trim()));
     }
 
     /// <summary>

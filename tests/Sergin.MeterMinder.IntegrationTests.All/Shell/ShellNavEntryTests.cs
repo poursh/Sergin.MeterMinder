@@ -28,7 +28,7 @@ public sealed class ShellNavEntryTests(SerginWebApiFactory<Program> factory)
         SerginUiModuleCatalog catalog = factory.Services.GetRequiredService<SerginUiModuleCatalog>();
         SerginNavSection administration = catalog.NavSections.Single(section => section.Group == SerginNavGroups.Administration);
 
-        Assert.Equal(["User Access", "Settings", "Tasks"], administration.Subsections.Select(subsection => subsection.Caption?.Default));
+        Assert.Equal(["User Access", "Settings", "Tasks", "Notifications"], administration.Subsections.Select(subsection => subsection.Caption?.Default));
         Assert.Equal(SerginNavGroups.Administration, catalog.GroupOf(SerginTaskRunsPage.Route));
     }
 
