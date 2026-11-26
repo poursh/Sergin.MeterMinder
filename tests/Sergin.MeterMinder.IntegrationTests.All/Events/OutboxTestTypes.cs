@@ -1,5 +1,7 @@
 using ErrorOr;
 using MediatR;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Sergin.SharedKernel.Application.Aggregates;
 using Sergin.SharedKernel.Application.Commands;
 using Sergin.SharedKernel.Application.Commands.Configuration;
@@ -32,6 +34,7 @@ internal sealed class RecordedIntegrationEvents
 {
     private readonly object gate = new();
     private readonly List<(Guid? CausationMessageId, string? CorrelationId, TestAggregateCreatedIntegrationEvent Event)> events = [];
+    private readonly List<int> committed = [];
 
     public IReadOnlyList<(Guid? CausationMessageId, string? CorrelationId, TestAggregateCreatedIntegrationEvent Event)> Events
     {
@@ -52,11 +55,32 @@ internal sealed class RecordedIntegrationEvents
         }
     }
 
+    /// <summary>The inbox rows that were committed when each <c>OnCommittedAsync</c> ran, one entry per call.</summary>
+    public IReadOnlyList<int> CommittedInboxRows
+    {
+        get
+        {
+            lock (gate)
+            {
+                return [.. committed];
+            }
+        }
+    }
+
+    public void AddCommitted(int inboxRows)
+    {
+        lock (gate)
+        {
+            committed.Add(inboxRows);
+        }
+    }
+
     public void Clear()
     {
         lock (gate)
         {
             events.Clear();
+            committed.Clear();
         }
     }
 }
@@ -77,9 +101,18 @@ internal sealed class RecordingIntegrationHandler(
     IInbox<ITestEventsUnitOfWork> inbox,
     ITestEventsUnitOfWork unitOfWork,
     RecordedIntegrationEvents recorded,
-    IntegrationEventContextAccessor eventContext)
+    IntegrationEventContextAccessor eventContext,
+    IServiceScopeFactory scopes)
     : InboxIntegrationEventHandler<TestAggregateCreatedIntegrationEvent, ITestEventsUnitOfWork>(inbox, unitOfWork)
 {
+    // Counts the inbox rows a separate connection can see: proves the hook runs after the commit, not inside it.
+    protected override async Task OnCommittedAsync(TestAggregateCreatedIntegrationEvent integrationEvent, CancellationToken cancellationToken)
+    {
+        using IServiceScope scope = scopes.CreateScope();
+        TestEventsDbContext context = scope.ServiceProvider.GetRequiredService<TestEventsDbContext>();
+        recorded.AddCommitted(await context.InboxMessages.AsNoTracking().CountAsync(cancellationToken));
+    }
+
     public override Task Handle(TestAggregateCreatedIntegrationEvent integrationEvent, CancellationToken cancellationToken)
     {
         recorded.Add(eventContext.CausationMessageId, eventContext.CorrelationId, integrationEvent);
