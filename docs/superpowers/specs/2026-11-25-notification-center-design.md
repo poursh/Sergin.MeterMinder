@@ -139,6 +139,8 @@ record count, the first error description.
 
 The authored kind `nt.message` is the only one whose title and body a person types.
 
+> **Ruling (2026-11-26):** the kind is named `nt.message.sent`, not `nt.message`. A kind name is `<schema>.<resource>.<verb>` with at least three segments, and SharedKernel refuses a shorter one at start; every other mention of `nt.message` in this document means `nt.message.sent`.
+
 - `SendMessageCommand(AudienceScopeId, Title, Body, Importance, ExpiresAtUtc?)` — requires
   `permission.nt.messages.send` **on the audience scope**, checked explicitly through `IScopeAuthorization` (the
   notification root is not `Scoped()`, so the type-derived check would pass on any scope). Title ≤ 200, body ≤ 4000,

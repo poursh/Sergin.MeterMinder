@@ -116,7 +116,7 @@ COMMIT;
 -- adds what is missing, so an already-seeded database picks it up:
 --  * viewer gets the device and manufacturer reads: its seeded grant (UserAccess InitialCreate) holds only
 --    UserAccess's own permission, and south.viewer / multi.auditor should still see their devices.
---  * region-manager may read languages; a root-owned translator role reads languages and edits translations,
+--  * region-manager may read languages and send and read Notifications messages (to its own region and below); a root-owned translator role reads languages and edits translations,
 --    and multi.auditor holds it at the root (languages belong to no scope).
 BEGIN;
 INSERT INTO ua.roles(id,name,owner_scope_id,is_inheritable,row_version,created_at_utc,created_by)
@@ -128,6 +128,8 @@ FROM (VALUES
  ('viewer',         'permission.dm.devices.read'),
  ('viewer',         'permission.dm.manufacturers.read'),
  ('region-manager', 'permission.st.languages.read'),
+ ('region-manager', 'permission.nt.messages.send'),
+ ('region-manager', 'permission.nt.messages.read'),
  ('translator',     'permission.st.languages.read'),
  ('translator',     'permission.st.translations.edit')
 ) g(role,permission)
@@ -147,4 +149,11 @@ SELECT gen_random_uuid(), r.id, '01920000-0000-7000-8000-0000000000b1', true, u.
 FROM ua.users u JOIN ua.roles r ON r.name='translator' AND r.deleted_at_utc IS NULL
 WHERE u.user_name='multi.auditor'
   AND NOT EXISTS (SELECT 1 FROM ua.role_assignments a WHERE a.role_id=r.id AND a.user_id=u.id AND a.revoked_at_utc IS NULL);
+-- One Important message to North Region, so the banner and the bell have something to show for north.manager and
+-- tabriz.operator (an unacknowledged Important audience message). Added once, guarded by its title.
+INSERT INTO nt.notification(id,kind,audience_scope_id,audience_scope_path,arguments,title,body,importance,raised_at_utc,created_at_utc,created_by)
+SELECT gen_random_uuid(),'nt.message.sent',s.id,s.path,'[]','Planned maintenance on Friday','The North Region meters will be read-only from 22:00 to 23:00 while the head-end is upgraded.','Important',now(),now(),'01920000-0000-7000-8000-00000000000f'
+FROM ua.scopes s
+WHERE s.name='North Region' AND s.deleted_at_utc IS NULL
+  AND NOT EXISTS (SELECT 1 FROM nt.notification WHERE kind='nt.message.sent' AND title='Planned maintenance on Friday');
 COMMIT;

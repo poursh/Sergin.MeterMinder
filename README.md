@@ -8,7 +8,7 @@
 [![Keycloak 26](https://img.shields.io/badge/Keycloak-26.7-4D4D4D)](docker-compose/.files/identity/sergin-realm.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-2E7D32)](LICENSE)
 
-Meter Minder is the hostable root of the **Sergin** platform. One process composes three modules: **DeviceManagement** (`dm`), the head-end system that owns devices, manufacturers and their device models; **UserAccess** (`ua`), which owns users, the scope tree, roles and role assignments — the scoped RBAC every permission check is answered from; and **Settings** (`st`), which owns the platform's own configuration (languages and translations today). UserAccess and Settings sit together under `src/Modules/Administration/` and share one **Administration** group in the drawer. Each module is a Clean Architecture stack with its own PostgreSQL schema, its own migrations and its own Razor pages. The host is a twenty-line `Program.cs` that hands them to a shared bootstrap.
+Meter Minder is the hostable root of the **Sergin** platform. One process composes four modules: **DeviceManagement** (`dm`), the head-end system that owns devices, manufacturers and their device models; **UserAccess** (`ua`), which owns users, the scope tree, roles and role assignments — the scoped RBAC every permission check is answered from, **Settings** (`st`), which owns the platform's own configuration (languages and translations today), and **Notifications** (`nt`), which owns the notification center (the app bar bell, the banner, the inbox and admin messages to a scope). UserAccess, Settings and Notifications sit together under `src/Modules/Administration/` and share one **Administration** group in the drawer. Each module is a Clean Architecture stack with its own PostgreSQL schema, its own migrations and its own Razor pages. The host is a twenty-line `Program.cs` that hands them to a shared bootstrap.
 
 ## At a glance
 
@@ -28,7 +28,7 @@ Meter Minder is the hostable root of the **Sergin** platform. One process compos
 
 ## Four repositories, one working tree
 
-This is the root of a four-repo split. Three directories are git submodules that point at their own repositories; every `ProjectReference` resolves by relative path from where they are mounted.
+This is the root of a five-repo split. Four directories are git submodules that point at their own repositories; every `ProjectReference` resolves by relative path from where they are mounted.
 
 | Path | Repository | What it holds |
 |---|---|---|
@@ -36,9 +36,10 @@ This is the root of a four-repo split. Three directories are git submodules that
 | `src/SharedKernel/` | [Sergin.SharedKernel](https://github.com/poursh/Sergin.SharedKernel) | Framework building blocks and host bootstraps. Depends on no other Sergin repository, but builds only inside a host: its build rules and package versions come from this repo's `Directory.Build.props`/`Directory.Packages.props`. |
 | `src/Modules/Administration/UserAccess/` | [Sergin.Administration.UserAccess](https://github.com/poursh/Sergin.Administration.UserAccess) | The UserAccess module. Embed-only: it compiles only when mounted here. |
 | `src/Modules/Administration/Settings/` | [Sergin.Administration.Settings](https://github.com/poursh/Sergin.Administration.Settings) | The Settings module (languages and translations). Embed-only, like UserAccess. |
+| `src/Modules/Administration/Notifications/` | [Sergin.Administration.Notifications](https://github.com/poursh/Sergin.Administration.Notifications) | The Notifications module (bell, banner, inbox, admin messages). Embed-only, like UserAccess. |
 
 > [!IMPORTANT]
-> Clone with `--recurse-submodules`, or run `git submodule update --init --recursive` afterwards — a plain clone leaves all three directories empty and the build fails on unresolvable project references. A commit made inside any of them belongs to that submodule's repository, not to this one.
+> Clone with `--recurse-submodules`, or run `git submodule update --init --recursive` afterwards — a plain clone leaves all four directories empty and the build fails on unresolvable project references. A commit made inside any of them belongs to that submodule's repository, not to this one.
 
 ```
 .
@@ -48,7 +49,8 @@ This is the root of a four-repo split. Three directories are git submodules that
 │   │   ├── DeviceManagement/                    schema dm — Devices, Manufacturers (+ models)
 │   │   └── Administration/
 │   │       ├── UserAccess/                      schema ua — Users, Roles, Scopes   (submodule)
-│   │       └── Settings/                        schema st — Languages, Translations (submodule)
+│   │       ├── Settings/                        schema st — Languages, Translations (submodule)
+│   │       └── Notifications/                   schema nt — Inbox, Messages        (submodule)
 │   └── SharedKernel/                            building blocks, bootstraps        (submodule)
 ├── tests/
 │   ├── Sergin.MeterMinder.IntegrationTests.All/ the real host against a Testcontainers postgres:17
@@ -293,6 +295,7 @@ dotnet test tests/Sergin.Administration.UserAccess.UnitTests/Sergin.Administrati
 | `Shell/` | Pages render interactively, nav groups and visibility, breadcrumbs, page types and views, trees, the scope picker, the activity indicator, the app name, the home slot |
 | `Localization/` | The text catalog and lookup, culture selection, right-to-left, culture formatting, each module's texts, the Settings pages, the field-text guard, the pseudo-locale sweep |
 | `Tasks/` | Task commands: declarations and names, the inline-send guard, starting, collection tasks, runs and run items, retries, timeouts, recovery, cancel, progress, schedules, activity, the TickerQ adapter (end-to-end tests skipped without a licence) |
+| `Notifications/` | Notification consumer and inbox reach, receipts, admin messages, the bell, the banner and the inbox page, retention and purge, scope moves |
 | `Authentication/` | Claims to `IUserContext`, the dispatcher-scope regression, first-sign-in provisioning, `Sergin:Auth` validation |
 | `Authorization/` | Scoped RBAC acceptance criteria and rules, the current scope, the scope directory, the `X-Sergin-Scope` header |
 | `Permissions/` | Permission definitions, the catalogue per module, its host-start refusals |
@@ -314,4 +317,4 @@ dotnet test tests/Sergin.Administration.UserAccess.UnitTests/Sergin.Administrati
 
 ## License
 
-[MIT](LICENSE) © Pejman Pourshirazi. `SharedKernel`, `UserAccess` and `Settings` are separate repositories, each under its own MIT license.
+[MIT](LICENSE) © Pejman Pourshirazi. `SharedKernel`, `UserAccess`, `Settings` and `Notifications` are separate repositories, each under its own MIT license.
