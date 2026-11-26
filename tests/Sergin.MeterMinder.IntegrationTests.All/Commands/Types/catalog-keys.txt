@@ -320,6 +320,14 @@ common.tasks.navigation.task-runs
 common.tasks.never
 common.tasks.next-run-unavailable
 common.tasks.not-scheduled
+common.tasks.notifications.cancelled-body
+common.tasks.notifications.cancelled-title
+common.tasks.notifications.failed-body
+common.tasks.notifications.failed-title
+common.tasks.notifications.partly-failed-body
+common.tasks.notifications.partly-failed-title
+common.tasks.notifications.succeeded-body
+common.tasks.notifications.succeeded-title
 common.tasks.pause
 common.tasks.paused
 common.tasks.permissions.manage
@@ -329,6 +337,7 @@ common.tasks.resume
 common.tasks.resumed
 common.tasks.run-list.any-value
 common.tasks.run-list.fields.aggregate.label
+common.tasks.run-list.fields.run.label
 common.tasks.run-list.fields.started-at.label
 common.tasks.run-list.fields.started-by.label
 common.tasks.run-list.fields.status.label

@@ -66,6 +66,37 @@ public sealed class NotificationCatalogTests(SerginWebApiFactory<Program> factor
     }
 
     [Fact]
+    public void WithPlatformKinds_RefusesANonSysKind()
+    {
+        NotificationCatalog catalog = Build(typeof(ProbeRootConfiguration));
+
+        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => catalog.WithPlatformKinds([ProbeKinds.OtherSchema]));
+
+        Assert.Contains("dm.probe-root.happened", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("sys", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WithPlatformKinds_RefusesADuplicateName()
+    {
+        NotificationCatalog catalog = Build(typeof(ProbeRootConfiguration)).WithPlatformKinds([ProbeKinds.Sys]);
+
+        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => catalog.WithPlatformKinds([ProbeKinds.Sys]));
+
+        Assert.Contains("sys.probe.happened", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RealHost_CatalogHoldsTheTaskKinds()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        NotificationCatalog catalog = scope.ServiceProvider.GetRequiredService<NotificationCatalog>();
+
+        Assert.True(catalog.TryGet("sys.task.failed", out _));
+        Assert.True(catalog.TryGet("sys.task.succeeded", out _));
+    }
+
+    [Fact]
     public void Create_RefusesMalformedName()
     {
         Assert.Throws<ArgumentException>(() => NotificationKind.Create("Bad Name", ProbeTexts.HappenedTitle));
