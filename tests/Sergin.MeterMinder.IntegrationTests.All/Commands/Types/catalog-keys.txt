@@ -534,6 +534,7 @@ notifications.notifications.message-kind-title
 notifications.notifications.permissions.read
 notifications.notifications.permissions.send
 notifications.notifications.singular
+notifications.notifications.unknown-kind
 settings.languages.delete-confirm
 settings.languages.delete-title
 settings.languages.directions.resolved
