@@ -529,6 +529,11 @@ meter-minder.home.description
 notifications.inbox-empty
 notifications.inbox-title
 notifications.menu-title
+notifications.notifications.message-kind-body
+notifications.notifications.message-kind-title
+notifications.notifications.permissions.read
+notifications.notifications.permissions.send
+notifications.notifications.singular
 settings.languages.delete-confirm
 settings.languages.delete-title
 settings.languages.directions.resolved

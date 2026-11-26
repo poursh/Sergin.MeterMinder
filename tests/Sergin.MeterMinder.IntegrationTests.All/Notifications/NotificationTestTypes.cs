@@ -1,6 +1,7 @@
 using Sergin.SharedKernel.Application.Aggregates;
 using Sergin.SharedKernel.Application.Localizations;
 using Sergin.SharedKernel.Application.Notifications;
+using Sergin.SharedKernel.Domain.Notifications;
 using Sergin.SharedKernel.Domain;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Notifications;

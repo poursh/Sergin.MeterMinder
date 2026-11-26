@@ -1,5 +1,6 @@
 using Sergin.SharedKernel.Application.Notifications;
 using Sergin.SharedKernel.Application.Tasks;
+using Sergin.SharedKernel.Domain.Notifications;
 using Sergin.SharedKernel.Domain.Tasks;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Tasks;

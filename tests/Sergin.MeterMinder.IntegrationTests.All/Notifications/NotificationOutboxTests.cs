@@ -6,6 +6,7 @@ using Sergin.MeterMinder.IntegrationTests.All.Events;
 using Sergin.SharedKernel.Application.Commands.Configuration;
 using Sergin.SharedKernel.Application.Events.Integration;
 using Sergin.SharedKernel.Application.Notifications;
+using Sergin.SharedKernel.Domain.Notifications;
 using Sergin.SharedKernel.Infrastructure.Data.EFCore.Notifications;
 using Sergin.SharedKernel.Infrastructure.Data.EFCore.Outbox;
 using Sergin.SharedKernel.IntegrationTests;
@@ -97,7 +98,7 @@ public sealed class NotificationOutboxTests(SerginWebApiFactory<Program> factory
             context,
             ProbeKinds.Happened,
             NotificationRecipient.ForAudience(scopeId),
-            [NotificationArgument.Data("Name", "MTR-1"), NotificationArgument.Text("State", ProbeTexts.HappenedTitle)],
+            [NotificationArgument.Data("Name", "MTR-1"), NotificationArguments.Text("State", ProbeTexts.HappenedTitle)],
             new NotificationSubject("pr", "ProbeRoot", subjectId),
             "/pr/probes/1");
         await context.SaveChangesAsync();
@@ -110,7 +111,7 @@ public sealed class NotificationOutboxTests(SerginWebApiFactory<Program> factory
         Assert.Equal(NotificationImportance.Important, raised.Importance);
         Assert.Equal(new NotificationRecipient(null, scopeId, null), raised.Recipient);
         Assert.Equal(
-            [NotificationArgument.Data("Name", "MTR-1"), NotificationArgument.Text("State", ProbeTexts.HappenedTitle)],
+            [NotificationArgument.Data("Name", "MTR-1"), NotificationArguments.Text("State", ProbeTexts.HappenedTitle)],
             raised.Arguments);
         Assert.Equal(new NotificationSubject("pr", "ProbeRoot", subjectId), raised.Subject);
         Assert.Equal("/pr/probes/1", raised.Href);

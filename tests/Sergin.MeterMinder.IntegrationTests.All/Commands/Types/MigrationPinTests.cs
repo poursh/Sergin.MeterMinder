@@ -1,4 +1,5 @@
-using Microsoft.Extensions.DependencyInjection;
+﻿using Microsoft.Extensions.DependencyInjection;
+using Sergin.Administration.Notifications.Application.Contracts;
 using Sergin.Administration.Settings.Application.Contracts;
 using Sergin.Administration.UserAccess.Application.Contracts;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts;
@@ -35,6 +36,7 @@ public sealed class MigrationPinTests(SerginWebApiFactory<Program> factory)
                 DeviceManagementApplicationContractsAssemblyReference.Assembly,
                 UserAccessApplicationContractsAssemblyReference.Assembly,
                 SettingsApplicationContractsAssemblyReference.Assembly,
+                NotificationsApplicationContractsAssemblyReference.Assembly,
             }
             .SelectMany(assembly => assembly.GetTypes())
             .Where(type => registry.For(type).RequiresExpectedVersion)

@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Sergin.SharedKernel.Application.Events.Integration;
 using Sergin.SharedKernel.Application.Notifications;
 using Sergin.SharedKernel.Application.Tasks;
+using Sergin.SharedKernel.Domain.Notifications;
 using Sergin.SharedKernel.Domain.Tasks;
 using Sergin.SharedKernel.Domain.Users;
 using Sergin.SharedKernel.Infrastructure.Data.EFCore.Outbox;

@@ -1,6 +1,7 @@
-using Microsoft.AspNetCore.Mvc.Testing;
+﻿using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Sergin.MeterMinder.DeviceManagement;
+using Sergin.Administration.Notifications;
 using Sergin.Administration.Settings;
 using Sergin.SharedKernel.Application.Commands;
 using Sergin.SharedKernel.Application.Commands.Configuration;
@@ -38,7 +39,7 @@ public sealed class FieldTextGuardTests(SerginWebApiFactory<Program> factory)
     public void Guard_ReadsEveryModulesContractsAssembly()
     {
         FieldTextGuard guard = factory.Services.GetRequiredService<FieldTextGuard>();
-        ISerginModule[] modules = [new DeviceManagementModule(), new UserAccessModule(), new SettingsModule()];
+        ISerginModule[] modules = [new DeviceManagementModule(), new UserAccessModule(), new SettingsModule(), new NotificationsModule()];
 
         Assert.Equivalent(modules.Select(module => module.ContractsAssembly), guard.Assemblies);
     }

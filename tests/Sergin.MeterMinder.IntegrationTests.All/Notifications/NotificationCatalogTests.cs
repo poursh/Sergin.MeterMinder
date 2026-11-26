@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Sergin.SharedKernel.Application.Commands.Configuration;
 using Sergin.SharedKernel.Application.Notifications;
+using Sergin.SharedKernel.Domain.Notifications;
 using Sergin.SharedKernel.IntegrationTests;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Notifications;
