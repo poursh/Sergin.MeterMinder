@@ -1,4 +1,4 @@
-using System.Data.Common;
+﻿using System.Data.Common;
 using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
@@ -12,6 +12,9 @@ using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.Co
 using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels;
+using Sergin.Administration.Notifications.Application.Contracts.Notifications.Commands.Send;
+using Sergin.Administration.Notifications.Domain.Notifications;
+using Sergin.MeterMinder.IntegrationTests.All.Authorization;
 using Sergin.MeterMinder.IntegrationTests.All.Concurrency;
 using Sergin.MeterMinder.IntegrationTests.All.Lists;
 using Sergin.Administration.Settings.Application.Contracts.Languages.Commands.Add;
@@ -21,6 +24,7 @@ using Sergin.Administration.Settings.Domain.Languages;
 using Sergin.SharedKernel.Application.Concurrency;
 using Sergin.SharedKernel.Application.Localizations;
 using Sergin.SharedKernel.Domain;
+using Sergin.SharedKernel.Domain.Notifications;
 using Sergin.SharedKernel.Infrastracture.Data;
 using Sergin.SharedKernel.IntegrationTests;
 using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
@@ -47,7 +51,7 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
 
     private const string CookieName = ".AspNetCore.Culture";
 
-    private static readonly string[] SeededPrefixes = ["maker", "street", "model", "dev", "user", "lang"];
+    private static readonly string[] SeededPrefixes = ["maker", "street", "model", "dev", "user", "lang", "msg"];
 
     private static readonly string[] DevUserKeys = ["UserName", "FirstName", "LastName", "Email"];
 
@@ -59,6 +63,8 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
         "/dm/manufacturers",
         "/dm/manufacturers/new",
         "/nt/inbox",
+        "/nt/messages",
+        "/nt/messages/new",
         "/st/languages",
         "/sys/tasks/runs",
         "/st/languages/new",
@@ -90,6 +96,7 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
         Guid device = await CatalogSeed.DeviceAsync(dispatcher, $"dev-{marker}", model);
         Guid user = await CreateUserAsync(dispatcher, $"user-{marker}");
         Guid language = await AddLanguageAsync(dispatcher, "da-DK", $"lang-{marker}");
+        Guid message = await SendMessageAsync(dispatcher, $"msg-{marker}");
 
         try
         {
@@ -109,13 +116,14 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
                 $"/ua/scopes/{Scope.RootId.Value}/roles/{ViewerRoleId}",
                 $"/ua/scopes/{Scope.RootId.Value}",
                 $"/ua/users/{user}",
+                $"/nt/messages/{message}",
             ];
 
             string[] data =
             [
                 .. await SharedRowsAsync(),
                 .. SeededPrefixes.Select(prefix => $"{prefix}-{marker}"),
-                .. new[] { device, user, language, manufacturer.Value, model.Value }.Select(id => id.ToString()),
+                .. new[] { device, user, language, manufacturer.Value, model.Value, message }.Select(id => id.ToString()),
                 ApplicationName,
 
                 // The language switcher names each language in itself (its endonym), whatever the page's language.
@@ -251,6 +259,18 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
                 "SELECT name FROM ua.roles WHERE owner_scope_id = @Id AND deleted_at_utc IS NULL;", Scope.RootId.Value));
         }
 
+        if (route.StartsWith("/nt/messages/", StringComparison.Ordinal) && Guid.TryParse(route["/nt/messages/".Length..], out Guid messageId))
+        {
+            values.AddRange(await NamesAsync(
+                "SELECT s.name FROM ua.scopes s JOIN nt.notification n ON n.audience_scope_id = s.id WHERE n.id = @Id;", messageId));
+
+            // The message detail prerenders its sent time, which the culture formatter spells with the culture's month
+            // names: culture data, not a catalog text.
+            values.AddRange(new[] { CultureInfo.InvariantCulture, CultureInfo.GetCultureInfo(PseudoCulture) }
+                .SelectMany(culture => culture.DateTimeFormat.AbbreviatedMonthNames.Concat(culture.DateTimeFormat.MonthNames))
+                .Where(name => name.Length > 0));
+        }
+
         if (route.StartsWith("/ua/scopes", StringComparison.Ordinal))
         {
             values.AddRange(await NamesAsync("SELECT name FROM ua.scopes WHERE deleted_at_utc IS NULL;"));
@@ -306,6 +326,17 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
         parameter.ParameterName = name;
         parameter.Value = value;
         command.Parameters.Add(parameter);
+    }
+
+    // To a scope of a fresh tree of its own, never the real Root (the binding rule in NotificationReachTests).
+    private async Task<Guid> SendMessageAsync(ISerginDispatcher dispatcher, string text)
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        ErrorOr<SendMessageCommandResponse> sent = await dispatcher.SendAsync(
+            new SendMessageCommand(tree.North, new MessageTitle(text), new MessageBody(text), NotificationImportance.Normal, null));
+
+        Assert.False(sent.IsError, sent.IsError ? sent.FirstError.Description : string.Empty);
+        return sent.Value.Id;
     }
 
     private static async Task DeleteCatalogRowsAsync(ISerginDispatcher dispatcher, Guid device, ManufacturerId manufacturer)
