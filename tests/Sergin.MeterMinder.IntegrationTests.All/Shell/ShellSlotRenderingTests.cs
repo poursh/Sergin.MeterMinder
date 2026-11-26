@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Sergin.Administration.Notifications.Presentation.Blazor.Notifications.Components;
 using Sergin.SharedKernel.IntegrationTests;
 using Sergin.SharedKernel.Modules;
 using Sergin.SharedKernel.Presentation.Blazor.Modules;
@@ -41,16 +42,17 @@ public sealed class ShellSlotRenderingTests(SerginWebApiFactory<Program> factory
     }
 
     [Fact]
-    public async Task NoModuleSlots_RendersNothingExtra()
+    public async Task RealHost_SlotsHoldOnlyTheNotificationComponents()
     {
         using HttpClient client = factory.CreateClient();
 
         string html = await client.GetStringAsync(new Uri("/dm/devices", UriKind.Relative));
+        SerginUiModuleCatalog catalog = factory.Services.GetRequiredService<SerginUiModuleCatalog>();
 
         Assert.DoesNotContain(AppBarMarker, html, StringComparison.Ordinal);
         Assert.DoesNotContain(BannerMarker, html, StringComparison.Ordinal);
-        Assert.Empty(factory.Services.GetRequiredService<SerginUiModuleCatalog>().AppBarComponents);
-        Assert.Empty(factory.Services.GetRequiredService<SerginUiModuleCatalog>().PageBannerComponents);
+        Assert.Equal([typeof(NotificationBell)], catalog.AppBarComponents);
+        Assert.Equal([typeof(NotificationBanner)], catalog.PageBannerComponents);
     }
 
     [Theory]
