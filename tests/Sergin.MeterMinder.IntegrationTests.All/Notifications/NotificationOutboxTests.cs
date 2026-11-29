@@ -128,7 +128,7 @@ public sealed class NotificationOutboxTests(SerginWebApiFactory<Program> factory
             context,
             ProbeKinds.Happened,
             NotificationRecipient.ForUser(Guid.CreateVersion7()),
-            [],
+            [NotificationArgument.Data("Name", "MTR-1")],
             importance: NotificationImportance.Normal,
             expiresAtUtc: expires);
         await context.SaveChangesAsync();

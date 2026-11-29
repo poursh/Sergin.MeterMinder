@@ -52,6 +52,7 @@ public sealed class TaskNotificationStoreTests(SerginWebApiFactory<Program> fact
         Assert.Null(raised.Href);
         Assert.Contains(NotificationArgument.Data("Target", "PRB-1"), raised.Arguments);
         Assert.Contains(NotificationArgument.Data("Error", "boom"), raised.Arguments);
+        Assert.Contains(NotificationArgument.Data("ErrorCode", "Probe.Failed"), raised.Arguments);
     }
 
     [Fact]

@@ -179,6 +179,86 @@ public sealed class NotificationReceiptTests(SerginWebApiFactory<Program> factor
     }
 
     [Fact]
+    public async Task Acknowledge_Concurrent_BothSucceed_OneReceipt()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        TestCaller reader = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read);
+
+        for (int round = 0; round < 5; round++)
+        {
+            Guid id = await RaiseAsync(reader.Id.Value, null, NotificationImportance.Important);
+            var command = new AcknowledgeNotificationCommand(new NotificationId(id));
+
+            ErrorOr<Success>[] results = await Task.WhenAll(
+                Enumerable.Range(0, 4).Select(_ => Task.Run(() => tree.TrySendAsync(command, reader))));
+
+            Assert.All(results, result => Assert.False(result.IsError, result.IsError ? result.FirstError.Description : string.Empty));
+            Assert.Equal(1, await ReceiptCountAsync(id, reader.Id));
+        }
+
+        Assert.Null((await SummaryAsync(tree, reader)).Banner);
+    }
+
+    [Fact]
+    public async Task MarkRead_Concurrent_BothSucceed_OneReceipt()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        TestCaller reader = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read);
+        Guid id = await RaiseAsync(reader.Id.Value, null);
+
+        ErrorOr<Success>[] results = await Task.WhenAll(
+            Task.Run(() => tree.TrySendAsync(new MarkNotificationsReadCommand([new NotificationId(id)]), reader)),
+            Task.Run(() => tree.TrySendAsync(new MarkAllNotificationsReadCommand(), reader)),
+            Task.Run(() => tree.TrySendAsync(new MarkNotificationsReadCommand([new NotificationId(id)]), reader)));
+
+        Assert.All(results, result => Assert.False(result.IsError));
+        Assert.Equal(1, await ReceiptCountAsync(id, reader.Id));
+        Assert.Equal(0, (await SummaryAsync(tree, reader)).UnreadCount);
+    }
+
+    [Fact]
+    public async Task Acknowledge_NotImportant_NotFound_AndNothingSaved()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        TestCaller reader = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read);
+        Guid id = await RaiseAsync(reader.Id.Value, null);
+
+        ErrorOr<Success> result = await tree.TrySendAsync(new AcknowledgeNotificationCommand(new NotificationId(id)), reader);
+
+        Assert.Equal(ErrorType.NotFound, result.FirstError.Type);
+        Assert.Equal(0, await ReceiptCountAsync(id, reader.Id));
+    }
+
+    [Fact]
+    public async Task Acknowledge_ImportantOutOfBannerReach_NotFound()
+    {
+        // An administrator granted above the audience sees a regional message in the inbox but is not asked to
+        // acknowledge it (spec section 5, the banner reach), so there is nothing to acknowledge.
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        TestCaller admin = await tree.CreateGrantedCallerAsync(tree.Company, RbacScenario.Read);
+        Guid id = await RaiseAsync(null, tree.North, NotificationImportance.Important);
+
+        ErrorOr<Success> result = await tree.TrySendAsync(new AcknowledgeNotificationCommand(new NotificationId(id)), admin);
+
+        Assert.Equal(ErrorType.NotFound, result.FirstError.Type);
+        Assert.Equal(0, await ReceiptCountAsync(id, admin.Id));
+        Assert.False((await InboxAsync(tree, admin)).Single(item => item.Id == id).IsRead);
+    }
+
+    [Fact]
+    public async Task MarkRead_MoreThanTheCap_IsAValidationError()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        TestCaller reader = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read);
+        NotificationId[] ids = [.. Enumerable.Range(0, 101).Select(_ => new NotificationId(Guid.CreateVersion7()))];
+
+        ErrorOr<Success> result = await tree.TrySendAsync(new MarkNotificationsReadCommand(ids), reader);
+
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal(nameof(MarkNotificationsReadCommand.Ids), result.FirstError.Code);
+    }
+
+    [Fact]
     public async Task Receipts_SystemIdentity_NothingToMark()
     {
         RbacScenario tree = await RbacScenario.BuildAsync(factory);

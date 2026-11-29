@@ -11,6 +11,7 @@ using Sergin.MeterMinder.IntegrationTests.All.Localization;
 using Sergin.SharedKernel.Application;
 using Sergin.SharedKernel.Application.Commands.Queries;
 using Sergin.SharedKernel.Application.Localizations;
+using Sergin.SharedKernel.Application.Localizations.Common;
 using Sergin.SharedKernel.Application.Notifications;
 using Sergin.SharedKernel.Application.Securities.Authorization;
 using Sergin.SharedKernel.Application.Tasks;
@@ -72,6 +73,37 @@ public sealed class NotificationRenderingTests(SerginWebApiFactory<Program> fact
         Assert.Equal("Task finished", english.Title);
         Assert.Equal("Read profile finished. Records: MTR-1.", english.Body);
         Assert.Equal(TaskNotifications.Succeeded.Name, english.Kind);
+    }
+
+    [Fact]
+    public async Task Render_FailedTask_ErrorCodeWithADeclaredText_InReaderCulture_ElseTheDescription()
+    {
+        store.Set("fa", TaskTexts.Notifications.FailedBody.Key.Value, "{Task} ناموفق بود. رکوردها: {Target}. {Error}", TaskTexts.Notifications.FailedBody.Default);
+        store.Set("fa", ErrorTexts.NotFound.Detail.Key.Value, "رکورد پیدا نشد.", ErrorTexts.NotFound.Detail.Default);
+        await host.Services.GetRequiredService<ITranslationCache>().EnsureLoadedAsync("fa", CancellationToken.None);
+
+        TestCaller reader = new();
+        Guid declared = await RaiseAsync(reader.Id, TaskNotifications.Failed.Name,
+        [
+            NotificationArgument.Data("Task", "probe"), NotificationArgument.Data("Target", "MTR-1"),
+            NotificationArgument.Data("Error", "The English description."), NotificationArgument.Data("ErrorCode", "General.NotFound"),
+        ]);
+        Guid undeclared = await RaiseAsync(reader.Id, TaskNotifications.Failed.Name,
+        [
+            NotificationArgument.Data("Task", "probe"), NotificationArgument.Data("Target", "MTR-2"),
+            NotificationArgument.Data("Error", "Meter did not answer."), NotificationArgument.Data("ErrorCode", "Probe.NoAnswer"),
+        ]);
+
+        InboxItem persian;
+        InboxItem fallback;
+        using (new CultureScope("fa"))
+        {
+            persian = await SingleAsync(reader, declared);
+            fallback = await SingleAsync(reader, undeclared);
+        }
+
+        Assert.Equal("probe ناموفق بود. رکوردها: MTR-1. رکورد پیدا نشد.", persian.Body);
+        Assert.Equal("probe ناموفق بود. رکوردها: MTR-2. Meter did not answer.", fallback.Body);
     }
 
     [Fact]

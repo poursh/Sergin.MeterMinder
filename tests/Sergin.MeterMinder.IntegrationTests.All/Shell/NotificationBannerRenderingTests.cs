@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using Sergin.Administration.Notifications.Application;
 using Sergin.Administration.Notifications.Application.Contracts.Notifications.Commands.Send;
 using Sergin.Administration.Notifications.Domain.Notifications;
 using Sergin.Administration.Notifications.Presentation.Blazor.Notifications.Components;
@@ -117,6 +119,33 @@ public sealed class NotificationBannerRenderingTests(SerginWebApiFactory<Program
 
             Assert.False(banner.IsSubscribed);
             Assert.False(banner.IsPolling);
+        });
+    }
+
+    [Fact]
+    public async Task BellAndBanner_ShareOneSummaryLoad_PerStartAndPerSignal()
+    {
+        TestCaller reader = await ReaderAsync();
+        await NotificationUiHarness.RaiseAsync(factory, reader.Id, NotificationImportance.Important, target: "FIRST-ONE");
+
+        await NotificationUiHarness.RenderBellAndBannerAsync(factory, reader, async (bell, banner, html, services) =>
+        {
+            NotificationSummarySource summary = services.GetRequiredService<NotificationSummarySource>();
+
+            await bell.StartAsync();
+            await banner.StartAsync();
+
+            Assert.Contains("aria-label=\"Notifications, 1 unread\"", html(), StringComparison.Ordinal);
+            Assert.Contains("FIRST-ONE", html(), StringComparison.Ordinal);
+            Assert.Equal(1, summary.Loads);
+
+            await NotificationUiHarness.RaiseAsync(factory, reader.Id, target: "SECOND-ONE");
+            services.GetRequiredService<INotificationSignal>().Publish(reader.Id);
+            await NotificationUiHarness.WaitForAsync(() =>
+                html().Contains("Notifications, 2 unread", StringComparison.Ordinal) && bell.IsIdle && banner.IsIdle);
+
+            Assert.Contains("aria-label=\"Notifications, 2 unread\"", html(), StringComparison.Ordinal);
+            Assert.Equal(2, summary.Loads);
         });
     }
 

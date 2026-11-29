@@ -101,6 +101,19 @@ public sealed class GeneratedMessageViewTests(SerginWebApiFactory<Program> facto
         Assert.Contains("href=\"/nt/messages\"", await GetAsync("/"), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Nav_MessagesEntry_FollowsTheInbox()
+    {
+        Assert.Equal(500, NotificationsNavigation.Inbox.Order);
+        Assert.Equal(510, NotificationsNavigation.Messages.Order);
+
+        string html = await GetAsync("/");
+        int inbox = html.IndexOf("href=\"/nt/inbox\"", StringComparison.Ordinal);
+        int messages = html.IndexOf("href=\"/nt/messages\"", StringComparison.Ordinal);
+
+        Assert.True(inbox >= 0 && inbox < messages);
+    }
+
     private AggregateViewModel Model() => factory.Services.GetRequiredService<AggregateViewRegistry>().For<Notification>();
 
     private async Task<string> GetAsync(string path)

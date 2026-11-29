@@ -58,6 +58,45 @@ internal static class NotificationUiHarness
         });
     }
 
+    /// <summary>
+    /// Renders the bell and the banner side by side in one circuit-shaped scope, as the shell does, so they share that
+    /// scope's <see cref="NotificationSummarySource"/>.
+    /// </summary>
+    public static async Task RenderBellAndBannerAsync(
+        WebApplicationFactory<Program> host,
+        IUserContext user,
+        Func<NotificationBell, NotificationBanner, Func<string>, IServiceProvider, Task> act)
+    {
+        await using AsyncServiceScope scope = host.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<UserContextAccessor>().Current = user;
+        ((IHostEnvironmentNavigationManager)scope.ServiceProvider.GetRequiredService<NavigationManager>())
+            .Initialize("http://localhost/", "http://localhost/dm/devices");
+        await using var renderer = new HtmlRenderer(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            NotificationBell? bell = null;
+            NotificationBanner? banner = null;
+            RenderFragment content = builder =>
+            {
+                builder.OpenComponent<MudPopoverProvider>(0);
+                builder.CloseComponent();
+                builder.OpenComponent<NotificationBell>(1);
+                builder.AddComponentReferenceCapture(2, instance => bell = (NotificationBell)instance);
+                builder.CloseComponent();
+                builder.OpenComponent<NotificationBanner>(3);
+                builder.AddComponentReferenceCapture(4, instance => banner = (NotificationBanner)instance);
+                builder.CloseComponent();
+            };
+
+            HtmlRootComponent root = await renderer.RenderComponentAsync<FragmentHost>(
+                ParameterView.FromDictionary(new Dictionary<string, object?> { [nameof(FragmentHost.Content)] = content }));
+            string Html() => WebUtility.HtmlDecode(root.ToHtmlString());
+
+            await act(bell!, banner!, Html, scope.ServiceProvider);
+        });
+    }
+
     /// <summary>Raises a notification addressed to <paramref name="user"/>, the way the consumer stores one.</summary>
     public static async Task<Guid> RaiseAsync(
         WebApplicationFactory<Program> host,

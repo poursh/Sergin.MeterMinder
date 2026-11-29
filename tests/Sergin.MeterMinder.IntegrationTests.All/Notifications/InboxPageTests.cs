@@ -9,6 +9,8 @@ using Sergin.MeterMinder.DeviceManagement.Presentation.Blazor.Devices;
 using Sergin.MeterMinder.IntegrationTests.All.Authorization;
 using Sergin.SharedKernel.Application;
 using Sergin.SharedKernel.Application.Commands.Queries;
+using Sergin.SharedKernel.Application.Tasks;
+using Sergin.SharedKernel.Domain.Notifications;
 using Sergin.SharedKernel.IntegrationTests;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Notifications;
@@ -88,12 +90,12 @@ public sealed class InboxPageTests(SerginWebApiFactory<Program> factory)
     public async Task Inbox_OpenItem_MarksReadAndLinks()
     {
         TestCaller reader = await ReaderAsync();
-        Guid id = await NotificationUiHarness.RaiseAsync(factory, reader.Id, href: "/sys/tasks/runs?module=dm&run=abc");
+        Guid id = await NotificationUiHarness.RaiseAsync(factory, reader.Id, href: "/dm/devices?probe=abc");
 
         await NotificationUiHarness.RenderAsync<InboxPage>(factory, reader, async (page, html, _) =>
         {
             await page.StartAsync();
-            Assert.Contains("href=\"/sys/tasks/runs?module=dm&run=abc\"", html(), StringComparison.Ordinal);
+            Assert.Contains("href=\"/dm/devices?probe=abc\"", html(), StringComparison.Ordinal);
             Assert.Equal(1, await UnreadAsync(reader));
 
             await page.OpenItemAsync(await ItemAsync(reader, id));
@@ -148,13 +150,53 @@ public sealed class InboxPageTests(SerginWebApiFactory<Program> factory)
         Assert.Equal("zz.nothing.unknown finished. Records: MTR-2.", (await ItemAsync(reader, unknown)).Body);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TaskRunsLink_ShownOnlyToAReaderWhoManagesTasks(bool manages)
+    {
+        tree = await RbacScenario.BuildAsync(factory);
+        TestCaller reader = manages
+            ? await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read, TaskPermissions.Manage.Permission)
+            : await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read);
+        const string runs = "/sys/tasks/runs?module=dm&run=abc";
+        await NotificationUiHarness.RaiseAsync(factory, reader.Id, NotificationImportance.Important, href: runs, target: "RUNS-ONE");
+
+        await NotificationUiHarness.RenderAsync<InboxPage>(factory, reader, async (page, html, _) =>
+        {
+            await page.StartAsync();
+
+            Assert.Contains("RUNS-ONE", html(), StringComparison.Ordinal);
+            Assert.Equal(manages, html().Contains($"href=\"{runs}\"", StringComparison.Ordinal));
+        });
+
+        await NotificationUiHarness.RenderAsync<NotificationBanner>(factory, reader, async (banner, html, _) =>
+        {
+            await banner.StartAsync();
+
+            Assert.Contains("RUNS-ONE", html(), StringComparison.Ordinal);
+            Assert.Equal(manages, html().Contains($"href=\"{runs}\"", StringComparison.Ordinal));
+        });
+    }
+
+    [Fact]
+    public void Link_TaskRuns_DroppedWithoutTheManagePermission()
+    {
+        NotificationLinkResolver resolver = factory.Services.GetRequiredService<NotificationLinkResolver>();
+
+        Assert.Null(resolver.Resolve("/sys/tasks/runs?module=dm&run=1", null, null, null, canOpenTaskRuns: false));
+        Assert.Null(resolver.Resolve("/sys/tasks/runs", null, null, null, canOpenTaskRuns: false));
+        Assert.Equal("/sys/tasks/runs", resolver.Resolve("/sys/tasks/runs", null, null, null, canOpenTaskRuns: true));
+        Assert.Equal("/sys/tasks/runsheet", resolver.Resolve("/sys/tasks/runsheet", null, null, null, canOpenTaskRuns: false));
+    }
+
     [Fact]
     public void Link_SubjectResolvesToDetailRoute()
     {
         NotificationLinkResolver resolver = factory.Services.GetRequiredService<NotificationLinkResolver>();
         var device = Guid.CreateVersion7();
 
-        Assert.Equal($"/dm/devices/{device}", resolver.Resolve(null, "dm", "Device", device));
+        Assert.Equal($"/dm/devices/{device}", resolver.Resolve(null, "dm", "Device", device, canOpenTaskRuns: false));
     }
 
     [Fact]
@@ -162,7 +204,7 @@ public sealed class InboxPageTests(SerginWebApiFactory<Program> factory)
     {
         NotificationLinkResolver resolver = factory.Services.GetRequiredService<NotificationLinkResolver>();
 
-        Assert.Equal("/sys/tasks/runs?module=dm&run=1", resolver.Resolve("/sys/tasks/runs?module=dm&run=1", "dm", "Device", Guid.CreateVersion7()));
+        Assert.Equal("/sys/tasks/runs?module=dm&run=1", resolver.Resolve("/sys/tasks/runs?module=dm&run=1", "dm", "Device", Guid.CreateVersion7(), canOpenTaskRuns: true));
     }
 
     [Theory]
@@ -180,7 +222,7 @@ public sealed class InboxPageTests(SerginWebApiFactory<Program> factory)
     {
         NotificationLinkResolver resolver = factory.Services.GetRequiredService<NotificationLinkResolver>();
 
-        Assert.Null(resolver.Resolve(href, schema, root, withId ? Guid.CreateVersion7() : null));
+        Assert.Null(resolver.Resolve(href, schema, root, withId ? Guid.CreateVersion7() : null, canOpenTaskRuns: true));
     }
 
     private async Task<int> UnreadAsync(TestCaller reader) =>
