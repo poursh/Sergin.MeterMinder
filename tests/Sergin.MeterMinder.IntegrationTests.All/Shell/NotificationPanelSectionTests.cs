@@ -117,6 +117,30 @@ public sealed class NotificationPanelSectionTests(SerginWebApiFactory<Program> f
     }
 
     [Fact]
+    public async Task Actions_RenderEnabled_WhenTheSummaryAlreadyHoldsUnread()
+    {
+        TestCaller reader = await ReaderAsync();
+        await NotificationUiHarness.RaiseAsync(factory, reader.Id);
+
+        // The watcher's read, done before the actions mount (they mount when the modal opens); no StartAsync on the actions.
+        await NotificationUiHarness.RenderWatcherAndActionsAsync(
+            factory,
+            reader,
+            (_, actions, _, html, _) =>
+            {
+                Assert.Equal(1, actions.Unread);
+                Assert.DoesNotContain("disabled", html(), StringComparison.Ordinal);
+
+                return Task.CompletedTask;
+            },
+            async services =>
+            {
+                ErrorOr.ErrorOr<NotificationSummary> summary = await services.GetRequiredService<NotificationSummarySource>().GetAsync();
+                Assert.False(summary.IsError);
+            });
+    }
+
+    [Fact]
     public async Task Actions_MarkAllRead_ClearsTheReport()
     {
         TestCaller reader = await ReaderAsync();

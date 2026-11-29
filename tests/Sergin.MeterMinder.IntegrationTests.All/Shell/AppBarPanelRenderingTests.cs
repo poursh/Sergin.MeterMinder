@@ -44,7 +44,8 @@ public sealed partial class AppBarPanelRenderingTests(SerginWebApiFactory<Progra
 {
     private const string Marker = "sergin-app-bar-panel";
     private const string Command = "tst.probes.touch";
-    private const string Busy = "sergin-app-bar-panel-busy";
+    // The class attribute, not the bare name: the panel's <style> names the class too.
+    private const string Busy = "class=\"sergin-app-bar-panel-busy\"";
 
     private static readonly SerginAppBarPanelSection probe =
         new(TestText.Of("Probe"), "probe-icon", 100, typeof(ProbeWatcher), typeof(ProbeBody), typeof(ProbeActions));
@@ -781,6 +782,22 @@ public sealed partial class AppBarPanelRenderingTests(SerginWebApiFactory<Progra
 
             Assert.DoesNotContain(Marker, html(), StringComparison.Ordinal);
             Assert.False(panel.IsSubscribed);
+        });
+    }
+
+    [Fact]
+    public async Task AHiddenSection_GivesBackTheActivityIconAndTitle()
+    {
+        await RenderWithSectionsAsync([probe], caller, async (panel, html, _) =>
+        {
+            await panel.StartAsync();
+            await ProbeSignal.ReportAsync(attention: true, "Probe, 2 waiting");
+            Assert.Matches(IconButtonWithProbeIcon(), html());
+
+            await ProbeSignal.HideAsync();
+
+            Assert.DoesNotMatch(IconButtonWithProbeIcon(), html());
+            Assert.Contains("aria-label=\"Activity\"", html(), StringComparison.Ordinal);
         });
     }
 

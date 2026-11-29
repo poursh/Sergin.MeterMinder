@@ -63,14 +63,16 @@ internal static class NotificationUiHarness
     public static Task RenderWatcherAndActionsAsync(
         WebApplicationFactory<Program> host,
         IUserContext user,
-        Func<NotificationPanelWatcher, NotificationPanelActions, PanelProbe, Func<string>, IServiceProvider, Task> act) =>
-        RenderPairAsync(host, user, single: false, act);
+        Func<NotificationPanelWatcher, NotificationPanelActions, PanelProbe, Func<string>, IServiceProvider, Task> act,
+        Func<IServiceProvider, Task>? prepare = null) =>
+        RenderPairAsync(host, user, single: false, act, prepare);
 
     private static async Task RenderPairAsync<TFirst, TSecond>(
         WebApplicationFactory<Program> host,
         IUserContext user,
         bool single,
-        Func<TFirst, TSecond, PanelProbe, Func<string>, IServiceProvider, Task> act)
+        Func<TFirst, TSecond, PanelProbe, Func<string>, IServiceProvider, Task> act,
+        Func<IServiceProvider, Task>? prepare = null)
         where TFirst : NotificationLiveComponent
         where TSecond : NotificationLiveComponent
     {
@@ -83,6 +85,11 @@ internal static class NotificationUiHarness
 
         await renderer.Dispatcher.InvokeAsync(async () =>
         {
+            if (prepare is not null)
+            {
+                await prepare(scope.ServiceProvider);
+            }
+
             TFirst? first = null;
             TSecond? second = null;
             RenderFragment components = builder =>
