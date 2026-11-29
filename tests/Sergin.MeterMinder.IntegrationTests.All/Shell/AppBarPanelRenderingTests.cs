@@ -677,6 +677,30 @@ public sealed partial class AppBarPanelRenderingTests(SerginWebApiFactory<Progra
     }
 
     [Fact]
+    public async Task ASectionHide_ThatHidesThePanel_ClosesTheModal()
+    {
+        await RenderWithSectionsAsync([probe], caller, async (panel, html, services) =>
+        {
+            services.GetRequiredService<IndicatorFaults>().FailActivity = true;
+            await panel.StartAsync();
+            await ProbeSignal.ReportAsync(attention: true, "Probe, 2 waiting");
+            await panel.ToggleAsync();
+            Assert.True(panel.IsOpen);
+
+            await ProbeSignal.HideAsync();
+
+            Assert.DoesNotContain(Marker, html(), StringComparison.Ordinal);
+            Assert.False(panel.IsOpen);
+
+            // The next report shows the button again, with the modal still closed: it never opens unasked.
+            await ProbeSignal.ReportAsync(attention: true, "Probe, 2 waiting");
+
+            Assert.Contains("aria-expanded=\"false\"", html(), StringComparison.Ordinal);
+            Assert.False(panel.IsOpen);
+        });
+    }
+
+    [Fact]
     public async Task HeadingsShow_OnlyWithTwoOrMoreBlocks()
     {
         await RenderWithSectionsAsync([probe], caller, async (panel, html, _) =>
