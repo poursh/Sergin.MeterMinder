@@ -531,6 +531,33 @@ public sealed partial class TaskRunsPageTests(SerginWebApiFactory<Program> facto
     }
 
     /// <summary>
+    /// A notification's link (<c>?run=</c>) opens the list on that run: it is listed though finished, and the default
+    /// Running filter is not applied (no Status chip, the run's own chip instead).
+    /// </summary>
+    [Fact]
+    public async Task RunLink_ListsTheFinishedRun_WithoutTheRunningFilter()
+    {
+        DateTime now = AheadOfEveryOtherRun();
+        Guid finished = await AddRunAsync(new RunSeed(TaskRunTrigger.Manual, now) { Labels = ["MTR-0501"], Succeeded = 1 });
+        Guid running = await AddRunAsync(new RunSeed(TaskRunTrigger.Manual, now.AddSeconds(-1)) { Labels = ["MTR-0502"] });
+        SendLog sent = new();
+
+        await RenderViewAsync(catalog: null, sent, async (view, html) =>
+        {
+            Assert.Null(view.StatusFilter);
+            Assert.Equal(finished, view.RunFilter);
+
+            await LoadAsync(view, html, "MTR-0501");
+
+            FilterData filter = Assert.Single(sent.Of<GetTaskRunsQuery>()[0].Request.Filtering!.Filters);
+            Assert.Equal(TaskRunListFields.Run, filter.Id);
+            Assert.Contains($"data-run=\"{finished}\"", html(), StringComparison.Ordinal);
+            Assert.DoesNotContain($"data-run=\"{running}\"", html(), StringComparison.Ordinal);
+            Assert.DoesNotContain("Status: Running", html(), StringComparison.Ordinal);
+        }, run: finished);
+    }
+
+    /// <summary>
     /// Reset clears the default like any filter, so the next load sends none; a module change starts the new module's list
     /// with Running again.
     /// </summary>
@@ -721,7 +748,7 @@ public sealed partial class TaskRunsPageTests(SerginWebApiFactory<Program> facto
     /// value passed on, and every send recorded in <paramref name="log"/> when given.
     /// </summary>
     private async Task RenderViewAsync(
-        TaskCatalog? catalog, SendLog? log, Func<SerginTaskRunsView, Func<string>, Task> act, string? module = null)
+        TaskCatalog? catalog, SendLog? log, Func<SerginTaskRunsView, Func<string>, Task> act, string? module = null, Guid? run = null)
     {
         await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
         ((IHostEnvironmentNavigationManager)scope.ServiceProvider.GetRequiredService<NavigationManager>())
@@ -745,7 +772,7 @@ public sealed partial class TaskRunsPageTests(SerginWebApiFactory<Program> facto
         {
             ViewHost.View = null;
             HtmlRootComponent root = await renderer.RenderComponentAsync<ViewHost>(
-                ParameterView.FromDictionary(new Dictionary<string, object?> { [nameof(ViewHost.Module)] = module }));
+                ParameterView.FromDictionary(new Dictionary<string, object?> { [nameof(ViewHost.Module)] = module, [nameof(ViewHost.RunId)] = run }));
             string Html() => WebUtility.HtmlDecode(root.ToHtmlString());
 
             await act(ViewHost.View!, Html);
@@ -850,6 +877,10 @@ public sealed partial class TaskRunsPageTests(SerginWebApiFactory<Program> facto
         [Parameter]
         public string? Module { get; set; }
 
+        /// <summary>The page's <c>?run=</c> value, passed to the view.</summary>
+        [Parameter]
+        public Guid? RunId { get; set; }
+
         /// <summary>Passes the view another <c>?module=</c> value, as a navigation to the page with it would.</summary>
         public Task ChangeModuleAsync(string module)
         {
@@ -869,6 +900,7 @@ public sealed partial class TaskRunsPageTests(SerginWebApiFactory<Program> facto
             builder.CloseComponent();
             builder.OpenComponent<SerginTaskRunsView>(2);
             builder.AddComponentParameter(3, nameof(SerginTaskRunsView.Module), Module);
+            builder.AddComponentParameter(5, nameof(SerginTaskRunsView.Run), RunId);
             builder.AddComponentReferenceCapture(4, instance => View = (SerginTaskRunsView)instance);
             builder.CloseComponent();
         }

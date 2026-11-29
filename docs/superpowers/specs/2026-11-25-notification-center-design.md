@@ -139,6 +139,8 @@ record count, the first error description.
 
 The authored kind `nt.message` is the only one whose title and body a person types.
 
+> **Ruling (2026-11-26):** the kind is named `nt.message.sent`, not `nt.message`. A kind name is `<schema>.<resource>.<verb>` with at least three segments, and SharedKernel refuses a shorter one at start; every other mention of `nt.message` in this document means `nt.message.sent`.
+
 - `SendMessageCommand(AudienceScopeId, Title, Body, Importance, ExpiresAtUtc?)` — requires
   `permission.nt.messages.send` **on the audience scope**, checked explicitly through `IScopeAuthorization` (the
   notification root is not `Scoped()`, so the type-derived check would pass on any scope). Title ≤ 200, body ≤ 4000,
@@ -170,8 +172,8 @@ The authored kind `nt.message` is the only one whose title and body a person typ
   lazily when a user reads or acknowledges; nothing fans out on raise. One rule for every kind.
 - The consumer is an `InboxIntegrationEventHandler<NotificationRaisedIntegrationEvent, …>`; the context implements
   `IOutboxDbContext`.
-- Retention: a hosted purge deletes notifications past expiry or older than `Sergin:Notifications:Retention`
-  (default 90 days). Builder's call on the exact rule for unacknowledged important ones.
+- Retention: a hosted purge deletes notifications older than `Sergin:Notifications:Retention`
+  (default 90 days) (changed 2026-11-29: expired rows are kept until Retention so the admin list keeps them). Builder's call on the exact rule for unacknowledged important ones.
 - Scope moves: `audience_scope_path` is rewritten after `sk.scopes.moved.v1` (extend `ScopePathRewriteHandler` to
   this column, or resolve paths at read time; builder's call).
 
@@ -229,7 +231,7 @@ is used as given; neither means no link. The SharedKernel Application layer hold
 
 - **Bell** in the app bar next to the activity indicator, with an unread badge; opens a panel of the latest items
   (kind icon, title, relative time, unread dot), "Mark all read", "Open inbox".
-- **Inbox page** `/nt/inbox`: paged, filter unread and kind; opening an item marks it read and follows its link.
+- **Inbox page** `/nt/inbox`: paged, filter unread and kind; opening an item marks it read and follows its link. (Changed 2026-11-29: there is no inbox page or drawer entry, since a reader with no administrator permission saw an Inbox under Administration. The bell's modal is the whole inbox, paged 10, with the same filters.)
 - **Banner**: an important, unacknowledged notification renders as a full-width `MudAlert` under the app bar on every
   page, with "Acknowledge". One at a time, oldest first. Not a modal.
 - **Shell extension point**: SharedKernel gains a module-agnostic slot for app-bar components and one above `@Body`

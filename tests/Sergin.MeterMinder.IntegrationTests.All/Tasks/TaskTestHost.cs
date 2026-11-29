@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Sergin.MeterMinder.IntegrationTests.All.Events;
 using Sergin.SharedKernel.Application.Aggregates;
 using Sergin.SharedKernel.Application.Commands.Configuration;
 using Sergin.SharedKernel.Application.Tasks;
@@ -70,6 +71,9 @@ internal static class TaskTestHost
                 // The real host registers the stand-in engine itself; a test host starts with none, as these tests were written
                 // for, and adds the engine it wants (a fake, or the stand-in through standInEngine).
                 RemoveHostEngine(services);
+
+                // The tst context carries an outbox now (a finished run raises into it); no relay drains it, so a test can read the rows.
+                OutboxTestHost.RemoveRelayService(services);
 
                 if (!hostedServices)
                 {

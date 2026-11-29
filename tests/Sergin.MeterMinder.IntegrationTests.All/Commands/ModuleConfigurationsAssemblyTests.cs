@@ -1,9 +1,12 @@
-using System.Reflection;
+﻿using System.Reflection;
 using Sergin.MeterMinder.DeviceManagement;
 using Sergin.MeterMinder.DeviceManagement.Application.Configurations;
+using Sergin.Administration.Notifications;
+using Sergin.Administration.Notifications.Application.Configurations;
 using Sergin.Administration.Settings;
 using Sergin.Administration.Settings.Application.Configurations;
 using Sergin.SharedKernel.Application.Localizations;
+using Sergin.SharedKernel.Application.Notifications;
 using Sergin.SharedKernel.Domain.Securities;
 using Sergin.Administration.UserAccess;
 using Sergin.Administration.UserAccess.Application.Configurations;
@@ -46,6 +49,16 @@ public sealed class ModuleConfigurationsAssemblyTests
         Assert.NotSame(module.ApplicationAssembly, module.ConfigurationsAssembly);
     }
 
+    [Fact]
+    public void Notifications_NamesItsConfigurationsAssembly()
+    {
+        NotificationsModule module = new();
+
+        Assert.Same(NotificationsApplicationConfigurationsAssemblyReference.Assembly, module.ConfigurationsAssembly);
+        Assert.NotSame(module.ContractsAssembly, module.ConfigurationsAssembly);
+        Assert.NotSame(module.ApplicationAssembly, module.ConfigurationsAssembly);
+    }
+
     /// <summary>
     /// Application and Presentation reference .Application.Configurations for the permission definitions and the
     /// declared texts, so its public surface must stay the assembly marker plus static classes of
@@ -60,13 +73,14 @@ public sealed class ModuleConfigurationsAssemblyTests
             typeof(DeviceManagementApplicationConfigurationsAssemblyReference),
             typeof(UserAccessApplicationConfigurationsAssemblyReference),
             typeof(SettingsApplicationConfigurationsAssemblyReference),
+            typeof(NotificationsApplicationConfigurationsAssemblyReference),
         ];
 
         string[] offenders =
         [
             .. markers
                 .SelectMany(marker => marker.Assembly.GetExportedTypes())
-                .Where(type => !markers.Contains(type) && !IsPermissionDefinitionHolder(type) && !IsTextDeclarationHolder(type))
+                .Where(type => !markers.Contains(type) && !IsPermissionDefinitionHolder(type) && !IsTextDeclarationHolder(type) && !IsNotificationKindHolder(type))
                 .Select(type => type.FullName!),
         ];
 
@@ -80,6 +94,18 @@ public sealed class ModuleConfigurationsAssemblyTests
             .All(member => member switch
             {
                 PropertyInfo property => property.PropertyType == typeof(PermissionDefinition),
+                MethodInfo method => method.IsSpecialName,
+                _ => false,
+            });
+
+    // A <Aggregate>Notifications class: the notification kinds the aggregate declares, nothing else.
+    private static bool IsNotificationKindHolder(Type type) =>
+        type is { IsAbstract: true, IsSealed: true }
+        && type.Name.EndsWith("Notifications", StringComparison.Ordinal)
+        && type.GetMembers(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)
+            .All(member => member switch
+            {
+                PropertyInfo property => property.PropertyType == typeof(NotificationKind),
                 MethodInfo method => method.IsSpecialName,
                 _ => false,
             });

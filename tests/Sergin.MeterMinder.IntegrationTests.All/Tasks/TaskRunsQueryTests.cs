@@ -325,6 +325,25 @@ public sealed class TaskRunsQueryTests(SerginWebApiFactory<Program> factory) : I
     }
 
     [Fact]
+    public async Task RunFilter_ListsThatRunWhateverItsStatus_AndNothingOutOfReach()
+    {
+        DateTime now = DateTime.UtcNow;
+        Guid finished = await AddRunAsync(new RunSeed(tree.North, TaskRunTrigger.Manual, now.AddMinutes(-30)) { Settle = Settled(succeeded: 1) });
+        await AddRunAsync(new RunSeed(tree.North, TaskRunTrigger.Manual, now.AddMinutes(-20)));
+        Guid southern = await AddRunAsync(new RunSeed(tree.South, TaskRunTrigger.Once, now.AddMinutes(-10)));
+
+        ListQueryResponse<TaskRunsListItem> one =
+            await ListAsync(manager, tree.North, filtering: Filter(TaskRunListFields.Run, finished.ToString()));
+        ListQueryResponse<TaskRunsListItem> outOfReach =
+            await ListAsync(manager, tree.North, filtering: Filter(TaskRunListFields.Run, southern.ToString()));
+
+        Assert.Equal([finished], one.Data.Select(item => item.Id));
+        Assert.Equal(1, one.Total);
+        Assert.Empty(outOfReach.Data);
+        Assert.Equal(0, outOfReach.Total);
+    }
+
+    [Fact]
     public async Task DeletedSchedulesRuns_AreHidden()
     {
         DateTime now = DateTime.UtcNow;

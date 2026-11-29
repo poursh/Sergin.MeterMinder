@@ -7,3 +7,6 @@
 [submodule "src/Modules/Platform"]
 	path = src/Modules/Administration/Settings
 	url = https://github.com/poursh/Sergin.Administration.Settings.git
+[submodule "src/Modules/Administration/Notifications"]
+	path = src/Modules/Administration/Notifications
+	url = https://github.com/poursh/Sergin.Administration.Notifications.git

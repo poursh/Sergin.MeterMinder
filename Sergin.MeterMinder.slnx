@@ -43,6 +43,19 @@
     <Project Path="src/Modules/Administration/Settings/Sergin.Administration.Settings.Presentation.WebApi/Sergin.Administration.Settings.Presentation.WebApi.csproj" />
     <Project Path="src/Modules/Administration/Settings/Sergin.Administration.Settings.Presentation.Blazor/Sergin.Administration.Settings.Presentation.Blazor.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Administration/Notifications/">
+    <Project Path="src/Modules/Administration/Notifications/Sergin.Administration.Notifications.Application.Contracts/Sergin.Administration.Notifications.Application.Contracts.csproj" />
+    <Project Path="src/Modules/Administration/Notifications/Sergin.Administration.Notifications.Application.Configurations/Sergin.Administration.Notifications.Application.Configurations.csproj" />
+    <Project Path="src/Modules/Administration/Notifications/Sergin.Administration.Notifications.Application/Sergin.Administration.Notifications.Application.csproj" />
+    <Project Path="src/Modules/Administration/Notifications/Sergin.Administration.Notifications.Domain/Sergin.Administration.Notifications.Domain.csproj" />
+    <Project Path="src/Modules/Administration/Notifications/Sergin.Administration.Notifications.Infrastructure.Data/Sergin.Administration.Notifications.Infrastructure.Data.csproj" />
+    <Project Path="src/Modules/Administration/Notifications/Sergin.Administration.Notifications.Infrastructure/Sergin.Administration.Notifications.Infrastructure.csproj" />
+    <Project Path="src/Modules/Administration/Notifications/Sergin.Administration.Notifications/Sergin.Administration.Notifications.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Administration/Notifications/Presentation/">
+    <Project Path="src/Modules/Administration/Notifications/Sergin.Administration.Notifications.Presentation.WebApi/Sergin.Administration.Notifications.Presentation.WebApi.csproj" />
+    <Project Path="src/Modules/Administration/Notifications/Sergin.Administration.Notifications.Presentation.Blazor/Sergin.Administration.Notifications.Presentation.Blazor.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Administration/UserAccess/">
     <Project Path="src/Modules/Administration/UserAccess/Sergin.Administration.UserAccess.Application.Contracts/Sergin.Administration.UserAccess.Application.Contracts.csproj" />
     <Project Path="src/Modules/Administration/UserAccess/Sergin.Administration.UserAccess.Application.Configurations/Sergin.Administration.UserAccess.Application.Configurations.csproj" />

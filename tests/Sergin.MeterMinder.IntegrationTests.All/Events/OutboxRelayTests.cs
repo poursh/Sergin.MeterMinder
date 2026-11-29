@@ -183,6 +183,23 @@ public sealed class OutboxRelayTests(SerginWebApiFactory<Program> factory) : IAs
     }
 
     [Fact]
+    public async Task RelayOnce_OnCommittedHook_FiresOnceAfterCommit_AndNotOnDuplicate()
+    {
+        ResetConsumerState();
+        await SaveAggregateAsync("hooked");
+
+        Assert.Equal(1, await TestSource.RelayOnceAsync(CancellationToken.None));
+
+        // One call, and the inbox row was already visible to another connection: the commit had happened.
+        Assert.Equal([1], Recorded.CommittedInboxRows);
+
+        await ExecuteSqlAsync(UnprocessSql);
+        Assert.Equal(1, await TestSource.RelayOnceAsync(CancellationToken.None));
+
+        Assert.Equal([1], Recorded.CommittedInboxRows);
+    }
+
+    [Fact]
     public async Task RelayOnce_AtMaxAttempts_IsDeadLettered()
     {
         ResetConsumerState();
