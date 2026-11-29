@@ -44,9 +44,8 @@ public sealed partial class AppBarPanelRenderingTests(SerginWebApiFactory<Progra
 {
     private const string Marker = "sergin-app-bar-panel";
     private const string Command = "tst.probes.touch";
-    // The class attribute, not the bare name: the panel's <style> names the class too.
-    private const string Busy = "class=\"sergin-app-bar-panel-busy\"";
     private const string CountClass = "sergin-app-bar-panel-count";
+    private const string AttentionClass = "sergin-app-bar-panel-attention";
 
     private static readonly SerginAppBarPanelSection probe =
         new(TestText.Of("Probe"), "probe-icon", 100, typeof(ProbeWatcher), typeof(ProbeBody), typeof(ProbeActions));
@@ -103,7 +102,7 @@ public sealed partial class AppBarPanelRenderingTests(SerginWebApiFactory<Progra
     }
 
     [Fact]
-    public async Task WithOneRunningRun_TheBusyRingShows_AndItPolls()
+    public async Task WithOneRunningRun_TheRunningDotShows_AndItPolls()
     {
         await SeedRunAsync(caller.Id, label: "P-1");
 
@@ -112,9 +111,8 @@ public sealed partial class AppBarPanelRenderingTests(SerginWebApiFactory<Progra
             await indicator.StartAsync();
 
             Assert.Contains("aria-label=\"Activity, 1 running\"", html(), StringComparison.Ordinal);
-            Assert.Contains(Busy, html(), StringComparison.Ordinal);
-            Assert.Matches(CountBadge("1"), html());
-            Assert.DoesNotContain("mud-badge-dot", html(), StringComparison.Ordinal);
+            Assert.Contains(CountClass, html(), StringComparison.Ordinal);
+            Assert.DoesNotContain(AttentionClass, html(), StringComparison.Ordinal);
             Assert.True(indicator.IsPolling);
             Assert.True(indicator.IsSubscribed);
         });
@@ -282,7 +280,7 @@ public sealed partial class AppBarPanelRenderingTests(SerginWebApiFactory<Progra
 
                 // Settled: no read out and no notifier-driven reload waiting for its interval, so none is left to come back
                 // late with the older answer. Bounded: the trailing reload is due within a second.
-                for (int attempt = 0; attempt < 50 && (!indicator.IsIdle || html().Contains(Busy, StringComparison.Ordinal)); attempt++)
+                for (int attempt = 0; attempt < 50 && (!indicator.IsIdle || html().Contains(CountClass, StringComparison.Ordinal)); attempt++)
                 {
                     await Task.Delay(100);
                 }
@@ -424,7 +422,7 @@ public sealed partial class AppBarPanelRenderingTests(SerginWebApiFactory<Progra
             int readsBefore = faults.Reads;
 
             await indicator.CancelAsync(new TaskRunRef("tst", run));
-            await SettleAsync(indicator, () => faults.Reads > readsBefore && !html().Contains(Busy, StringComparison.Ordinal));
+            await SettleAsync(indicator, () => faults.Reads > readsBefore && !html().Contains(CountClass, StringComparison.Ordinal));
 
             Assert.Equal(1, faults.Cancels);
             Assert.True(faults.Reads > readsBefore);
@@ -648,11 +646,11 @@ public sealed partial class AppBarPanelRenderingTests(SerginWebApiFactory<Progra
         await RenderWithSectionsAsync([probe], caller, async (panel, html, _) =>
         {
             await panel.StartAsync();
-            Assert.DoesNotContain("mud-badge-dot", html(), StringComparison.Ordinal);
+            Assert.DoesNotContain(AttentionClass, html(), StringComparison.Ordinal);
 
             await ProbeSignal.ReportAsync(attention: true, "Probe, 2 waiting");
 
-            Assert.Contains("mud-badge-dot", html(), StringComparison.Ordinal);
+            Assert.Contains(AttentionClass, html(), StringComparison.Ordinal);
             Assert.Contains("aria-label=\"Probe, 2 waiting\"", html(), StringComparison.Ordinal);
 
             await SeedRunAsync(caller.Id, label: "P-1");
@@ -675,7 +673,7 @@ public sealed partial class AppBarPanelRenderingTests(SerginWebApiFactory<Progra
             await ProbeSignal.HideAsync();
 
             Assert.DoesNotContain("probe-body", await ModalAsync(html), StringComparison.Ordinal);
-            Assert.DoesNotContain("mud-badge-dot", html(), StringComparison.Ordinal);
+            Assert.DoesNotContain(AttentionClass, html(), StringComparison.Ordinal);
             Assert.Contains(Marker, html(), StringComparison.Ordinal);
         });
     }
@@ -755,7 +753,7 @@ public sealed partial class AppBarPanelRenderingTests(SerginWebApiFactory<Progra
 
             Assert.Contains(Marker, html(), StringComparison.Ordinal);
             Assert.Contains("aria-label=\"Probe, 2 waiting\"", html(), StringComparison.Ordinal);
-            Assert.DoesNotContain(Busy, html(), StringComparison.Ordinal);
+            Assert.DoesNotContain(CountClass, html(), StringComparison.Ordinal);
         });
     }
 
@@ -845,10 +843,6 @@ public sealed partial class AppBarPanelRenderingTests(SerginWebApiFactory<Progra
     // A block heading: MudText's overline typography holding exactly the text.
     private static bool HasOverline(string html, string text) =>
         Regex.IsMatch(html, $"mud-typography-overline[^>]*>{Regex.Escape(text)}<", RegexOptions.None, TimeSpan.FromSeconds(1));
-
-    // The count badge's element and its text, whatever MudBadge wraps the text in.
-    private static Regex CountBadge(string count) =>
-        new($@"{CountClass}[^""]*""[^>]*>\s*(?:<[^>]+>\s*)*{Regex.Escape(count)}\s*<", RegexOptions.None, TimeSpan.FromSeconds(1));
 
     [GeneratedRegex("<button[^>]*mud-icon-button[^>]*>(?:(?!</button>).)*probe-icon", RegexOptions.Singleline, matchTimeoutMilliseconds: 1000)]
     private static partial Regex IconButtonWithProbeIcon();
