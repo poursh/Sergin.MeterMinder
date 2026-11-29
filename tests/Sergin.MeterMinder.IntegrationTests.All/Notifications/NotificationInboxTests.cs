@@ -15,9 +15,9 @@ using Sergin.SharedKernel.IntegrationTests;
 namespace Sergin.MeterMinder.IntegrationTests.All.Notifications;
 
 /// <summary>
-/// The inbox, which the bell's modal hosts (there is no inbox page), and the link resolver. The inbox lists the reader's
-/// notifications newest first, ten to a page, filters and reads on open; Mark all read is the bell's
-/// (<see cref="Shell.NotificationBellRenderingTests"/>). The resolver turns a stored link or subject into a route at
+/// The inbox, which the app bar panel's modal hosts as a section's body (there is no inbox page), and the link resolver.
+/// The inbox lists the reader's notifications newest first, ten to a page, filters and reads on open; Mark all read is the
+/// section's actions (<see cref="Shell.NotificationPanelSectionTests"/>). The resolver turns a stored link or subject into a route at
 /// render time. Notifications are addressed to one user, never to an audience (the binding rule in
 /// <see cref="NotificationReachTests"/>).
 /// </summary>

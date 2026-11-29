@@ -51,7 +51,10 @@ public sealed class ShellSlotRenderingTests(SerginWebApiFactory<Program> factory
 
         Assert.DoesNotContain(AppBarMarker, html, StringComparison.Ordinal);
         Assert.DoesNotContain(BannerMarker, html, StringComparison.Ordinal);
-        Assert.Equal([typeof(NotificationBell)], catalog.AppBarComponents);
+        Assert.Empty(catalog.AppBarComponents);
+        SerginAppBarPanelSection inbox = Assert.Single(catalog.AppBarPanelSections);
+        Assert.Equal(typeof(NotificationPanelWatcher), inbox.Watcher);
+        Assert.True(inbox.RecordsFinishedRuns);
         Assert.Equal([typeof(NotificationBanner)], catalog.PageBannerComponents);
     }
 

@@ -12,7 +12,7 @@ namespace Sergin.MeterMinder.IntegrationTests.All.Shell;
 
 /// <summary>
 /// The banner above every page: the oldest important notification the reader has not acknowledged, one at a time.
-/// Not prerendered, like the bell. Every notification is addressed to one user or sent inside the test's own
+/// Not prerendered, like the app bar panel. Every notification is addressed to one user or sent inside the test's own
 /// <see cref="RbacScenario"/> tree, never to the real Root.
 /// </summary>
 [Collection(nameof(IntegrationTestCollection))]
@@ -123,28 +123,28 @@ public sealed class NotificationBannerRenderingTests(SerginWebApiFactory<Program
     }
 
     [Fact]
-    public async Task BellAndBanner_ShareOneSummaryLoad_PerStartAndPerSignal()
+    public async Task WatcherAndBanner_ShareOneSummaryLoad_PerStartAndPerSignal()
     {
         TestCaller reader = await ReaderAsync();
         await NotificationUiHarness.RaiseAsync(factory, reader.Id, NotificationImportance.Important, target: "FIRST-ONE");
 
-        await NotificationUiHarness.RenderBellAndBannerAsync(factory, reader, async (bell, banner, html, services) =>
+        await NotificationUiHarness.RenderWatcherAndBannerAsync(factory, reader, async (watcher, banner, panel, html, services) =>
         {
             NotificationSummarySource summary = services.GetRequiredService<NotificationSummarySource>();
 
-            await bell.StartAsync();
+            await watcher.StartAsync();
             await banner.StartAsync();
 
-            Assert.Contains("aria-label=\"Notifications, 1 unread\"", html(), StringComparison.Ordinal);
+            Assert.Equal<(bool Attention, string? Label)?>((true, "Notifications, 1 unread"), panel.Report);
             Assert.Contains("FIRST-ONE", html(), StringComparison.Ordinal);
             Assert.Equal(1, summary.Loads);
 
             await NotificationUiHarness.RaiseAsync(factory, reader.Id, target: "SECOND-ONE");
             services.GetRequiredService<INotificationSignal>().Publish(reader.Id);
             await NotificationUiHarness.WaitForAsync(() =>
-                html().Contains("Notifications, 2 unread", StringComparison.Ordinal) && bell.IsIdle && banner.IsIdle);
+                panel.Report?.Label == "Notifications, 2 unread" && watcher.IsIdle && banner.IsIdle);
 
-            Assert.Contains("aria-label=\"Notifications, 2 unread\"", html(), StringComparison.Ordinal);
+            Assert.Equal<(bool Attention, string? Label)?>((true, "Notifications, 2 unread"), panel.Report);
             Assert.Equal(2, summary.Loads);
         });
     }
