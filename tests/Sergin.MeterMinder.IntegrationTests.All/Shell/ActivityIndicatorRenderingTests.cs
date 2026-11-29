@@ -88,7 +88,7 @@ public sealed class ActivityIndicatorRenderingTests(SerginWebApiFactory<Program>
     }
 
     [Fact]
-    public async Task WithOneRunningRun_TheBadgeShowsOne_AndItPolls()
+    public async Task WithOneRunningRun_TheBadgeDotShows_AndItPolls()
     {
         await SeedRunAsync(caller.Id, label: "P-1");
 
@@ -97,7 +97,7 @@ public sealed class ActivityIndicatorRenderingTests(SerginWebApiFactory<Program>
             await indicator.StartAsync();
 
             Assert.Contains("aria-label=\"Activity, 1 running\"", html(), StringComparison.Ordinal);
-            Assert.Matches(@"class=""mud-badge [^""]*""[^>]*>\s*1\s*<", html());
+            Assert.Contains("mud-badge-dot", html(), StringComparison.Ordinal);
             Assert.True(indicator.IsPolling);
             Assert.True(indicator.IsSubscribed);
         });

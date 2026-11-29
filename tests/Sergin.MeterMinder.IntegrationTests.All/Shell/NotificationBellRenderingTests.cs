@@ -43,7 +43,7 @@ public sealed class NotificationBellRenderingTests(SerginWebApiFactory<Program> 
 
             Assert.Contains(Marker, html(), StringComparison.Ordinal);
             Assert.Contains("aria-label=\"Notifications, 2 unread\"", html(), StringComparison.Ordinal);
-            Assert.Matches(@"class=""mud-badge [^""]*""[^>]*>\s*2\s*<", html());
+            Assert.Contains("mud-badge-dot", html(), StringComparison.Ordinal);
             Assert.True(bell.IsSubscribed);
             Assert.True(bell.IsPolling);
         });
