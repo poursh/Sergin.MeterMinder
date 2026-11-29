@@ -388,8 +388,6 @@ common.tasks.runs.show-items
 common.tasks.runs.skipped
 common.tasks.runs.started
 common.tasks.runs.status
-common.tasks.runs.summary
-common.tasks.runs.summary-with-cancelled
 common.tasks.runs.target
 common.tasks.runs.title
 common.tasks.runs.trigger

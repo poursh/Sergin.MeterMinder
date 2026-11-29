@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MediatR;
@@ -40,7 +41,7 @@ public sealed class TaskSchedulesSectionRefreshTests(SerginWebApiFactory<Program
 {
     private const string TouchName = "tst.probes.touch";
     private const string NothingScheduled = "Nothing is scheduled for this record.";
-    private const string CompletedText = "Completed: 1 of 1 succeeded";
+    private const string CompletedText = "1 of 1 succeeded, 0 failed";
 
     private WebApplicationFactory<Program> host = default!;
     private ProbeUserContextFactory users = default!;
@@ -323,8 +324,15 @@ public sealed class TaskSchedulesSectionRefreshTests(SerginWebApiFactory<Program
         scope.ServiceProvider.GetRequiredService<IAuthorizationScopeContext>().Set(Scope.RootId.Value);
         TasksDbContext context = scope.ServiceProvider.GetRequiredService<TasksDbContext>();
 
+        // The run and its one item finish together, as a real completion leaves them: an unfinished item would still read Running.
+        DateTime now = DateTime.UtcNow;
         TaskRun run = await context.TaskRuns.FindAsync(runId) ?? throw new InvalidOperationException("run missing");
-        run.Complete(1, 0, 0, DateTime.UtcNow);
+        foreach (TaskRunItem item in await context.TaskRunItems.Where(item => item.RunId == runId).ToListAsync())
+        {
+            item.MarkSucceeded(now);
+        }
+
+        run.Complete(1, 0, 0, now);
         await context.SaveChangesAsync();
     }
 

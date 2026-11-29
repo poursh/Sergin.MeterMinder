@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
@@ -431,14 +432,15 @@ public sealed partial class TaskUiTests(SerginWebApiFactory<Program> factory) : 
             string Html() => WebUtility.HtmlDecode(root.ToHtmlString());
 
             Assert.Matches(RecentRunCancelButton(), Html());
-            Assert.Contains("sergin-recent-run-progress", Html(), StringComparison.Ordinal);
+            Assert.Contains("sergin-run-progress", Html(), StringComparison.Ordinal);
 
             await SectionHost.Section!.CancelRunAsync(run);
 
             string html = Html();
             Assert.DoesNotMatch(RecentRunCancelButton(), html);
-            Assert.DoesNotContain("sergin-recent-run-progress", html, StringComparison.Ordinal);
-            Assert.Contains("Completed: 0 of 1 succeeded, 0 failed, 1 cancelled", html, StringComparison.Ordinal);
+            Assert.DoesNotContain("sergin-run-progress", html, StringComparison.Ordinal);
+            // The Task runs page's status cell: the outcome chip, then the counts under it.
+            Assert.Matches(@"sergin-run-status[^>]*>[\s\S]{0,300}?>Cancelled</span>[\s\S]{0,100}?<span[^>]*>0 of 1 succeeded, 0 failed, 1 cancelled</span>", html);
         });
     }
 
@@ -468,7 +470,7 @@ public sealed partial class TaskUiTests(SerginWebApiFactory<Program> factory) : 
                 ParameterView.FromDictionary(new Dictionary<string, object?> { [nameof(SectionHost.TargetId)] = probe }));
             string html = WebUtility.HtmlDecode(root.ToHtmlString());
 
-            Assert.Contains("sergin-recent-run-progress", html, StringComparison.Ordinal);
+            Assert.Contains("sergin-run-progress", html, StringComparison.Ordinal);
             Assert.DoesNotMatch(RecentRunCancelButton(), html);
             Assert.Contains("Can't be cancelled", html, StringComparison.Ordinal);
         });
@@ -533,7 +535,7 @@ public sealed partial class TaskUiTests(SerginWebApiFactory<Program> factory) : 
             Assert.Empty(snackbar.ShownSnackbars);
             string html = WebUtility.HtmlDecode(root.ToHtmlString());
             Assert.DoesNotMatch(RecentRunCancelButton(), html);
-            Assert.Contains("Completed: 1 of 1 succeeded, 0 failed", html, StringComparison.Ordinal);
+            Assert.Contains("1 of 1 succeeded, 0 failed", html, StringComparison.Ordinal);
         });
     }
 
@@ -612,8 +614,15 @@ public sealed partial class TaskUiTests(SerginWebApiFactory<Program> factory) : 
         using IServiceScope scope = host.Services.CreateScope();
         TasksDbContext context = scope.ServiceProvider.GetRequiredService<TasksDbContext>();
 
+        // The run and its one item finish together, as a real completion leaves them: an unfinished item would still read Running.
+        DateTime now = DateTime.UtcNow;
         TaskRun run = await context.TaskRuns.FindAsync(runId) ?? throw new InvalidOperationException("run missing");
-        run.Complete(1, 0, 0, DateTime.UtcNow);
+        foreach (TaskRunItem item in await context.TaskRunItems.Where(item => item.RunId == runId).ToListAsync())
+        {
+            item.MarkSucceeded(now);
+        }
+
+        run.Complete(1, 0, 0, now);
         await context.SaveChangesAsync();
     }
 
