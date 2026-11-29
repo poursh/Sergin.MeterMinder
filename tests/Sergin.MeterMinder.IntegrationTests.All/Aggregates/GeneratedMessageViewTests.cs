@@ -102,16 +102,10 @@ public sealed class GeneratedMessageViewTests(SerginWebApiFactory<Program> facto
     }
 
     [Fact]
-    public async Task Nav_MessagesEntry_FollowsTheInbox()
+    public void Nav_MessagesIsTheModulesOnlyEntry()
     {
-        Assert.Equal(500, NotificationsNavigation.Inbox.Order);
-        Assert.Equal(510, NotificationsNavigation.Messages.Order);
-
-        string html = await GetAsync("/");
-        int inbox = html.IndexOf("href=\"/nt/inbox\"", StringComparison.Ordinal);
-        int messages = html.IndexOf("href=\"/nt/messages\"", StringComparison.Ordinal);
-
-        Assert.True(inbox >= 0 && inbox < messages);
+        // A reader's own notifications are the bell's modal, so the drawer holds only the administrator's page.
+        Assert.Equal([NotificationsNavigation.Messages], NotificationsNavigation.Items);
     }
 
     private AggregateViewModel Model() => factory.Services.GetRequiredService<AggregateViewRegistry>().For<Notification>();

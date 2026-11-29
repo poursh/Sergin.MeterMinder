@@ -529,14 +529,12 @@ meter-minder.home.description
 notifications.bell.acknowledge
 notifications.bell.label
 notifications.bell.mark-all-read
-notifications.bell.open-inbox
 notifications.bell.title
 notifications.bell.unread
 notifications.filter-all-kinds
 notifications.filter-kind
 notifications.filter-unread-only
 notifications.inbox-empty
-notifications.inbox-title
 notifications.kind-message
 notifications.menu-title
 notifications.messages.audience-pick

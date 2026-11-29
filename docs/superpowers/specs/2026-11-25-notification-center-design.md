@@ -231,7 +231,7 @@ is used as given; neither means no link. The SharedKernel Application layer hold
 
 - **Bell** in the app bar next to the activity indicator, with an unread badge; opens a panel of the latest items
   (kind icon, title, relative time, unread dot), "Mark all read", "Open inbox".
-- **Inbox page** `/nt/inbox`: paged, filter unread and kind; opening an item marks it read and follows its link.
+- **Inbox page** `/nt/inbox`: paged, filter unread and kind; opening an item marks it read and follows its link. (Changed 2026-11-29: there is no inbox page or drawer entry, since a reader with no administrator permission saw an Inbox under Administration. The bell's modal is the whole inbox, paged 10, with the same filters.)
 - **Banner**: an important, unacknowledged notification renders as a full-width `MudAlert` under the app bar on every
   page, with "Acknowledge". One at a time, oldest first. Not a modal.
 - **Shell extension point**: SharedKernel gains a module-agnostic slot for app-bar components and one above `@Body`

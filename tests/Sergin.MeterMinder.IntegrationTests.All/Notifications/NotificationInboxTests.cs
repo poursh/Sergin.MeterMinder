@@ -3,7 +3,6 @@ using Sergin.Administration.Notifications.Application.Contracts.Notifications.Co
 using Sergin.Administration.Notifications.Application.Contracts.Notifications.Commands.GetSummary;
 using Sergin.Administration.Notifications.Application.Contracts.Notifications.Commands.MarkRead;
 using Sergin.Administration.Notifications.Domain.Notifications;
-using Sergin.Administration.Notifications.Presentation.Blazor.Inbox.Pages;
 using Sergin.Administration.Notifications.Presentation.Blazor.Notifications.Components;
 using Sergin.MeterMinder.DeviceManagement.Presentation.Blazor.Devices;
 using Sergin.MeterMinder.IntegrationTests.All.Authorization;
@@ -16,12 +15,14 @@ using Sergin.SharedKernel.IntegrationTests;
 namespace Sergin.MeterMinder.IntegrationTests.All.Notifications;
 
 /// <summary>
-/// The inbox page and the link resolver. The page lists the reader's notifications newest first, twenty to a page,
-/// filters, reads on open and reads all; the resolver turns a stored link or subject into a route at render time.
-/// Notifications are addressed to one user, never to an audience (the binding rule in <see cref="NotificationReachTests"/>).
+/// The inbox, which the bell's modal hosts (there is no inbox page), and the link resolver. The inbox lists the reader's
+/// notifications newest first, ten to a page, filters and reads on open; Mark all read is the bell's
+/// (<see cref="Shell.NotificationBellRenderingTests"/>). The resolver turns a stored link or subject into a route at
+/// render time. Notifications are addressed to one user, never to an audience (the binding rule in
+/// <see cref="NotificationReachTests"/>).
 /// </summary>
 [Collection(nameof(IntegrationTestCollection))]
-public sealed class InboxPageTests(SerginWebApiFactory<Program> factory)
+public sealed class NotificationInboxTests(SerginWebApiFactory<Program> factory)
 {
     private RbacScenario tree = default!;
 
@@ -31,24 +32,24 @@ public sealed class InboxPageTests(SerginWebApiFactory<Program> factory)
         TestCaller reader = await ReaderAsync();
         DateTime now = DateTime.UtcNow;
 
-        for (int index = 0; index < 25; index++)
+        for (int index = 0; index < 13; index++)
         {
             await NotificationUiHarness.RaiseAsync(factory, reader.Id, raisedAtUtc: now.AddMinutes(-index), target: $"ROW-{index:00}");
         }
 
-        await NotificationUiHarness.RenderAsync<InboxPage>(factory, reader, async (page, html, _) =>
+        await NotificationUiHarness.RenderAsync<NotificationInbox>(factory, reader, async (page, html, _) =>
         {
             await page.StartAsync();
 
             Assert.Contains("ROW-00", html(), StringComparison.Ordinal);
-            Assert.Contains("ROW-19", html(), StringComparison.Ordinal);
-            Assert.DoesNotContain("ROW-20", html(), StringComparison.Ordinal);
+            Assert.Contains("ROW-09", html(), StringComparison.Ordinal);
+            Assert.DoesNotContain("ROW-10", html(), StringComparison.Ordinal);
             Assert.Contains("mud-pagination", html(), StringComparison.Ordinal);
 
             await page.PageChangedAsync(2);
 
-            Assert.Contains("ROW-20", html(), StringComparison.Ordinal);
-            Assert.Contains("ROW-24", html(), StringComparison.Ordinal);
+            Assert.Contains("ROW-10", html(), StringComparison.Ordinal);
+            Assert.Contains("ROW-12", html(), StringComparison.Ordinal);
             Assert.DoesNotContain("ROW-00", html(), StringComparison.Ordinal);
         });
     }
@@ -58,7 +59,7 @@ public sealed class InboxPageTests(SerginWebApiFactory<Program> factory)
     {
         TestCaller reader = await ReaderAsync();
 
-        await NotificationUiHarness.RenderAsync<InboxPage>(factory, reader, async (page, html, _) =>
+        await NotificationUiHarness.RenderAsync<NotificationInbox>(factory, reader, async (page, html, _) =>
         {
             await page.StartAsync();
 
@@ -74,7 +75,7 @@ public sealed class InboxPageTests(SerginWebApiFactory<Program> factory)
         await NotificationUiHarness.RaiseAsync(factory, reader.Id, target: "STILL-UNREAD");
         await tree.SendAsync(new MarkNotificationsReadCommand([new NotificationId(read)]), reader);
 
-        await NotificationUiHarness.RenderAsync<InboxPage>(factory, reader, async (page, html, _) =>
+        await NotificationUiHarness.RenderAsync<NotificationInbox>(factory, reader, async (page, html, _) =>
         {
             await page.StartAsync();
             Assert.Contains("WAS-READ", html(), StringComparison.Ordinal);
@@ -92,7 +93,7 @@ public sealed class InboxPageTests(SerginWebApiFactory<Program> factory)
         TestCaller reader = await ReaderAsync();
         Guid id = await NotificationUiHarness.RaiseAsync(factory, reader.Id, href: "/dm/devices?probe=abc");
 
-        await NotificationUiHarness.RenderAsync<InboxPage>(factory, reader, async (page, html, _) =>
+        await NotificationUiHarness.RenderAsync<NotificationInbox>(factory, reader, async (page, html, _) =>
         {
             await page.StartAsync();
             Assert.Contains("href=\"/dm/devices?probe=abc\"", html(), StringComparison.Ordinal);
@@ -105,29 +106,11 @@ public sealed class InboxPageTests(SerginWebApiFactory<Program> factory)
     }
 
     [Fact]
-    public async Task Inbox_MarkAllRead_ReadsEverything()
-    {
-        TestCaller reader = await ReaderAsync();
-        await NotificationUiHarness.RaiseAsync(factory, reader.Id);
-        await NotificationUiHarness.RaiseAsync(factory, reader.Id);
-
-        await NotificationUiHarness.RenderAsync<InboxPage>(factory, reader, async (page, _, _) =>
-        {
-            await page.StartAsync();
-            Assert.Equal(2, await UnreadAsync(reader));
-
-            await page.MarkAllReadAsync();
-
-            Assert.Equal(0, await UnreadAsync(reader));
-        });
-    }
-
-    [Fact]
     public async Task Inbox_Dispose_Unsubscribes()
     {
         TestCaller reader = await ReaderAsync();
 
-        await NotificationUiHarness.RenderAsync<InboxPage>(factory, reader, async (page, _, _) =>
+        await NotificationUiHarness.RenderAsync<NotificationInbox>(factory, reader, async (page, _, _) =>
         {
             await page.StartAsync();
             Assert.True(page.IsSubscribed);
@@ -162,7 +145,7 @@ public sealed class InboxPageTests(SerginWebApiFactory<Program> factory)
         const string runs = "/sys/tasks/runs?module=dm&run=abc";
         await NotificationUiHarness.RaiseAsync(factory, reader.Id, NotificationImportance.Important, href: runs, target: "RUNS-ONE");
 
-        await NotificationUiHarness.RenderAsync<InboxPage>(factory, reader, async (page, html, _) =>
+        await NotificationUiHarness.RenderAsync<NotificationInbox>(factory, reader, async (page, html, _) =>
         {
             await page.StartAsync();
 

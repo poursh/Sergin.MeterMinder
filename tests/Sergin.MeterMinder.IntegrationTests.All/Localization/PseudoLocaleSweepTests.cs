@@ -62,7 +62,6 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
         "/dm/devices/new",
         "/dm/manufacturers",
         "/dm/manufacturers/new",
-        "/nt/inbox",
         "/nt/messages",
         "/nt/messages/new",
         "/st/languages",
