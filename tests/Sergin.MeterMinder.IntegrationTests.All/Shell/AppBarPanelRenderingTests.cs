@@ -46,6 +46,7 @@ public sealed partial class AppBarPanelRenderingTests(SerginWebApiFactory<Progra
     private const string Command = "tst.probes.touch";
     // The class attribute, not the bare name: the panel's <style> names the class too.
     private const string Busy = "class=\"sergin-app-bar-panel-busy\"";
+    private const string CountClass = "sergin-app-bar-panel-count";
 
     private static readonly SerginAppBarPanelSection probe =
         new(TestText.Of("Probe"), "probe-icon", 100, typeof(ProbeWatcher), typeof(ProbeBody), typeof(ProbeActions));
@@ -96,6 +97,7 @@ public sealed partial class AppBarPanelRenderingTests(SerginWebApiFactory<Progra
             Assert.Contains(Marker, html(), StringComparison.Ordinal);
             Assert.Contains("aria-label=\"Activity, 0 running\"", html(), StringComparison.Ordinal);
             Assert.DoesNotContain("mud-badge ", html(), StringComparison.Ordinal);
+            Assert.DoesNotContain(CountClass, html(), StringComparison.Ordinal);
             Assert.False(indicator.IsPolling);
         });
     }
@@ -111,6 +113,7 @@ public sealed partial class AppBarPanelRenderingTests(SerginWebApiFactory<Progra
 
             Assert.Contains("aria-label=\"Activity, 1 running\"", html(), StringComparison.Ordinal);
             Assert.Contains(Busy, html(), StringComparison.Ordinal);
+            Assert.Matches(CountBadge("1"), html());
             Assert.DoesNotContain("mud-badge-dot", html(), StringComparison.Ordinal);
             Assert.True(indicator.IsPolling);
             Assert.True(indicator.IsSubscribed);
@@ -842,6 +845,10 @@ public sealed partial class AppBarPanelRenderingTests(SerginWebApiFactory<Progra
     // A block heading: MudText's overline typography holding exactly the text.
     private static bool HasOverline(string html, string text) =>
         Regex.IsMatch(html, $"mud-typography-overline[^>]*>{Regex.Escape(text)}<", RegexOptions.None, TimeSpan.FromSeconds(1));
+
+    // The count badge's element and its text, whatever MudBadge wraps the text in.
+    private static Regex CountBadge(string count) =>
+        new($@"{CountClass}[^""]*""[^>]*>\s*(?:<[^>]+>\s*)*{Regex.Escape(count)}\s*<", RegexOptions.None, TimeSpan.FromSeconds(1));
 
     [GeneratedRegex("<button[^>]*mud-icon-button[^>]*>(?:(?!</button>).)*probe-icon", RegexOptions.Singleline, matchTimeoutMilliseconds: 1000)]
     private static partial Regex IconButtonWithProbeIcon();
