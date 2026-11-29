@@ -172,8 +172,8 @@ The authored kind `nt.message` is the only one whose title and body a person typ
   lazily when a user reads or acknowledges; nothing fans out on raise. One rule for every kind.
 - The consumer is an `InboxIntegrationEventHandler<NotificationRaisedIntegrationEvent, …>`; the context implements
   `IOutboxDbContext`.
-- Retention: a hosted purge deletes notifications past expiry or older than `Sergin:Notifications:Retention`
-  (default 90 days). Builder's call on the exact rule for unacknowledged important ones.
+- Retention: a hosted purge deletes notifications older than `Sergin:Notifications:Retention`
+  (default 90 days) (changed 2026-11-29: expired rows are kept until Retention so the admin list keeps them). Builder's call on the exact rule for unacknowledged important ones.
 - Scope moves: `audience_scope_path` is rewritten after `sk.scopes.moved.v1` (extend `ScopePathRewriteHandler` to
   this column, or resolve paths at read time; builder's call).
 

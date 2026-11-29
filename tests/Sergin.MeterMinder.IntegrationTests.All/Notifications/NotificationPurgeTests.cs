@@ -18,7 +18,7 @@ using Sergin.SharedKernel.IntegrationTests;
 namespace Sergin.MeterMinder.IntegrationTests.All.Notifications;
 
 /// <summary>
-/// Retention: <see cref="NotificationPurger"/> hard-deletes expired and older-than-retention rows, receipts with them
+/// Retention: <see cref="NotificationPurger"/> hard-deletes older-than-retention rows (an expired one within retention is kept), receipts with them
 /// through the foreign key's cascade, and keeps recent ones and an unacknowledged Important audience notification.
 /// Rows are addressed to a random user or to a scope of the test's own tree (the binding rule in
 /// <see cref="NotificationReachTests"/>), and every assertion is by id, since the purge sweeps the shared table.
@@ -27,15 +27,25 @@ namespace Sergin.MeterMinder.IntegrationTests.All.Notifications;
 public sealed class NotificationPurgeTests(SerginWebApiFactory<Program> factory)
 {
     [Fact]
-    public async Task Purge_RemovesExpired()
+    public async Task Purge_KeepsExpiredWithinRetention_HiddenFromInbox()
     {
-        Guid expired = await RaiseAsync(DateTime.UtcNow.AddHours(-2), expiresAtUtc: DateTime.UtcNow.AddMinutes(-1));
-        Guid live = await RaiseAsync(DateTime.UtcNow.AddHours(-2), expiresAtUtc: DateTime.UtcNow.AddHours(1));
+        var reader = Guid.CreateVersion7();
+        Guid expired = await RaiseAsync(DateTime.UtcNow.AddHours(-2), reader, expiresAtUtc: DateTime.UtcNow.AddMinutes(-1));
+
+        await PurgeAsync();
+
+        Assert.True(await ExistsAsync(expired));
+        Assert.False(await VisibleInInboxAsync(expired, reader));
+    }
+
+    [Fact]
+    public async Task Purge_RemovesExpiredOlderThanRetention()
+    {
+        Guid expired = await RaiseAsync(DateTime.UtcNow.AddDays(-91), expiresAtUtc: DateTime.UtcNow.AddDays(-90));
 
         await PurgeAsync();
 
         Assert.False(await ExistsAsync(expired));
-        Assert.True(await ExistsAsync(live));
     }
 
     [Fact]
@@ -177,6 +187,21 @@ public sealed class NotificationPurgeTests(SerginWebApiFactory<Program> factory)
         await using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
 
         return await connection.ExecuteScalarAsync<bool>("SELECT EXISTS (SELECT 1 FROM nt.notification WHERE id = @Id);", new { Id = id });
+    }
+
+    // The read-time rule the inbox applies (NotificationVisibilitySql.Live), for a notification addressed to the reader.
+    private async Task<bool> VisibleInInboxAsync(Guid id, Guid reader)
+    {
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        await using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+
+        return await connection.ExecuteScalarAsync<bool>(
+            """
+            SELECT EXISTS (SELECT 1 FROM nt.notification n
+                           WHERE n.id = @Id AND n.recipient_user_id = @Reader AND n.deleted_at_utc IS NULL
+                             AND (n.expires_at_utc IS NULL OR n.expires_at_utc > now()));
+            """,
+            new { Id = id, Reader = reader });
     }
 
     private async Task<int> ReceiptCountAsync(Guid id)
