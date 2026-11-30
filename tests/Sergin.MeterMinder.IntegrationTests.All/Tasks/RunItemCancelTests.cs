@@ -348,6 +348,9 @@ public sealed class RunItemCancelTests(SerginWebApiFactory<Program> factory) : I
         public Task<bool> HasRunningCollectionRunAsync(string commandName, Guid scopeId, CancellationToken ct) =>
             inner.HasRunningCollectionRunAsync(commandName, scopeId, ct);
 
+        public Task<IReadOnlyCollection<Guid>> ListBusyTargetsAsync(string exclusiveKey, IReadOnlyCollection<Guid> targetIds, CancellationToken ct) =>
+            inner.ListBusyTargetsAsync(exclusiveKey, targetIds, ct);
+
         public Task<(TaskRun Run, TaskRunItem Item)?> GetRunItemAsync(Guid runItemId, CancellationToken ct) =>
             inner.GetRunItemAsync(runItemId, ct);
 

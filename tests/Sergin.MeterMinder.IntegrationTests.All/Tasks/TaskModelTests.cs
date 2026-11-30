@@ -157,6 +157,25 @@ public sealed class TaskModelTests(SerginWebApiFactory<Program> factory) : IAsyn
     }
 
     [Fact]
+    public void OneUnfinishedItemPerExclusiveKeyAndTarget_IsAPartialUniqueIndex()
+    {
+        IModel model = DesignModel();
+        IEntityType items = model.FindEntityType(typeof(TaskRunItem))!;
+
+        IIndex index = Assert.Single(items.GetIndexes(), one => one.GetDatabaseName() == "ix_task_run_items_exclusive_unfinished");
+        Assert.True(index.IsUnique);
+        Assert.Equal($"{nameof(TaskRunItem.ExclusiveKey)},{nameof(TaskRunItem.TargetId)}", Names(index));
+        Assert.Equal("exclusive_key IS NOT NULL AND status IN ('Pending', 'Running', 'Retrying')", index.GetFilter());
+        Assert.Equal(
+            "exclusive_key",
+            items.FindProperty(nameof(TaskRunItem.ExclusiveKey))!.GetColumnName(StoreObjectIdentifier.Table("task_run_items", "tst")));
+
+        IProperty skipped = model.FindEntityType(typeof(TaskRun))!.FindProperty(nameof(TaskRun.SkippedCount))!;
+        Assert.Equal("skipped", skipped.GetColumnName(StoreObjectIdentifier.Table("task_runs", "tst")));
+        Assert.Equal(0, skipped.GetDefaultValue());
+    }
+
+    [Fact]
     public void Run_TargetKind_IsARequiredName_AndItemTargetIdIsNullable_WithNoRootId()
     {
         IModel model = DesignModel();

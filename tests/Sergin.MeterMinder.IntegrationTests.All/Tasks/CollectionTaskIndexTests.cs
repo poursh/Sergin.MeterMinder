@@ -92,6 +92,9 @@ public sealed class CollectionTaskIndexTests(SerginWebApiFactory<Program> factor
 
         public Task<bool> HasRunningCollectionRunAsync(string commandName, Guid scopeId, CancellationToken ct) => Task.FromResult(false);
 
+        public Task<IReadOnlyCollection<Guid>> ListBusyTargetsAsync(string exclusiveKey, IReadOnlyCollection<Guid> targetIds, CancellationToken ct) =>
+            inner.ListBusyTargetsAsync(exclusiveKey, targetIds, ct);
+
         public Task<bool> TryClaimRunItemAsync(Guid runItemId, DateTime now, DateTime staleBefore, CancellationToken ct) =>
             inner.TryClaimRunItemAsync(runItemId, now, staleBefore, ct);
 
