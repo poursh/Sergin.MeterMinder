@@ -100,6 +100,20 @@ public sealed class ActivityDirectoryTests(SerginWebApiFactory<Program> factory)
     }
 
     [Fact]
+    public async Task ARunWhoseRecordsWereAllSkipped_IsNotActivity_AndAMixedOneIs()
+    {
+        var user = new UserId(Guid.CreateVersion7());
+        Guid mixed = await SeedSettledRunAsync(user, succeeded: 1, skipped: 1);
+        await SeedSettledRunAsync(user, succeeded: 0, skipped: 2);
+
+        IReadOnlyList<ActivityItem> activity = await ListAsync(user);
+
+        ActivityItem listed = Assert.Single(activity);
+        Assert.Equal(mixed, listed.Ref.RunId);
+        Assert.Equal(1, listed.Skipped);
+    }
+
+    [Fact]
     public async Task ASkippedRun_IsNotActivity()
     {
         // Run now losing the overlap rule records a Skipped run: complete at once, nothing sent, so not a success to show.
@@ -355,6 +369,35 @@ public sealed class ActivityDirectoryTests(SerginWebApiFactory<Program> factory)
             run.Complete(failedWith is null ? items.Length : 0, failedWith is null ? 0 : items.Length, 0, DateTime.UtcNow);
         }
 
+        store.AddRun(run, items);
+        await store.SaveAsync(CancellationToken.None);
+
+        return run.Id;
+    }
+
+    /// <summary>A completed run started by hand: <paramref name="succeeded"/> items succeeded, <paramref name="skipped"/> skipped.</summary>
+    private async Task<Guid> SeedSettledRunAsync(UserId user, int succeeded, int skipped)
+    {
+        using IServiceScope scope = host.Services.CreateScope();
+        ITaskStore store = scope.ServiceProvider.GetRequiredService<ITaskStoreResolver>().For(Tst);
+        var definition = new TaskRunDefinition(null, TaskRunTrigger.Manual, user, tree.North, "root", "tst.probes.touch", "{}");
+        var run = TaskRun.Start(definition, succeeded + skipped, DateTime.UtcNow);
+        TaskRunItem[] items = [.. Enumerable.Range(0, succeeded + skipped)
+            .Select(_ => TaskRunItem.Create(run.Id, Guid.CreateVersion7(), DateTime.UtcNow))];
+
+        for (int index = 0; index < items.Length; index++)
+        {
+            if (index < succeeded)
+            {
+                items[index].MarkSucceeded(DateTime.UtcNow);
+            }
+            else
+            {
+                items[index].MarkSkipped("Tasks.AlreadyRunningOnRecord", "Skipped.", DateTime.UtcNow);
+            }
+        }
+
+        run.Complete(succeeded, 0, 0, DateTime.UtcNow, skipped);
         store.AddRun(run, items);
         await store.SaveAsync(CancellationToken.None);
 

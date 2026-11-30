@@ -180,15 +180,25 @@ public sealed class TaskRunsQueryTests(SerginWebApiFactory<Program> factory) : I
             new RunSeed(tree.North, TaskRunTrigger.Once, now.AddMinutes(-10)) { Skipped = true },
             TaskRunStatus.Skipped,
             RunOutcome.Skipped);
+        await SeedAsync(
+            new RunSeed(tree.North, TaskRunTrigger.Schedule, now.AddMinutes(-8)) { Items = 2, Settle = Settled(skipped: 2) },
+            TaskRunStatus.Completed,
+            RunOutcome.Skipped);
+        await SeedAsync(
+            new RunSeed(tree.North, TaskRunTrigger.Manual, now.AddMinutes(-5)) { Items = 2, Settle = Settled(succeeded: 1, skipped: 1) },
+            TaskRunStatus.Completed,
+            RunOutcome.Succeeded);
 
         ListQueryResponse<TaskRunsListItem> all = await ListAsync(manager, tree.North);
-        Assert.Equal(7, all.Total);
+        Assert.Equal(9, all.Total);
         Assert.All(all.Data, item =>
         {
             (TaskRunStatus status, RunOutcome expected) = seeded[item.Id];
             Assert.Equal(expected, item.Outcome);
-            Assert.Equal(RunOutcomes.Of(status, item.Unfinished, item.Succeeded, item.Failed, item.Cancelled), item.Outcome);
+            Assert.Equal(
+                RunOutcomes.Of(status, item.Unfinished, item.Succeeded, item.Failed, item.Cancelled, item.Skipped), item.Outcome);
         });
+        Assert.Equal([0, 0, 0, 0, 0, 0, 0, 1, 2], all.Data.Select(item => item.Skipped).Order());
 
         foreach (RunOutcome outcome in Enum.GetValues<RunOutcome>())
         {
@@ -488,7 +498,8 @@ public sealed class TaskRunsQueryTests(SerginWebApiFactory<Program> factory) : I
         Filtering.Create(
             $$"""[{"id":"{{id}}","value":["{{from.ToString("O", CultureInfo.InvariantCulture)}}","{{to.ToString("O", CultureInfo.InvariantCulture)}}"],"mode":"between"}]""");
 
-    private static Action<TaskRun, IReadOnlyList<TaskRunItem>> Settled(int succeeded = 0, int failed = 0, int cancelled = 0) =>
+    private static Action<TaskRun, IReadOnlyList<TaskRunItem>> Settled(
+        int succeeded = 0, int failed = 0, int cancelled = 0, int skipped = 0) =>
         (run, items) =>
         {
             DateTime at = DateTime.UtcNow;
@@ -509,7 +520,12 @@ public sealed class TaskRunsQueryTests(SerginWebApiFactory<Program> factory) : I
                 items[index++].MarkCancelled(at);
             }
 
-            run.Complete(succeeded, failed, cancelled, at);
+            for (int i = 0; i < skipped; i++)
+            {
+                items[index++].MarkSkipped("Tasks.AlreadyRunningOnRecord", "Skipped.", at);
+            }
+
+            run.Complete(succeeded, failed, cancelled, at, skipped);
         };
 
     private async Task<ErrorOr<T>> SendAsync<T>(IUserContext caller, Guid currentScope, IRequest<ErrorOr<T>> request)
