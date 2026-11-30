@@ -511,3 +511,6 @@ graphify-out/cache/*
 # TickerQ licence file, never committed (the Compose stack mounts it from docker-compose/.files/tickerq/)
 *.tqlicense
 docker-compose/.files/tickerq/
+
+# Licensed AMI standards (DLMS UA, IEC, IEEE...) and their text extracts, never committed
+docs/domain/ami/sources/
