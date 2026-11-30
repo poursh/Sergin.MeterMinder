@@ -31,6 +31,10 @@ using Sergin.SharedKernel.Presentation.Blazor.Tasks;
 using Sergin.Administration.UserAccess.Domain.Scopes;
 using Sergin.SharedKernel.Presentation.Blazor.TimeZones;
 
+using Sergin.SharedKernel.Presentation.Blazor.Aggregates.Views.Parts;
+using Sergin.SharedKernel.Presentation.Blazor.Tasks.Runs;
+using Sergin.SharedKernel.Presentation.Localizations;
+
 namespace Sergin.MeterMinder.IntegrationTests.All.Tasks;
 
 /// <summary>
@@ -578,6 +582,61 @@ public sealed partial class TaskUiTests(SerginWebApiFactory<Program> factory) : 
         Assert.Matches($@"<td>{probe}</td>\s*<td>Cancelled</td>", items);
         Assert.Matches($@"<td>{other}</td>\s*<td>Running · 40%</td>", items);
         Assert.DoesNotContain("Failed", items, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0, 0, "2 of 3 succeeded, 1 failed")]
+    [InlineData(1, 0, "2 of 3 succeeded, 1 failed, 1 cancelled")]
+    [InlineData(0, 4, "2 of 3 succeeded, 1 failed, 4 skipped")]
+    [InlineData(1, 4, "2 of 3 succeeded, 1 failed, 1 cancelled, 4 skipped")]
+    public async Task RunSummary_CountsCancelledAndSkippedRecords(int cancelled, int skipped, string expected)
+    {
+        await using AsyncServiceScope scope = host.Services.CreateAsyncScope();
+
+        string summary = TaskRunRows.Summary(
+            scope.ServiceProvider.GetRequiredService<IStringLocalizer>(),
+            scope.ServiceProvider.GetRequiredService<ICultureFormatter>(),
+            succeeded: 2,
+            total: 3,
+            failed: 1,
+            cancelled,
+            skipped);
+
+        Assert.Equal(expected, summary);
+    }
+
+    [Fact]
+    public async Task SkippedItem_ShowsItsStatus()
+    {
+        await using AsyncServiceScope scope = host.Services.CreateAsyncScope();
+        var item = new TaskRunItemListItem(
+            Guid.CreateVersion7(), TaskRunItemStatus.Skipped, 0, "Tasks.AlreadyRunningOnRecord", "Skipped.", DateTime.UtcNow, null);
+
+        string status = TaskUiFormat.ItemStatus(
+            scope.ServiceProvider.GetRequiredService<IStringLocalizer>(),
+            scope.ServiceProvider.GetRequiredService<ICultureFormatter>(),
+            item);
+
+        Assert.Equal("Skipped", status);
+    }
+
+    [Theory]
+    [InlineData(3, 1, "Started for 2 records. 1 skipped: already running.")]
+    [InlineData(3, 0, "Started for 3 records. It keeps running in the background.")]
+    public async Task StartedSnackbar_CountsSkippedRecords(int targets, int skipped, string expected)
+    {
+        await using AsyncServiceScope scope = OpenScope(Guid.CreateVersion7());
+        ISnackbar snackbar = scope.ServiceProvider.GetRequiredService<ISnackbar>();
+
+        GeneratedTaskStarts.Notify(
+            scope.ServiceProvider.GetRequiredService<ActivityPanelState>(),
+            snackbar,
+            scope.ServiceProvider.GetRequiredService<IStringLocalizer>(),
+            scope.ServiceProvider.GetRequiredService<ICultureFormatter>(),
+            targets,
+            skipped);
+
+        Assert.Equal(expected, Assert.Single(snackbar.ShownSnackbars).Message);
     }
 
     [GeneratedRegex(@"sergin-recent-run-cancel", RegexOptions.None, matchTimeoutMilliseconds: 1000)]

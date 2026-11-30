@@ -77,6 +77,30 @@ public sealed class TaskNotificationStoreTests(SerginWebApiFactory<Program> fact
     }
 
     [Fact]
+    public async Task Complete_RunWithSkippedRecords_CountsThem()
+    {
+        using IServiceScope scope = host.Services.CreateScope();
+        TasksDbContext context = scope.ServiceProvider.GetRequiredService<TasksDbContext>();
+        TaskRun run = await SeedAsync(
+            context,
+            TaskRunTrigger.Manual,
+            new UserId(Guid.CreateVersion7()),
+            [
+                (Guid.CreateVersion7(), "A", TaskRunItemStatus.Succeeded),
+                (Guid.CreateVersion7(), "B", TaskRunItemStatus.Succeeded),
+                (Guid.CreateVersion7(), "C", TaskRunItemStatus.Skipped),
+            ]);
+
+        await CompleteAsync(scope, run);
+
+        NotificationRaisedIntegrationEvent raised = await SingleRaisedAsync(context);
+
+        Assert.Equal("sys.task.succeeded-skipped", raised.Kind);
+        Assert.Contains(NotificationArgument.Data("Target", "3"), raised.Arguments);
+        Assert.Contains(NotificationArgument.Data("Skipped", "1"), raised.Arguments);
+    }
+
+    [Fact]
     public async Task Complete_CronSucceeded_WritesNoRow()
     {
         using IServiceScope scope = host.Services.CreateScope();
@@ -134,6 +158,9 @@ public sealed class TaskNotificationStoreTests(SerginWebApiFactory<Program> fact
                     break;
                 case TaskRunItemStatus.Failed:
                     item.MarkFailed("Probe.Failed", "boom", DateTime.UtcNow);
+                    break;
+                case TaskRunItemStatus.Skipped:
+                    item.MarkSkipped("Tasks.AlreadyRunningOnRecord", "Skipped.", DateTime.UtcNow);
                     break;
                 default:
                     break;

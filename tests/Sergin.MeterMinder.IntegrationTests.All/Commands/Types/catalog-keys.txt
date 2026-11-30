@@ -26,6 +26,7 @@ common.actions.reset
 common.actions.save
 common.actions.task-started
 common.actions.task-started-many
+common.actions.task-started-skipped
 common.bulk.deleted
 common.bulk.not-sent
 common.bulk.removed
@@ -260,6 +261,7 @@ common.tasks.activity.finished-failed
 common.tasks.activity.finished-partly
 common.tasks.activity.finished-partly-cancelled
 common.tasks.activity.finished-succeeded
+common.tasks.activity.finished-succeeded-skipped
 common.tasks.activity.not-cancelable
 common.tasks.activity.one-record
 common.tasks.activity.open-label
@@ -324,12 +326,16 @@ common.tasks.never
 common.tasks.next-run-unavailable
 common.tasks.not-scheduled
 common.tasks.notifications.cancelled-body
+common.tasks.notifications.cancelled-skipped-body
 common.tasks.notifications.cancelled-title
 common.tasks.notifications.failed-body
+common.tasks.notifications.failed-skipped-body
 common.tasks.notifications.failed-title
 common.tasks.notifications.partly-failed-body
+common.tasks.notifications.partly-failed-skipped-body
 common.tasks.notifications.partly-failed-title
 common.tasks.notifications.succeeded-body
+common.tasks.notifications.succeeded-skipped-body
 common.tasks.notifications.succeeded-title
 common.tasks.pause
 common.tasks.paused
@@ -353,6 +359,8 @@ common.tasks.run-list.no-runs
 common.tasks.run-list.records
 common.tasks.run-list.summary
 common.tasks.run-list.summary-with-cancelled
+common.tasks.run-list.summary-with-cancelled-and-skipped
+common.tasks.run-list.summary-with-skipped
 common.tasks.run-list.title
 common.tasks.run-list.trigger-manual
 common.tasks.run-list.trigger-once
@@ -378,6 +386,7 @@ common.tasks.runs.item-pending
 common.tasks.runs.item-progress
 common.tasks.runs.item-retrying
 common.tasks.runs.item-running
+common.tasks.runs.item-skipped
 common.tasks.runs.item-succeeded
 common.tasks.runs.items
 common.tasks.runs.last-outcome
