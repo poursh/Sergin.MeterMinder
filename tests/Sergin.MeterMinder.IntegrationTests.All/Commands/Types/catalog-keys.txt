@@ -299,6 +299,8 @@ common.tasks.empty
 common.tasks.empty-in-scope
 common.tasks.engine-off
 common.tasks.errors.already-running
+common.tasks.errors.already-running-on-record
+common.tasks.errors.already-running-on-records
 common.tasks.errors.collection-targets
 common.tasks.errors.command-changed
 common.tasks.errors.duplicate-targets
@@ -310,6 +312,7 @@ common.tasks.errors.no-targets
 common.tasks.errors.not-cancelable
 common.tasks.errors.not-schedulable
 common.tasks.errors.run-finished
+common.tasks.errors.skipped-already-running
 common.tasks.errors.target-refused
 common.tasks.errors.target-without-id
 common.tasks.errors.timed-out

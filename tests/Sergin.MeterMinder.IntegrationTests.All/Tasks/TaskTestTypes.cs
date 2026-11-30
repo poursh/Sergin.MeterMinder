@@ -215,6 +215,26 @@ internal sealed class FixedProbeCommandHandler(ProbeGate gate) : ICommandHandler
     }
 }
 
+/// <summary>A task that takes one unfinished run per probe.</summary>
+internal sealed record ExclusiveProbeCommand(ScheduleProbeId Id, string Note)
+    : ITaskCommand<ScheduleProbe, ScheduleProbeId>, ISelectable;
+
+internal sealed class ExclusiveProbeCommandConfiguration : ICommandConfiguration<ExclusiveProbeCommand>
+{
+    public void Configure(CommandConfigurationBuilder<ExclusiveProbeCommand> builder) =>
+        builder.RequirePermissions(ScheduleProbePermissions.Touch)
+            .Task(task => task.Schedulable().OnePerRecord().Name("tst.probes.exclusive"));
+}
+
+internal sealed class ExclusiveProbeCommandHandler : ICommandHandler<ExclusiveProbeCommand>
+{
+    /// <summary>The note that makes the handler refuse, so the item ends Failed.</summary>
+    public const string Fail = "fail";
+
+    public Task<ErrorOr<Success>> Handle(ExclusiveProbeCommand request, CancellationToken cancellationToken) =>
+        Task.FromResult<ErrorOr<Success>>(request.Note == Fail ? Error.Failure("Probe.Failed", "The probe failed.") : Result.Success);
+}
+
 internal sealed class SlowProbeCommandValidator : AbstractValidator<SlowProbeCommand>
 {
     public SlowProbeCommandValidator() => RuleFor(command => command.Note).NotEqual("invalid");
