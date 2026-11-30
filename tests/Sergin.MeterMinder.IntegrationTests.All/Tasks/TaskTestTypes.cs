@@ -548,6 +548,18 @@ internal sealed class DeclaredProbeCommandConfiguration : ICommandConfiguration<
             .Name("tst.probes.old"));
 }
 
+internal sealed class OnePerRecordProbeCommandConfiguration : ICommandConfiguration<DeclaredProbeCommand>
+{
+    public void Configure(CommandConfigurationBuilder<DeclaredProbeCommand> builder) =>
+        builder.Task(task => task.OnePerRecord());
+}
+
+internal sealed class OnePerRecordCollectionProbeCommandConfiguration : ICommandConfiguration<SyncProbesCommand>
+{
+    public void Configure(CommandConfigurationBuilder<SyncProbesCommand> builder) =>
+        builder.Task(task => task.OnePerRecord());
+}
+
 internal sealed class ZeroInactivityProbeCommandConfiguration : ICommandConfiguration<DeclaredProbeCommand>
 {
     public void Configure(CommandConfigurationBuilder<DeclaredProbeCommand> builder) =>
