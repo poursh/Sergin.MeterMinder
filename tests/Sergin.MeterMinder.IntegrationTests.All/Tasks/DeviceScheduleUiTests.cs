@@ -1,6 +1,11 @@
 using System.Net;
+using ErrorOr;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.ReadProfile;
+using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
+using Sergin.SharedKernel.Application.Tasks.Commands;
 using Sergin.Administration.UserAccess.Domain.Scopes;
 using Sergin.MeterMinder.DeviceManagement.Application.Configurations.Devices;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
@@ -84,6 +89,29 @@ public sealed class DeviceScheduleUiTests(SerginWebApiFactory<Program> factory)
         Assert.Contains("Scheduled tasks", html, StringComparison.Ordinal);
         Assert.DoesNotContain("Read profile", html, StringComparison.Ordinal);
         Assert.DoesNotContain("Schedule…", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReadProfile_OnABusyDevice_IsRefused()
+    {
+        Guid device = await CreateDeviceAsync();
+
+        // An engine that runs nothing on its own, so the first read stays unfinished.
+        await using WebApplicationFactory<Program> host = factory.WithWebHostBuilder(builder => builder.ConfigureServices(
+            services => services.Replace(ServiceDescriptor.Singleton<ITaskEngine>(new FakeTaskEngine()))));
+        using IServiceScope scope = host.Services.CreateScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        var read = new ReadDeviceProfileCommand(new DeviceIntenralId(device));
+
+        ErrorOr<TaskRunStartedResponse> first = await dispatcher.StartTaskAsync(read, [new TaskTarget(device)]);
+        Assert.False(first.IsError, first.IsError ? first.FirstError.Code : string.Empty);
+
+        ErrorOr<TaskRunStartedResponse> second = await dispatcher.StartTaskAsync(read, [new TaskTarget(device)]);
+
+        Assert.Equal("Tasks.AlreadyRunningOnRecord", second.FirstError.Code);
+
+        // Leave nothing unfinished behind in the shared database.
+        await dispatcher.SendAsync(new CancelTaskRunCommand(first.Value.Run.Schema, first.Value.Run.RunId));
     }
 
     private async Task<Guid> CreateDeviceAsync()

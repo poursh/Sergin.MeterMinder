@@ -239,6 +239,43 @@ public sealed partial class AppBarPanelRenderingTests(SerginWebApiFactory<Progra
     }
 
     [Fact]
+    public async Task ARunFinishingWithSkippedRecords_SaysHowManyWereSkipped()
+    {
+        (Guid run, IReadOnlyList<Guid> items) = await SeedThreeItemRunAsync(caller.Id);
+
+        await RenderAsync(caller, async (indicator, _, snackbar) =>
+        {
+            await indicator.StartAsync();
+
+            using (IServiceScope scope = host.Services.CreateScope())
+            {
+                TasksDbContext context = scope.ServiceProvider.GetRequiredService<TasksDbContext>();
+                foreach (TaskRunItem item in await context.TaskRunItems.Where(found => found.RunId == run).ToListAsync())
+                {
+                    if (item.Id == items[2])
+                    {
+                        item.MarkSkipped("Tasks.AlreadyRunningOnRecord", "Skipped.", DateTime.UtcNow);
+                    }
+                    else
+                    {
+                        item.MarkSucceeded(DateTime.UtcNow);
+                    }
+                }
+
+                TaskRun saved = await context.TaskRuns.SingleAsync(found => found.Id == run);
+                saved.Complete(2, 0, 0, DateTime.UtcNow, skipped: 1);
+                await context.SaveChangesAsync();
+            }
+
+            await indicator.ReloadAsync();
+
+            Assert.Equal(
+                $"{Command} finished for 2 of 3 records; 1 skipped: already running.",
+                Assert.Single(snackbar.ShownSnackbars).Message);
+        });
+    }
+
+    [Fact]
     public async Task ABurstOfReloads_IsSingleFlight_AnOlderReadNeverOverwritesANewerOne_AndTheRunIsAnnouncedOnce()
     {
         Guid running = await SeedRunAsync(caller.Id, label: "P-1");

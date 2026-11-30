@@ -276,6 +276,12 @@ namespace Sergin.MeterMinder.DeviceManagement.Infrastructure.Data.Migrations
                         .HasColumnType("ltree")
                         .HasColumnName("scope_path");
 
+                    b.Property<int>("SkippedCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("skipped");
+
                     b.Property<DateTime>("StartedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("started_at_utc");
@@ -354,6 +360,10 @@ namespace Sergin.MeterMinder.DeviceManagement.Infrastructure.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("error_description");
 
+                    b.Property<string>("ExclusiveKey")
+                        .HasColumnType("text")
+                        .HasColumnName("exclusive_key");
+
                     b.Property<DateTime>("LastActivityAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_activity_at_utc");
@@ -388,6 +398,11 @@ namespace Sergin.MeterMinder.DeviceManagement.Infrastructure.Data.Migrations
 
                     b.HasIndex("RunId")
                         .HasDatabaseName("ix_task_run_items_run_id");
+
+                    b.HasIndex("ExclusiveKey", "TargetId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_task_run_items_exclusive_unfinished")
+                        .HasFilter("exclusive_key IS NOT NULL AND status IN ('Pending', 'Running', 'Retrying')");
 
                     b.HasIndex("Status", "LastActivityAtUtc")
                         .HasDatabaseName("ix_task_run_items_unfinished_last_activity")

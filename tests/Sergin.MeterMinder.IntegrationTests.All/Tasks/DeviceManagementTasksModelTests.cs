@@ -111,6 +111,24 @@ public sealed class DeviceManagementTasksModelTests(SerginWebApiFactory<Program>
     }
 
     [Fact]
+    public void DmModel_CarriesTheExclusiveIndex_AndTheSkippedCount()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        IModel model = Assert.IsAssignableFrom<DbContext>(scope.ServiceProvider.GetRequiredService<IDeviceManagementDbContext>()).GetService<IDesignTimeModel>().Model;
+        IEntityType items = model.FindEntityType(typeof(TaskRunItem))!;
+
+        IIndex exclusive = Assert.Single(items.GetIndexes(), index => index.GetDatabaseName() == "ix_task_run_items_exclusive_unfinished");
+        Assert.True(exclusive.IsUnique);
+        Assert.Equal(["exclusive_key", "target_id"], [.. exclusive.Properties.Select(property => property.GetColumnName())]);
+        Assert.Equal("exclusive_key IS NOT NULL AND status IN ('Pending', 'Running', 'Retrying')", exclusive.GetFilter());
+
+        IProperty skipped = model.FindEntityType(typeof(TaskRun))!.FindProperty(nameof(TaskRun.SkippedCount))!;
+        Assert.Equal("skipped", skipped.GetColumnName(StoreObjectIdentifier.Table("task_runs", "dm")));
+        Assert.Equal("integer", skipped.GetColumnType());
+        Assert.Equal(0, skipped.GetDefaultValue());
+    }
+
+    [Fact]
     public void DmContext_IsATasksContext()
     {
         using IServiceScope scope = factory.Services.CreateScope();

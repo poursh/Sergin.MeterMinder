@@ -21,6 +21,16 @@ public sealed class TaskNotificationRuleTests
     public void KindFor_FollowsTheTable(TaskRunTrigger trigger, RunOutcome outcome, string? expected) =>
         Assert.Equal(expected, TaskNotifications.KindFor(trigger, outcome)?.Name);
 
+    [Theory]
+    [InlineData(TaskRunTrigger.Manual, RunOutcome.Succeeded, "sys.task.succeeded-skipped")]
+    [InlineData(TaskRunTrigger.Manual, RunOutcome.Cancelled, "sys.task.cancelled-skipped")]
+    [InlineData(TaskRunTrigger.Once, RunOutcome.PartlyFailed, "sys.task.partly-failed-skipped")]
+    [InlineData(TaskRunTrigger.Schedule, RunOutcome.Failed, "sys.task.failed-skipped")]
+    [InlineData(TaskRunTrigger.Schedule, RunOutcome.Succeeded, null)]
+    [InlineData(TaskRunTrigger.Manual, RunOutcome.Skipped, null)]
+    public void KindFor_WithSkippedRecords_NamesTheKindThatCountsThem(TaskRunTrigger trigger, RunOutcome outcome, string? expected) =>
+        Assert.Equal(expected, TaskNotifications.KindFor(trigger, outcome, skipped: 1)?.Name);
+
     [Fact]
     public void AllTaskKinds_AreNormal() =>
         Assert.All(TaskNotifications.Kinds, kind => Assert.Equal(NotificationImportance.Normal, kind.Importance));

@@ -77,6 +77,27 @@ public sealed class TaskDeclarationTests(SerginWebApiFactory<Program> factory)
     }
 
     [Fact]
+    public void OnePerRecord_IsOffByDefault()
+    {
+        Assert.False(Registry(typeof(UnconfiguredProbeCommand)).For(typeof(UnconfiguredProbeCommand)).Task!.OnePerRecord);
+        Assert.False(Registry(typeof(DeclaredProbeCommandConfiguration)).For(typeof(DeclaredProbeCommand)).Task!.OnePerRecord);
+    }
+
+    [Fact]
+    public void OnePerRecord_IsDeclared() =>
+        Assert.True(Registry(typeof(OnePerRecordProbeCommandConfiguration)).For(typeof(DeclaredProbeCommand)).Task!.OnePerRecord);
+
+    [Fact]
+    public void OnePerRecord_OnACollectionTask_IsRefused()
+    {
+        string message = Refusal(typeof(OnePerRecordCollectionProbeCommandConfiguration));
+
+        Assert.Contains(typeof(OnePerRecordCollectionProbeCommandConfiguration).FullName!, message, StringComparison.Ordinal);
+        Assert.Contains(typeof(SyncProbesCommand).FullName!, message, StringComparison.Ordinal);
+        Assert.Contains("OnePerRecord", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void NonTask_HasNoTaskSettings() =>
         Assert.Null(factory.Services.GetRequiredService<CommandConfigurationRegistry>().For(typeof(UpdateDeviceCommand)).Task);
 }
