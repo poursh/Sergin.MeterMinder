@@ -248,6 +248,34 @@ public sealed class TaskQueryTests(SerginWebApiFactory<Program> factory) : IAsyn
     }
 
     [Fact]
+    public async Task RunReads_CountSkippedRecords()
+    {
+        ScheduleProbe probe = await CreateProbeAsync(tree.Feeder1);
+        TaskSchedule task = await CreateTaskAsync(tree.North, TouchName, probe);
+
+        using (IServiceScope scope = host.Services.CreateScope())
+        {
+            ITaskStore store = scope.ServiceProvider.GetRequiredService<ITaskStoreResolver>().For(Schema);
+            var definition = new TaskRunDefinition(
+                task.Id, TaskRunTrigger.Schedule, manager.Id, tree.North, "root", TouchName, task.Arguments);
+            var run = TaskRun.Start(definition, 1, DateTime.UtcNow);
+            var item = TaskRunItem.Create(run.Id, probe.Id.Value, DateTime.UtcNow);
+            item.MarkSkipped("Tasks.AlreadyRunningOnRecord", "Skipped.", DateTime.UtcNow);
+            run.Complete(0, 0, 0, DateTime.UtcNow, skipped: 1);
+            store.AddRun(run, [item]);
+            await store.SaveAsync(CancellationToken.None);
+        }
+
+        TaskRunListItem ofSchedule = Assert.Single((await SendAsync(
+            manager, tree.North, new GetTaskScheduleRunsQuery(Schema, task.Id, Paggination.Create(10, 1)))).Value.Data);
+        TaskRunListItem ofTarget = Assert.Single(
+            (await SendAsync(manager, tree.North, new GetRecentRunsForTargetQuery(Schema, probe.Id.Value, 10))).Value);
+
+        Assert.Equal(1, ofSchedule.Skipped);
+        Assert.Equal(1, ofTarget.Skipped);
+    }
+
+    [Fact]
     public async Task RecentRuns_ForTarget_ListEveryTrigger_AndHideADeletedSchedulesRuns()
     {
         ScheduleProbe probe = await CreateProbeAsync(tree.Feeder1);
