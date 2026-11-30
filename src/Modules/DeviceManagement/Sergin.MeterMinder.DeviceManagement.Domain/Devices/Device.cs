@@ -30,11 +30,11 @@ public class Device : AggregateRoot<DeviceIntenralId>
     }
 }
 
-public sealed record DeviceIntenralId(Guid Value);
+public sealed record DeviceIntenralId(Guid Value) : IValueObject<Guid>;
 
 // MaxLength: the one number CreateDeviceCommandValidator and UpdateDeviceCommandValidator both
 // read, so the limit is never repeated as a literal.
-public sealed record DeviceId(string Value)
+public sealed record DeviceId(string Value) : IValueObject<string>
 {
     public const int MaxLength = 100;
 }

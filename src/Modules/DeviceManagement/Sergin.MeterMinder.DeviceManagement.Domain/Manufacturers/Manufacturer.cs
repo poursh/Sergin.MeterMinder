@@ -104,16 +104,16 @@ public class Manufacturer : AggregateRoot<ManufacturerId>
         nameof(DeviceModel.Name), "'Name' is already in use.", ErrorText.Of(ManufacturerErrorKeys.ModelNameInUse));
 }
 
-public sealed record ManufacturerId(Guid Value);
+public sealed record ManufacturerId(Guid Value) : IValueObject<Guid>;
 
 // MaxLength: read by CreateManufacturerCommandValidator. The columns are unbounded text today, so these
 // are the only limits; widen here and the validator follows.
-public sealed record ManufacturerName(string Value)
+public sealed record ManufacturerName(string Value) : IValueObject<string>
 {
     public const int MaxLength = 200;
 }
 
-public sealed record ManufacturerAddress(string Value)
+public sealed record ManufacturerAddress(string Value) : IValueObject<string>
 {
     public const int MaxLength = 500;
 }
