@@ -9,5 +9,7 @@ internal sealed class ReadDeviceProfileCommandConfiguration : ICommandConfigurat
         builder.RequirePermissions(DevicePermissions.ReadProfile)
             .Task(task => task
                 .InactivityTimeout(TimeSpan.FromMinutes(2))
-                .Schedulable());
+                .Schedulable()
+                // One read at a time talks to a meter.
+                .OnePerRecord());
 }
