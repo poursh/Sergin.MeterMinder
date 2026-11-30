@@ -31,11 +31,11 @@ public class DeviceModel : Entity<DeviceModelInternalId>
     internal void Rename(DeviceModelName name) => Name = name;
 }
 
-public sealed record DeviceModelInternalId(Guid Value);
+public sealed record DeviceModelInternalId(Guid Value) : IValueObject<Guid>;
 
 // MaxLength: the one number AddDeviceModelCommandValidator and the generated form's length limit both
 // read, so the limit is never repeated as a literal.
-public sealed record DeviceModelName(string Value)
+public sealed record DeviceModelName(string Value) : IValueObject<string>
 {
     public const int MaxLength = 200;
 }
