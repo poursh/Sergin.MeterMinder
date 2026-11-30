@@ -9,7 +9,7 @@ internal sealed class ReadDeviceProfileCommandHandler(IDeviceRepository reposito
     : ICommandHandler<ReadDeviceProfileCommand>
 {
     /// <summary>One simulated step of the read; the read takes <see cref="StepProgress"/>'s length of them.</summary>
-    internal static readonly TimeSpan SimulatedStepDuration = TimeSpan.FromSeconds(1);
+    internal static readonly TimeSpan SimulatedStepDuration = TimeSpan.FromSeconds(7);
 
     /// <summary>The progress reported after each step, in percent.</summary>
     private static readonly int[] StepProgress = [33, 66, 100];
