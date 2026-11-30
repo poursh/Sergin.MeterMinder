@@ -51,7 +51,10 @@ public sealed class ShellSlotRenderingTests(SerginWebApiFactory<Program> factory
 
         Assert.DoesNotContain(AppBarMarker, html, StringComparison.Ordinal);
         Assert.DoesNotContain(BannerMarker, html, StringComparison.Ordinal);
-        Assert.Equal([typeof(NotificationBell)], catalog.AppBarComponents);
+        Assert.Empty(catalog.AppBarComponents);
+        SerginAppBarPanelSection inbox = Assert.Single(catalog.AppBarPanelSections);
+        Assert.Equal(typeof(NotificationPanelWatcher), inbox.Watcher);
+        Assert.True(inbox.RecordsFinishedRuns);
         Assert.Equal([typeof(NotificationBanner)], catalog.PageBannerComponents);
     }
 
@@ -68,6 +71,60 @@ public sealed class ShellSlotRenderingTests(SerginWebApiFactory<Program> factory
         Assert.Contains(nameof(SlotModule), error.Message, StringComparison.Ordinal);
         Assert.Contains(typeof(string).FullName!, error.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Catalog_SortsSectionsByOrder_ThenModuleOrder()
+    {
+        SlotModule a = new([], [], [Section(200, "A"), Section(100, "A")], "A");
+        SlotModule b = new([], [], [Section(100, "B")], "B");
+
+        SerginUiModuleCatalog catalog = new([a, b]);
+
+        Assert.Equal([(100, "A"), (100, "B"), (200, "A")], catalog.AppBarPanelSections.Select(s => (s.Order, s.Icon)));
+    }
+
+    [Fact]
+    public void Catalog_RecordsFinishedRuns_IsTrueWhenAnySectionSetsIt()
+    {
+        Assert.False(new SerginUiModuleCatalog([new SlotModule([], [], [Section(100, "A")])]).RecordsFinishedRuns);
+        Assert.True(new SerginUiModuleCatalog([new SlotModule([], [], [Section(100, "A"), Section(110, "A") with { RecordsFinishedRuns = true }])]).RecordsFinishedRuns);
+    }
+
+    [Theory]
+    [InlineData("Watcher")]
+    [InlineData("Body")]
+    [InlineData("Actions")]
+    public void Catalog_RefusesABadPanelSectionType(string member)
+    {
+        SerginAppBarPanelSection good = Section(100, "A");
+        SerginAppBarPanelSection bad = member switch
+        {
+            "Watcher" => good with { Watcher = typeof(string) },
+            "Body" => good with { Body = typeof(string) },
+            _ => good with { Actions = typeof(string) },
+        };
+        SlotModule module = new([], [], [bad]);
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => new SerginUiModuleCatalog([module]));
+
+        Assert.Contains($"Module {module.Name} lists System.String in AppBarPanelSections.{member}", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WithAppBarPanelSections_ReplacesOnlyTheSections()
+    {
+        SerginUiModuleCatalog catalog = new([new SlotModule([typeof(AppBarProbe)], [], [Section(100, "A")])]);
+        SerginAppBarPanelSection[] replacement = [Section(5, "Z")];
+
+        SerginUiModuleCatalog replaced = catalog.WithAppBarPanelSections(replacement);
+
+        Assert.Equal(catalog.NavSections, replaced.NavSections);
+        Assert.Equal(catalog.AppBarComponents, replaced.AppBarComponents);
+        Assert.Equal(replacement, replaced.AppBarPanelSections);
+    }
+
+    private static SerginAppBarPanelSection Section(int order, string icon)
+        => new(TestText.Of("Probe"), icon, order, typeof(ProbeWatcher), typeof(ProbeBody), typeof(ProbeActions));
 
     private async Task<string> GetAsync(SlotModule probe)
     {
@@ -92,11 +149,21 @@ public sealed class ShellSlotRenderingTests(SerginWebApiFactory<Program> factory
         protected override void BuildRenderTree(RenderTreeBuilder builder) => builder.AddMarkupContent(0, $"<div>{BannerMarker}</div>");
     }
 
-    private sealed class SlotModule(IReadOnlyCollection<Type> appBar, IReadOnlyCollection<Type> banners) : ISerginWebUiModule
+    private sealed class ProbeWatcher : ComponentBase;
+
+    private sealed class ProbeBody : ComponentBase;
+
+    private sealed class ProbeActions : ComponentBase;
+
+    private sealed class SlotModule(
+        IReadOnlyCollection<Type> appBar,
+        IReadOnlyCollection<Type> banners,
+        IReadOnlyCollection<SerginAppBarPanelSection>? sections = null,
+        string? name = null) : ISerginWebUiModule
     {
         private static Assembly NoComponents => typeof(SerginNavItem).Assembly;
 
-        public string Name => nameof(SlotModule);
+        public string Name => name ?? nameof(SlotModule);
 
         public string Schema => "slot";
 
@@ -115,6 +182,8 @@ public sealed class ShellSlotRenderingTests(SerginWebApiFactory<Program> factory
         public IReadOnlyCollection<Type> AppBarComponents => appBar;
 
         public IReadOnlyCollection<Type> PageBannerComponents => banners;
+
+        public IReadOnlyCollection<SerginAppBarPanelSection> AppBarPanelSections => sections ?? [];
 
         public void AddServices(IServiceCollection services, IConfigurationSection configuration)
         {

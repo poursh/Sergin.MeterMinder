@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using MediatR;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
@@ -22,22 +23,32 @@ using Sergin.SharedKernel.Domain;
 using Sergin.SharedKernel.Domain.Tasks;
 using Sergin.SharedKernel.Domain.Users;
 using Sergin.SharedKernel.IntegrationTests;
+using Sergin.SharedKernel.Modules;
 using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
+using Sergin.SharedKernel.Presentation.Blazor.Layout;
+using Sergin.SharedKernel.Presentation.Blazor.Modules;
 using Sergin.SharedKernel.Presentation.Blazor.Tasks;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Shell;
 
 /// <summary>
-/// The app bar's activity indicator. It is not prerendered: it loads after the circuit's first render. The test drives
-/// that first-render start by hand (<c>StartAsync</c>), in process, since the shell tests have no interactive renderer;
-/// what the popover looks like in a browser is the headless walk's. It never breaks the shell: a failed load and an
-/// anonymous viewer render nothing, and a closing circuit stops listening and polling.
+/// The app bar panel: the user's background runs and the sections modules add. It is not prerendered: it loads after the
+/// circuit's first render. The test drives that first-render start by hand (<c>StartAsync</c>), in process, since the
+/// shell tests have no interactive renderer; what the modal looks like in a browser is the headless walk's. It never breaks
+/// the shell: a failed load and an anonymous viewer render nothing, and a closing circuit stops listening and polling.
+/// The host's catalog carries no section, so every case but the section ones pins the no-section mode; those replace the
+/// catalog's sections with the test-only probe section.
 /// </summary>
 [Collection(nameof(IntegrationTestCollection))]
-public sealed class ActivityIndicatorRenderingTests(SerginWebApiFactory<Program> factory) : IAsyncLifetime
+public sealed partial class AppBarPanelRenderingTests(SerginWebApiFactory<Program> factory) : IAsyncLifetime
 {
-    private const string Marker = "sergin-activity";
+    private const string Marker = "sergin-app-bar-panel";
     private const string Command = "tst.probes.touch";
+    private const string CountClass = "sergin-app-bar-panel-count";
+    private const string AttentionClass = "sergin-app-bar-panel-attention";
+
+    private static readonly SerginAppBarPanelSection probe =
+        new(TestText.Of("Probe"), "probe-icon", 100, typeof(ProbeWatcher), typeof(ProbeBody), typeof(ProbeActions));
 
     private WebApplicationFactory<Program> host = default!;
     private TestCaller caller = default!;
@@ -49,6 +60,8 @@ public sealed class ActivityIndicatorRenderingTests(SerginWebApiFactory<Program>
             {
                 services.Replace(ServiceDescriptor.Singleton<ITaskEngine>(new FakeTaskEngine()));
                 services.AddSingleton<IndicatorFaults>();
+                var catalog = (SerginUiModuleCatalog)services.Last(descriptor => descriptor.ServiceType == typeof(SerginUiModuleCatalog)).ImplementationInstance!;
+                services.Replace(ServiceDescriptor.Singleton(catalog.WithAppBarPanelSections([])));
                 ServiceDescriptor registered = services.Last(descriptor => descriptor.ServiceType == typeof(ISerginDispatcher));
                 services.Replace(ServiceDescriptor.Scoped<ISerginDispatcher>(provider => new FaultyDispatcher(
                     (ISerginDispatcher)ActivatorUtilities.CreateInstance(provider, registered.ImplementationType!),
@@ -83,12 +96,13 @@ public sealed class ActivityIndicatorRenderingTests(SerginWebApiFactory<Program>
             Assert.Contains(Marker, html(), StringComparison.Ordinal);
             Assert.Contains("aria-label=\"Activity, 0 running\"", html(), StringComparison.Ordinal);
             Assert.DoesNotContain("mud-badge ", html(), StringComparison.Ordinal);
+            Assert.DoesNotContain(CountClass, html(), StringComparison.Ordinal);
             Assert.False(indicator.IsPolling);
         });
     }
 
     [Fact]
-    public async Task WithOneRunningRun_TheBadgeDotShows_AndItPolls()
+    public async Task WithOneRunningRun_TheRunningDotShows_AndItPolls()
     {
         await SeedRunAsync(caller.Id, label: "P-1");
 
@@ -97,7 +111,8 @@ public sealed class ActivityIndicatorRenderingTests(SerginWebApiFactory<Program>
             await indicator.StartAsync();
 
             Assert.Contains("aria-label=\"Activity, 1 running\"", html(), StringComparison.Ordinal);
-            Assert.Contains("mud-badge-dot", html(), StringComparison.Ordinal);
+            Assert.Contains(CountClass, html(), StringComparison.Ordinal);
+            Assert.DoesNotContain(AttentionClass, html(), StringComparison.Ordinal);
             Assert.True(indicator.IsPolling);
             Assert.True(indicator.IsSubscribed);
         });
@@ -265,7 +280,7 @@ public sealed class ActivityIndicatorRenderingTests(SerginWebApiFactory<Program>
 
                 // Settled: no read out and no notifier-driven reload waiting for its interval, so none is left to come back
                 // late with the older answer. Bounded: the trailing reload is due within a second.
-                for (int attempt = 0; attempt < 50 && (!indicator.IsIdle || html().Contains("mud-badge ", StringComparison.Ordinal)); attempt++)
+                for (int attempt = 0; attempt < 50 && (!indicator.IsIdle || html().Contains(CountClass, StringComparison.Ordinal)); attempt++)
                 {
                     await Task.Delay(100);
                 }
@@ -407,7 +422,7 @@ public sealed class ActivityIndicatorRenderingTests(SerginWebApiFactory<Program>
             int readsBefore = faults.Reads;
 
             await indicator.CancelAsync(new TaskRunRef("tst", run));
-            await SettleAsync(indicator, () => faults.Reads > readsBefore && !html().Contains("mud-badge ", StringComparison.Ordinal));
+            await SettleAsync(indicator, () => faults.Reads > readsBefore && !html().Contains(CountClass, StringComparison.Ordinal));
 
             Assert.Equal(1, faults.Cancels);
             Assert.True(faults.Reads > readsBefore);
@@ -594,8 +609,260 @@ public sealed class ActivityIndicatorRenderingTests(SerginWebApiFactory<Program>
         });
     }
 
+    [Fact]
+    public async Task NoSection_ShowsFinishedAndClear()
+    {
+        await CompleteAsync(await SeedRunAsync(caller.Id, label: "P-1"));
+
+        await RenderAsync(caller, async (indicator, html) =>
+        {
+            await indicator.StartAsync();
+            await indicator.ToggleAsync();
+
+            Assert.Contains("Finished in the last 24 hours", await ModalAsync(html), StringComparison.Ordinal);
+            Assert.Contains(">Clear<", await ModalAsync(html), StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task ASectionThatRecordsFinishedRuns_HidesFinishedAndClear()
+    {
+        await CompleteAsync(await SeedRunAsync(caller.Id, label: "P-1"));
+
+        await RenderWithSectionsAsync([probe with { RecordsFinishedRuns = true }], caller, async (panel, html, _) =>
+        {
+            await panel.StartAsync();
+            await panel.ToggleAsync();
+
+            Assert.Contains("probe-body", await ModalAsync(html), StringComparison.Ordinal);
+            Assert.DoesNotContain("Finished in the last 24 hours", await ModalAsync(html), StringComparison.Ordinal);
+            Assert.DoesNotContain(">Clear<", await ModalAsync(html), StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task ASectionReport_DrivesTheDotAndTheLabel()
+    {
+        await RenderWithSectionsAsync([probe], caller, async (panel, html, _) =>
+        {
+            await panel.StartAsync();
+            Assert.DoesNotContain(AttentionClass, html(), StringComparison.Ordinal);
+
+            await ProbeSignal.ReportAsync(attention: true, "Probe, 2 waiting");
+
+            Assert.Contains(AttentionClass, html(), StringComparison.Ordinal);
+            Assert.Contains("aria-label=\"Probe, 2 waiting\"", html(), StringComparison.Ordinal);
+
+            await SeedRunAsync(caller.Id, label: "P-1");
+            await panel.ReloadAsync();
+
+            Assert.Contains("aria-label=\"Activity, 1 running; Probe, 2 waiting\"", html(), StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task ASectionHide_RemovesItsBody_AndKeepsThePanel()
+    {
+        await RenderWithSectionsAsync([probe], caller, async (panel, html, _) =>
+        {
+            await panel.StartAsync();
+            await panel.ToggleAsync();
+            await ProbeSignal.ReportAsync(attention: true, "Probe, 2 waiting");
+            Assert.Contains("probe-body", await ModalAsync(html), StringComparison.Ordinal);
+
+            await ProbeSignal.HideAsync();
+
+            Assert.DoesNotContain("probe-body", await ModalAsync(html), StringComparison.Ordinal);
+            Assert.DoesNotContain(AttentionClass, html(), StringComparison.Ordinal);
+            Assert.Contains(Marker, html(), StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task ASectionHide_ThatHidesThePanel_ClosesTheModal()
+    {
+        await RenderWithSectionsAsync([probe], caller, async (panel, html, services) =>
+        {
+            services.GetRequiredService<IndicatorFaults>().FailActivity = true;
+            await panel.StartAsync();
+            await ProbeSignal.ReportAsync(attention: true, "Probe, 2 waiting");
+            await panel.ToggleAsync();
+            Assert.True(panel.IsOpen);
+
+            await ProbeSignal.HideAsync();
+
+            Assert.DoesNotContain(Marker, html(), StringComparison.Ordinal);
+            Assert.False(panel.IsOpen);
+
+            // The next report shows the button again, with the modal still closed: it never opens unasked.
+            await ProbeSignal.ReportAsync(attention: true, "Probe, 2 waiting");
+
+            Assert.Contains("aria-expanded=\"false\"", html(), StringComparison.Ordinal);
+            Assert.False(panel.IsOpen);
+        });
+    }
+
+    [Fact]
+    public async Task HeadingsShow_OnlyWithTwoOrMoreBlocks()
+    {
+        await RenderWithSectionsAsync([probe], caller, async (panel, html, _) =>
+        {
+            await panel.StartAsync();
+            await panel.ToggleAsync();
+
+            Assert.Contains("probe-body", await ModalAsync(html), StringComparison.Ordinal);
+            Assert.False(HasOverline(await ModalAsync(html), "Probe"));
+            Assert.False(HasOverline(await ModalAsync(html), "Running"));
+
+            await SeedRunAsync(caller.Id, label: "P-1");
+            await panel.ReloadAsync();
+
+            Assert.True(HasOverline(await ModalAsync(html), "Running"));
+            Assert.True(HasOverline(await ModalAsync(html), "Probe"));
+        });
+    }
+
+    [Fact]
+    public async Task TheBodyAndActions_RenderOnlyWhileOpen()
+    {
+        await RenderWithSectionsAsync([probe], caller, async (panel, html, _) =>
+        {
+            await panel.StartAsync();
+
+            Assert.Contains(Marker, html(), StringComparison.Ordinal);
+            Assert.DoesNotContain("probe-body", await ModalAsync(html), StringComparison.Ordinal);
+            Assert.DoesNotContain("probe-actions", await ModalAsync(html), StringComparison.Ordinal);
+
+            await panel.ToggleAsync();
+
+            Assert.Contains("probe-body", await ModalAsync(html), StringComparison.Ordinal);
+            Assert.Contains("probe-actions", await ModalAsync(html), StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task ASectionReport_ShowsTheButton_EvenWhenTheActivityReadFails()
+    {
+        await RenderWithSectionsAsync([probe], caller, async (panel, html, services) =>
+        {
+            services.GetRequiredService<IndicatorFaults>().FailActivity = true;
+            await panel.StartAsync();
+            Assert.DoesNotContain(Marker, html(), StringComparison.Ordinal);
+
+            await ProbeSignal.ReportAsync(attention: true, "Probe, 2 waiting");
+
+            Assert.Contains(Marker, html(), StringComparison.Ordinal);
+            Assert.Contains("aria-label=\"Probe, 2 waiting\"", html(), StringComparison.Ordinal);
+            Assert.DoesNotContain(CountClass, html(), StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task AllSectionsHidden_AndNothingRunning_ShowsNothingRunning()
+    {
+        await RenderWithSectionsAsync([probe], caller, async (panel, html, _) =>
+        {
+            await panel.StartAsync();
+            await panel.ToggleAsync();
+
+            await ProbeSignal.HideAsync();
+
+            Assert.DoesNotContain("probe-body", await ModalAsync(html), StringComparison.Ordinal);
+            Assert.Contains("Nothing is running.", await ModalAsync(html), StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task AnAnonymousViewer_GetsNoButton_EvenWhenASectionReports()
+    {
+        await RenderWithSectionsAsync([probe], ClaimsPrincipalUserContext.Anonymous, async (panel, html, _) =>
+        {
+            await panel.StartAsync();
+
+            await ProbeSignal.ReportAsync(attention: true, "Probe, 2 waiting");
+
+            Assert.DoesNotContain(Marker, html(), StringComparison.Ordinal);
+            Assert.False(panel.IsSubscribed);
+        });
+    }
+
+    [Fact]
+    public async Task AHiddenSection_GivesBackTheActivityIconAndTitle()
+    {
+        await RenderWithSectionsAsync([probe], caller, async (panel, html, _) =>
+        {
+            await panel.StartAsync();
+            await ProbeSignal.ReportAsync(attention: true, "Probe, 2 waiting");
+            Assert.Matches(IconButtonWithProbeIcon(), html());
+
+            await ProbeSignal.HideAsync();
+
+            Assert.DoesNotMatch(IconButtonWithProbeIcon(), html());
+            Assert.Contains("aria-label=\"Activity\"", html(), StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public async Task TheButtonIcon_IsTheFirstSections()
+    {
+        await RenderWithSectionsAsync([probe], caller, async (panel, html, _) =>
+        {
+            await panel.StartAsync();
+
+            Assert.Matches(IconButtonWithProbeIcon(), html());
+        });
+    }
+
+    [Fact]
+    public async Task PanelStateOpen_OpensThePanel()
+    {
+        await RenderWithServicesAsync(host, caller, async (panel, html, services) =>
+        {
+            await panel.StartAsync();
+            Assert.False(panel.IsOpen);
+            Assert.DoesNotContain("Nothing is running.", await ModalAsync(html), StringComparison.Ordinal);
+
+            await services.GetRequiredService<ActivityPanelState>().OpenAsync();
+
+            Assert.True(panel.IsOpen);
+            Assert.Contains("aria-expanded=\"true\"", html(), StringComparison.Ordinal);
+            Assert.Contains("Nothing is running.", await ModalAsync(html), StringComparison.Ordinal);
+        });
+    }
+
+    // The modal's body and action row as the panel's dialog holds them, rendered by ModalView in the same scope (an inline
+    // MudDialog shows itself only after a browser render, which the in-process renderer never gives).
+    private static async Task<string> ModalAsync(Func<string> html)
+    {
+        await ModalView.RefreshAsync();
+        string all = html();
+
+        return all[(all.IndexOf(ModalView.Start, StringComparison.Ordinal) + ModalView.Start.Length)..];
+    }
+
+    // A block heading: MudText's overline typography holding exactly the text.
+    private static bool HasOverline(string html, string text) =>
+        Regex.IsMatch(html, $"mud-typography-overline[^>]*>{Regex.Escape(text)}<", RegexOptions.None, TimeSpan.FromSeconds(1));
+
+    [GeneratedRegex("<button[^>]*mud-icon-button[^>]*>(?:(?!</button>).)*probe-icon", RegexOptions.Singleline, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex IconButtonWithProbeIcon();
+
+    // Renders the panel on a host whose catalog holds the given sections instead of none.
+    private async Task RenderWithSectionsAsync(
+        IReadOnlyList<SerginAppBarPanelSection> sections, IUserContext user, Func<SerginAppBarPanel, Func<string>, IServiceProvider, Task> act)
+    {
+        await using WebApplicationFactory<Program> withSections = host.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+        {
+            var catalog = (SerginUiModuleCatalog)services.Last(descriptor => descriptor.ServiceType == typeof(SerginUiModuleCatalog)).ImplementationInstance!;
+            services.Replace(ServiceDescriptor.Singleton(catalog.WithAppBarPanelSections(sections)));
+        }));
+
+        ProbeSignal.Watcher = null;
+        await RenderWithServicesAsync(withSections, user, act);
+    }
+
     // Waits, bounded, for a condition and for the indicator to settle: no read out and no notifier-driven reload waiting.
-    private static async Task SettleAsync(SerginActivityIndicator indicator, Func<bool> condition)
+    private static async Task SettleAsync(SerginAppBarPanel indicator, Func<bool> condition)
     {
         for (int attempt = 0; attempt < 50 && (!condition() || !indicator.IsIdle); attempt++)
         {
@@ -605,21 +872,21 @@ public sealed class ActivityIndicatorRenderingTests(SerginWebApiFactory<Program>
         Assert.True(indicator.IsIdle);
     }
 
-    private Task RenderAsync(IUserContext user, Func<SerginActivityIndicator, Func<string>, Task> act) =>
+    private Task RenderAsync(IUserContext user, Func<SerginAppBarPanel, Func<string>, Task> act) =>
         RenderAsync(host, user, (indicator, html, _) => act(indicator, html));
 
-    private static Task RenderAsync(WebApplicationFactory<Program> on, IUserContext user, Func<SerginActivityIndicator, Func<string>, Task> act) =>
+    private static Task RenderAsync(WebApplicationFactory<Program> on, IUserContext user, Func<SerginAppBarPanel, Func<string>, Task> act) =>
         RenderAsync(on, user, (indicator, html, _) => act(indicator, html));
 
-    private Task RenderAsync(IUserContext user, Func<SerginActivityIndicator, Func<string>, ISnackbar, Task> act) =>
+    private Task RenderAsync(IUserContext user, Func<SerginAppBarPanel, Func<string>, ISnackbar, Task> act) =>
         RenderAsync(host, user, act);
 
     private static Task RenderAsync(
-        WebApplicationFactory<Program> on, IUserContext user, Func<SerginActivityIndicator, Func<string>, ISnackbar, Task> act) =>
+        WebApplicationFactory<Program> on, IUserContext user, Func<SerginAppBarPanel, Func<string>, ISnackbar, Task> act) =>
         RenderWithServicesAsync(on, user, (indicator, html, services) => act(indicator, html, services.GetRequiredService<ISnackbar>()));
 
     private static async Task RenderWithServicesAsync(
-        WebApplicationFactory<Program> on, IUserContext user, Func<SerginActivityIndicator, Func<string>, IServiceProvider, Task> act)
+        WebApplicationFactory<Program> on, IUserContext user, Func<SerginAppBarPanel, Func<string>, IServiceProvider, Task> act)
     {
         await using AsyncServiceScope scope = on.Services.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<UserContextAccessor>().Current = user;
@@ -629,11 +896,11 @@ public sealed class ActivityIndicatorRenderingTests(SerginWebApiFactory<Program>
 
         await renderer.Dispatcher.InvokeAsync(async () =>
         {
-            IndicatorHost.Indicator = null;
-            HtmlRootComponent root = await renderer.RenderComponentAsync<IndicatorHost>();
+            PanelHost.Indicator = null;
+            HtmlRootComponent root = await renderer.RenderComponentAsync<PanelHost>();
             string Html() => WebUtility.HtmlDecode(root.ToHtmlString());
 
-            await act(IndicatorHost.Indicator!, Html, scope.ServiceProvider);
+            await act(PanelHost.Indicator!, Html, scope.ServiceProvider);
         });
     }
 
@@ -790,18 +1057,83 @@ public sealed class ActivityIndicatorRenderingTests(SerginWebApiFactory<Program>
             inner.SendVersionedAsync(request, expected, cancellationToken);
     }
 
-    /// <summary>The popover provider the indicator renders into, and a handle on the indicator.</summary>
-    private sealed class IndicatorHost : ComponentBase
+    /// <summary>The popover and dialog providers the panel renders into, and a handle on the panel.</summary>
+    private sealed class PanelHost : ComponentBase
     {
-        public static SerginActivityIndicator? Indicator { get; set; }
+        public static SerginAppBarPanel? Indicator { get; set; }
 
         protected override void BuildRenderTree(RenderTreeBuilder builder)
         {
             builder.OpenComponent<MudPopoverProvider>(0);
             builder.CloseComponent();
-            builder.OpenComponent<SerginActivityIndicator>(1);
-            builder.AddComponentReferenceCapture(2, instance => Indicator = (SerginActivityIndicator)instance);
+            builder.OpenComponent<MudDialogProvider>(1);
             builder.CloseComponent();
+            builder.OpenComponent<SerginAppBarPanel>(2);
+            builder.AddComponentReferenceCapture(3, instance => Indicator = (SerginAppBarPanel)instance);
+            builder.CloseComponent();
+            builder.OpenComponent<ModalView>(4);
+            builder.CloseComponent();
+        }
+    }
+
+    /// <summary>Renders the panel's <c>ModalContent</c> and <c>ModalActions</c> after a marker, when told to refresh.</summary>
+    private sealed class ModalView : ComponentBase
+    {
+        public const string Start = "<!--test-modal-->";
+
+        private static ModalView? current;
+
+        public static Task RefreshAsync() => current?.InvokeAsync(current.StateHasChanged) ?? Task.CompletedTask;
+
+        protected override void OnInitialized() => current = this;
+
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            builder.AddMarkupContent(0, Start);
+            builder.AddContent(1, PanelHost.Indicator?.ModalContent);
+            builder.AddContent(2, PanelHost.Indicator?.ModalActions);
+        }
+    }
+
+    /// <summary>The probe section's watcher: renders nothing and reports through its panel context when told to.</summary>
+    private sealed class ProbeWatcher : ComponentBase
+    {
+        [CascadingParameter]
+        public SerginAppBarPanelSectionContext? Panel { get; set; }
+
+        protected override void OnInitialized() => ProbeSignal.Watcher = this;
+    }
+
+    /// <summary>What a test tells the probe watcher to report, through the context the panel cascaded to it.</summary>
+    private static class ProbeSignal
+    {
+        public static ProbeWatcher? Watcher { get; set; }
+
+        private static SerginAppBarPanelSectionContext Panel =>
+            Watcher?.Panel ?? throw new InvalidOperationException("The probe watcher was not rendered with a panel context.");
+
+        public static Task ReportAsync(bool attention, string? label) => Panel.ReportAsync(attention, label);
+
+        public static Task HideAsync() => Panel.HideAsync();
+    }
+
+    private sealed class ProbeBody : ComponentBase
+    {
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            builder.OpenElement(0, "span");
+            builder.AddContent(1, "probe-body");
+            builder.CloseElement();
+        }
+    }
+
+    private sealed class ProbeActions : ComponentBase
+    {
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            builder.OpenElement(0, "span");
+            builder.AddContent(1, "probe-actions");
+            builder.CloseElement();
         }
     }
 }

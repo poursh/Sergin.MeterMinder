@@ -430,8 +430,6 @@ FROM (VALUES
  ('fa','common.tasks.runs.skipped','ردشده','Skipped'),
  ('fa','common.tasks.runs.started','آغاز','Started'),
  ('fa','common.tasks.runs.status','وضعیت','Status'),
- ('fa','common.tasks.runs.summary','{Status}: {Succeeded} از {Total} موفق، {Failed} ناموفق','{Status}: {Succeeded} of {Total} succeeded, {Failed} failed'),
- ('fa','common.tasks.runs.summary-with-cancelled','{Status}: {Succeeded} از {Total} موفق، {Failed} ناموفق، {Cancelled} لغوشده','{Status}: {Succeeded} of {Total} succeeded, {Failed} failed, {Cancelled} cancelled'),
  ('fa','common.tasks.runs.target','رکورد','Record'),
  ('fa','common.tasks.runs.title','اجراها · {Command}','Runs · {Command}'),
  ('fa','common.tasks.runs.trigger','آغازگر','Trigger'),
