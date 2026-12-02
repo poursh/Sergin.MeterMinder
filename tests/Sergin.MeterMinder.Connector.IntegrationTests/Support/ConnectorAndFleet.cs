@@ -15,6 +15,7 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
 {
     private readonly Dictionary<string, string?> connectorSettings;
     private readonly List<IHost> fleets = [];
+    private readonly List<Dictionary<string, string?>> fleetSettings = [];
     private readonly string directory = Directory.CreateTempSubdirectory("connector-").FullName;
     private IHost connector;
 
@@ -53,8 +54,7 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
 
     public async Task AddFleetAsync(int count, uint firstSerial = 10_000_001, string authenticationKeyHex = TestKeys.AuthenticationKeyHex, string stateName = "state")
     {
-        HostApplicationBuilder builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        var settings = new Dictionary<string, string?>
         {
             ["Simulator:ConnectorHost"] = "127.0.0.1",
             ["Simulator:ConnectorPort"] = Port.ToString(CultureInfo.InvariantCulture),
@@ -66,12 +66,20 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
             ["Simulator:Security:MasterKey"] = TestKeys.MasterKeyHex,
             ["Simulator:Meters:Count"] = count.ToString(CultureInfo.InvariantCulture),
             ["Simulator:Meters:FirstSerial"] = firstSerial.ToString(CultureInfo.InvariantCulture),
-        });
-        builder.Services.AddDeviceSimulator(builder.Configuration.GetSection("Simulator"));
+        };
 
-        IHost fleet = builder.Build();
+        IHost fleet = BuildFleet(settings);
         await fleet.StartAsync();
         fleets.Add(fleet);
+        fleetSettings.Add(settings);
+    }
+
+    private static IHost BuildFleet(Dictionary<string, string?> settings)
+    {
+        HostApplicationBuilder builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
+        builder.Configuration.AddInMemoryCollection(settings);
+        builder.Services.AddDeviceSimulator(builder.Configuration.GetSection("Simulator"));
+        return builder.Build();
     }
 
     /// <summary>Polls until <paramref name="condition"/> holds; fails the test when it never does.</summary>
@@ -97,12 +105,15 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         await connector.StartAsync();
     }
 
+    /// <summary>Stops every fleet (saving its state) and starts a new one from the same settings and state file.</summary>
     public async Task RestartFleetsAsync()
     {
-        foreach (IHost fleet in fleets)
+        for (int i = 0; i < fleets.Count; i++)
         {
-            await fleet.StopAsync();
-            await fleet.StartAsync();
+            await fleets[i].StopAsync();
+            fleets[i].Dispose();
+            fleets[i] = BuildFleet(fleetSettings[i]);
+            await fleets[i].StartAsync();
         }
     }
 
