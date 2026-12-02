@@ -34,6 +34,7 @@
   </Folder>
   <Folder Name="/src/Hosts/">
     <Project Path="src/Hosts/Sergin.MeterMinder.Hosts.All/Sergin.MeterMinder.Hosts.All.csproj" />
+    <Project Path="src/Hosts/Sergin.MeterMinder.Hosts.Connector/Sergin.MeterMinder.Hosts.Connector.csproj" />
   </Folder>
   <Folder Name="/src/Modules/" />
   <Folder Name="/src/Modules/Administration/" />
