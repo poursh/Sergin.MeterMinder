@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "Sergin.MeterMinder.DeviceSimulator": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "Development"
+      }
+    }
+  }
+}

@@ -514,3 +514,6 @@ docker-compose/.files/tickerq/
 
 # Licensed AMI standards (DLMS UA, IEC, IEEE...) and their text extracts, never committed
 docs/domain/ami/sources/
+
+# Device simulator state (frame counters per simulated meter)
+simulator-state.json*
