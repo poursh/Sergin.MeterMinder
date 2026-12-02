@@ -25,11 +25,12 @@
     <File Path=".claude/skills/add-module/SKILL.md" />
   </Folder>
   <Folder Name="/src/" />
-  <Folder Name="/src/Dlms/">
-    <Project Path="src/Dlms/Sergin.Dlms.Cosem/Sergin.Dlms.Cosem.csproj" />
-    <Project Path="src/Dlms/Sergin.Dlms.Server/Sergin.Dlms.Server.csproj" />
-    <Project Path="src/Dlms/Sergin.Dlms.Tests/Sergin.Dlms.Tests.csproj" />
-    <Project Path="src/Dlms/Sergin.Dlms/Sergin.Dlms.csproj" />
+  <Folder Name="/src/Libraries/" />
+  <Folder Name="/src/Libraries/Dlms/">
+    <Project Path="src/Libraries/Dlms/Sergin.Dlms.Cosem/Sergin.Dlms.Cosem.csproj" />
+    <Project Path="src/Libraries/Dlms/Sergin.Dlms.Server/Sergin.Dlms.Server.csproj" />
+    <Project Path="src/Libraries/Dlms/Sergin.Dlms.Tests/Sergin.Dlms.Tests.csproj" />
+    <Project Path="src/Libraries/Dlms/Sergin.Dlms/Sergin.Dlms.csproj" />
   </Folder>
   <Folder Name="/src/Hosts/">
     <Project Path="src/Hosts/Sergin.MeterMinder.Hosts.All/Sergin.MeterMinder.Hosts.All.csproj" />
