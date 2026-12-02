@@ -10,3 +10,6 @@
 [submodule "src/Modules/Administration/Notifications"]
 	path = src/Modules/Administration/Notifications
 	url = https://github.com/poursh/Sergin.Administration.Notifications.git
+[submodule "src/Dlms"]
+	path = src/Dlms
+	url = https://github.com/poursh/Sergin.Dlms.git
