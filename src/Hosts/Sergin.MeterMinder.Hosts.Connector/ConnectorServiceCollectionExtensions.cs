@@ -1,8 +1,11 @@
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Sergin.Dlms.Server;
 using Sergin.Dlms.Server.Hosting.DependencyInjection;
 using Sergin.Dlms.Server.Hosting.DlmsService.DependencyInjection;
+using Sergin.Dlms.Server.Hosting.DlmsService.Interfaces;
 using Sergin.MeterMinder.Hosts.Connector.Identification;
+using Sergin.MeterMinder.Hosts.Connector.Reading;
 
 namespace Sergin.MeterMinder.Hosts.Connector;
 
@@ -29,6 +32,10 @@ public static class ConnectorServiceCollectionExtensions
                     Port = options.Port,
                     ReceiveTimeout = (int)TimeSpan.FromSeconds(options.ReceiveTimeoutSeconds).TotalMilliseconds,
                 }));
+
+        builder.Services.TryAddSingleton(TimeProvider.System);
+        builder.Services.AddSingleton<OnlineMeters>();
+        builder.Services.AddSingleton<IDeviceConnectedHandler, FirstContactReader>();
 
         return builder;
     }
