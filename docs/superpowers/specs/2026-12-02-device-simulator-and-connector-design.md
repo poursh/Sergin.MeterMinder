@@ -26,7 +26,7 @@ Reference documents (not in the repo): FAHAM FID2 Package 1 Interoperability Spe
 - Load profile and billing profile reads (selective access).
 - Alarm push, event logs and the alarm register.
 - Tariff programming, disconnect and limiter control, firmware upgrade, M-Bus sub-meters.
-- SMS, and the Public, Reading, Pre-established and CIP clients.
+- SMS, and the Reading, Pre-established and CIP clients. The Public client is in, read-only and limited to two objects; see "Added after code review".
 - Reconnect storms and fleets above 100 meters.
 - Any link between the Connector and `Sergin.MeterMinder.Hosts.All`: no gRPC API, no DeviceManagement wiring, no UI. That is the next piece of work.
 
@@ -141,6 +141,18 @@ It does not reference any Sergin module, has no database, and is not composed in
 - **Integration test** (new project `tests/Sergin.MeterMinder.Connector.IntegrationTests`, no Docker): start the Connector and the simulator in-process on loopback with 5 meters; assert all 5 are identified by their logical device name and all three values are read and decoded. Add a case where a meter's keys are wrong: the Connector logs the failure and stays up.
 - **Load check** (manual, documented in the Connector's README): 100 meters, all identified and read within 60 seconds of the last one dialling in, zero rejected frames, all 100 connections still open after 30 minutes.
 - **Restart check:** restart the simulator; every meter reconnects and is read again with no frame-counter rejections.
+
+## Added after code review (2026-12-02)
+
+Reading `Sergin.Dlms` while writing the plan surfaced two things the design has to carry:
+
+- **The simulator answers the Public client (SAP 16), with no security, for two objects only:** the logical device name and the receive frame counter `0-0:43.1.0.255`. `Sergin.Dlms`'s HLS-GMAC client reads that counter through the Public client before each association so its own counter starts above the meter's (FID2 §17.4.3). Without it, a Connector restart would start from 1 and the meter would reject every message as a replay.
+- **`ClientConnection` needs to keep an early frame.** It starts reading the socket as soon as it is constructed, and a frame that arrives while nobody waits is raised as an event and otherwise lost. A meter pushes immediately after connecting, so the identifier provider could miss the push. `Sergin.Dlms` gains a way to wait for that first frame (in the same Sergin.Dlms PR as the post-registration hook).
+
+Two simplifications, made at the same time:
+
+- The Connector identifies a meter from the **first** push on a new connection, installation or connectivity. Both carry the logical device name first.
+- The simulator's configuration takes a generated range of meters only, not an explicit list. Meters differ in load by a seeded ±10% around `LoadWatts`; a meter's load does not change over time.
 
 ## Calls left to the builder
 
