@@ -25,6 +25,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\tools\Sergin.MeterMinder.DeviceSimulator\Sergin.MeterMinder.DeviceSimulator.csproj" />
     <ProjectReference Include="..\..\src\Hosts\Sergin.MeterMinder.Hosts.Connector\Sergin.MeterMinder.Hosts.Connector.csproj" />
+    <ProjectReference Include="..\..\src\SharedKernel\Sergin.SharedKernel.Hosts.Worker\Sergin.SharedKernel.Hosts.Worker.csproj" />
     <ProjectReference Include="..\..\src\Libraries\Dlms\Sergin.Dlms.Server\Sergin.Dlms.Server.csproj" />
   </ItemGroup>
 
