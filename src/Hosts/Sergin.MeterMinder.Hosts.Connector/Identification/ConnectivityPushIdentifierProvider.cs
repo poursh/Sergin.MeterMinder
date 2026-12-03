@@ -1,7 +1,6 @@
 using System.Text;
 using System.Xml.Linq;
 using Microsoft.Extensions.Options;
-using Sergin.Dlms;
 using Sergin.Dlms.Cosem;
 using Sergin.Dlms.Protocols.Wrapper;
 using Sergin.Dlms.Server.Connections;
@@ -16,6 +15,7 @@ namespace Sergin.MeterMinder.Hosts.Connector.Identification;
 /// </summary>
 internal sealed partial class ConnectivityPushIdentifierProvider(
     IOptions<ConnectorOptions> options,
+    PushCounters counters,
     ILogger<ConnectivityPushIdentifierProvider> logger) : IDeviceIdentifierProvider
 {
     private const int LogicalDeviceNameLength = 16;
@@ -26,7 +26,8 @@ internal sealed partial class ConnectivityPushIdentifierProvider(
 
         ConnectorOptions settings = options.Value;
         DateTimeOffset deadline = DateTimeOffset.UtcNow.AddSeconds(settings.IdentificationTimeoutSeconds);
-        GcmCipheringSettings ciphering = Ciphering(settings);
+        byte[] encryptionKey = Convert.FromHexString(settings.EncryptionKey);
+        byte[] authenticationKey = Convert.FromHexString(settings.AuthenticationKey);
 
         try
         {
@@ -40,7 +41,12 @@ internal sealed partial class ConnectivityPushIdentifierProvider(
 
                 foreach (byte[] frame in WrapperFrame.Split(await connection.WaitForFrameAsync(remaining)))
                 {
-                    Push push = ReadPush(frame, ciphering);
+                    Push push = ReadPush(frame, encryptionKey, authenticationKey);
+                    if (!counters.TryAccept(push.LogicalDeviceName, push.InvocationCounter))
+                    {
+                        return Result.Error<string>($"A push for '{push.LogicalDeviceName}' repeats invocation counter {push.InvocationCounter}: refused as a replay.");
+                    }
+
                     if (push.IsConnectivity)
                     {
                         return Result.Success(push.LogicalDeviceName);
@@ -62,19 +68,14 @@ internal sealed partial class ConnectivityPushIdentifierProvider(
         }
     }
 
-    private static GcmCipheringSettings Ciphering(ConnectorOptions settings) => new()
-    {
-        Security = Security.AuthenticationEncryption,
-        SecuritySuite = SecuritySuite.Suite0,
-        EncryptionKey = Convert.FromHexString(settings.EncryptionKey),
-        AuthenticationKey = Convert.FromHexString(settings.AuthenticationKey),
-        HesSystemTitle = Encoding.ASCII.GetBytes(settings.ClientSystemTitle),
-    };
-
     /// <summary>The push body is the logical device name, then (connectivity only) the IP address.</summary>
-    private static Push ReadPush(byte[] frame, GcmCipheringSettings ciphering)
+    private static Push ReadPush(byte[] frame, byte[] encryptionKey, byte[] authenticationKey)
     {
-        var pdu = XElement.Parse(new WrapperMessage(frame, ciphering).XmlPdu);
+        // Opened and verified here: the Gurux-based deciphering in Sergin.Dlms does not check the tag.
+        AuthenticPush authentic = PushAuthenticator.Open(frame, encryptionKey, authenticationKey);
+        byte[] plain = WrapperFrame.Build((ushort)((frame[2] << 8) | frame[3]), (ushort)((frame[4] << 8) | frame[5]), authentic.Apdu);
+
+        var pdu = XElement.Parse(new WrapperMessage(plain).XmlPdu);
         if (pdu.Name.LocalName != "DataNotification")
         {
             throw new InvalidDataException($"Expected a Data-Notification, received {pdu.Name.LocalName}.");
@@ -91,10 +92,15 @@ internal sealed partial class ConnectivityPushIdentifierProvider(
             throw new InvalidDataException($"'{name}' is not a {LogicalDeviceNameLength}-character logical device name.");
         }
 
-        return new Push(name, IsConnectivity: elements >= 2);
+        if (!PushAuthenticator.TitleMatchesName(authentic.SystemTitle, name))
+        {
+            throw new InvalidDataException($"The push names '{name}' but was sent under system title {Convert.ToHexString(authentic.SystemTitle)}.");
+        }
+
+        return new Push(name, authentic.InvocationCounter, IsConnectivity: elements >= 2);
     }
 
-    private sealed record Push(string LogicalDeviceName, bool IsConnectivity);
+    private sealed record Push(string LogicalDeviceName, uint InvocationCounter, bool IsConnectivity);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Meter {LogicalDeviceName} sent its installation push.")]
     private static partial void LogInstallationPush(ILogger logger, string logicalDeviceName);

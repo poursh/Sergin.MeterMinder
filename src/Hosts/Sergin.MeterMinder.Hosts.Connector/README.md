@@ -2,7 +2,7 @@
 
 The Connector is the listener that FAHAM FID2 meters dial into. For each meter that connects it:
 
-1. waits for the connectivity push (a Data-Notification carrying the logical device name and the IP address) and takes the logical device name as the meter's identity; an installation push sent before it on a meter's first run is logged and skipped;
+1. waits for the connectivity push, verified as described under Known limitations, (a Data-Notification carrying the logical device name and the IP address) and takes the logical device name as the meter's identity; an installation push sent before it on a meter's first run is logged and skipped;
 2. logs in as the management client (wrapper, client SAP 1, HLS-GMAC, security suite 0, policy 3), first reading the meter's receive frame counter through the public client so its own counter starts above it;
 3. reads the clock (`0-0:1.0.0.255`), device ID 1 (`0-0:96.1.0.255`) and active energy import (`1-0:1.8.0.255`), releases the association and logs the values;
 4. keeps the TCP connection open and counts the meter as online (`connector.meters.online` gauge, meter `Sergin.MeterMinder.Connector`).
@@ -61,7 +61,7 @@ Run both with `dotnet run` as above (simulator `Meters:Count=100`, `StartupSprea
 
 ## Known limitations
 
-- Deciphering the connectivity push does not verify its authentication tag (Sergin.Dlms deciphers through Gurux's translator). A push made with the wrong authentication key is accepted at identification; the association that follows refuses it, so nothing is read.
+- Identification trusts a push only after verifying its AES-GCM tag (`PushAuthenticator`; Sergin.Dlms' Gurux-based deciphering does not check it), matching its system title against the logical device name, and refusing a push counter it has already seen for that meter. The counters are in memory, so the first push after a Connector restart is accepted on its tag alone.
 - After each read, Sergin.Dlms logs `Release request is not completed by device.`: its HLS-GMAC `Release` does not accept the RLRE the Gurux-based simulator returns. The association is closed either way and the reads are unaffected; whether a real meter's RLRE passes is not yet known.
 - One key set for every meter. Per-meter keys will be looked up by the system title in the push's general-glo-ciphering header.
 - Alarm push, profile reads and every write are out of this version.

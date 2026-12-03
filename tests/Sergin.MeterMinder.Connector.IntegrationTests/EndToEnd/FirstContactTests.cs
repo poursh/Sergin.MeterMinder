@@ -26,21 +26,33 @@ public class FirstContactTests
         Assert.Empty(system.OnlineMeters.Failures);
     }
 
-    // Deciphering a push does not verify its authentication tag, so a meter with the wrong authentication key is
-    // identified and then refused by the association it cannot complete. Its connection is kept.
+    // The push is authenticated, so a meter with the wrong authentication key is refused at identification.
     [Fact]
-    public async Task MeterWithWrongAuthenticationKey_FailsAtTheRead_AndOthersAreRead()
+    public async Task MeterWithWrongAuthenticationKey_IsRefusedAtIdentification_AndOthersAreRead()
     {
         await using ConnectorAndFleet system = await ConnectorAndFleet.StartConnectorAsync();
         await system.AddFleetAsync(4);
         await system.AddFleetAsync(1, firstSerial: 20_000_001, authenticationKeyHex: TestKeys.OtherKeyHex, stateName: "wrong");
 
-        await system.WaitForAsync(online => online.LastReadings.Count == 4 && online.Failures.Count == 1, wait);
+        await system.WaitForAsync(online => online.LastReadings.Count == 4, wait);
+        await Task.Delay(TimeSpan.FromSeconds(2));
 
-        MeterFailure failure = Assert.Single(system.OnlineMeters.Failures);
-        Assert.EndsWith("20000001", failure.LogicalDeviceName, StringComparison.Ordinal);
-        Assert.Equal("associate-and-read", failure.Step);
-        Assert.Equal(5, system.OnlineMeters.OnlineCount);
+        Assert.Equal(4, system.OnlineMeters.OnlineCount);
+        Assert.Empty(system.OnlineMeters.Failures);
+        Assert.DoesNotContain(system.OnlineMeters.LastReadings, r => r.LogicalDeviceName.EndsWith("20000001", StringComparison.Ordinal));
+    }
+
+    // A meter that hangs up is no longer online.
+    [Fact]
+    public async Task DisconnectedMeters_AreNoLongerOnline()
+    {
+        await using ConnectorAndFleet system = await ConnectorAndFleet.StartConnectorAsync();
+        await system.AddFleetAsync(2);
+        await system.WaitForAsync(online => online.OnlineCount == 2 && online.LastReadings.Count == 2, wait);
+
+        await system.StopFleetsAsync();
+
+        await system.WaitForAsync(online => online.OnlineCount == 0, TimeSpan.FromSeconds(5));
     }
 
     // Review Focus 1: on a first run the installation and connectivity pushes leave together.

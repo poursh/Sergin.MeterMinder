@@ -105,6 +105,14 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         await connector.StartAsync();
     }
 
+    public async Task StopFleetsAsync()
+    {
+        foreach (IHost fleet in fleets)
+        {
+            await fleet.StopAsync();
+        }
+    }
+
     /// <summary>Stops every fleet (saving its state) and starts a new one from the same settings and state file.</summary>
     public async Task RestartFleetsAsync()
     {

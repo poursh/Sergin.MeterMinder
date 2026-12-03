@@ -17,7 +17,7 @@ namespace Sergin.MeterMinder.Hosts.Connector.Reading;
 /// then release. The connection stays open either way.
 /// </summary>
 internal sealed partial class FirstContactReader(
-    IDeviceContextProvider contexts,
+    IDeviceConfigurationProvider configurations,
     OnlineMeters online,
     TimeProvider time,
     ILogger<FirstContactReader> logger) : IDeviceConnectedHandler
@@ -40,14 +40,10 @@ internal sealed partial class FirstContactReader(
 
         try
         {
-            Result<DeviceContext> context = await contexts.Get(id);
-            if (!context.IsSuccessfull)
-            {
-                Fail(id, context.ErrorReason.ErrorMessage);
-                return;
-            }
-
-            using DeviceContext device = context.Data;
+            // On the connection this handler was given, never one looked up by name: a meter that redials during
+            // its first read would otherwise get two associations on one socket.
+            DeviceConfiguration configuration = await configurations.GetConfig(id);
+            using var device = new DeviceContext(configuration, connection, logger);
             Result<ResponseResult[]> result = await device.SendRequestAsync(reads, cancellationToken);
             if (!result.IsSuccessfull)
             {

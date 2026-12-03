@@ -31,10 +31,12 @@ public static class ConnectorServiceCollectionExtensions
                     Name = "meters",
                     Port = options.Port,
                     ReceiveTimeout = (int)TimeSpan.FromSeconds(options.ReceiveTimeoutSeconds).TotalMilliseconds,
+                    IsUnsolicitedFrame = ConnectorFrames.IsPush,
                 }));
 
         builder.Services.TryAddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<OnlineMeters>();
+        builder.Services.AddSingleton<PushCounters>();
         builder.Services.AddSingleton<IDeviceConnectedHandler, FirstContactReader>();
 
         return builder;

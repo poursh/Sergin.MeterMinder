@@ -48,8 +48,8 @@ public sealed class IdentificationTests : IDisposable
         IdentificationTimeoutSeconds = identificationTimeoutSeconds,
     };
 
-    private static ConnectivityPushIdentifierProvider Provider(ConnectorOptions options)
-        => new(Microsoft.Extensions.Options.Options.Create(options), NullLogger<ConnectivityPushIdentifierProvider>.Instance);
+    private static ConnectivityPushIdentifierProvider Provider(ConnectorOptions options, PushCounters? counters = null)
+        => new(Microsoft.Extensions.Options.Options.Create(options), counters ?? new PushCounters(), NullLogger<ConnectivityPushIdentifierProvider>.Instance);
 
     private async Task<ClientConnection> AcceptAsync()
     {
@@ -98,6 +98,31 @@ public sealed class IdentificationTests : IDisposable
         Result<string> result = await Provider(Options()).GetDeviceIdentifier(connection);
 
         Assert.False(result.IsSuccessfull);
+    }
+
+    // A captured push sent again from another socket must not take over the meter.
+    [Fact]
+    public async Task Identifier_RefusesAReplayedPush()
+    {
+        var server = new SimulatedMeterServer(identity, MeterState.CreateNew(identity.Serial, 1000, TimeProvider.System), new MeterSecurity(TestKeys.AuthenticationKey, TestKeys.EncryptionKey, TestKeys.MasterKey), TimeProvider.System);
+        byte[] captured = server.ConnectivityPushMessages().Single();
+        var counters = new PushCounters();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+        using var genuine = new TcpClient();
+        await genuine.ConnectAsync(IPAddress.Loopback, port, stop.Token);
+        ClientConnection first = await AcceptAsync();
+        await genuine.GetStream().WriteAsync(captured, stop.Token);
+        Result<string> accepted = await Provider(Options(), counters).GetDeviceIdentifier(first);
+
+        using var replay = new TcpClient();
+        await replay.ConnectAsync(IPAddress.Loopback, port, stop.Token);
+        ClientConnection second = await AcceptAsync();
+        await replay.GetStream().WriteAsync(captured, stop.Token);
+        Result<string> replayed = await Provider(Options(), counters).GetDeviceIdentifier(second);
+
+        Assert.True(accepted.IsSuccessfull, accepted.ErrorReason?.ErrorMessage);
+        Assert.False(replayed.IsSuccessfull);
     }
 
     [Fact]
