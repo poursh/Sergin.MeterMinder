@@ -2,6 +2,7 @@ global using ErrorOr;
 global using Sergin.SharedKernel.Domain;
 global using Sergin.SharedKernel.Application;
 global using Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate;
+global using Sergin.MeterMinder.Connector.Domain.MeterProfiles;
 global using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.Create;
 global using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.Delete;
 global using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.GetAudit;

@@ -466,6 +466,7 @@ connector.connection-settings.delete-many-title
 connector.connection-settings.delete-title
 connector.connection-settings.edit-title
 connector.connection-settings.errors.client-system-title-format
+connector.connection-settings.errors.in-use
 connector.connection-settings.fields.client-sap.hint
 connector.connection-settings.fields.client-sap.label
 connector.connection-settings.fields.client-system-title.hint

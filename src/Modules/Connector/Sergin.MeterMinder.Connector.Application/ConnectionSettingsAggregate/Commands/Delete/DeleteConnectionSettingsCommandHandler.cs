@@ -2,8 +2,7 @@ using Sergin.SharedKernel.Application.Commands;
 
 namespace Sergin.MeterMinder.Connector.Application.ConnectionSettingsAggregate.Commands.Delete;
 
-// Remove is a soft delete (SoftDeleteInterceptor). A record still used by a meter profile is refused by the validator
-// once profiles exist.
+// Remove is a soft delete (SoftDeleteInterceptor). A record still used by a live meter profile is refused by the validator.
 internal sealed class DeleteConnectionSettingsCommandHandler(
     IConnectorUnitOfWork unitOfWork,
     IConnectionSettingsRepository repository) : ICommandHandler<DeleteConnectionSettingsCommand, DeleteConnectionSettingsCommandResponse>

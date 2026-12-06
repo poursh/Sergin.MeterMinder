@@ -4,5 +4,7 @@
     <ProjectReference Include="..\Sergin.MeterMinder.Connector.Domain\Sergin.MeterMinder.Connector.Domain.csproj" />
     <ProjectReference Include="..\Sergin.MeterMinder.Connector.Application.Configurations\Sergin.MeterMinder.Connector.Application.Configurations.csproj" />
     <ProjectReference Include="..\Sergin.MeterMinder.Connector.Application.Contracts\Sergin.MeterMinder.Connector.Application.Contracts.csproj" />
+    <!-- The device events the meter profiles follow; a consumer references the producer's Contracts, nothing else. -->
+    <ProjectReference Include="..\..\DeviceManagement\Sergin.MeterMinder.DeviceManagement.Application.Contracts\Sergin.MeterMinder.DeviceManagement.Application.Contracts.csproj" />
   </ItemGroup>
 </Project>

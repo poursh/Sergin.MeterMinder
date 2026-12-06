@@ -7,6 +7,7 @@ using Sergin.MeterMinder.Connector.Application.Configurations;
 using Sergin.MeterMinder.Connector.Application.Contracts;
 using Sergin.MeterMinder.Connector.ConnectionSettingsAggregate;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
+using Sergin.MeterMinder.Connector.MeterProfiles;
 using Sergin.MeterMinder.Connector.Presentation.Blazor;
 using Sergin.SharedKernel.Infrastructure.Data.EFCore;
 using Sergin.SharedKernel.Modules;
@@ -36,6 +37,7 @@ public sealed class ConnectorModule : ISerginWebApiModule, ISerginWebUiModule
         services.AddModuleDbContext<ConnectorDbContext, IConnectorDbContext, IConnectorUnitOfWork>(configuration, ConnectorDbContext.Schema);
 
         services.AddConnectionSettingsDependencies();
+        services.AddMeterProfileDependencies();
     }
 
     public Task MigrateAsync(IServiceProvider services) => services.MigrateDbContextAsync<ConnectorDbContext>();

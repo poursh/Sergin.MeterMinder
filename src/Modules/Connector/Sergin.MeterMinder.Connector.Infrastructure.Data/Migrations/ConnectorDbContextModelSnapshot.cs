@@ -23,6 +23,29 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("FriendlyName")
+                        .HasColumnType("text")
+                        .HasColumnName("friendly_name");
+
+                    b.Property<string>("Xml")
+                        .HasColumnType("text")
+                        .HasColumnName("xml");
+
+                    b.HasKey("Id")
+                        .HasName("pk_data_protection_keys");
+
+                    b.ToTable("data_protection_keys", "cn");
+                });
+
             modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate.ConnectionSettings", b =>
                 {
                     b.Property<Guid>("Id")
@@ -109,6 +132,110 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasAnnotation("Sergin:Versioned", true);
                 });
 
+            modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.MeterProfiles.MeterProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<byte[]>("AuthenticationKey")
+                        .HasColumnType("bytea")
+                        .HasColumnName("authentication_key");
+
+                    b.Property<Guid>("ConnectionSettingsId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("connection_settings_id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTime?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at_utc");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deleted_by");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_id");
+
+                    b.Property<byte[]>("EncryptionKey")
+                        .HasColumnType("bytea")
+                        .HasColumnName("encryption_key");
+
+                    b.Property<long>("HighestPushCounter")
+                        .HasColumnType("bigint")
+                        .HasColumnName("highest_push_counter");
+
+                    b.Property<DateTime?>("LastReadAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_read_at_utc");
+
+                    b.Property<string>("LogicalDeviceName")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("logical_device_name");
+
+                    b.Property<byte[]>("MasterKey")
+                        .HasColumnType("bytea")
+                        .HasColumnName("master_key");
+
+                    b.Property<DateTime?>("ModifiedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at_utc");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("modified_by");
+
+                    b.Property<Guid>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid")
+                        .HasColumnName("row_version");
+
+                    b.Property<byte[]>("SystemTitle")
+                        .HasColumnType("bytea")
+                        .HasColumnName("system_title");
+
+                    b.HasKey("Id")
+                        .HasName("pk_meter_profile");
+
+                    b.HasIndex("ConnectionSettingsId")
+                        .HasDatabaseName("ix_meter_profile_connection_settings_id");
+
+                    b.HasIndex("DeviceId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_meter_profile_device_id")
+                        .HasFilter("deleted_at_utc IS NULL");
+
+                    b.HasIndex("LogicalDeviceName")
+                        .IsUnique()
+                        .HasDatabaseName("ix_meter_profile_logical_device_name")
+                        .HasFilter("deleted_at_utc IS NULL");
+
+                    b.HasIndex("SystemTitle")
+                        .IsUnique()
+                        .HasDatabaseName("ix_meter_profile_system_title")
+                        .HasFilter("deleted_at_utc IS NULL");
+
+                    b.ToTable("meter_profile", "cn", t =>
+                        {
+                            t.HasCheckConstraint("ck_meter_profile_soft_delete", "(deleted_at_utc IS NULL) = (deleted_by IS NULL)");
+                        });
+
+                    b
+                        .HasAnnotation("Sergin:Audited", true)
+                        .HasAnnotation("Sergin:SoftDeletable", true)
+                        .HasAnnotation("Sergin:Versioned", true);
+                });
+
             modelBuilder.Entity("Sergin.SharedKernel.Infrastructure.Data.EFCore.Outbox.InboxMessage", b =>
                 {
                     b.Property<Guid>("MessageId")
@@ -184,6 +311,16 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasFilter("processed_on_utc IS NULL");
 
                     b.ToTable("outbox_messages", "cn");
+                });
+
+            modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.MeterProfiles.MeterProfile", b =>
+                {
+                    b.HasOne("Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate.ConnectionSettings", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionSettingsId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_meter_profile_connection_settings_connection_settings_id");
                 });
 #pragma warning restore 612, 618
         }

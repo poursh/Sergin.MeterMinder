@@ -1,6 +1,9 @@
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Application.Configurations;
+using Sergin.MeterMinder.Connector.Infrastructure.Data.MeterProfiles;
 using Sergin.SharedKernel.Application.Aggregates;
 using Sergin.SharedKernel.Infrastructure.Data.EFCore;
 using Sergin.SharedKernel.Infrastructure.Data.EFCore.Outbox;
@@ -12,9 +15,11 @@ public interface IConnectorDbContext : IDbContext;
 /// <summary>
 /// The Connector module's context, schema <c>cn</c>. Opts into the outbox (<see cref="IOutboxDbContext"/>): the Connector
 /// consumes DeviceManagement's device events and publishes meter readings, both through its own inbox and outbox tables.
+/// It also holds the host's Data Protection key ring (<see cref="IDataProtectionKeyContext"/>, <c>cn.data_protection_keys</c>),
+/// which <see cref="MeterKeyProtector"/> protects the meter keys with.
 /// </summary>
-internal sealed class ConnectorDbContext(DbContextOptions<ConnectorDbContext> options)
-    : SerginDbContext(options), IConnectorDbContext, IConnectorUnitOfWork, IOutboxDbContext
+internal sealed class ConnectorDbContext(DbContextOptions<ConnectorDbContext> options, MeterKeyProtector keyProtector)
+    : SerginDbContext(options), IConnectorDbContext, IConnectorUnitOfWork, IOutboxDbContext, IDataProtectionKeyContext
 {
     public const string Schema = "cn";
 
@@ -22,15 +27,32 @@ internal sealed class ConnectorDbContext(DbContextOptions<ConnectorDbContext> op
 
     public DbSet<InboxMessage> InboxMessages => Set<InboxMessage>();
 
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+
+    /// <summary>The model's key converter holds it, so it is part of the model's cache key (<see cref="ConnectorModelCacheKeyFactory"/>).</summary>
+    internal MeterKeyProtector KeyProtector => keyProtector;
+
     protected override AggregateFeatureRegistry AggregateFeatures =>
         AggregateFeatureRegistry.FromAssemblies([ConnectorApplicationConfigurationsAssemblyReference.Assembly]);
+
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+    {
+        ArgumentNullException.ThrowIfNull(optionsBuilder);
+
+        optionsBuilder.ReplaceService<IModelCacheKeyFactory, ConnectorModelCacheKeyFactory>();
+
+        base.OnConfiguring(optionsBuilder);
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
 
         modelBuilder.ApplyConfigurationsFromAssembly(GetType().Assembly);
+        modelBuilder.ApplyConfiguration(new MeterProfileEntityTypeConfiguration(keyProtector));
         modelBuilder.ApplyOutbox();
+
+        modelBuilder.Entity<DataProtectionKey>().ToTable("data_protection_keys");
 
         base.OnModelCreating(modelBuilder);
     }
