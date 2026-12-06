@@ -4,11 +4,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Sergin.Dlms.Connections;
 using Sergin.Dlms.Protocols.Wrapper;
 using Sergin.Dlms.Server.Connections;
+using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.MeterMinder.Connector.IntegrationTests.Support;
 using Sergin.MeterMinder.DeviceSimulator.Meters;
-using Sergin.MeterMinder.Hosts.Connector;
-using Sergin.MeterMinder.Hosts.Connector.Identification;
-using Sergin.MeterMinder.Hosts.Connector.Reading;
+using Sergin.SharedKernel.Infrastructure.Times;
 
 namespace Sergin.MeterMinder.Connector.IntegrationTests.Connector;
 
@@ -41,19 +40,18 @@ public sealed class FirstContactReaderTests : IDisposable
         using var client = new ClientConnection(accepted, new ConnectionOptions { IsUnsolicitedFrame = ConnectorFrames.IsPush });
         await client.WaitForFrameAsync(TimeSpan.FromSeconds(5), stop.Token);
         using var connection = new DeviceConnection(identity.LogicalDeviceName, client);
-        Microsoft.Extensions.Options.IOptions<ConnectorOptions> options = Microsoft.Extensions.Options.Options.Create(new ConnectorOptions
-        {
-            ClientSystemTitle = TestKeys.HesSystemTitle,
-            AuthenticationKey = TestKeys.AuthenticationKeyHex,
-            EncryptionKey = TestKeys.EncryptionKeyHex,
-        });
+        var directory = new InMemoryMeterDirectory();
+        Guid profileId = directory.AddReady(identity.LogicalDeviceName);
+        var identified = new IdentifiedMeters();
+        identified.Remember((await directory.FindReadyAsync(identity.SystemTitle, stop.Token))!);
         using var online = new OnlineMeters(NullLogger<OnlineMeters>.Instance);
-        var reader = new FirstContactReader(new ConnectorDeviceConfigurationProvider(options), online, TimeProvider.System, NullLogger<FirstContactReader>.Instance);
+        var reader = new FirstContactReader(new ConnectorDeviceConfigurationProvider(identified), identified, directory, online, new DefaultDateTimeProvider(), NullLogger<FirstContactReader>.Instance);
 
         await reader.OnConnectedAsync(connection, stop.Token);
 
         Assert.Empty(online.Failures);
         Assert.Equal(identity.SerialNumber, Assert.Single(online.LastReadings).SerialNumber);
+        Assert.Equal(profileId, Assert.Single(directory.Reads).ProfileId);
         await stop.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
     }

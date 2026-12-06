@@ -1,4 +1,4 @@
-namespace Sergin.MeterMinder.Hosts.Connector.Reading;
+namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
 /// <summary>What the Connector read from a meter on first contact.</summary>
 public sealed record MeterReading(string LogicalDeviceName, DateTimeOffset MeterClock, string SerialNumber, long EnergyWh, DateTimeOffset ReadAtUtc);

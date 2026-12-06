@@ -1,8 +1,9 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
+using Microsoft.Extensions.Logging;
 using Sergin.Dlms.Connections;
 
-namespace Sergin.MeterMinder.Hosts.Connector.Reading;
+namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
 /// <summary>
 /// The meters connected to this Connector, their last first-contact reading and any failure. In memory only;

@@ -1,6 +1,6 @@
 using Sergin.MeterMinder.Connector.Domain.MeterProfiles;
 using Sergin.MeterMinder.DeviceSimulator.Meters;
-using Sergin.MeterMinder.Hosts.Connector.Identification;
+using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
 namespace Sergin.MeterMinder.Connector.IntegrationTests.Connector;
 

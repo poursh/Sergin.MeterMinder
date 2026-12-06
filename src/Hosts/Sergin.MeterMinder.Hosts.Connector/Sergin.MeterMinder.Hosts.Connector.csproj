@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Worker">
 
-  <!-- The Connector: the listener meters dial into. It identifies each meter and reads it on first contact. -->
+  <!-- The Connector: the listener meters dial into. It identifies each meter by its profile and reads it on first contact. -->
   <PropertyGroup>
     <UserSecretsId>35448119-2e5e-41ff-a2d3-66501648e739</UserSecretsId>
     <IsPackable>false</IsPackable>
@@ -11,12 +11,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\Libraries\Dlms\Sergin.Dlms.Server\Sergin.Dlms.Server.csproj" />
-    <ProjectReference Include="..\..\SharedKernel\Sergin.SharedKernel.Hosts\Sergin.SharedKernel.Hosts.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <InternalsVisibleTo Include="Sergin.MeterMinder.Connector.IntegrationTests" />
+    <!-- The module, with its listener (Sergin.Dlms comes through its Infrastructure), and the worker bootstrap. -->
+    <ProjectReference Include="..\..\Modules\Connector\Sergin.MeterMinder.Connector\Sergin.MeterMinder.Connector.csproj" />
+    <ProjectReference Include="..\..\SharedKernel\Sergin.SharedKernel.Hosts.Worker\Sergin.SharedKernel.Hosts.Worker.csproj" />
   </ItemGroup>
 
 </Project>

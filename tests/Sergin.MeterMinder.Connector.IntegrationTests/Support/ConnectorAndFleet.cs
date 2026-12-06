@@ -4,28 +4,34 @@ using System.Net.Sockets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.MeterMinder.DeviceSimulator;
-using Sergin.MeterMinder.Hosts.Connector;
-using Sergin.MeterMinder.Hosts.Connector.Reading;
+using Sergin.MeterMinder.DeviceSimulator.Meters;
 
 namespace Sergin.MeterMinder.Connector.IntegrationTests.Support;
 
-/// <summary>A Connector and one or more simulator fleets in this process, on a free loopback port.</summary>
+/// <summary>
+/// A Connector and one or more simulator fleets in this process, on a free loopback port. The listener reads its meter
+/// profiles from an <see cref="InMemoryMeterDirectory"/> that outlives a Connector restart, so no database is needed.
+/// </summary>
 internal sealed class ConnectorAndFleet : IAsyncDisposable
 {
     private readonly Dictionary<string, string?> connectorSettings;
     private readonly List<IHost> fleets = [];
     private readonly List<Dictionary<string, string?>> fleetSettings = [];
-    private readonly string directory = Directory.CreateTempSubdirectory("connector-").FullName;
+    private readonly string stateDirectory = Directory.CreateTempSubdirectory("connector-").FullName;
     private IHost connector;
 
-    private ConnectorAndFleet(Dictionary<string, string?> connectorSettings, IHost connector)
+    private ConnectorAndFleet(Dictionary<string, string?> connectorSettings, IHost connector, InMemoryMeterDirectory directory)
     {
         this.connectorSettings = connectorSettings;
         this.connector = connector;
+        Profiles = directory;
     }
 
     public int Port { get; private init; }
+
+    public InMemoryMeterDirectory Profiles { get; }
 
     public OnlineMeters OnlineMeters => connector.Services.GetRequiredService<OnlineMeters>();
 
@@ -37,30 +43,44 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
             ["Sergin:Connector:Port"] = port.ToString(CultureInfo.InvariantCulture),
             ["Sergin:Connector:IdentificationTimeoutSeconds"] = "5",
             ["Sergin:Connector:ReceiveTimeoutSeconds"] = "5",
-            ["Sergin:Connector:ClientSystemTitle"] = TestKeys.HesSystemTitle,
-            ["Sergin:Connector:AuthenticationKey"] = TestKeys.AuthenticationKeyHex,
-            ["Sergin:Connector:EncryptionKey"] = TestKeys.EncryptionKeyHex,
         };
         foreach ((string key, string? value) in overrides ?? [])
         {
             settings[key] = value;
         }
 
-        IHost connector = BuildConnector(settings);
+        var directory = new InMemoryMeterDirectory();
+        IHost connector = BuildConnector(settings, directory);
         await connector.StartAsync();
 
-        return new ConnectorAndFleet(settings, connector) { Port = port };
+        return new ConnectorAndFleet(settings, connector, directory) { Port = port };
     }
 
-    public async Task AddFleetAsync(int count, uint firstSerial = 10_000_001, string authenticationKeyHex = TestKeys.AuthenticationKeyHex, string stateName = "state")
+    /// <summary>The logical device name the simulator gives the meter with <paramref name="serial"/>.</summary>
+    public static string NameOf(uint serial)
     {
+        var meters = new SimulatorMeterOptions();
+        return new MeterIdentity(meters.Manufacturer, meters.ManufacturerNumber, meters.Type, meters.FunctionType, meters.ProductionYear, serial).LogicalDeviceName;
+    }
+
+    /// <summary>Starts a fleet; unless <paramref name="registerReady"/> is false, each of its meters first gets a Ready profile with the test keys.</summary>
+    public async Task AddFleetAsync(int count, uint firstSerial = 10_000_001, string authenticationKeyHex = TestKeys.AuthenticationKeyHex, string stateName = "state", bool registerReady = true)
+    {
+        if (registerReady)
+        {
+            for (uint serial = firstSerial; serial < firstSerial + (uint)count; serial++)
+            {
+                Profiles.AddReady(NameOf(serial));
+            }
+        }
+
         var settings = new Dictionary<string, string?>
         {
             ["Simulator:ConnectorHost"] = "127.0.0.1",
             ["Simulator:ConnectorPort"] = Port.ToString(CultureInfo.InvariantCulture),
             ["Simulator:StartupSpreadSeconds"] = "0",
             ["Simulator:RedialDelaySeconds"] = "1",
-            ["Simulator:StateFile"] = Path.Combine(directory, stateName + ".json"),
+            ["Simulator:StateFile"] = Path.Combine(stateDirectory, stateName + ".json"),
             ["Simulator:Security:AuthenticationKey"] = authenticationKeyHex,
             ["Simulator:Security:EncryptionKey"] = TestKeys.EncryptionKeyHex,
             ["Simulator:Security:MasterKey"] = TestKeys.MasterKeyHex,
@@ -101,7 +121,7 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
     {
         await connector.StopAsync();
         connector.Dispose();
-        connector = BuildConnector(connectorSettings);
+        connector = BuildConnector(connectorSettings, Profiles);
         await connector.StartAsync();
     }
 
@@ -125,11 +145,12 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         }
     }
 
-    private static IHost BuildConnector(Dictionary<string, string?> settings)
+    private static IHost BuildConnector(Dictionary<string, string?> settings, InMemoryMeterDirectory directory)
     {
         HostApplicationBuilder builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
         builder.Configuration.AddInMemoryCollection(settings);
-        builder.AddSerginConnector();
+        builder.Services.AddSingleton<IMeterDirectory>(directory);
+        builder.AddConnectorListener();
         return builder.Build();
     }
 
@@ -150,6 +171,6 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
 
         await connector.StopAsync();
         connector.Dispose();
-        Directory.Delete(directory, recursive: true);
+        Directory.Delete(stateDirectory, recursive: true);
     }
 }

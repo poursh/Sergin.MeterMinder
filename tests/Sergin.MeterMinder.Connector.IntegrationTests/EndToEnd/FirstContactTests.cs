@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using Sergin.MeterMinder.Connector.IntegrationTests.Support;
-using Sergin.MeterMinder.Hosts.Connector.Reading;
+using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
 namespace Sergin.MeterMinder.Connector.IntegrationTests.EndToEnd;
 
@@ -24,6 +24,7 @@ public class FirstContactTests
         Assert.All(readings, r => Assert.True(r.EnergyWh >= 0));
         Assert.Equal(5, system.OnlineMeters.OnlineCount);
         Assert.Empty(system.OnlineMeters.Failures);
+        Assert.Equal(5, system.Profiles.Reads.Select(r => r.ProfileId).Distinct().Count());
     }
 
     // The push is authenticated, so a meter with the wrong authentication key is refused at identification.

@@ -1,0 +1,17 @@
+using Sergin.SharedKernel.Application.Events.Integration;
+
+namespace Sergin.MeterMinder.Connector.Application.Contracts.MeterProfiles.Events;
+
+/// <summary>
+/// The Connector read a meter. <c>DeviceId</c> is DeviceManagement's device id, <c>OccurredOnUtc</c> when the read finished,
+/// <c>MeterClock</c> the meter's own clock. Never carries a key.
+/// </summary>
+[IntegrationEventName("cn.meter.read.v1")]
+public sealed record MeterReadIntegrationEvent(
+    Guid Id,
+    DateTime OccurredOnUtc,
+    Guid DeviceId,
+    string LogicalDeviceName,
+    DateTimeOffset MeterClock,
+    string SerialNumber,
+    long ActiveEnergyImportWh) : IIntegrationEvent;

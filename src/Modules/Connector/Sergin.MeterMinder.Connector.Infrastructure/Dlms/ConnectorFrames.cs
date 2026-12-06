@@ -1,4 +1,4 @@
-namespace Sergin.MeterMinder.Hosts.Connector;
+namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
 /// <summary>Tells a meter's push from a reply on its connection.</summary>
 public static class ConnectorFrames

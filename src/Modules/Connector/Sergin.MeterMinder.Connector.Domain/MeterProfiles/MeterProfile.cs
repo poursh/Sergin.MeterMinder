@@ -76,7 +76,32 @@ public class MeterProfile : AggregateRoot<MeterProfileId>
         AuthenticationKey = authentication ?? AuthenticationKey;
         MasterKey = master ?? MasterKey;
     }
+
+    /// <summary>The listener read the meter: records when, and raises <see cref="MeterReadDomainEvent"/> with what it read.</summary>
+    /// <exception cref="InvalidOperationException">The profile has no name, so no meter could have been read under it.</exception>
+    public void RecordRead(MeterReadValues values, DateTime readAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+
+        LogicalDeviceName name = LogicalDeviceName
+            ?? throw new InvalidOperationException("A meter profile with no logical device name cannot record a read.");
+
+        LastReadAtUtc = readAtUtc;
+        Raise(new MeterReadDomainEvent(Guid.CreateVersion7(), readAtUtc, Id, DeviceId, name, values));
+    }
 }
+
+/// <summary>What one read of a meter returned: its clock, its serial number (device ID 1) and active energy import.</summary>
+public sealed record MeterReadValues(DateTimeOffset MeterClock, string SerialNumber, long ActiveEnergyImportWh) : IValueObject;
+
+/// <summary>A meter was read; translated to <c>cn.meter.read.v1</c> in the save that records it.</summary>
+public sealed record MeterReadDomainEvent(
+    Guid Id,
+    DateTime OccurredOnUtc,
+    MeterProfileId ProfileId,
+    DeviceReference DeviceId,
+    LogicalDeviceName LogicalDeviceName,
+    MeterReadValues Values) : IDomainEvent;
 
 /// <summary>Pending (a name or a key missing) or Ready. A retired profile is a soft-deleted one, never loaded.</summary>
 public enum MeterProfileStatus

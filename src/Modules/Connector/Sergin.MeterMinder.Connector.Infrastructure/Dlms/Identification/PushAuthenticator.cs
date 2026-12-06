@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace Sergin.MeterMinder.Hosts.Connector.Identification;
+namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
 /// <summary>A push whose authentication tag verified: who sent it, its invocation counter, and the plain APDU.</summary>
 internal sealed record AuthenticPush(byte[] SystemTitle, uint InvocationCounter, byte[] Apdu);
@@ -20,6 +20,24 @@ internal static class PushAuthenticator
     private const byte AuthenticatedAndEncrypted = 0x30;
     private const int TagLength = 12;
     private const int SystemTitleLength = 8;
+
+    /// <summary>
+    /// The sender's system title, in clear in the general-glo-ciphering header: what a push's meter profile is looked up by,
+    /// before its keys are known. Nothing about the frame is verified yet.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The frame is not a general-glo-ciphering APDU with an 8-byte system title.</exception>
+    public static byte[] ReadSystemTitle(byte[] frame)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+
+        ReadOnlySpan<byte> apdu = frame.AsSpan(Math.Min(WrapperHeaderLength, frame.Length));
+        if (apdu.Length < 2 + SystemTitleLength || apdu[0] != GeneralGlobalCiphering || apdu[1] != SystemTitleLength)
+        {
+            throw new InvalidDataException("The push is not a general-glo-ciphering APDU with an 8-byte system title.");
+        }
+
+        return apdu.Slice(2, SystemTitleLength).ToArray();
+    }
 
     /// <exception cref="InvalidDataException">The frame is not a general-glo-ciphering APDU with policy 3.</exception>
     /// <exception cref="CryptographicException">The tag does not verify: wrong keys or a changed frame.</exception>
@@ -102,30 +120,5 @@ internal static class PushAuthenticator
         }
 
         return length;
-    }
-}
-
-/// <summary>
-/// The highest push invocation counter seen per meter. A push whose counter is not above it is a replay and is
-/// refused, so a captured push cannot take over a meter's identity. In memory: a restarted Connector accepts the
-/// next push of each meter and tracks from there.
-/// </summary>
-internal sealed class PushCounters
-{
-    private readonly Dictionary<string, uint> highest = new(StringComparer.Ordinal);
-    private readonly Lock gate = new();
-
-    public bool TryAccept(string logicalDeviceName, uint invocationCounter)
-    {
-        lock (gate)
-        {
-            if (highest.TryGetValue(logicalDeviceName, out uint seen) && invocationCounter <= seen)
-            {
-                return false;
-            }
-
-            highest[logicalDeviceName] = invocationCounter;
-            return true;
-        }
     }
 }

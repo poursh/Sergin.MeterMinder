@@ -3,5 +3,11 @@
     <ProjectReference Include="..\..\..\SharedKernel\Sergin.SharedKernel.Infrastructure\Sergin.SharedKernel.Infrastructure.csproj" />
     <ProjectReference Include="..\Sergin.MeterMinder.Connector.Application\Sergin.MeterMinder.Connector.Application.csproj" />
     <ProjectReference Include="..\Sergin.MeterMinder.Connector.Infrastructure.Data\Sergin.MeterMinder.Connector.Infrastructure.Data.csproj" />
+    <!-- The listener meters dial into (Dlms/): the only project that references Sergin.Dlms. -->
+    <ProjectReference Include="..\..\..\Libraries\Dlms\Sergin.Dlms.Server\Sergin.Dlms.Server.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The listener's options binding and hosting (AddConnectorListener), as the composition root has it. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 </Project>
