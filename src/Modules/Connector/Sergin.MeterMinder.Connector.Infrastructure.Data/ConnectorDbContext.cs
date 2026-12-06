@@ -32,6 +32,22 @@ internal sealed class ConnectorDbContext(DbContextOptions<ConnectorDbContext> op
     /// <summary>The model's key converter holds it, so it is part of the model's cache key (<see cref="ConnectorModelCacheKeyFactory"/>).</summary>
     internal MeterKeyProtector KeyProtector => keyProtector;
 
+    public async Task<bool> TrySaveMeterProfilesAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is Npgsql.PostgresException { SqlState: "23505", ConstraintName: { } constraint }
+            && constraint.StartsWith(MeterProfileEntityTypeConfiguration.IndexPrefix, StringComparison.Ordinal))
+        {
+            ChangeTracker.Clear();
+            return false;
+        }
+    }
+
     protected override AggregateFeatureRegistry AggregateFeatures =>
         AggregateFeatureRegistry.FromAssemblies([ConnectorApplicationConfigurationsAssemblyReference.Assembly]);
 

@@ -1,6 +1,8 @@
 using System.Data.Common;
 using System.Reflection;
 using ErrorOr;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Application.Configurations.MeterProfiles;
@@ -240,6 +242,45 @@ public sealed class MeterProfileCommandTests(SerginWebApiFactory<Program> factor
         Assert.Equal((1, 1), await CountProfilesAsync(plain));
     }
 
+    [Fact]
+    public async Task OpenMissing_WhenAProfileIsOpenedMeanwhile_ReturnsARetryableError()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        await CreateSettingsAsync(dispatcher, isDefault: true);
+        Guid model = await CreateModelAsync(dispatcher);
+        Guid withEvent = await CreateDeviceAsync(dispatcher, model, $"device-{Guid.CreateVersion7()}");
+        await WaitForLiveProfileAsync(withEvent);
+        Guid racing = await InsertLegacyDeviceAsync(withEvent);
+        Guid other = await InsertLegacyDeviceAsync(withEvent);
+
+        // The race, made certain: the run has found both devices without a profile, and while it resolves their settings
+        // (after the check, before the save) a profile for one of them is opened elsewhere, as a DeviceCreated delivery would.
+        using WebApplicationFactory<Program> host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            Type inner = services.Last(d => d.ServiceType == typeof(IConnectionSettingsRepository)).ImplementationType!;
+            services.AddTransient<IConnectionSettingsRepository>(provider => new RacingSettingsRepository(
+                (IConnectionSettingsRepository)ActivatorUtilities.CreateInstance(provider, inner),
+                () => OpenProfileAsync(deviceId: racing)));
+        }));
+        using IServiceScope racingScope = host.Services.CreateScope();
+        ISerginDispatcher racingDispatcher = racingScope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+
+        ErrorOr<OpenMissingMeterProfilesCommandResponse> raced = await racingDispatcher.SendAsync(new OpenMissingMeterProfilesCommand());
+
+        Assert.True(raced.IsError);
+        Assert.Equal(ErrorType.Conflict, raced.FirstError.Type);
+        Assert.Equal("MeterProfiles.OpenedMeanwhile", raced.FirstError.Code);
+        Assert.Equal((1, 1), await CountProfilesAsync(racing));
+        Assert.Equal((0, 0), await CountProfilesAsync(other));
+
+        // Retryable: the next run opens what is still missing.
+        ErrorOr<OpenMissingMeterProfilesCommandResponse> again = await dispatcher.SendAsync(new OpenMissingMeterProfilesCommand());
+        Assert.False(again.IsError, again.IsError ? again.FirstError.Description : string.Empty);
+        Assert.Equal((1, 1), await CountProfilesAsync(other));
+        Assert.Equal((1, 1), await CountProfilesAsync(racing));
+    }
+
     internal static string UniqueFid2Name()
         => $"SRG00107{System.Security.Cryptography.RandomNumberGenerator.GetInt32(10_000_000, 100_000_000)}";
 
@@ -431,5 +472,36 @@ public sealed class MeterProfileCommandTests(SerginWebApiFactory<Program> factor
         Assert.False(created.IsError, created.IsError ? created.FirstError.Description : string.Empty);
 
         return created.Value.Id;
+    }
+
+    /// <summary>Runs <c>race</c> once, the first time the handler asks for a model's settings, then answers as the real one.</summary>
+    private sealed class RacingSettingsRepository(IConnectionSettingsRepository inner, Func<Task> race) : IConnectionSettingsRepository
+    {
+        private Func<Task>? pending = race;
+
+        public async Task<ConnectionSettings?> GetForModelAsync(Guid deviceModelId, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Exchange(ref pending, null) is { } run)
+            {
+                await run();
+            }
+
+            return await inner.GetForModelAsync(deviceModelId, cancellationToken);
+        }
+
+        public Task<ConnectionSettings?> GetDefaultAsync(CancellationToken cancellationToken = default) => inner.GetDefaultAsync(cancellationToken);
+
+        public Task<bool> IsTakenByOtherAsync(ConnectionSettingsName key, ConnectionSettingsId exceptId, CancellationToken cancellationToken = default)
+            => inner.IsTakenByOtherAsync(key, exceptId, cancellationToken);
+
+        public ValueTask<ConnectionSettings?> GetAsync(ConnectionSettingsId id, CancellationToken cancellationToken = default) => inner.GetAsync(id, cancellationToken);
+
+        public Task<bool> ExistsAsync(ConnectionSettingsId id, CancellationToken cancellationToken = default) => inner.ExistsAsync(id, cancellationToken);
+
+        public void Insert(ConnectionSettings aggregate) => inner.Insert(aggregate);
+
+        public void Remove(ConnectionSettings aggregate) => inner.Remove(aggregate);
+
+        public Task<bool> IsTakenAsync(ConnectionSettingsName key, CancellationToken cancellationToken = default) => inner.IsTakenAsync(key, cancellationToken);
     }
 }

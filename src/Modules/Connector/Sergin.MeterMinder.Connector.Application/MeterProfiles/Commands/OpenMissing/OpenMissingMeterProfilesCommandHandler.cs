@@ -15,7 +15,8 @@ namespace Sergin.MeterMinder.Connector.Application.MeterProfiles.Commands.OpenMi
 /// retired, or with a tombstone gets none, which is what makes a second run open nothing.
 /// <para>
 /// All or nothing: when some device has neither model settings nor a default record to open on, the run is refused with a
-/// validation error and opens nothing.
+/// validation error and opens nothing. So is a run that a profile opened elsewhere overtakes before its save: a conflict
+/// error, after which a second run opens what is still missing.
 /// </para>
 /// </summary>
 internal sealed class OpenMissingMeterProfilesCommandHandler(
@@ -26,6 +27,8 @@ internal sealed class OpenMissingMeterProfilesCommandHandler(
     : ICommandHandler<OpenMissingMeterProfilesCommand, OpenMissingMeterProfilesCommandResponse>
 {
     private const int PageSize = 500;
+
+    private const string OpenedMeanwhileCode = "MeterProfiles.OpenedMeanwhile";
 
     public async Task<ErrorOr<OpenMissingMeterProfilesCommandResponse>> Handle(
         OpenMissingMeterProfilesCommand request, CancellationToken cancellationToken)
@@ -64,7 +67,14 @@ internal sealed class OpenMissingMeterProfilesCommandHandler(
             profiles.Insert(profile);
         }
 
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+        // The check above is advisory: a DeviceCreated delivery may open a profile, or take a pre-filled name, before this
+        // save, and the unique indexes refuse it. Then the run saves nothing and asks to be run again, which skips the
+        // profiles opened meanwhile.
+        if (!await unitOfWork.TrySaveMeterProfilesAsync(cancellationToken))
+        {
+            return Error.Conflict(
+                OpenedMeanwhileCode, MeterProfileTexts.OpenedMeanwhile.Default, ErrorText.Of(MeterProfileTexts.OpenedMeanwhile.Key.Value));
+        }
 
         return new OpenMissingMeterProfilesCommandResponse(opened.Count);
     }

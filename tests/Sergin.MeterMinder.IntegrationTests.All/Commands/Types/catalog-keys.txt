@@ -495,6 +495,7 @@ connector.meter-profiles.edit-title
 connector.meter-profiles.errors.key-format
 connector.meter-profiles.errors.logical-device-name-format
 connector.meter-profiles.errors.no-settings
+connector.meter-profiles.errors.opened-meanwhile
 connector.meter-profiles.fields.authentication-key-hex.label
 connector.meter-profiles.fields.authentication-key-set.label
 connector.meter-profiles.fields.connection-settings-id.label

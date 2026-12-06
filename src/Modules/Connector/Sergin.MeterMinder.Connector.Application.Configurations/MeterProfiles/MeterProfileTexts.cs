@@ -60,4 +60,9 @@ public static class MeterProfileTexts
     public static readonly TextDefinition NoSettings = errors.Text(
         "NoSettings",
         "No connection settings record is the default, and some devices' models have none of their own: mark one record the default first.");
+
+    /// <summary><c>OpenMissingMeterProfilesCommandHandler</c>: a profile was opened or named elsewhere during the run, which saved nothing.</summary>
+    public static readonly TextDefinition OpenedMeanwhile = errors.Text(
+        "OpenedMeanwhile",
+        "Profiles were opened meanwhile, so this run opened none. Run it again.");
 }

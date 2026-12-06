@@ -53,8 +53,16 @@ public sealed partial class MeterProfileOpenMissingPage
     internal async Task RunAsync()
     {
         running = true;
-        ErrorOr<OpenMissingMeterProfilesCommandResponse> result = await Dispatcher.SendAsync(new OpenMissingMeterProfilesCommand());
-        running = false;
+        ErrorOr<OpenMissingMeterProfilesCommandResponse> result;
+
+        try
+        {
+            result = await Dispatcher.SendAsync(new OpenMissingMeterProfilesCommand());
+        }
+        finally
+        {
+            running = false;
+        }
 
         if (result.IsError)
         {

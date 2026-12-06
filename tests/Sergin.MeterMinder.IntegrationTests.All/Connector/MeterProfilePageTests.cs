@@ -39,6 +39,8 @@ public sealed class MeterProfilePageTests(SerginWebApiFactory<Program> factory)
         Assert.Contains(name, html, StringComparison.Ordinal);
         Assert.Contains(">Set<", html, StringComparison.Ordinal);
         Assert.Contains(">Not set<", html, StringComparison.Ordinal);
+        Assert.Contains("Highest push counter", html, StringComparison.Ordinal);
+        Assert.Contains("Last read", html, StringComparison.Ordinal);
         Assert.DoesNotContain(key, html, StringComparison.OrdinalIgnoreCase);
     }
 

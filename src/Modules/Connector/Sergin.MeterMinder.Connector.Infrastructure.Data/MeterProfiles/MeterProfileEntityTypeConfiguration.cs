@@ -14,6 +14,9 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.MeterProfiles;
 /// </summary>
 internal sealed class MeterProfileEntityTypeConfiguration(MeterKeyProtector keyProtector) : IEntityTypeConfiguration<MeterProfile>
 {
+    /// <summary>The name every unique index on <c>cn.meter_profile</c> starts with, which <c>TrySaveMeterProfilesAsync</c> matches.</summary>
+    internal const string IndexPrefix = "ix_meter_profile_";
+
     public void Configure(EntityTypeBuilder<MeterProfile> builder)
     {
         builder.ToTable("meter_profile");
@@ -26,17 +29,17 @@ internal sealed class MeterProfileEntityTypeConfiguration(MeterKeyProtector keyP
 
         // DeviceManagement's device id: a reference into another module, so no foreign key. One live profile per device.
         builder.Property(p => p.DeviceId).HasConversion<DeviceReferenceConverter>().IsRequired();
-        builder.HasIndex(p => p.DeviceId).IsUnique().HasDatabaseName("ix_meter_profile_device_id");
+        builder.HasIndex(p => p.DeviceId).IsUnique().HasDatabaseName(IndexPrefix + "device_id");
 
         // Backs IUniqueKeyRepository<LogicalDeviceName>; soft deletion makes it partial over live rows.
         builder.Property(p => p.LogicalDeviceName)
             .HasConversion<LogicalDeviceNameConverter>()
             .HasMaxLength(LogicalDeviceName.Length);
-        builder.HasIndex(p => p.LogicalDeviceName).IsUnique().HasDatabaseName("ix_meter_profile_logical_device_name");
+        builder.HasIndex(p => p.LogicalDeviceName).IsUnique().HasDatabaseName(IndexPrefix + "logical_device_name");
 
         // The lookup key of a ciphered push, which carries the title in clear before its tag is checked.
         builder.Property(p => p.SystemTitle).HasConversion<SystemTitleConverter>().HasColumnType("bytea");
-        builder.HasIndex(p => p.SystemTitle).IsUnique().HasDatabaseName("ix_meter_profile_system_title");
+        builder.HasIndex(p => p.SystemTitle).IsUnique().HasDatabaseName(IndexPrefix + "system_title");
 
         builder.Property(p => p.ConnectionSettingsId).HasConversion<ConnectionSettingsIdConverter>().IsRequired();
 
