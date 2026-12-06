@@ -1,5 +1,7 @@
+using System.Data.Common;
 using ErrorOr;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.Create;
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.Delete;
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.GetList;
@@ -9,6 +11,7 @@ using Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate;
 using Sergin.SharedKernel.Application;
 using Sergin.SharedKernel.Application.Commands.Queries;
 using Sergin.SharedKernel.Application.Concurrency;
+using Sergin.SharedKernel.Infrastracture.Data;
 using Sergin.SharedKernel.IntegrationTests;
 using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
 
@@ -142,6 +145,40 @@ public sealed class ConnectionSettingsTests(SerginWebApiFactory<Program> factory
         ErrorOr<ConnectionSettingsQueryResponse> again =
             await dispatcher.SendAsync(new GetConnectionSettingsByIdQueryCommand(new ConnectionSettingsId(id)));
         Assert.Equal(ErrorType.NotFound, again.FirstError.Type);
+    }
+
+    // The one-default rule lives only in InitialCreate's hand-written SQL, outside the EF model, so a regenerated
+    // migration would drop it silently: this pins it. Two live defaults in one transaction are accepted statement by
+    // statement and refused at commit, which is what makes the constraint deferred.
+    [Fact]
+    public async Task TwoLiveDefaults_AreRefusedAtCommit_ByTheDeferredExclusionConstraint()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+        await using DbTransaction transaction = await connection.BeginTransactionAsync();
+
+        await InsertDefaultAsync(connection, transaction);
+        await InsertDefaultAsync(connection, transaction);
+
+        PostgresException error = await Assert.ThrowsAsync<PostgresException>(() => transaction.CommitAsync());
+
+        Assert.Equal(PostgresErrorCodes.ExclusionViolation, error.SqlState);
+        Assert.Equal("ex_connection_settings_one_default", error.ConstraintName);
+    }
+
+    private static async Task InsertDefaultAsync(DbConnection connection, DbTransaction transaction)
+    {
+        await using DbCommand command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText =
+            """
+            INSERT INTO cn.connection_settings
+                (id, name, client_sap, client_system_title, security_policy, response_timeout, max_pdu_size, is_default,
+                 created_at_utc, created_by, row_version)
+            VALUES (gen_random_uuid(), 'raw-' || gen_random_uuid(), 1, 'SRG00001', 3, 30, 1024, true, now(), gen_random_uuid(), gen_random_uuid());
+            """;
+
+        await command.ExecuteNonQueryAsync();
     }
 
     private static string UniqueName() => $"settings-{Guid.CreateVersion7()}";
