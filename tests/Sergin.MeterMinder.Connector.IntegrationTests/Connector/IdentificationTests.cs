@@ -51,17 +51,6 @@ public sealed class IdentificationTests : IDisposable
     private ConnectivityPushIdentifierProvider Provider(ConnectorListenerOptions options, IdentifiedMeters? identified = null)
         => new(directory, identified ?? new IdentifiedMeters(), Microsoft.Extensions.Options.Options.Create(options), NullLogger<ConnectivityPushIdentifierProvider>.Instance);
 
-    /// <summary>
-    /// A meter that has pushed before. A profile's highest push counter starts at 0 and a push must be above it, so a brand-new
-    /// meter's very first push (counter 0) is refused once; the meter's redial carries counter 1.
-    /// </summary>
-    private static MeterState Used(uint serial)
-    {
-        var state = MeterState.CreateNew(serial, 1000, TimeProvider.System);
-        state.InvocationCounter = 1;
-        return state;
-    }
-
     private async Task<ClientConnection> AcceptAsync()
     {
         TcpClient client = await listener.AcceptTcpClientAsync(stop.Token);
@@ -80,7 +69,7 @@ public sealed class IdentificationTests : IDisposable
     public async Task Identifier_ReturnsTheLogicalDeviceName_FromTheConnectivityPush()
     {
         directory.AddReady(identity.LogicalDeviceName);
-        StartMeter(new(TestKeys.AuthenticationKey, TestKeys.EncryptionKey, TestKeys.MasterKey), Used(10000001));
+        StartMeter(new(TestKeys.AuthenticationKey, TestKeys.EncryptionKey, TestKeys.MasterKey), MeterState.CreateNew(10000001, 1000, TimeProvider.System));
         ClientConnection connection = await AcceptAsync();
 
         Result<string> result = await Provider(Options()).GetDeviceIdentifier(connection);
@@ -105,7 +94,7 @@ public sealed class IdentificationTests : IDisposable
     public async Task Identifier_RefusesAPushItCannotDecipher()
     {
         directory.AddReady(identity.LogicalDeviceName);
-        StartMeter(new(TestKeys.AuthenticationKey, TestKeys.OtherKey, TestKeys.MasterKey), Used(10000001));
+        StartMeter(new(TestKeys.AuthenticationKey, TestKeys.OtherKey, TestKeys.MasterKey), MeterState.CreateNew(10000001, 1000, TimeProvider.System));
         ClientConnection connection = await AcceptAsync();
 
         Result<string> result = await Provider(Options()).GetDeviceIdentifier(connection);
@@ -117,7 +106,7 @@ public sealed class IdentificationTests : IDisposable
     [Fact]
     public async Task Identifier_RefusesAReplayedPush()
     {
-        var server = new SimulatedMeterServer(identity, Used(identity.Serial), new MeterSecurity(TestKeys.AuthenticationKey, TestKeys.EncryptionKey, TestKeys.MasterKey), TimeProvider.System);
+        var server = new SimulatedMeterServer(identity, MeterState.CreateNew(identity.Serial, 1000, TimeProvider.System), new MeterSecurity(TestKeys.AuthenticationKey, TestKeys.EncryptionKey, TestKeys.MasterKey), TimeProvider.System);
         byte[] captured = server.ConnectivityPushMessages().Single();
         directory.AddReady(identity.LogicalDeviceName);
         int port = ((IPEndPoint)listener.LocalEndpoint).Port;
@@ -159,8 +148,10 @@ public sealed class IdentificationTests : IDisposable
         Assert.True(configuration.IsClient);
     }
 
+    // DLMS meters start their invocation counter at 0: a new meter's first push is accepted, and so is the first push
+    // after a key change, which resets the profile's counter to none.
     [Fact]
-    public async Task PushWithCounterZero_IsRefused()
+    public async Task PushWithCounterZero_FromANewMeter_IsAccepted()
     {
         var server = new SimulatedMeterServer(identity, MeterState.CreateNew(identity.Serial, 1000, TimeProvider.System), new MeterSecurity(TestKeys.AuthenticationKey, TestKeys.EncryptionKey, TestKeys.MasterKey), TimeProvider.System);
         directory.AddReady(identity.LogicalDeviceName);
@@ -171,14 +162,14 @@ public sealed class IdentificationTests : IDisposable
 
         Result<string> result = await Provider(Options()).GetDeviceIdentifier(connection);
 
-        Assert.False(result.IsSuccessfull);
+        Assert.True(result.IsSuccessfull, result.ErrorReason?.ErrorMessage);
         Assert.Equal(0u, directory.HighestPushCounter(identity.LogicalDeviceName));
     }
 
     [Fact]
     public async Task UnknownSystemTitle_IsRefused()
     {
-        StartMeter(new(TestKeys.AuthenticationKey, TestKeys.EncryptionKey, TestKeys.MasterKey), Used(10000001));
+        StartMeter(new(TestKeys.AuthenticationKey, TestKeys.EncryptionKey, TestKeys.MasterKey), MeterState.CreateNew(10000001, 1000, TimeProvider.System));
         ClientConnection connection = await AcceptAsync();
 
         Result<string> result = await Provider(Options()).GetDeviceIdentifier(connection);
@@ -191,13 +182,13 @@ public sealed class IdentificationTests : IDisposable
     public async Task PendingProfile_IsRefused()
     {
         directory.AddPending(identity.LogicalDeviceName);
-        StartMeter(new(TestKeys.AuthenticationKey, TestKeys.EncryptionKey, TestKeys.MasterKey), Used(10000001));
+        StartMeter(new(TestKeys.AuthenticationKey, TestKeys.EncryptionKey, TestKeys.MasterKey), MeterState.CreateNew(10000001, 1000, TimeProvider.System));
         ClientConnection connection = await AcceptAsync();
 
         Result<string> result = await Provider(Options()).GetDeviceIdentifier(connection);
 
         Assert.False(result.IsSuccessfull);
-        Assert.Equal(0u, directory.HighestPushCounter(identity.LogicalDeviceName));
+        Assert.Null(directory.HighestPushCounter(identity.LogicalDeviceName));
     }
 
     [Fact]
@@ -205,13 +196,13 @@ public sealed class IdentificationTests : IDisposable
     {
         directory.AddReady(identity.LogicalDeviceName);
         var identified = new IdentifiedMeters();
-        StartMeter(new(TestKeys.AuthenticationKey, TestKeys.EncryptionKey, TestKeys.MasterKey), Used(10000001));
+        StartMeter(new(TestKeys.AuthenticationKey, TestKeys.EncryptionKey, TestKeys.MasterKey), MeterState.CreateNew(10000001, 1000, TimeProvider.System));
         ClientConnection connection = await AcceptAsync();
 
         Result<string> result = await Provider(Options(), identified).GetDeviceIdentifier(connection);
 
         Assert.True(result.IsSuccessfull, result.ErrorReason?.ErrorMessage);
-        Assert.True(directory.HighestPushCounter(identity.LogicalDeviceName) > 0);
+        Assert.NotNull(directory.HighestPushCounter(identity.LogicalDeviceName));
         Assert.True(identified.TryGet(identity.LogicalDeviceName, out MeterEndpoint? endpoint));
         Assert.Equal(identity.LogicalDeviceName, endpoint.LogicalDeviceName);
     }
@@ -233,7 +224,7 @@ public sealed class IdentificationTests : IDisposable
         Assert.Equal(readable, Assert.Single(system.OnlineMeters.LastReadings).LogicalDeviceName);
         Assert.Equal(1, system.OnlineMeters.OnlineCount);
         Assert.Empty(system.OnlineMeters.Failures);
-        Assert.Equal(0u, system.Profiles.HighestPushCounter(unreadable));
+        Assert.Null(system.Profiles.HighestPushCounter(unreadable));
     }
 
     // The highest push counter is the profile's, not the process's: a restarted Connector still refuses a replay.
@@ -242,14 +233,14 @@ public sealed class IdentificationTests : IDisposable
     {
         await using ConnectorAndFleet system = await ConnectorAndFleet.StartConnectorAsync();
         system.Profiles.AddReady(identity.LogicalDeviceName);
-        var server = new SimulatedMeterServer(identity, Used(identity.Serial), new MeterSecurity(TestKeys.AuthenticationKey, TestKeys.EncryptionKey, TestKeys.MasterKey), TimeProvider.System);
+        var server = new SimulatedMeterServer(identity, MeterState.CreateNew(identity.Serial, 1000, TimeProvider.System), new MeterSecurity(TestKeys.AuthenticationKey, TestKeys.EncryptionKey, TestKeys.MasterKey), TimeProvider.System);
         byte[] captured = server.ConnectivityPushMessages().Single();
 
         using var genuine = new TcpClient();
         await genuine.ConnectAsync(IPAddress.Loopback, system.Port, stop.Token);
         await genuine.GetStream().WriteAsync(captured, stop.Token);
         int answered = await ReadOrClosedAsync(genuine);
-        uint accepted = system.Profiles.HighestPushCounter(identity.LogicalDeviceName);
+        uint? accepted = system.Profiles.HighestPushCounter(identity.LogicalDeviceName);
 
         await system.RestartConnectorAsync();
         using var replay = new TcpClient();
@@ -258,7 +249,7 @@ public sealed class IdentificationTests : IDisposable
         int replayed = await ReadOrClosedAsync(replay);
 
         Assert.True(answered > 0, "The genuine push was not answered with an association request.");
-        Assert.True(accepted > 0);
+        Assert.NotNull(accepted);
         Assert.Equal(0, replayed);
         Assert.Equal(accepted, system.Profiles.HighestPushCounter(identity.LogicalDeviceName));
     }

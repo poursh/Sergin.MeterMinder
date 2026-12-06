@@ -30,8 +30,12 @@ public class MeterProfile : AggregateRoot<MeterProfileId>
 
     public MeterKey? MasterKey { get; private set; }
 
-    /// <summary>The highest push invocation counter accepted; a push at or below it is a replay. 0 until one is accepted.</summary>
-    public uint HighestPushCounter { get; private set; }
+    /// <summary>
+    /// The highest push invocation counter accepted; a push at or below it is a replay. Null until one is accepted (a new
+    /// meter's first push carries 0), and again after the encryption or authentication key changes, since the meter's
+    /// counter restarts with its keys.
+    /// </summary>
+    public uint? HighestPushCounter { get; private set; }
 
     public DateTime? LastReadAtUtc { get; private set; }
 
@@ -69,9 +73,19 @@ public class MeterProfile : AggregateRoot<MeterProfileId>
 
     public void UseSettings(ConnectionSettingsId settingsId) => ConnectionSettingsId = settingsId;
 
-    /// <summary>Replaces the keys given; a null keeps the stored key.</summary>
+    /// <summary>
+    /// Replaces the keys given; a null keeps the stored key. A new encryption or authentication key (one that differs from the
+    /// stored key) forgets the highest push counter: the meter's invocation counter restarts with its keys.
+    /// </summary>
     public void SetKeys(MeterKey? encryption, MeterKey? authentication, MeterKey? master)
     {
+        bool encryptionChanges = encryption is not null && encryption != EncryptionKey;
+        bool authenticationChanges = authentication is not null && authentication != AuthenticationKey;
+        if (encryptionChanges || authenticationChanges)
+        {
+            HighestPushCounter = null;
+        }
+
         EncryptionKey = encryption ?? EncryptionKey;
         AuthenticationKey = authentication ?? AuthenticationKey;
         MasterKey = master ?? MasterKey;

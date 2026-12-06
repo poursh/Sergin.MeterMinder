@@ -5,6 +5,7 @@ namespace Sergin.MeterMinder.Connector.Application.Contracts.MeterProfiles.Comma
 /// <c>encryption_key IS NOT NULL</c> and never selects the key columns.
 /// </summary>
 /// <param name="Status">Pending or Ready (<c>MeterProfileStatus</c>'s names).</param>
+/// <param name="HighestPushCounter">Null until a push is accepted, and again after a key change.</param>
 public sealed record MeterProfileQueryResponse(
     Guid Id,
     Guid DeviceId,
@@ -16,5 +17,5 @@ public sealed record MeterProfileQueryResponse(
     bool EncryptionKeySet,
     bool AuthenticationKeySet,
     bool MasterKeySet,
-    long HighestPushCounter,
+    long? HighestPushCounter,
     DateTime? LastReadAtUtc);

@@ -50,7 +50,7 @@ public sealed class MeterProfileLifecycleTests(SerginWebApiFactory<Program> fact
         Assert.Equal(MeterProfileStatus.Pending, profile.Status);
         Assert.Null(profile.LogicalDeviceName);
         Assert.Null(profile.SystemTitle);
-        Assert.Equal(0u, profile.HighestPushCounter);
+        Assert.Null(profile.HighestPushCounter);
         Assert.Null(profile.LastReadAtUtc);
     }
 

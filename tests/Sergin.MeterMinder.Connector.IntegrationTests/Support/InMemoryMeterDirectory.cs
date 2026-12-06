@@ -33,7 +33,8 @@ internal sealed class InMemoryMeterDirectory : IMeterDirectory
     /// <summary>A Ready profile whose keys cannot be unprotected: the lookup answers null, as <c>EfMeterDirectory</c> does.</summary>
     public Guid AddUnreadable(string logicalDeviceName) => Add(logicalDeviceName, Status.Unreadable, TestKeys.EncryptionKeyHex, TestKeys.AuthenticationKeyHex);
 
-    public uint HighestPushCounter(string logicalDeviceName)
+    /// <summary>The profile's highest accepted push counter; null until one is accepted.</summary>
+    public uint? HighestPushCounter(string logicalDeviceName)
     {
         lock (gate)
         {
@@ -55,7 +56,7 @@ internal sealed class InMemoryMeterDirectory : IMeterDirectory
         lock (gate)
         {
             Entry entry = byName.Values.Single(e => e.Endpoint.ProfileId == profileId);
-            if (counter <= entry.HighestPushCounter)
+            if (entry.HighestPushCounter is { } highest && counter <= highest)
             {
                 return Task.FromResult(false);
             }
@@ -104,6 +105,6 @@ internal sealed class InMemoryMeterDirectory : IMeterDirectory
 
         public Status Status { get; } = status;
 
-        public uint HighestPushCounter { get; set; }
+        public uint? HighestPushCounter { get; set; }
     }
 }

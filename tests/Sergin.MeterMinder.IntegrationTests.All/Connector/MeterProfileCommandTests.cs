@@ -77,6 +77,33 @@ public sealed class MeterProfileCommandTests(SerginWebApiFactory<Program> factor
         Assert.Equal(Convert.FromHexString(KeyC), stored.MasterKey!.Value);
     }
 
+    // A meter given new keys restarts its invocation counter, so the counter it was known by no longer applies.
+    [Fact]
+    public async Task SetKeys_ChangingAKey_ResetsTheHighestPushCounter()
+    {
+        Guid profile = await OpenProfileAsync();
+        await SetKeysAsync(profile, KeyA, KeyB, KeyC);
+        await ExecuteAsync("UPDATE cn.meter_profile SET highest_push_counter = 42 WHERE id = @id;", ("id", profile));
+        Assert.Equal(42u, (await LoadAsync(profile)).HighestPushCounter);
+
+        await SetKeysAsync(profile, null, KeyD, null);
+
+        Assert.Null((await LoadAsync(profile)).HighestPushCounter);
+    }
+
+    [Fact]
+    public async Task SetKeys_BlankFields_KeepTheCounter()
+    {
+        Guid profile = await OpenProfileAsync();
+        await SetKeysAsync(profile, KeyA, KeyB, KeyC);
+        await ExecuteAsync("UPDATE cn.meter_profile SET highest_push_counter = 42 WHERE id = @id;", ("id", profile));
+
+        await SetKeysAsync(profile, string.Empty, null, KeyD);
+        await SetKeysAsync(profile, KeyA, KeyB, null);
+
+        Assert.Equal(42u, (await LoadAsync(profile)).HighestPushCounter);
+    }
+
     [Fact]
     public async Task SetKeys_NotThirtyTwoHex_IsAValidationError()
     {

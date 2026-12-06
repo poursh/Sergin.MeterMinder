@@ -101,6 +101,28 @@ public sealed class EfMeterDirectoryTests(SerginWebApiFactory<Program> factory)
         Assert.Equal(101u, (await LoadAsync(profile.Id)).HighestPushCounter);
     }
 
+    // A new meter's first push carries counter 0; a profile that has accepted none takes it.
+    [Fact]
+    public async Task TryAcceptPushCounter_FirstCounterZero_IsAccepted()
+    {
+        (MeterProfile profile, _) = await SaveProfileAsync(UniqueName(), NewKey(), NewKey(), NewKey());
+
+        Assert.Null((await LoadAsync(profile.Id)).HighestPushCounter);
+        Assert.True(await Directory().TryAcceptPushCounterAsync(profile.Id.Value, 0, CancellationToken.None));
+        Assert.Equal(0u, (await LoadAsync(profile.Id)).HighestPushCounter);
+    }
+
+    [Fact]
+    public async Task TryAcceptPushCounter_ZeroAgain_IsRefused()
+    {
+        (MeterProfile profile, _) = await SaveProfileAsync(UniqueName(), NewKey(), NewKey(), NewKey());
+        EfMeterDirectory directory = Directory();
+        Assert.True(await directory.TryAcceptPushCounterAsync(profile.Id.Value, 0, CancellationToken.None));
+
+        Assert.False(await directory.TryAcceptPushCounterAsync(profile.Id.Value, 0, CancellationToken.None));
+        Assert.Equal(0u, (await LoadAsync(profile.Id)).HighestPushCounter);
+    }
+
     [Fact]
     public async Task RecordRead_WritesACnMeterReadOutboxRow()
     {

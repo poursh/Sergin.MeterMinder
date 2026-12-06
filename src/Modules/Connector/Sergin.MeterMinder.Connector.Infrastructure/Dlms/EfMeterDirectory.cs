@@ -81,7 +81,7 @@ internal sealed partial class EfMeterDirectory(
     }
 
     /// <summary>
-    /// One conditional UPDATE: of two connections presenting the same counter, Postgres lets exactly one change the row, and
+    /// One conditional UPDATE, accepting any counter (0 included) when none was accepted yet: of two connections presenting the same counter, Postgres lets exactly one change the row, and
     /// the other re-reads it under the row lock and matches nothing.
     /// </summary>
     public async Task<bool> TryAcceptPushCounterAsync(Guid profileId, uint counter, CancellationToken cancellationToken)
@@ -92,7 +92,7 @@ internal sealed partial class EfMeterDirectory(
         IConnectorDbContext context = scope.ServiceProvider.GetRequiredService<IConnectorDbContext>();
 
         int changed = await context.Set<MeterProfile>()
-            .Where(p => p.Id == id && p.HighestPushCounter < counter)
+            .Where(p => p.Id == id && (p.HighestPushCounter == null || p.HighestPushCounter < counter))
             .ExecuteUpdateAsync(set => set.SetProperty(p => p.HighestPushCounter, counter), cancellationToken);
 
         return changed == 1;

@@ -58,8 +58,8 @@ internal sealed class MeterProfileEntityTypeConfiguration(MeterKeyProtector keyP
         builder.Property(p => p.AuthenticationKey).HasConversion(keyConverter).HasColumnType("bytea");
         builder.Property(p => p.MasterKey).HasConversion(keyConverter).HasColumnType("bytea");
 
-        // A bigint, not Npgsql's default xid mapping for uint.
-        builder.Property(p => p.HighestPushCounter).HasConversion<long>().IsRequired();
+        // A bigint, not Npgsql's default xid mapping for uint; NULL until a push is accepted.
+        builder.Property(p => p.HighestPushCounter).HasConversion<long?>();
 
         builder.Property(p => p.LastReadAtUtc);
 

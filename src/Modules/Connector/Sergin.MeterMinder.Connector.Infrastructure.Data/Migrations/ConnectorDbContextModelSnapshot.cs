@@ -170,7 +170,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasColumnType("bytea")
                         .HasColumnName("encryption_key");
 
-                    b.Property<long>("HighestPushCounter")
+                    b.Property<long?>("HighestPushCounter")
                         .HasColumnType("bigint")
                         .HasColumnName("highest_push_counter");
 
