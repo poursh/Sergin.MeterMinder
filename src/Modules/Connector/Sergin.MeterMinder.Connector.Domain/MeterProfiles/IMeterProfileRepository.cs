@@ -10,4 +10,10 @@ public interface IMeterProfileRepository : IRepository<MeterProfile, MeterProfil
 
     /// <summary>Whether a live profile uses the settings record: one that does cannot be deleted.</summary>
     Task<bool> AnyUsingSettingsAsync(ConnectionSettingsId settingsId, CancellationToken cancellationToken = default);
+
+    /// <summary>Whether DeviceManagement deleted the device (a <see cref="RetiredDevice"/> tombstone exists).</summary>
+    Task<bool> IsRetiredAsync(DeviceReference deviceId, CancellationToken cancellationToken = default);
+
+    /// <summary>Adds the device's tombstone unless it has one; saved with the caller's unit of work.</summary>
+    Task MarkRetiredAsync(DeviceReference deviceId, CancellationToken cancellationToken = default);
 }

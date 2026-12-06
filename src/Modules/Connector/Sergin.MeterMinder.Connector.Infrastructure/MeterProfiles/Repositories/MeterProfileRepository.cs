@@ -17,4 +17,19 @@ internal class MeterProfileRepository(IConnectorDbContext dbContext)
 
     public Task<bool> IsTakenAsync(LogicalDeviceName key, CancellationToken cancellationToken = default)
         => AnyAsync(p => p.LogicalDeviceName == key, cancellationToken);
+
+    public Task<bool> IsRetiredAsync(DeviceReference deviceId, CancellationToken cancellationToken = default)
+        => SetOf<RetiredDevice>().AnyAsync(d => d.DeviceId == deviceId, cancellationToken);
+
+    public async Task MarkRetiredAsync(DeviceReference deviceId, CancellationToken cancellationToken = default)
+    {
+        DbSet<RetiredDevice> retired = SetOf<RetiredDevice>();
+
+        if (retired.Local.Any(d => d.DeviceId == deviceId) || await retired.AnyAsync(d => d.DeviceId == deviceId, cancellationToken))
+        {
+            return;
+        }
+
+        retired.Add(RetiredDevice.Of(deviceId));
+    }
 }

@@ -8,6 +8,7 @@ using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggre
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate;
 using Sergin.MeterMinder.Connector.Domain.MeterProfiles;
+using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Events;
 using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels;
@@ -142,6 +143,33 @@ public sealed class MeterProfileLifecycleTests(SerginWebApiFactory<Program> fact
         Assert.Equal(ErrorType.Validation, error.Type);
         Assert.Equal(nameof(DeleteConnectionSettingsCommand.Id), error.Code);
     }
+
+    // Delivery is unordered: a delete that overtakes its create (the create retried for lack of a default, say) leaves a
+    // tombstone, and the create that follows opens nothing. Envelopes by hand, for a device dm never saw, so no relay pass
+    // delivers either message in the other order.
+    [Fact]
+    public async Task DeviceDeleted_BeforeCreated_OpensNoProfile()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        await CreateDefaultSettingsAsync(dispatcher);
+        var deviceId = Guid.CreateVersion7();
+        IIntegrationEventSerializer serializer = factory.Services.GetRequiredService<IIntegrationEventSerializer>();
+        InProcessIntegrationEventDispatcher transport = factory.Services.GetRequiredService<InProcessIntegrationEventDispatcher>();
+
+        await transport.DispatchAsync(
+            Envelope(serializer, "dm.device.deleted.v1", new DeviceDeletedIntegrationEvent(Guid.CreateVersion7(), DateTime.UtcNow, deviceId)),
+            CancellationToken.None);
+        await transport.DispatchAsync(
+            Envelope(serializer, "dm.device.created.v1", new DeviceCreatedIntegrationEvent(
+                Guid.CreateVersion7(), DateTime.UtcNow, deviceId, UniqueFid2Name(), Guid.CreateVersion7())),
+            CancellationToken.None);
+
+        Assert.Equal((0, 0), await CountProfilesAsync(deviceId));
+    }
+
+    private static IntegrationEventEnvelope Envelope(IIntegrationEventSerializer serializer, string type, IIntegrationEvent integrationEvent)
+        => new(Guid.CreateVersion7(), type, serializer.Serialize(integrationEvent), integrationEvent.OccurredOnUtc, $"test-{Guid.CreateVersion7()}", null);
 
     private static string UniqueFid2Name()
         => $"SRG00107{RandomNumberGenerator.GetInt32(10_000_000, 100_000_000)}";

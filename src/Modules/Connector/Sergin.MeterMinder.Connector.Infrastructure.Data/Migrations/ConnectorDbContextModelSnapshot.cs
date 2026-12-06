@@ -236,6 +236,18 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasAnnotation("Sergin:Versioned", true);
                 });
 
+            modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.MeterProfiles.RetiredDevice", b =>
+                {
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_id");
+
+                    b.HasKey("DeviceId")
+                        .HasName("pk_retired_device");
+
+                    b.ToTable("retired_device", "cn");
+                });
+
             modelBuilder.Entity("Sergin.SharedKernel.Infrastructure.Data.EFCore.Outbox.InboxMessage", b =>
                 {
                     b.Property<Guid>("MessageId")

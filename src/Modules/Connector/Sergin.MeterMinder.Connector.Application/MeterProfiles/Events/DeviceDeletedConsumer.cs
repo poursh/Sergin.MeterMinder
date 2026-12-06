@@ -5,7 +5,8 @@ namespace Sergin.MeterMinder.Connector.Application.MeterProfiles.Events;
 
 /// <summary>
 /// Retires the meter profile of a device DeviceManagement deleted: <c>Remove</c> is a soft delete, which frees the device
-/// id, name and system title for a profile opened later. A device with no live profile changes nothing.
+/// id, name and system title for a profile opened later. Either way the device gets a <see cref="RetiredDevice"/> tombstone,
+/// so a create that this delete overtook opens nothing when it arrives (<see cref="DeviceCreatedConsumer"/>).
 /// </summary>
 internal sealed class DeviceDeletedConsumer(
     IInbox<IConnectorUnitOfWork> inbox,
@@ -23,5 +24,7 @@ internal sealed class DeviceDeletedConsumer(
         {
             profiles.Remove(profile);
         }
+
+        await profiles.MarkRetiredAsync(new DeviceReference(integrationEvent.DeviceId), cancellationToken);
     }
 }
