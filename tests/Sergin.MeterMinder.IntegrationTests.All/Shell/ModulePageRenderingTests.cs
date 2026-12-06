@@ -72,6 +72,7 @@ public sealed partial class ModulePageRenderingTests(SerginWebApiFactory<Program
     [InlineData("/ua/scopes", "Administration")]
     [InlineData("/st/languages", "Administration")]
     [InlineData("/nt/messages", "Administration")]
+    [InlineData("/cn/connection-settings", "Connector")]
     public async Task Drawer_GroupsEntriesByModule_AndOpensTheCurrentPagesGroup(string path, string openGroup)
     {
         HttpClient client = factory.CreateClient();
@@ -83,7 +84,7 @@ public sealed partial class ModulePageRenderingTests(SerginWebApiFactory<Program
             match => match.Groups["expanded"].Value == "true",
             StringComparer.Ordinal);
 
-        Assert.Equal(["Administration", "Device Management"], groups.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(["Administration", "Connector", "Device Management"], groups.Keys.Order(StringComparer.Ordinal));
         Assert.All(groups, group => Assert.Equal(group.Key == openGroup, group.Value));
     }
 
@@ -126,7 +127,7 @@ public sealed partial class ModulePageRenderingTests(SerginWebApiFactory<Program
 
         MatchCollection groups = NavGroupToggle().Matches(html);
 
-        Assert.Equal(2, groups.Count);
+        Assert.Equal(3, groups.Count);
         Assert.All(groups, group => Assert.Equal("false", group.Groups["expanded"].Value));
     }
 

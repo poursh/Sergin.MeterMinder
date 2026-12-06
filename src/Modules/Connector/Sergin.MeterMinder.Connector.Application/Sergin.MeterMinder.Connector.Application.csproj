@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\SharedKernel\Sergin.SharedKernel.Application\Sergin.SharedKernel.Application.csproj" />
+    <ProjectReference Include="..\Sergin.MeterMinder.Connector.Domain\Sergin.MeterMinder.Connector.Domain.csproj" />
+    <ProjectReference Include="..\Sergin.MeterMinder.Connector.Application.Configurations\Sergin.MeterMinder.Connector.Application.Configurations.csproj" />
+    <ProjectReference Include="..\Sergin.MeterMinder.Connector.Application.Contracts\Sergin.MeterMinder.Connector.Application.Contracts.csproj" />
+  </ItemGroup>
+</Project>

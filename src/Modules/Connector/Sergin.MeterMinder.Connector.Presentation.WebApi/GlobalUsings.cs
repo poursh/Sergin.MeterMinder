@@ -1,0 +1,12 @@
+global using ErrorOr;
+global using MediatR;
+global using Sergin.SharedKernel.Presentation;
+global using Sergin.SharedKernel.Presentation.WebApi;
+global using Sergin.SharedKernel.Presentation.WebApi.Endpoints;
+global using Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate;
+global using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.Create;
+global using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.Delete;
+global using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.GetAudit;
+global using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.GetList;
+global using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.GetOne;
+global using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.Update;

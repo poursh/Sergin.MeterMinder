@@ -77,6 +77,19 @@
     <Project Path="src/Modules/Administration/UserAccess/Sergin.Administration.UserAccess.Presentation.WebApi/Sergin.Administration.UserAccess.Presentation.WebApi.csproj" />
     <Project Path="src/Modules/Administration/UserAccess/Sergin.Administration.UserAccess.Presentation.Blazor/Sergin.Administration.UserAccess.Presentation.Blazor.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Connector/">
+    <Project Path="src/Modules/Connector/Sergin.MeterMinder.Connector.Application.Contracts/Sergin.MeterMinder.Connector.Application.Contracts.csproj" />
+    <Project Path="src/Modules/Connector/Sergin.MeterMinder.Connector.Application.Configurations/Sergin.MeterMinder.Connector.Application.Configurations.csproj" />
+    <Project Path="src/Modules/Connector/Sergin.MeterMinder.Connector.Application/Sergin.MeterMinder.Connector.Application.csproj" />
+    <Project Path="src/Modules/Connector/Sergin.MeterMinder.Connector.Domain/Sergin.MeterMinder.Connector.Domain.csproj" />
+    <Project Path="src/Modules/Connector/Sergin.MeterMinder.Connector.Infrastructure.Data/Sergin.MeterMinder.Connector.Infrastructure.Data.csproj" />
+    <Project Path="src/Modules/Connector/Sergin.MeterMinder.Connector.Infrastructure/Sergin.MeterMinder.Connector.Infrastructure.csproj" />
+    <Project Path="src/Modules/Connector/Sergin.MeterMinder.Connector/Sergin.MeterMinder.Connector.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Connector/Presentation/">
+    <Project Path="src/Modules/Connector/Sergin.MeterMinder.Connector.Presentation.WebApi/Sergin.MeterMinder.Connector.Presentation.WebApi.csproj" />
+    <Project Path="src/Modules/Connector/Sergin.MeterMinder.Connector.Presentation.Blazor/Sergin.MeterMinder.Connector.Presentation.Blazor.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/DeviceManagement/">
     <Project Path="src/Modules/DeviceManagement/Sergin.MeterMinder.DeviceManagement.Application.Contracts/Sergin.MeterMinder.DeviceManagement.Application.Contracts.csproj" />
     <Project Path="src/Modules/DeviceManagement/Sergin.MeterMinder.DeviceManagement.Application.Configurations/Sergin.MeterMinder.DeviceManagement.Application.Configurations.csproj" />

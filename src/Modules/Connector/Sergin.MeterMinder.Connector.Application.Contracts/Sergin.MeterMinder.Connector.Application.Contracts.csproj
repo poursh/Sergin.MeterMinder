@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\SharedKernel\Sergin.SharedKernel.Application\Sergin.SharedKernel.Application.csproj" />
+    <ProjectReference Include="..\Sergin.MeterMinder.Connector.Domain\Sergin.MeterMinder.Connector.Domain.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<ItemGroup>
+		<ProjectReference Include="..\..\..\SharedKernel\Sergin.SharedKernel.Modules\Sergin.SharedKernel.Modules.csproj" />
+		<ProjectReference Include="..\Sergin.MeterMinder.Connector.Application.Configurations\Sergin.MeterMinder.Connector.Application.Configurations.csproj" />
+		<ProjectReference Include="..\Sergin.MeterMinder.Connector.Infrastructure\Sergin.MeterMinder.Connector.Infrastructure.csproj" />
+		<ProjectReference Include="..\Sergin.MeterMinder.Connector.Presentation.WebApi\Sergin.MeterMinder.Connector.Presentation.WebApi.csproj" />
+		<ProjectReference Include="..\Sergin.MeterMinder.Connector.Presentation.Blazor\Sergin.MeterMinder.Connector.Presentation.Blazor.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+	</ItemGroup>
+</Project>
