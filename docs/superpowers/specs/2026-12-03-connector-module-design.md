@@ -72,7 +72,8 @@ call it, so the UI host opens no port.
 
 **`ConnectionSettings`** (aggregate root; `Audited().SoftDeletable().Versioned()`):
 - `Name` (unique among live rows), `ClientSap` (default 1), `ClientSystemTitle` (8 bytes), `SecuritySuite` (0),
-  `SecurityPolicy` (3), `MaxPduSize`, `IdentificationTimeout`, `ResponseTimeout`.
+  `SecurityPolicy` (3), `MaxPduSize`, `ResponseTimeout`. (No `IdentificationTimeout`: until the push names the
+  meter there are no settings to read it from, so it is the listener option `Sergin:Connector:IdentificationTimeoutSeconds`.)
 - Delete is refused while a live profile uses it (validator rule, as `DeleteManufacturer`).
 
 **`MeterProfile`** (aggregate root; `Audited().SoftDeletable().Versioned()`):
@@ -82,7 +83,9 @@ call it, so the UI host opens no port.
   carries it in clear before the tag is checked.
 - `ConnectionSettingsId` (reference to another aggregate).
 - `Keys`: encryption, authentication and master key, stored encrypted (see Key protection), each nullable.
-- `HighestPushCounter` (uint, 0 until a push is accepted).
+- `HighestPushCounter` (`uint?`): null until a push is accepted (a new meter's first push carries 0, which is then
+  accepted), and null again after the encryption or authentication key changes, since the meter's counter restarts with
+  its keys. A push is accepted when the stored value is null or below its counter.
 - `Status`, derived: **Pending** (name or a key missing), **Ready**, **Retired** (soft-deleted).
 
 The outgoing counter (HES to meter) is not stored: Sergin.Dlms reads it from the meter at every association
@@ -103,9 +106,10 @@ through the public client (`0-0:43.1.0`), which is how the reads already work.
 
 ### Model defaults
 
-`cn.device_model_settings` maps a DeviceManagement device model id to a `ConnectionSettings` id. It is a value
+`cn.connection_settings_model` maps a DeviceManagement device model id to a `ConnectionSettings` id. It is a value
 list on `ConnectionSettings` ("default for these models"), edited on the settings page. With no mapping, the
-settings record marked `IsDefault` is used; exactly one live record is the default (partial unique index).
+settings record marked `IsDefault` is used; at most one live record is the default (a deferrable exclusion
+constraint, `ex_connection_settings_one_default`).
 
 ### Listener flow (Hosts.Connector)
 
@@ -113,7 +117,7 @@ settings record marked `IsDefault` is used; exactly one live record is the defau
 2. From the 0xDB header it reads the system title, loads the **Ready** profile with that title and its settings.
    No such profile: the connection is refused and logged (`connector.identification.unknown-title`).
 3. It verifies the tag with that profile's keys (`PushAuthenticator.Open`), checks title against name, and
-   accepts the counter only if it is above `HighestPushCounter`, saving the new value before identifying.
+   accepts the counter only if `HighestPushCounter` is null or below it, saving the new value before identifying.
 4. `IDeviceConfigurationProvider` builds the `DeviceConfiguration` from the profile and its settings.
 5. `FirstContactReader` reads as today and publishes `cn.meter.read.v1` through the outbox.
 
@@ -199,3 +203,17 @@ Nav group "Connector" (own group, Order 110), permission-gated:
 
 Exact column types and index names; page layout within the generated views; how the identifier provider gets a
 scoped `DbContext` per connection (a scope per connection is expected); log message wording.
+
+## Changed during implementation
+
+- The model-defaults table is `cn.connection_settings_model`, not `cn.device_model_settings`.
+- `HighestPushCounter` is `uint?`: null means no push accepted yet, so a new meter's first push (counter 0) is accepted;
+  it is reset to null when the encryption or authentication key changes.
+- `ConnectionSettings` has no `IdentificationTimeout`; it is the listener option `IdentificationTimeoutSeconds`.
+- One default is guaranteed by a deferrable exclusion constraint (`ex_connection_settings_one_default`, hand-written in
+  the migration, pinned by a test) rather than a partial unique index, so the handler of `ConnectionSettingsMadeDefault`
+  can clear the previous default in the same save.
+- A deleted device leaves a tombstone (`cn.retired_device`), so a `dm.device.deleted.v1` that overtakes its
+  `dm.device.created.v1` (delivery is unordered) opens no profile, and "Open missing profiles" skips it.
+- Development seeding (`Sergin:Connector:DevSeed`) links every seeded profile to a fresh Guid; it does not look for a
+  device with that `DeviceId` text, since the worker host never reads `dm`.

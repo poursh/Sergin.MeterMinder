@@ -101,22 +101,30 @@ services:
       - 18888:18888
       - 4317:18889
 
-  # The Connector: the listener meters dial into. Only with `--profile simulator`.
+  # The Connector: the listener meters dial into, composing the Connector module (schema cn) as the "connector" worker
+  # identity. Only with `--profile simulator`. It never migrates: Hosts.All applies the cn migrations, and the Connector
+  # refuses to start until they exist (its schema check), so it restarts until the app container has migrated.
   sergin.connector:
     image: ${DOCKER_REGISTRY-}sergin.meter-minder.hosts-connector
     container_name: Sergin.Connector
-    profiles: [simulator]
+    #profiles: [simulator]
     build:
       context: ..
       dockerfile: src/Hosts/Sergin.MeterMinder.Hosts.Connector/Dockerfile
     ports:
       - 4056:4056
+    restart: on-failure
     environment:
-      # Development loads appsettings.Development.json, which holds the FID2 interoperability test keys
-      # (Package 1 §17.2). Real keys go in Sergin__Connector__AuthenticationKey / __EncryptionKey instead.
+      # Development loads appsettings.Development.json, whose Sergin:Connector:DevSeed opens 100 Ready meter profiles
+      # with the FID2 interoperability test keys (Package 1 §17.2), named as the simulator below dials in.
       DOTNET_ENVIRONMENT: Development
+      Sergin__ConnectionStrings__Database: Host=sergin.database;Port=5432;Database=Sergin_DB;Username=postgres;Password=Ww4pC8bzn4
       OTEL_EXPORTER_OTLP_ENDPOINT: http://sergin.dashboard:18889
     depends_on:
+      sergin.database:
+        condition: service_healthy
+      sergin.meter-minder.hosts-all:
+        condition: service_started
       sergin.dashboard:
         condition: service_started
 
@@ -124,7 +132,7 @@ services:
   sergin.device-simulator:
     image: ${DOCKER_REGISTRY-}sergin.meter-minder.device-simulator
     container_name: Sergin.DeviceSimulator
-    profiles: [simulator]
+    #profiles: [simulator]
     build:
       context: ..
       dockerfile: tools/Sergin.MeterMinder.DeviceSimulator/Dockerfile
@@ -132,8 +140,9 @@ services:
       DOTNET_ENVIRONMENT: Development
       Simulator__ConnectorHost: sergin.connector
       Simulator__ConnectorPort: "4056"
-      # /app is not writable by the container user. Frame counters restart from 0 with a new container,
-      # which the Connector handles: it reads each meter's counter through the public client first.
+      # /app is not writable by the container user. Frame counters restart from 0 with a new container: the
+      # Connector reads each meter's outgoing counter through the public client, but its profiles keep the highest
+      # push counter, so a new container's first pushes are refused as replays until its counters pass the stored ones.
       Simulator__StateFile: /tmp/simulator-state.json
     depends_on:
       sergin.connector:

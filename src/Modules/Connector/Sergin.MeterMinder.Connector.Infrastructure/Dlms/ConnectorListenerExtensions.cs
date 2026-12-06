@@ -27,6 +27,14 @@ public static class ConnectorListenerExtensions
         builder.Services.AddOptions<ConnectorListenerOptions>().Bind(section).ValidateOnStart();
         builder.Services.AddSingleton<IValidateOptions<ConnectorListenerOptions>, ConnectorListenerOptionsValidator>();
 
+        // The database's directory unless a test registered its own. Only then is there a database to check and to seed: these
+        // hosted services run before the listener's own, in the order they are added.
+        if (!builder.Services.Any(service => service.ServiceType == typeof(IMeterDirectory)))
+        {
+            builder.Services.AddHostedService<ConnectorSchemaCheck>();
+            AddDevelopmentSeed(builder);
+        }
+
         // The listener is built from these values before the container exists; ValidateOnStart still guards them.
         ConnectorListenerOptions options = section.Get<ConnectorListenerOptions>() ?? new ConnectorListenerOptions();
 
@@ -48,5 +56,19 @@ public static class ConnectorListenerExtensions
         builder.Services.AddSingleton<IDeviceConnectedHandler, FirstContactReader>();
 
         return builder;
+    }
+
+    // Development only, and only with a Count above zero: ready profiles for the simulator's names (appsettings.Development.json).
+    private static void AddDevelopmentSeed(IHostApplicationBuilder builder)
+    {
+        IConfigurationSection seed = builder.Configuration.GetSection(ConnectorDevSeedOptions.SectionName);
+        if (!builder.Environment.IsDevelopment() || seed.GetValue<int>(nameof(ConnectorDevSeedOptions.Count)) <= 0)
+        {
+            return;
+        }
+
+        builder.Services.AddOptions<ConnectorDevSeedOptions>().Bind(seed).ValidateOnStart();
+        builder.Services.AddSingleton<IValidateOptions<ConnectorDevSeedOptions>, ConnectorDevSeedOptionsValidator>();
+        builder.Services.AddHostedService<ConnectorDevSeeder>();
     }
 }

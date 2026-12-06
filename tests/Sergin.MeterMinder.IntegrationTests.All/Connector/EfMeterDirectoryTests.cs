@@ -2,15 +2,19 @@ using System.Data.Common;
 using System.Security.Cryptography;
 using ErrorOr;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Sergin.MeterMinder.Connector;
 using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.Create;
 using Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate;
 using Sergin.MeterMinder.Connector.Domain.MeterProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
+using Sergin.SharedKernel.Application.Securities.Users;
 using Sergin.SharedKernel.Infrastracture.Data;
 using Sergin.SharedKernel.Infrastructure.Data.EFCore.Outbox;
 using Sergin.SharedKernel.IntegrationTests;
@@ -145,6 +149,35 @@ public sealed class EfMeterDirectoryTests(SerginWebApiFactory<Program> factory)
         Assert.Equal(readAt.UtcDateTime, (await LoadAsync(profile.Id)).LastReadAtUtc);
     }
 
+    // Hosts.Connector composes the module with AddSerginWorker(..., "connector"): the read's save is stamped with the worker's
+    // system identity (SystemActor.Id, the same id the outbox relay stamps), not with whoever opened the profile. The audit
+    // columns hold an id, so the name "connector" itself is not recorded.
+    [Fact]
+    public async Task RecordRead_UnderTheConnectorWorker_StampsTheSystemActor()
+    {
+        (MeterProfile profile, _) = await SaveProfileAsync(UniqueName(), NewKey(), NewKey(), NewKey());
+        HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Sergin:ConnectionStrings:Database"] = Environment.GetEnvironmentVariable("Sergin__ConnectionStrings__Database"),
+            ["Sergin:ApplicationName"] = "test",
+        });
+        builder.AddSerginWorker([new ConnectorModule()], "connector");
+        using IHost worker = builder.Build();
+        var directory = new EfMeterDirectory(
+            worker.Services.GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(new ConnectorListenerOptions()),
+            NullLogger<EfMeterDirectory>.Instance);
+        DateTimeOffset readAt = DateTimeOffset.UtcNow;
+
+        await directory.RecordReadAsync(
+            profile.Id.Value, new MeterReading(profile.LogicalDeviceName!.Value, readAt, "10000001", 1, readAt), CancellationToken.None);
+
+        (Guid createdBy, Guid? modifiedBy) = await AuditActorsAsync(profile.Id.Value);
+        Assert.Equal(SystemActor.Id, modifiedBy);
+        Assert.NotEqual(SystemActor.Id, createdBy);
+    }
+
     private EfMeterDirectory Directory() => new(
         factory.Services.GetRequiredService<IServiceScopeFactory>(),
         Options.Create(new ConnectorListenerOptions()),
@@ -187,6 +220,21 @@ public sealed class EfMeterDirectoryTests(SerginWebApiFactory<Program> factory)
         MeterProfile? profile = await scope.ServiceProvider.GetRequiredService<IMeterProfileRepository>().GetAsync(id);
         Assert.NotNull(profile);
         return profile;
+    }
+
+    private async Task<(Guid CreatedBy, Guid? ModifiedBy)> AuditActorsAsync(Guid id)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+        await using DbCommand command = connection.CreateCommand();
+        command.CommandText = "SELECT created_by, modified_by FROM cn.meter_profile WHERE id = @id;";
+        DbParameter idParameter = command.CreateParameter();
+        idParameter.ParameterName = "id";
+        idParameter.Value = id;
+        command.Parameters.Add(idParameter);
+        await using DbDataReader reader = await command.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        return (reader.GetGuid(0), await reader.IsDBNullAsync(1) ? null : reader.GetGuid(1));
     }
 
     private async Task OverwriteEncryptionKeyAsync(Guid id, byte[] value)

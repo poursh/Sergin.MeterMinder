@@ -46,4 +46,15 @@ public class ConnectorOptionsTests
         Assert.Equal(10, options.IdentificationTimeoutSeconds);
         Assert.Equal(30, options.ReceiveTimeoutSeconds);
     }
+
+    // The schema check and the Development seed read cn; a listener given its own directory (these tests) has no database.
+    [Fact]
+    public void Listener_WithItsOwnDirectory_RegistersNoDatabaseStartWork()
+    {
+        using IHost host = Build(new() { ["Sergin:Connector:Port"] = "0", ["Sergin:Connector:DevSeed:Count"] = "5" });
+
+        IEnumerable<IHostedService> hosted = host.Services.GetServices<IHostedService>();
+
+        Assert.DoesNotContain(hosted, service => service is ConnectorSchemaCheck or ConnectorDevSeeder);
+    }
 }
