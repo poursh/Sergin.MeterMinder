@@ -325,6 +325,55 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                     b.ToTable("outbox_messages", "cn");
                 });
 
+            modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate.ConnectionSettings", b =>
+                {
+                    b.OwnsMany("Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate.DeviceModelReference", "DeviceModelIds", b1 =>
+                        {
+                            b1.Property<Guid>("connection_settings_id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("connection_settings_id");
+
+                            b1.Property<Guid>("Value")
+                                .HasColumnType("uuid")
+                                .HasColumnName("device_model_id");
+
+                            b1.Property<DateTime>("CreatedAtUtc")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("created_at_utc");
+
+                            b1.Property<Guid>("CreatedBy")
+                                .HasColumnType("uuid")
+                                .HasColumnName("created_by");
+
+                            b1.Property<DateTime?>("ModifiedAtUtc")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("modified_at_utc");
+
+                            b1.Property<Guid?>("ModifiedBy")
+                                .HasColumnType("uuid")
+                                .HasColumnName("modified_by");
+
+                            b1.HasKey("connection_settings_id", "Value")
+                                .HasName("pk_connection_settings_model");
+
+                            b1.HasIndex("Value")
+                                .IsUnique()
+                                .HasDatabaseName("ix_connection_settings_model_device_model_id");
+
+                            b1.ToTable("connection_settings_model", "cn");
+
+                            b1
+                                .HasAnnotation("Sergin:Audited", true)
+                                .HasAnnotation("Sergin:VersionRoot", "Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate.ConnectionSettings");
+
+                            b1.WithOwner()
+                                .HasForeignKey("connection_settings_id")
+                                .HasConstraintName("fk_connection_settings_model_connection_settings_connection_se");
+                        });
+
+                    b.Navigation("DeviceModelIds");
+                });
+
             modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.MeterProfiles.MeterProfile", b =>
                 {
                     b.HasOne("Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate.ConnectionSettings", null)

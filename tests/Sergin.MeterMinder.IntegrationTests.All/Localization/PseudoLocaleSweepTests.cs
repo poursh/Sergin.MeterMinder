@@ -11,6 +11,7 @@ using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggre
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.Delete;
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate;
+using Sergin.MeterMinder.Connector.Domain.MeterProfiles;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.Delete;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.Commands.Delete;
 using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
@@ -20,6 +21,7 @@ using Sergin.Administration.Notifications.Application.Contracts.Notifications.Co
 using Sergin.Administration.Notifications.Domain.Notifications;
 using Sergin.MeterMinder.IntegrationTests.All.Authorization;
 using Sergin.MeterMinder.IntegrationTests.All.Concurrency;
+using Sergin.MeterMinder.IntegrationTests.All.Connector;
 using Sergin.MeterMinder.IntegrationTests.All.Lists;
 using Sergin.Administration.Settings.Application.Contracts.Languages.Commands.Add;
 using Sergin.Administration.Settings.Application.Contracts.Languages.Commands.Delete;
@@ -64,6 +66,8 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
         "/",
         "/cn/connection-settings",
         "/cn/connection-settings/new",
+        "/cn/meter-profiles",
+        "/cn/meter-profiles/open-missing",
         "/dm/devices",
         "/dm/devices/new",
         "/dm/manufacturers",
@@ -103,6 +107,7 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
         Guid language = await AddLanguageAsync(dispatcher, "da-DK", $"lang-{marker}");
         Guid message = await SendMessageAsync(dispatcher, $"msg-{marker}");
         Guid settings = await CreateConnectionSettingsAsync(dispatcher, $"conn-{marker}");
+        Guid profile = await new MeterProfileCommandTests(factory).OpenProfileAsync(new LogicalDeviceName(MeterProfileCommandTests.UniqueFid2Name()));
 
         try
         {
@@ -111,6 +116,8 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
                 .. ParameterlessRoutes,
                 $"/cn/connection-settings/{settings}",
                 $"/cn/connection-settings/{settings}/edit",
+                $"/cn/meter-profiles/{profile}",
+                $"/cn/meter-profiles/{profile}/edit",
                 $"/dm/devices/{device}",
                 $"/dm/devices/{device}/edit",
                 $"/dm/manufacturers/{manufacturer.Value}",
@@ -157,6 +164,7 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
         finally
         {
             await DeleteLanguageAsync(dispatcher, language);
+            await ExecuteAsync("DELETE FROM cn.meter_profile WHERE id = @Id;", profile);
             await DeleteConnectionSettingsAsync(dispatcher, settings);
             await DeleteCatalogRowsAsync(dispatcher, device, manufacturer);
             await ExecuteAsync("DELETE FROM ua.users WHERE id = @Id;", user);
@@ -278,6 +286,16 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
             values.AddRange(new[] { CultureInfo.InvariantCulture, CultureInfo.GetCultureInfo(PseudoCulture) }
                 .SelectMany(culture => culture.DateTimeFormat.AbbreviatedMonthNames.Concat(culture.DateTimeFormat.MonthNames))
                 .Where(name => name.Length > 0));
+        }
+
+        // A meter profile page shows the profiles' names, system titles and settings names: stored data, not texts.
+        if (route.StartsWith("/cn/meter-profiles", StringComparison.Ordinal))
+        {
+            values.AddRange(await NamesAsync("""
+                SELECT v FROM cn.meter_profile p JOIN cn.connection_settings s ON s.id = p.connection_settings_id,
+                    LATERAL (VALUES (p.logical_device_name), (upper(encode(p.system_title, 'hex'))), (s.name), (p.device_id::text)) AS t(v)
+                WHERE p.deleted_at_utc IS NULL AND v IS NOT NULL;
+                """));
         }
 
         if (route.StartsWith("/ua/scopes", StringComparison.Ordinal))

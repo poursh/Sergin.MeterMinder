@@ -9,3 +9,11 @@ global using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettin
 global using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.GetList;
 global using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.GetOne;
 global using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.Update;
+global using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.AddModelDefault;
+global using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.RemoveModelDefault;
+global using Sergin.MeterMinder.Connector.Application.Contracts.MeterProfiles.Commands.GetAudit;
+global using Sergin.MeterMinder.Connector.Application.Contracts.MeterProfiles.Commands.GetList;
+global using Sergin.MeterMinder.Connector.Application.Contracts.MeterProfiles.Commands.GetOne;
+global using Sergin.MeterMinder.Connector.Application.Contracts.MeterProfiles.Commands.OpenMissing;
+global using Sergin.MeterMinder.Connector.Application.Contracts.MeterProfiles.Commands.SetKeys;
+global using Sergin.MeterMinder.Connector.Application.Contracts.MeterProfiles.Commands.Update;

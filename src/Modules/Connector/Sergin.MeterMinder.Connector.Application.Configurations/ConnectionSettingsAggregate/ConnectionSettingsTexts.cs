@@ -28,6 +28,10 @@ public static class ConnectionSettingsTexts
 
     public static readonly FieldText IsDefault = Category.Field("IsDefault", "Default");
 
+    public static readonly FieldText DeviceModelId = Category.Field("DeviceModelId", "Device model");
+
+    public static readonly FieldText DeviceModelIds = Category.Field("DeviceModelIds", "Default for models");
+
     public static readonly TextDefinition Singular = Category.Text("Singular", "Connection settings");
 
     /// <summary><c>Create/UpdateConnectionSettingsCommandValidator</c>: the client system title is not eight ASCII characters.</summary>
@@ -37,4 +41,8 @@ public static class ConnectionSettingsTexts
     /// <summary><c>DeleteConnectionSettingsCommandValidator</c>: a live meter profile still uses the record.</summary>
     public static readonly TextDefinition InUse =
         errors.Text("InUse", "These connection settings are still used by a meter profile; move those profiles to other settings first.");
+
+    /// <summary><c>AddModelDefaultCommandValidator</c>: another live record is already the default for the model.</summary>
+    public static readonly TextDefinition ModelMappedElsewhere =
+        errors.Text("ModelMappedElsewhere", "Another connection settings record is already the default for this model; remove it there first.");
 }

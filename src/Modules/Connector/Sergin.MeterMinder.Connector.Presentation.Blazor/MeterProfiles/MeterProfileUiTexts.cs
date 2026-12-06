@@ -1,0 +1,42 @@
+using Sergin.MeterMinder.Connector.Application.Configurations.MeterProfiles;
+
+namespace Sergin.MeterMinder.Connector.Presentation.Blazor.MeterProfiles;
+
+/// <summary>
+/// The texts only the meter profile pages show. The fields, the name, the statuses and the error texts are in
+/// <see cref="MeterProfileTexts"/>, whose category these build on.
+/// </summary>
+public static class MeterProfileUiTexts
+{
+    private static readonly TextCategory category = MeterProfileTexts.Category;
+
+    public static readonly TextDefinition Title = category.Text("Title", "Meter profiles");
+
+    public static readonly TextDefinition EditTitle = category.Text("EditTitle", "Edit meter profile");
+
+    public static readonly TextDefinition SearchPlaceholder = category.Text("SearchPlaceholder", "Search name or system title…");
+
+    public static readonly TextDefinition KeySet = category.Text("KeySet", "Set");
+
+    public static readonly TextDefinition KeyNotSet = category.Text("KeyNotSet", "Not set");
+
+    public static readonly TextDefinition Keys = category.Text("Keys", "Keys");
+
+    public static readonly TextDefinition KeysHint =
+        category.Text("KeysHint", "Keys are write-only: they are stored encrypted and never shown. Set keys replaces the ones you enter.");
+
+    public static readonly TextDefinition SetKeys = category.Text("SetKeys", "Set keys");
+
+    public static readonly TextDefinition KeyFieldHint = category.Text("KeyFieldHint", "32 hexadecimal digits. Leave blank to keep the stored key.");
+
+    public static readonly TextDefinition KeysSaved = category.Text("KeysSaved", "Keys saved.");
+
+    public static readonly TextDefinition OpenMissing = category.Text("OpenMissing", "Open missing profiles");
+
+    public static readonly TextDefinition OpenMissingExplained = category.Text(
+        "OpenMissingExplained",
+        "Opens a Pending profile for every device in the current scope that has none: devices created before meter profiles "
+        + "existed, or whose profile could not open for lack of connection settings. Retired devices are left alone.");
+
+    public static readonly TextDefinition OpenMissingDone = category.Text("OpenMissingDone", "Opened {Count} meter profiles.");
+}

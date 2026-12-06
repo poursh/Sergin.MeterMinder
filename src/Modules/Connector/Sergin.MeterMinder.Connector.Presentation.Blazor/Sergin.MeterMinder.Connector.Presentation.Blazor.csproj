@@ -10,5 +10,7 @@
 		<ProjectReference Include="..\..\..\SharedKernel\Sergin.SharedKernel.Presentation.Blazor\Sergin.SharedKernel.Presentation.Blazor.csproj" />
 		<ProjectReference Include="..\Sergin.MeterMinder.Connector.Application.Configurations\Sergin.MeterMinder.Connector.Application.Configurations.csproj" />
 		<ProjectReference Include="..\Sergin.MeterMinder.Connector.Application.Contracts\Sergin.MeterMinder.Connector.Application.Contracts.csproj" />
+		<!-- The model defaults' picker reads DeviceManagement's manufacturers and models through its Contracts queries. -->
+		<ProjectReference Include="..\..\DeviceManagement\Sergin.MeterMinder.DeviceManagement.Application.Contracts\Sergin.MeterMinder.DeviceManagement.Application.Contracts.csproj" />
 	</ItemGroup>
 </Project>

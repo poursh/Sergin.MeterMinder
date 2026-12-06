@@ -5,13 +5,15 @@ using Sergin.SharedKernel.Application.Events.Integration;
 namespace Sergin.MeterMinder.Connector.Application.MeterProfiles.Events;
 
 /// <summary>
-/// Opens a Pending meter profile for a device DeviceManagement created, on the default connection settings, with the name
+/// Opens a Pending meter profile for a device DeviceManagement created, on the connection settings that are the default for
+/// the device's model, or else on the default record, with the name
 /// pre-filled when the device's id is an FID2 logical device name no live profile holds. Once per delivery (the inbox); a
 /// device that already has a live profile gets no second one, and a device already deleted (its delete overtook this event,
 /// leaving a <see cref="RetiredDevice"/> tombstone) gets none.
 /// <para>
-/// With no default settings record there is nothing to open the profile on: the handler logs a warning and throws, so the
-/// inbox row is not saved and the relay delivers the message again later, when a default may exist.
+/// With neither a record for the model nor a default record there is nothing to open the profile on: the handler logs a
+/// warning and throws, so the inbox row is not saved and the relay delivers the message again later, when a default may
+/// exist. Open missing profiles re-drives such a device too.
 /// </para>
 /// </summary>
 internal sealed partial class DeviceCreatedConsumer(
@@ -34,7 +36,8 @@ internal sealed partial class DeviceCreatedConsumer(
             return;
         }
 
-        ConnectionSettings? defaults = await settings.GetDefaultAsync(cancellationToken);
+        ConnectionSettings? defaults = await settings.GetForModelAsync(integrationEvent.DeviceModelId, cancellationToken)
+            ?? await settings.GetDefaultAsync(cancellationToken);
 
         if (defaults is null)
         {

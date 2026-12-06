@@ -1,9 +1,21 @@
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Sergin.MeterMinder.Connector.Application.MeterProfiles;
+using Sergin.MeterMinder.Connector.Application.MeterProfiles.Commands.GetAudit;
+using Sergin.MeterMinder.Connector.Application.MeterProfiles.Commands.GetList;
+using Sergin.MeterMinder.Connector.Application.MeterProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Domain.MeterProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
 using Sergin.MeterMinder.Connector.Infrastructure.Data.MeterProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.MeterProfiles.Repositories;
+using Sergin.MeterMinder.Connector.Infrastructure.MeterProfiles.Repositories.Queries;
+using Sergin.MeterMinder.Connector.Presentation.WebApi.MeterProfiles.Endpoints.GetAudit;
+using Sergin.MeterMinder.Connector.Presentation.WebApi.MeterProfiles.Endpoints.GetList;
+using Sergin.MeterMinder.Connector.Presentation.WebApi.MeterProfiles.Endpoints.GetOne;
+using Sergin.MeterMinder.Connector.Presentation.WebApi.MeterProfiles.Endpoints.OpenMissing;
+using Sergin.MeterMinder.Connector.Presentation.WebApi.MeterProfiles.Endpoints.SetKeys;
+using Sergin.MeterMinder.Connector.Presentation.WebApi.MeterProfiles.Endpoints.Update;
 
 namespace Sergin.MeterMinder.Connector.MeterProfiles;
 
@@ -22,7 +34,23 @@ internal static class MeterProfileInstallationExtensions
 
         services.AddSingleton<MeterKeyProtector>();
         services.AddTransient<IMeterProfileRepository, MeterProfileRepository>();
+        services.AddTransient<IMeterProfileAllQueryRepository, MeterProfileQueryRepository>();
+        services.AddTransient<IGetMeterProfileQueryRepository, MeterProfileQueryRepository>();
+        services.AddTransient<IGetMeterProfileListQueryRepository, MeterProfileQueryRepository>();
+        services.AddTransient<IGetMeterProfileAuditQueryRepository, MeterProfileQueryRepository>();
 
         return services;
+    }
+
+    internal static IEndpointRouteBuilder MapMeterProfileEndpoints(this IEndpointRouteBuilder routeBuilder)
+    {
+        new GetMeterProfileEndpoint().MapEndpoint(routeBuilder);
+        new GetMeterProfileListEndpoint().MapEndpoint(routeBuilder);
+        new GetMeterProfileAuditEndpoint().MapEndpoint(routeBuilder);
+        new UpdateMeterProfileEndpoint().MapEndpoint(routeBuilder);
+        new SetMeterKeysEndpoint().MapEndpoint(routeBuilder);
+        new OpenMissingMeterProfilesEndpoint().MapEndpoint(routeBuilder);
+
+        return routeBuilder;
     }
 }

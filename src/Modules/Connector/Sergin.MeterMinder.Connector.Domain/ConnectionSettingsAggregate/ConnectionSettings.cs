@@ -9,6 +9,8 @@ namespace Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate;
 /// </summary>
 public class ConnectionSettings : AggregateRoot<ConnectionSettingsId>
 {
+    private readonly List<DeviceModelReference> deviceModelIds = [];
+
     private ConnectionSettings() { }
 
     public ConnectionSettingsName Name { get; private set; }
@@ -24,6 +26,12 @@ public class ConnectionSettings : AggregateRoot<ConnectionSettingsId>
     public MaxPduSize MaxPduSize { get; private set; }
 
     public bool IsDefault { get; private set; }
+
+    /// <summary>
+    /// The DeviceManagement device models this record is the default for: a device of one of them opens its profile here
+    /// rather than on the default record. A model is mapped to at most one live record (<c>ix_connection_settings_model_device_model_id</c>).
+    /// </summary>
+    public IReadOnlyCollection<DeviceModelReference> DeviceModelIds => deviceModelIds;
 
     public static ConnectionSettings Create(
         ConnectionSettingsName name,
@@ -92,12 +100,34 @@ public class ConnectionSettings : AggregateRoot<ConnectionSettingsId>
     }
 
     public void ClearDefault() => IsDefault = false;
+
+    /// <summary>Makes this record the default for the model; a model it already holds is left as it is.</summary>
+    public void AddModelDefault(DeviceModelReference deviceModelId)
+    {
+        ArgumentNullException.ThrowIfNull(deviceModelId);
+
+        if (!deviceModelIds.Contains(deviceModelId))
+        {
+            deviceModelIds.Add(deviceModelId);
+        }
+    }
+
+    public void RemoveModelDefault(DeviceModelReference deviceModelId) => deviceModelIds.Remove(deviceModelId);
+
+    /// <summary>
+    /// Lets every model go. A delete calls it first: a soft delete keeps the owned rows, and the model's unique index would
+    /// otherwise hold the model for a record no one sees.
+    /// </summary>
+    public void ClearModelDefaults() => deviceModelIds.Clear();
 }
 
 /// <summary>A record became the default; the previous default, if any, is cleared in the same save.</summary>
 public sealed record ConnectionSettingsMadeDefault(Guid Id, DateTime OccurredOnUtc, ConnectionSettingsId SettingsId) : IDomainEvent;
 
 public sealed record ConnectionSettingsId(Guid Value) : IValueObject<Guid>;
+
+/// <summary>DeviceManagement's device model id. The Connector stores the id alone and never reads <c>dm</c>.</summary>
+public sealed record DeviceModelReference(Guid Value) : IValueObject<Guid>;
 
 public sealed record ConnectionSettingsName(string Value) : IValueObject<string>
 {

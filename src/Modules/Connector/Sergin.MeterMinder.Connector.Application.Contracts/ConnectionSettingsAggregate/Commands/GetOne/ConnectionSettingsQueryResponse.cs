@@ -1,5 +1,6 @@
 namespace Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.GetOne;
 
+/// <param name="DeviceModelIds">The DeviceManagement device models this record is the default for.</param>
 public sealed record ConnectionSettingsQueryResponse(
     Guid Id,
     string Name,
@@ -8,4 +9,5 @@ public sealed record ConnectionSettingsQueryResponse(
     int SecurityPolicy,
     int ResponseTimeout,
     int MaxPduSize,
-    bool IsDefault);
+    bool IsDefault,
+    IReadOnlyCollection<Guid> DeviceModelIds);

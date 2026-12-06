@@ -16,4 +16,14 @@ public interface IMeterProfileRepository : IRepository<MeterProfile, MeterProfil
 
     /// <summary>Adds the device's tombstone unless it has one; saved with the caller's unit of work.</summary>
     Task MarkRetiredAsync(DeviceReference deviceId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Those of <paramref name="deviceIds"/> that must get no new profile: a profile live or retired (a retired profile is a
+    /// retired device, never reopened), or a <see cref="RetiredDevice"/> tombstone.
+    /// </summary>
+    Task<IReadOnlySet<DeviceReference>> WithProfileOrRetiredAsync(
+        IReadOnlyCollection<DeviceReference> deviceIds, CancellationToken cancellationToken = default);
+
+    /// <summary>Whether a live profile other than <paramref name="exceptId"/> uses the name — <c>IsTakenAsync</c> for an update.</summary>
+    Task<bool> IsTakenByOtherAsync(LogicalDeviceName key, MeterProfileId exceptId, CancellationToken cancellationToken = default);
 }

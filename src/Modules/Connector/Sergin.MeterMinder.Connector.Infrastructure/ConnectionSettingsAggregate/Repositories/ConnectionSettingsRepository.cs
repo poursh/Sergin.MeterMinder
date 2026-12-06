@@ -11,6 +11,9 @@ internal class ConnectionSettingsRepository(IConnectorDbContext dbContext)
     public Task<ConnectionSettings?> GetDefaultAsync(CancellationToken cancellationToken = default)
         => Set.SingleOrDefaultAsync(s => s.IsDefault, cancellationToken);
 
+    public Task<ConnectionSettings?> GetForModelAsync(Guid deviceModelId, CancellationToken cancellationToken = default)
+        => Set.SingleOrDefaultAsync(s => s.DeviceModelIds.Any(m => m.Value == deviceModelId), cancellationToken);
+
     public Task<bool> IsTakenAsync(ConnectionSettingsName key, CancellationToken cancellationToken = default)
         => AnyAsync(s => s.Name == key, cancellationToken);
 

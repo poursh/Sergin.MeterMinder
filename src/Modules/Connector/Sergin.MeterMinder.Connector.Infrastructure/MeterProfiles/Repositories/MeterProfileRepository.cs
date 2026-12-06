@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate;
 using Sergin.MeterMinder.Connector.Domain.MeterProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
+using Sergin.SharedKernel.Infrastructure.Data.EFCore.Aggregates;
 using Sergin.SharedKernel.Infrastructure.Data.EFCore.Repositories;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.MeterProfiles.Repositories;
@@ -31,5 +32,24 @@ internal class MeterProfileRepository(IConnectorDbContext dbContext)
         }
 
         retired.Add(RetiredDevice.Of(deviceId));
+    }
+
+    public Task<bool> IsTakenByOtherAsync(LogicalDeviceName key, MeterProfileId exceptId, CancellationToken cancellationToken = default)
+        => AnyAsync(p => p.LogicalDeviceName == key && p.Id != exceptId, cancellationToken);
+
+    public async Task<IReadOnlySet<DeviceReference>> WithProfileOrRetiredAsync(
+        IReadOnlyCollection<DeviceReference> deviceIds, CancellationToken cancellationToken = default)
+    {
+        List<DeviceReference> profiled = await Set.IgnoreQueryFilters([SoftDeleteColumns.QueryFilterName])
+            .Where(p => deviceIds.Contains(p.DeviceId))
+            .Select(p => p.DeviceId)
+            .ToListAsync(cancellationToken);
+
+        List<DeviceReference> tombstoned = await SetOf<RetiredDevice>()
+            .Where(d => deviceIds.Contains(d.DeviceId))
+            .Select(d => d.DeviceId)
+            .ToListAsync(cancellationToken);
+
+        return new HashSet<DeviceReference>([.. profiled, .. tombstoned]);
     }
 }

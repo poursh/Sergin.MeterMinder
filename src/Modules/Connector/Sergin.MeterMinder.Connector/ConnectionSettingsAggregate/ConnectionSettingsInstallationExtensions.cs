@@ -7,11 +7,13 @@ using Sergin.MeterMinder.Connector.Application.ConnectionSettingsAggregate.Comma
 using Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate;
 using Sergin.MeterMinder.Connector.Infrastructure.ConnectionSettingsAggregate.Repositories;
 using Sergin.MeterMinder.Connector.Infrastructure.ConnectionSettingsAggregate.Repositories.Queries;
+using Sergin.MeterMinder.Connector.Presentation.WebApi.ConnectionSettingsAggregate.Endpoints.AddModelDefault;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.ConnectionSettingsAggregate.Endpoints.Create;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.ConnectionSettingsAggregate.Endpoints.Delete;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.ConnectionSettingsAggregate.Endpoints.GetAudit;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.ConnectionSettingsAggregate.Endpoints.GetList;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.ConnectionSettingsAggregate.Endpoints.GetOne;
+using Sergin.MeterMinder.Connector.Presentation.WebApi.ConnectionSettingsAggregate.Endpoints.RemoveModelDefault;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.ConnectionSettingsAggregate.Endpoints.Update;
 
 namespace Sergin.MeterMinder.Connector.ConnectionSettingsAggregate;
@@ -37,6 +39,8 @@ internal static class ConnectionSettingsInstallationExtensions
         new UpdateConnectionSettingsEndpoint().MapEndpoint(routeBuilder);
         new DeleteConnectionSettingsEndpoint().MapEndpoint(routeBuilder);
         new GetConnectionSettingsAuditEndpoint().MapEndpoint(routeBuilder);
+        new AddModelDefaultEndpoint().MapEndpoint(routeBuilder);
+        new RemoveModelDefaultEndpoint().MapEndpoint(routeBuilder);
 
         return routeBuilder;
     }

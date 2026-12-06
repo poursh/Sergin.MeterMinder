@@ -41,8 +41,9 @@ public sealed class ConnectionSettingsTests(SerginWebApiFactory<Program> factory
             await dispatcher.SendAsync(new GetConnectionSettingsByIdQueryCommand(new ConnectionSettingsId(created.Value.Id)));
 
         Assert.False(loaded.IsError, loaded.IsError ? loaded.FirstError.Description : string.Empty);
+        Assert.Empty(loaded.Value.DeviceModelIds);
         Assert.Equal(
-            new ConnectionSettingsQueryResponse(created.Value.Id, name, 16, "SRG00001", 3, 45, 1024, IsDefault: false),
+            new ConnectionSettingsQueryResponse(created.Value.Id, name, 16, "SRG00001", 3, 45, 1024, IsDefault: false, loaded.Value.DeviceModelIds),
             loaded.Value);
     }
 

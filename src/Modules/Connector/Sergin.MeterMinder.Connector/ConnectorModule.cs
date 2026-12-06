@@ -42,5 +42,9 @@ public sealed class ConnectorModule : ISerginWebApiModule, ISerginWebUiModule
 
     public Task MigrateAsync(IServiceProvider services) => services.MigrateDbContextAsync<ConnectorDbContext>();
 
-    public void MapEndpoints(RouteGroupBuilder group) => group.MapConnectionSettingsEndpoints();
+    public void MapEndpoints(RouteGroupBuilder group)
+    {
+        group.MapConnectionSettingsEndpoints();
+        group.MapMeterProfileEndpoints();
+    }
 }

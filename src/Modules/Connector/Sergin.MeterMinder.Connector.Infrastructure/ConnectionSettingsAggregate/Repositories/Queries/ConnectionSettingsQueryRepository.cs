@@ -36,16 +36,21 @@ internal sealed class ConnectionSettingsQueryRepository(IDbConnectionFactory con
                    is_default AS isDefault, row_version AS rowVersion
             FROM cn.connection_settings
             WHERE id = @Id AND deleted_at_utc IS NULL;
+
+            SELECT device_model_id FROM cn.connection_settings_model WHERE connection_settings_id = @Id ORDER BY device_model_id;
             """;
 
-        IEnumerable<Versioned<ConnectionSettingsQueryResponse>> rows =
-            await connection.QueryAsync<ConnectionSettingsQueryResponse, Guid, Versioned<ConnectionSettingsQueryResponse>>(
-                query,
-                (settings, rowVersion) => new Versioned<ConnectionSettingsQueryResponse>(settings, RowVersion.Create(rowVersion)),
-                new { Id = id.Value },
-                splitOn: "rowVersion");
+        GridReader res = await connection.QueryMultipleAsync(query, new { Id = id.Value });
+        SettingsRow? row = await res.ReadSingleOrDefaultAsync<SettingsRow>();
+        IReadOnlyCollection<Guid> models = [.. await res.ReadAsync<Guid>()];
 
-        return rows.SingleOrDefault();
+        return row is null
+            ? null
+            : new Versioned<ConnectionSettingsQueryResponse>(
+                new ConnectionSettingsQueryResponse(
+                    row.Id, row.Name, row.ClientSap, row.ClientSystemTitle, row.SecurityPolicy, row.ResponseTimeout, row.MaxPduSize,
+                    row.IsDefault, models),
+                RowVersion.Create(row.RowVersion));
     }
 
     public async Task<ListQueryResponse<GetConnectionSettingsListItem>> GetListAsync(
@@ -92,4 +97,9 @@ internal sealed class ConnectionSettingsQueryRepository(IDbConnectionFactory con
 
         return await connection.QuerySingleOrDefaultAsync<AuditInfo>(query, new { Id = id.Value });
     }
+
+    // The detail's columns as read; the response adds the model ids from the second statement.
+    private sealed record SettingsRow(
+        Guid Id, string Name, int ClientSap, string ClientSystemTitle, int SecurityPolicy, int ResponseTimeout, int MaxPduSize,
+        bool IsDefault, Guid RowVersion);
 }
