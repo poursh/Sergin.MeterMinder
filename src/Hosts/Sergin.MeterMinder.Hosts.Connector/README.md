@@ -93,7 +93,7 @@ In Docker Compose both run behind the `simulator` profile, beside the rest of th
 docker compose -f docker-compose/docker-compose.yml --profile simulator up --build
 ```
 
-The Connector container starts after the app container and restarts on failure until the app has migrated `cn`. It
+The simulator keeps its state file on the `simulator-state` volume, so a recreated container carries on from its counters. `docker compose down -v`, or deleting that volume, restarts the counters from 0, and the stored counters must then be cleared too (re-seed after resetting the database, or set new keys on the profiles). The Connector container starts after the app container and restarts on failure until the app has migrated `cn`. It
 exposes port 4056 and sends telemetry to the Aspire dashboard at http://localhost:18888.
 
 ## Checks

@@ -107,7 +107,7 @@ services:
   sergin.connector:
     image: ${DOCKER_REGISTRY-}sergin.meter-minder.hosts-connector
     container_name: Sergin.Connector
-    #profiles: [simulator]
+    profiles: [simulator]
     build:
       context: ..
       dockerfile: src/Hosts/Sergin.MeterMinder.Hosts.Connector/Dockerfile
@@ -132,7 +132,7 @@ services:
   sergin.device-simulator:
     image: ${DOCKER_REGISTRY-}sergin.meter-minder.device-simulator
     container_name: Sergin.DeviceSimulator
-    #profiles: [simulator]
+    profiles: [simulator]
     build:
       context: ..
       dockerfile: tools/Sergin.MeterMinder.DeviceSimulator/Dockerfile
@@ -140,10 +140,17 @@ services:
       DOTNET_ENVIRONMENT: Development
       Simulator__ConnectorHost: sergin.connector
       Simulator__ConnectorPort: "4056"
-      # /app is not writable by the container user. Frame counters restart from 0 with a new container: the
-      # Connector reads each meter's outgoing counter through the public client, but its profiles keep the highest
-      # push counter, so a new container's first pushes are refused as replays until its counters pass the stored ones.
-      Simulator__StateFile: /tmp/simulator-state.json
+      # The frame counters live on the simulator-state volume, so a recreated container carries on from them: the
+      # Connector's profiles keep each meter's highest push counter and refuse a push at or below it as a replay.
+      # `down -v` (or removing the volume) restarts the counters from 0; clear the stored ones then too (reset the
+      # database, or set new keys on the profiles).
+      Simulator__StateFile: /var/simulator/simulator-state.json
+    volumes:
+      - simulator-state:/var/simulator
     depends_on:
       sergin.connector:
         condition: service_started
+
+volumes:
+  # The device simulator's frame counters (sergin.device-simulator).
+  simulator-state:

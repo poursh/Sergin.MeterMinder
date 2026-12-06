@@ -1,4 +1,6 @@
 FROM mcr.microsoft.com/dotnet/runtime:10.0 AS base
+# The state file's folder, owned by the app user: a named volume mounted here takes its ownership, so it is writable.
+RUN mkdir -p /var/simulator && chown app:app /var/simulator
 USER app
 WORKDIR /app
 

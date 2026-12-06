@@ -36,6 +36,8 @@ internal sealed partial class ConnectorDevSeeder(
         ConnectionSettings? settings = await settingsRepository.GetDefaultAsync(cancellationToken);
         if (settings is null)
         {
+            // A live record already named "FID2 development" that is not the default makes this insert fail on the name's
+            // unique index and stops start: make that record the default, or rename it.
             settings = ConnectionSettings.Create(
                 new ConnectionSettingsName(ConnectorDevSeedOptions.SettingsName),
                 new ClientSap(1),

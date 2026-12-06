@@ -46,7 +46,9 @@ the simulator: `src/Hosts/Sergin.MeterMinder.Hosts.Connector/README.md`.
   first push, which carries 0, is accepted. `SetKeys` with an encryption or authentication key that differs from the
   stored one sets it back to null, since the meter's counter restarts with its keys. The listener accepts a push with one
   conditional UPDATE (`EfMeterDirectory.TryAcceptPushCounterAsync`: `highest_push_counter IS NULL OR < @counter`), so of
-  two connections presenting the same counter exactly one wins.
+  two connections presenting the same counter exactly one wins. The Compose simulator keeps its counters on the
+  `simulator-state` volume; `docker compose down -v`, or deleting that volume, restarts them from 0, and the stored
+  counters must then be cleared too (re-seed after resetting the database, or set new keys on the profiles).
 - **`SetMeterKeysCommand` is a transition, not an update.** A generated view takes exactly one `IUpdateCommand` per root
   (`UpdateMeterProfileCommand`'s edit form), and the keys are write-only, which no generated form draws. The three keys are
   `NotShown` in its configuration, so the type guard sees a transition with only its id; the view hides it, and the
