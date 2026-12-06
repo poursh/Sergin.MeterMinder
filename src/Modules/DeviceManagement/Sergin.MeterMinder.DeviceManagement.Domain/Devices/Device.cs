@@ -13,15 +13,26 @@ public class Device : AggregateRoot<DeviceIntenralId>
     // reachable only through the model — Device deliberately does not store it twice.
     public DeviceModelInternalId DeviceModelId { get; private set; }
 
-    public static Device Create(DeviceId deviceId, DeviceModelInternalId deviceModelId)
+    public static Device Create(DeviceId deviceId, DeviceModelInternalId deviceModelId, DateTime createdAtUtc)
     {
-        return new Device
+        var device = new Device
         {
             Id = new DeviceIntenralId(Guid.CreateVersion7()),
             DeviceId = deviceId,
             DeviceModelId = deviceModelId
         };
+
+        device.Raise(new DeviceCreatedDomainEvent(Guid.CreateVersion7(), createdAtUtc, device.Id, deviceId, deviceModelId));
+
+        return device;
     }
+
+    /// <summary>
+    /// Records that the device is about to be deleted. The delete itself is the repository's <c>Remove</c> (a soft
+    /// delete); this only raises the event, so call it before <c>Remove</c> in the same save.
+    /// </summary>
+    public void MarkDeleted(DateTime deletedAtUtc) =>
+        Raise(new DeviceDeletedDomainEvent(Guid.CreateVersion7(), deletedAtUtc, Id));
 
     public void Update(DeviceId deviceId, DeviceModelInternalId deviceModelId)
     {
@@ -29,6 +40,12 @@ public class Device : AggregateRoot<DeviceIntenralId>
         DeviceModelId = deviceModelId;
     }
 }
+
+public sealed record DeviceCreatedDomainEvent(
+    Guid Id, DateTime OccurredOnUtc, DeviceIntenralId DeviceId, DeviceId DeviceIdText, DeviceModelInternalId DeviceModelId)
+    : IDomainEvent;
+
+public sealed record DeviceDeletedDomainEvent(Guid Id, DateTime OccurredOnUtc, DeviceIntenralId DeviceId) : IDomainEvent;
 
 public sealed record DeviceIntenralId(Guid Value) : IValueObject<Guid>;
 

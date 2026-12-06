@@ -1,5 +1,6 @@
-using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
+﻿using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
 using Sergin.SharedKernel.Application.Commands;
+using Sergin.SharedKernel.Application.Times;
 
 namespace Sergin.MeterMinder.DeviceManagement.Application.Devices.Commands.Delete;
 
@@ -8,7 +9,8 @@ namespace Sergin.MeterMinder.DeviceManagement.Application.Devices.Commands.Delet
 // hides it, so deleting twice is a not-found.
 internal sealed class DeleteDeviceCommandHandler(
     IDeviceManagementUnitOfWork unitOfWork,
-    IDeviceRepository repository) : ICommandHandler<DeleteDeviceCommand, DeleteDeviceCommandResponse>
+    IDeviceRepository repository,
+    IDateTimeProvider clock) : ICommandHandler<DeleteDeviceCommand, DeleteDeviceCommandResponse>
 {
     public async Task<ErrorOr<DeleteDeviceCommandResponse>> Handle(
         DeleteDeviceCommand request, CancellationToken cancellationToken)
@@ -20,6 +22,7 @@ internal sealed class DeleteDeviceCommandHandler(
             return Error.NotFound();
         }
 
+        device.MarkDeleted(clock.UtcNow);
         repository.Remove(device);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
