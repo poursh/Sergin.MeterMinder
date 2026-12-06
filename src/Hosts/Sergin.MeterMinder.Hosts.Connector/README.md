@@ -119,3 +119,12 @@ with a deleted state file: each meter's push at counter 0 refused as a replay, t
 - The Data Protection key ring is stored unencrypted in the same database as the protected keys: a database dump
   holds both. Encrypting the ring at rest (a certificate or a KMS) is not built.
 - Alarm push, profile reads and every write are out of this version.
+- **Known constraint, fix before the first consumer: both hosts run the `cn` outbox relay.** `Hosts.All` and this worker
+  both compose `ConnectorModule`, so `AddSerginCore` starts a `cn` `OutboxRelayService` in each, with the in-process
+  dispatcher. It has no effect today, because `cn.meter.read.v1` has no consumer. Once a module in `Hosts.All` consumes it,
+  this worker will claim some of the rows, find no handler and mark them processed: readings are lost silently. Before the
+  first consumer exists, the worker must not run the `cn` relay (an `AddSerginWorker` option to skip it, or relaying only
+  the worker's own sources), or a broker-backed `IIntegrationEventDispatcher` must be registered.
+- **Deployment order.** `Hosts.All` persists ASP.NET Core Data Protection (cookies, antiforgery, and the meter keys) to
+  `cn.data_protection_keys`. Outside Development the `cn` migration must be applied before `Hosts.All` starts: with the
+  table missing every page fails, sign-in included.

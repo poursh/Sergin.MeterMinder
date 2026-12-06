@@ -351,7 +351,7 @@ public sealed class MeterProfileCommandTests(SerginWebApiFactory<Program> factor
         return loaded.Value.Version;
     }
 
-    private async Task<MeterProfile> LoadAsync(Guid profile)
+    internal async Task<MeterProfile> LoadAsync(Guid profile)
     {
         using IServiceScope scope = factory.Services.CreateScope();
 

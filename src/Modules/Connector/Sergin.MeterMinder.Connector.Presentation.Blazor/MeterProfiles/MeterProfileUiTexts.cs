@@ -31,6 +31,9 @@ public static class MeterProfileUiTexts
 
     public static readonly TextDefinition KeysSaved = category.Text("KeysSaved", "Keys saved.");
 
+    public static readonly TextDefinition KeysChanged = category.Text(
+        "KeysChanged", "The profile changed while this dialog was open. What you typed is kept: save again to apply it.");
+
     public static readonly TextDefinition OpenMissing = category.Text("OpenMissing", "Open missing profiles");
 
     public static readonly TextDefinition OpenMissingExplained = category.Text(

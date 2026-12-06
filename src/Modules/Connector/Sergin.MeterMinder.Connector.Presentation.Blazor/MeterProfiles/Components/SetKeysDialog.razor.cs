@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
+using Sergin.MeterMinder.Connector.Application.Contracts.MeterProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.Contracts.MeterProfiles.Commands.SetKeys;
 using Sergin.MeterMinder.Connector.Domain.MeterProfiles;
 using Sergin.SharedKernel.Application.Concurrency;
@@ -12,7 +13,7 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.MeterProfiles.Compone
 /// The Set keys dialog (rung 3: no generated form draws a write-only field). The three fields start empty and never show a
 /// stored key; a field left blank keeps it. Save sends <see cref="SetMeterKeysCommand"/> at the version the detail view
 /// holds: a validation refusal shows under its field and keeps the dialog open with what was typed; any other refusal (a
-/// stale version, no right) is reported and keeps it open; sent, the dialog closes and the view reads the profile again.
+/// stale version, no right) is reported and keeps it open, a stale one after reading the version again; sent, the dialog closes and the view reads the profile again.
 /// </summary>
 public sealed partial class SetKeysDialog
 {
@@ -20,6 +21,7 @@ public sealed partial class SetKeysDialog
     private string? authentication;
     private string? master;
     private bool busy;
+    private bool changed;
     private IReadOnlyList<Error> errors = [];
 
     [CascadingParameter]
@@ -44,8 +46,13 @@ public sealed partial class SetKeysDialog
     [Inject]
     private IStringLocalizer Localizer { get; set; } = default!;
 
+    // The version the next save is sent at: the one the view held, replaced after a stale answer.
+    internal RowVersion HeldVersion { get; private set; } = default!;
+
+    protected override void OnInitialized() => HeldVersion = Version;
+
     private string? ErrorOf(string property) =>
-        errors.FirstOrDefault(error => error.Type == ErrorType.Validation && error.Code == property) is { Description: var text } && text.Length > 0
+        errors.FirstOrDefault(error => error.Type == ErrorType.Validation && error.Code == property) is { Description: { Length: > 0 } text }
             ? text
             : null;
 
@@ -57,11 +64,17 @@ public sealed partial class SetKeysDialog
         try
         {
             ErrorOr<Versioned<SetMeterKeysCommandResponse>> result = await Dispatcher.SendVersionedAsync(
-                new SetMeterKeysCommand(new MeterProfileId(Id), encryption, authentication, master), Version);
+                new SetMeterKeysCommand(new MeterProfileId(Id), encryption, authentication, master), HeldVersion);
 
             if (result.IsError)
             {
                 errors = result.Errors;
+
+                if (result.Errors.Any(VersionErrors.IsStale))
+                {
+                    await RefreshVersionAsync();
+                }
+
                 ErrorPresenter.Notify([.. result.Errors.Where(error => error.Type != ErrorType.Validation)]);
                 return;
             }
@@ -72,6 +85,20 @@ public sealed partial class SetKeysDialog
         finally
         {
             busy = false;
+        }
+    }
+
+    // A stale answer means the record moved on (every accepted push bumps it): read its version again, keep what was typed
+    // and say so, so the next save is sent at the current version instead of failing the same way.
+    private async Task RefreshVersionAsync()
+    {
+        ErrorOr<Versioned<MeterProfileQueryResponse>> current =
+            await Dispatcher.SendVersionedAsync(new GetMeterProfileByIdQueryCommand(new MeterProfileId(Id)));
+
+        if (!current.IsError)
+        {
+            HeldVersion = current.Value.Version;
+            changed = true;
         }
     }
 

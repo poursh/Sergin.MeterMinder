@@ -53,11 +53,10 @@ public sealed partial class MeterProfileKeysSlot
             parameters,
             new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true });
 
-        DialogResult? result = await dialog.Result;
+        await dialog.Result;
 
-        if (result is { Canceled: false })
-        {
-            await Context.ReloadAsync();
-        }
+        // Reload however the dialog closed: a cancelled one may have seen the record change, and the next open must
+        // not send the version this one was opened with.
+        await Context.ReloadAsync();
     }
 }

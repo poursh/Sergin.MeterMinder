@@ -515,6 +515,7 @@ connector.meter-profiles.key-field-hint
 connector.meter-profiles.key-not-set
 connector.meter-profiles.key-set
 connector.meter-profiles.keys
+connector.meter-profiles.keys-changed
 connector.meter-profiles.keys-hint
 connector.meter-profiles.keys-saved
 connector.meter-profiles.open-missing

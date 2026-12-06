@@ -59,6 +59,19 @@ the simulator: `src/Hosts/Sergin.MeterMinder.Hosts.Connector/README.md`.
   same profile is a retryable conflict (`IConnectorUnitOfWork.TrySaveMeterProfilesAsync` catches the profile indexes'
   23505), not a 500.
 
+- **Known constraint: both hosts run the `cn` outbox relay.** `Hosts.All` and the `Hosts.Connector` worker both compose
+  `ConnectorModule`, so `AddSerginCore` starts a `cn` `OutboxRelayService` in each process, each with the in-process
+  dispatcher. Harmless today: `cn.meter.read.v1` has no consumer. **Before the first module in `Hosts.All` consumes it**,
+  the worker must stop running the `cn` relay (an `AddSerginWorker` option to skip it, or only the worker's own relay
+  sources) or a broker-backed `IIntegrationEventDispatcher` must be used; otherwise the worker claims some rows, finds no
+  handler and marks them processed, and those readings are lost silently.
+- **Deployment: `Hosts.All` depends on `cn.data_protection_keys`.** `MeterProfileInstallationExtensions` points the host's
+  whole Data Protection key ring there, so cookies and antiforgery use it too. Outside Development the `cn` migration must
+  be applied before `Hosts.All` starts; with the table missing every page fails, sign-in included.
+- **Set keys and stale versions.** Every accepted push bumps `row_version`, so `SetKeysDialog` expects a 412: it reads the
+  version again, keeps what was typed and shows a notice, and `MeterProfileKeysSlot` reloads its context however the dialog
+  closes. `SetKeysDialogTests` pins it.
+
 ## The listener (`Connector.Infrastructure/Dlms/`)
 
 `AddConnectorListener()` binds `Sergin:Connector` (`Port`, `ReceiveTimeoutSeconds`, `IdentificationTimeoutSeconds`) and

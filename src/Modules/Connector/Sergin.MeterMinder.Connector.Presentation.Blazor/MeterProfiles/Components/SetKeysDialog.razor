@@ -2,6 +2,10 @@
 <MudDialog>
     <DialogContent>
         <MudStack Spacing="2">
+            @if (changed)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true">@Localizer.Text(MeterProfileUiTexts.KeysChanged)</MudAlert>
+            }
             <MudTextField T="string" @bind-Value="encryption" InputType="InputType.Password" Variant="Variant.Outlined" autocomplete="off"
                           Label="@Localizer.Text(MeterProfileTexts.EncryptionKeyHex.Label)" HelperText="@Localizer.Text(MeterProfileUiTexts.KeyFieldHint)"
                           Error="@(ErrorOf(nameof(SetMeterKeysCommand.EncryptionKeyHex)) is not null)" ErrorText="@ErrorOf(nameof(SetMeterKeysCommand.EncryptionKeyHex))" />
