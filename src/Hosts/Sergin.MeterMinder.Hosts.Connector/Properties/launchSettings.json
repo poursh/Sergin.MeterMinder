@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "Sergin.MeterMinder.Hosts.Connector": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "Development"
+      }
+    }
+  }
+}

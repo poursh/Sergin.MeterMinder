@@ -100,3 +100,41 @@ services:
     ports:
       - 18888:18888
       - 4317:18889
+
+  # The Connector: the listener meters dial into. Only with `--profile simulator`.
+  sergin.connector:
+    image: ${DOCKER_REGISTRY-}sergin.meter-minder.hosts-connector
+    container_name: Sergin.Connector
+    profiles: [simulator]
+    build:
+      context: ..
+      dockerfile: src/Hosts/Sergin.MeterMinder.Hosts.Connector/Dockerfile
+    ports:
+      - 4056:4056
+    environment:
+      # Development loads appsettings.Development.json, which holds the FID2 interoperability test keys
+      # (Package 1 §17.2). Real keys go in Sergin__Connector__AuthenticationKey / __EncryptionKey instead.
+      DOTNET_ENVIRONMENT: Development
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://sergin.dashboard:18889
+    depends_on:
+      sergin.dashboard:
+        condition: service_started
+
+  # 100 simulated FID2 meters dialling the Connector. Development tool only.
+  sergin.device-simulator:
+    image: ${DOCKER_REGISTRY-}sergin.meter-minder.device-simulator
+    container_name: Sergin.DeviceSimulator
+    profiles: [simulator]
+    build:
+      context: ..
+      dockerfile: tools/Sergin.MeterMinder.DeviceSimulator/Dockerfile
+    environment:
+      DOTNET_ENVIRONMENT: Development
+      Simulator__ConnectorHost: sergin.connector
+      Simulator__ConnectorPort: "4056"
+      # /app is not writable by the container user. Frame counters restart from 0 with a new container,
+      # which the Connector handles: it reads each meter's counter through the public client first.
+      Simulator__StateFile: /tmp/simulator-state.json
+    depends_on:
+      sergin.connector:
+        condition: service_started
