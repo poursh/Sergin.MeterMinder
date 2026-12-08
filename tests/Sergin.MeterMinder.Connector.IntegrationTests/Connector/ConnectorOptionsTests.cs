@@ -1,34 +1,61 @@
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.MeterMinder.Connector.IntegrationTests.Support;
-using Sergin.MeterMinder.Hosts.Connector;
 
 namespace Sergin.MeterMinder.Connector.IntegrationTests.Connector;
 
+/// <summary>
+/// The listener's options are its port and timeouts; the keys and the client system title are a profile's and its
+/// connection settings', so they are no longer configuration.
+/// </summary>
 public class ConnectorOptionsTests
 {
-    private static IHost Build(string systemTitle)
+    private static IHost Build(Dictionary<string, string?> settings)
     {
         HostApplicationBuilder builder = Host.CreateApplicationBuilder();
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["Sergin:Connector:Port"] = "0",
-            ["Sergin:Connector:ClientSystemTitle"] = systemTitle,
-            ["Sergin:Connector:AuthenticationKey"] = TestKeys.AuthenticationKeyHex,
-            ["Sergin:Connector:EncryptionKey"] = TestKeys.EncryptionKeyHex,
-        });
-        builder.AddSerginConnector();
+        builder.Configuration.AddInMemoryCollection(settings);
+        builder.Services.AddSingleton<IMeterDirectory>(new InMemoryMeterDirectory());
+        builder.AddConnectorListener();
         return builder.Build();
     }
 
-    [Fact]
-    public async Task Options_BadSystemTitle_FailsStartNamingTheKey()
+    [Theory]
+    [InlineData("Port", "70000")]
+    [InlineData("ReceiveTimeoutSeconds", "0")]
+    [InlineData("IdentificationTimeoutSeconds", "0")]
+    [InlineData("SchemaWaitSeconds", "-1")]
+    public async Task Options_BadValue_FailsStartNamingTheKey(string key, string value)
     {
-        using IHost host = Build("TOO-LONG-TITLE");
+        using IHost host = Build(new() { ["Sergin:Connector:Port"] = "0", [$"Sergin:Connector:{key}"] = value });
 
         OptionsValidationException error = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync());
 
-        Assert.Contains("Sergin:Connector:ClientSystemTitle", error.Message, StringComparison.Ordinal);
+        Assert.Contains($"Sergin:Connector:{key}", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Options_NeedNoKeysOrTitle()
+    {
+        using IHost host = Build(new() { ["Sergin:Connector:Port"] = "0" });
+
+        ConnectorListenerOptions options = host.Services.GetRequiredService<IOptions<ConnectorListenerOptions>>().Value;
+
+        Assert.Equal(0, options.Port);
+        Assert.Equal(10, options.IdentificationTimeoutSeconds);
+        Assert.Equal(30, options.ReceiveTimeoutSeconds);
+    }
+
+    // The schema check and the Development seed read cn; a listener given its own directory (these tests) has no database.
+    [Fact]
+    public void Listener_WithItsOwnDirectory_RegistersNoDatabaseStartWork()
+    {
+        using IHost host = Build(new() { ["Sergin:Connector:Port"] = "0", ["Sergin:Connector:DevSeed:Count"] = "5" });
+
+        IEnumerable<IHostedService> hosted = host.Services.GetServices<IHostedService>();
+
+        Assert.DoesNotContain(hosted, service => service is ConnectorSchemaCheck or ConnectorDevSeeder);
     }
 }

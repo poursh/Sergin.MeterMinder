@@ -1,4 +1,4 @@
-using ErrorOr;
+﻿using ErrorOr;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -195,7 +195,7 @@ public sealed class RepositoryRuleTests(SerginWebApiFactory<Program> factory)
         IDeviceRepository devices = scope.ServiceProvider.GetRequiredService<IDeviceRepository>();
         IDeviceManagementUnitOfWork unitOfWork = scope.ServiceProvider.GetRequiredService<IDeviceManagementUnitOfWork>();
 
-        devices.Insert(Device.Create(deviceId, modelId));
+        devices.Insert(Device.Create(deviceId, modelId, DateTime.UtcNow));
 
         DbUpdateException exception =
             await Assert.ThrowsAsync<DbUpdateException>(() => unitOfWork.SaveChangesAsync());

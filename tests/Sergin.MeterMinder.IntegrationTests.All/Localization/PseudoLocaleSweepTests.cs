@@ -7,6 +7,11 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.Create;
+using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.Delete;
+using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.GetOne;
+using Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate;
+using Sergin.MeterMinder.Connector.Domain.MeterProfiles;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.Delete;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.Commands.Delete;
 using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
@@ -16,6 +21,7 @@ using Sergin.Administration.Notifications.Application.Contracts.Notifications.Co
 using Sergin.Administration.Notifications.Domain.Notifications;
 using Sergin.MeterMinder.IntegrationTests.All.Authorization;
 using Sergin.MeterMinder.IntegrationTests.All.Concurrency;
+using Sergin.MeterMinder.IntegrationTests.All.Connector;
 using Sergin.MeterMinder.IntegrationTests.All.Lists;
 using Sergin.Administration.Settings.Application.Contracts.Languages.Commands.Add;
 using Sergin.Administration.Settings.Application.Contracts.Languages.Commands.Delete;
@@ -51,13 +57,17 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
 
     private const string CookieName = ".AspNetCore.Culture";
 
-    private static readonly string[] SeededPrefixes = ["maker", "street", "model", "dev", "user", "lang", "msg"];
+    private static readonly string[] SeededPrefixes = ["maker", "street", "model", "dev", "user", "lang", "msg", "conn"];
 
     private static readonly string[] DevUserKeys = ["UserName", "FirstName", "LastName", "Email"];
 
     private static readonly string[] ParameterlessRoutes =
     [
         "/",
+        "/cn/connection-settings",
+        "/cn/connection-settings/new",
+        "/cn/meter-profiles",
+        "/cn/meter-profiles/open-missing",
         "/dm/devices",
         "/dm/devices/new",
         "/dm/manufacturers",
@@ -96,12 +106,18 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
         Guid user = await CreateUserAsync(dispatcher, $"user-{marker}");
         Guid language = await AddLanguageAsync(dispatcher, "da-DK", $"lang-{marker}");
         Guid message = await SendMessageAsync(dispatcher, $"msg-{marker}");
+        Guid settings = await CreateConnectionSettingsAsync(dispatcher, $"conn-{marker}");
+        Guid profile = await new MeterProfileCommandTests(factory).OpenProfileAsync(new LogicalDeviceName(MeterProfileCommandTests.UniqueFid2Name()));
 
         try
         {
             string[] routes =
             [
                 .. ParameterlessRoutes,
+                $"/cn/connection-settings/{settings}",
+                $"/cn/connection-settings/{settings}/edit",
+                $"/cn/meter-profiles/{profile}",
+                $"/cn/meter-profiles/{profile}/edit",
                 $"/dm/devices/{device}",
                 $"/dm/devices/{device}/edit",
                 $"/dm/manufacturers/{manufacturer.Value}",
@@ -122,7 +138,7 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
             [
                 .. await SharedRowsAsync(),
                 .. SeededPrefixes.Select(prefix => $"{prefix}-{marker}"),
-                .. new[] { device, user, language, manufacturer.Value, model.Value, message }.Select(id => id.ToString()),
+                .. new[] { device, user, language, manufacturer.Value, model.Value, message, settings }.Select(id => id.ToString()),
                 ApplicationName,
 
                 // The language switcher names each language in itself (its endonym), whatever the page's language.
@@ -148,6 +164,8 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
         finally
         {
             await DeleteLanguageAsync(dispatcher, language);
+            await ExecuteAsync("DELETE FROM cn.meter_profile WHERE id = @Id;", profile);
+            await DeleteConnectionSettingsAsync(dispatcher, settings);
             await DeleteCatalogRowsAsync(dispatcher, device, manufacturer);
             await ExecuteAsync("DELETE FROM ua.users WHERE id = @Id;", user);
         }
@@ -270,6 +288,16 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
                 .Where(name => name.Length > 0));
         }
 
+        // A meter profile page shows the profiles' names, system titles and settings names: stored data, not texts.
+        if (route.StartsWith("/cn/meter-profiles", StringComparison.Ordinal))
+        {
+            values.AddRange(await NamesAsync("""
+                SELECT v FROM cn.meter_profile p JOIN cn.connection_settings s ON s.id = p.connection_settings_id,
+                    LATERAL (VALUES (p.logical_device_name), (upper(encode(p.system_title, 'hex'))), (s.name), (p.device_id::text)) AS t(v)
+                WHERE p.deleted_at_utc IS NULL AND v IS NOT NULL;
+                """));
+        }
+
         if (route.StartsWith("/ua/scopes", StringComparison.Ordinal))
         {
             values.AddRange(await NamesAsync("SELECT name FROM ua.scopes WHERE deleted_at_utc IS NULL;"));
@@ -381,6 +409,27 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
 
         Assert.False(added.IsError, added.IsError ? added.FirstError.Description : string.Empty);
         return added.Value.Id;
+    }
+
+    // The client system title is digits only, so the sweep needs no allowance for it.
+    private static async Task<Guid> CreateConnectionSettingsAsync(ISerginDispatcher dispatcher, string name)
+    {
+        ErrorOr<CreateConnectionSettingsCommandResponse> created = await dispatcher.SendAsync(new CreateConnectionSettingsCommand(
+            new ConnectionSettingsName(name), new ClientSap(1), new ClientSystemTitle("12345678"), new SecurityPolicy(3),
+            new TimeoutSeconds(30), new MaxPduSize(1024), IsDefault: false));
+
+        Assert.False(created.IsError, created.IsError ? created.FirstError.Description : string.Empty);
+        return created.Value.Id;
+    }
+
+    private static async Task DeleteConnectionSettingsAsync(ISerginDispatcher dispatcher, Guid id)
+    {
+        ErrorOr<Versioned<ConnectionSettingsQueryResponse>> loaded =
+            await dispatcher.SendVersionedAsync(new GetConnectionSettingsByIdQueryCommand(new ConnectionSettingsId(id)));
+        ErrorOr<Versioned<DeleteConnectionSettingsCommandResponse>> deleted = await dispatcher.SendVersionedAsync(
+            new DeleteConnectionSettingsCommand(new ConnectionSettingsId(id)), loaded.IsError ? RowVersion.Create() : loaded.Value.Version);
+
+        Assert.False(deleted.IsError, deleted.IsError ? deleted.FirstError.Description : string.Empty);
     }
 
     private static async Task DeleteLanguageAsync(ISerginDispatcher dispatcher, Guid id)

@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using Sergin.MeterMinder.Connector.IntegrationTests.Support;
 using Sergin.MeterMinder.DeviceSimulator.Meters;
-using Sergin.MeterMinder.Hosts.Connector.Identification;
+using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
 namespace Sergin.MeterMinder.Connector.IntegrationTests.Connector;
 
@@ -43,17 +43,5 @@ public class PushAuthenticationTests
         Assert.True(PushAuthenticator.TitleMatchesName(identity.SystemTitle, "SRG0010710000001"));
         Assert.False(PushAuthenticator.TitleMatchesName(identity.SystemTitle, "SRG0010710000002"));
         Assert.False(PushAuthenticator.TitleMatchesName(identity.SystemTitle, "FAR0010710000001"));
-    }
-
-    [Fact]
-    public void PushCounters_RefuseACounterAlreadySeen()
-    {
-        var counters = new PushCounters();
-
-        Assert.True(counters.TryAccept("SRG0010710000001", 5));
-        Assert.False(counters.TryAccept("SRG0010710000001", 5));
-        Assert.False(counters.TryAccept("SRG0010710000001", 4));
-        Assert.True(counters.TryAccept("SRG0010710000001", 6));
-        Assert.True(counters.TryAccept("SRG0010710000002", 1));
     }
 }

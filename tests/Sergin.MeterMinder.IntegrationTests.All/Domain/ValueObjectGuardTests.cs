@@ -2,6 +2,7 @@ using System.Reflection;
 using Sergin.Administration.Notifications.Domain.Notifications;
 using Sergin.Administration.Settings.Domain.Languages;
 using Sergin.Administration.UserAccess.Domain.Users;
+using Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate;
 using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
 using Sergin.SharedKernel.Domain;
 using Sergin.SharedKernel.Domain.Users;
@@ -22,6 +23,7 @@ public sealed class ValueObjectGuardTests
         typeof(User).Assembly,
         typeof(Language).Assembly,
         typeof(Notification).Assembly,
+        typeof(ConnectionSettings).Assembly,
     ];
 
     // Records in a Domain assembly that are not value objects, each with the reason.

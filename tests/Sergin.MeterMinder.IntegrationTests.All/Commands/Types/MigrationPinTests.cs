@@ -2,6 +2,7 @@
 using Sergin.Administration.Notifications.Application.Contracts;
 using Sergin.Administration.Settings.Application.Contracts;
 using Sergin.Administration.UserAccess.Application.Contracts;
+using Sergin.MeterMinder.Connector.Application.Contracts;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts;
 using Sergin.SharedKernel.Application.Commands.Configuration;
 using Sergin.SharedKernel.Application.Localizations;
@@ -18,14 +19,14 @@ public sealed class MigrationPinTests(SerginWebApiFactory<Program> factory)
 {
     private static readonly string[] GuardedNames =
     [
-        "AddDeviceModel", "ChangeTranslation", "DeleteDevice", "DeleteLanguage", "DeleteManufacturer", "DeleteRole",
-        "DeleteTranslation", "GrantRolePermission", "PublishLanguage", "RemoveDeviceModel", "RenameDeviceModel",
-        "RenameLanguage", "RenameRole", "RenameScope", "RevokeRolePermission", "SetLanguageDirection",
-        "SetRoleInheritable", "UnpublishLanguage", "UpdateDevice", "UpdateManufacturer",
+        "AddDeviceModel", "AddModelDefault", "ChangeTranslation", "DeleteConnectionSettings", "DeleteDevice", "DeleteLanguage", "DeleteManufacturer", "DeleteRole",
+        "DeleteTranslation", "GrantRolePermission", "PublishLanguage", "RemoveDeviceModel", "RemoveModelDefault", "RenameDeviceModel",
+        "RenameLanguage", "RenameRole", "RenameScope", "RevokeRolePermission", "SetLanguageDirection", "SetMeterKeys",
+        "SetRoleInheritable", "UnpublishLanguage", "UpdateConnectionSettings", "UpdateDevice", "UpdateManufacturer", "UpdateMeterProfile",
     ];
 
     [Fact]
-    public void GuardedSet_IsExactlyTheTwentyCommands()
+    public void GuardedSet_IsExactlyTheTwentySixCommands()
     {
         CommandConfigurationRegistry registry = factory.Services.GetRequiredService<CommandConfigurationRegistry>();
 
@@ -37,6 +38,7 @@ public sealed class MigrationPinTests(SerginWebApiFactory<Program> factory)
                 UserAccessApplicationContractsAssemblyReference.Assembly,
                 SettingsApplicationContractsAssemblyReference.Assembly,
                 NotificationsApplicationContractsAssemblyReference.Assembly,
+                ConnectorApplicationContractsAssemblyReference.Assembly,
             }
             .SelectMany(assembly => assembly.GetTypes())
             .Where(type => registry.For(type).RequiresExpectedVersion)

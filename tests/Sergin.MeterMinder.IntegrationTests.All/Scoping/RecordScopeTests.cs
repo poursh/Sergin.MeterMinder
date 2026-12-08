@@ -1,4 +1,4 @@
-using ErrorOr;
+﻿using ErrorOr;
 using MediatR;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -176,7 +176,7 @@ public sealed class RecordScopeTests(SerginWebApiFactory<Program> factory)
     {
         public async Task<ErrorOr<Success>> Handle(CreateDeviceUnderManufacturerCommand request, CancellationToken cancellationToken)
         {
-            devices.Insert(Device.Create(request.DeviceId, request.ModelId));
+            devices.Insert(Device.Create(request.DeviceId, request.ModelId, DateTime.UtcNow));
             await unitOfWork.SaveChangesAsync(cancellationToken);
 
             return Result.Success;

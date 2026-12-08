@@ -9,6 +9,7 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\..\Modules\DeviceManagement\Sergin.MeterMinder.DeviceManagement\Sergin.MeterMinder.DeviceManagement.csproj" />
+		<ProjectReference Include="..\..\Modules\Connector\Sergin.MeterMinder.Connector\Sergin.MeterMinder.Connector.csproj" />
 		<ProjectReference Include="..\..\Modules\Administration\UserAccess\Sergin.Administration.UserAccess\Sergin.Administration.UserAccess.csproj" />
 		<ProjectReference Include="..\..\Modules\Administration\Settings\Sergin.Administration.Settings\Sergin.Administration.Settings.csproj" />
 		<ProjectReference Include="..\..\Modules\Administration\Notifications\Sergin.Administration.Notifications\Sergin.Administration.Notifications.csproj" />
@@ -18,12 +19,13 @@
 		<!--
 			These look redundant against the module composition roots above and are NOT.
 			Static web assets propagate only through projects that import Microsoft.NET.Sdk.StaticWebAssets.
-			Sergin.MeterMinder.DeviceManagement, Sergin.Administration.UserAccess, Sergin.Administration.Settings and Sergin.Administration.Notifications are plain Microsoft.NET.Sdk, so the chain
+			Sergin.MeterMinder.DeviceManagement, Sergin.MeterMinder.Connector, Sergin.Administration.UserAccess, Sergin.Administration.Settings and Sergin.Administration.Notifications are plain Microsoft.NET.Sdk, so the chain
 			host -> composition root -> RCL is silently broken at the middle hop
 			(ResolveReferencedProjectsStaticWebAssetsConfiguration probes with SkipNonexistentTargets="true").
 			Referencing the RCLs directly restores their _content/ assets.
 		-->
 		<ProjectReference Include="..\..\Modules\DeviceManagement\Sergin.MeterMinder.DeviceManagement.Presentation.Blazor\Sergin.MeterMinder.DeviceManagement.Presentation.Blazor.csproj" />
+		<ProjectReference Include="..\..\Modules\Connector\Sergin.MeterMinder.Connector.Presentation.Blazor\Sergin.MeterMinder.Connector.Presentation.Blazor.csproj" />
 		<ProjectReference Include="..\..\Modules\Administration\UserAccess\Sergin.Administration.UserAccess.Presentation.Blazor\Sergin.Administration.UserAccess.Presentation.Blazor.csproj" />
 		<ProjectReference Include="..\..\Modules\Administration\Settings\Sergin.Administration.Settings.Presentation.Blazor\Sergin.Administration.Settings.Presentation.Blazor.csproj" />
 		<ProjectReference Include="..\..\Modules\Administration\Notifications\Sergin.Administration.Notifications.Presentation.Blazor\Sergin.Administration.Notifications.Presentation.Blazor.csproj" />

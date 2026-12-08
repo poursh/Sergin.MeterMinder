@@ -1,0 +1,256 @@
+using System.Data.Common;
+using System.Security.Cryptography;
+using ErrorOr;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Sergin.MeterMinder.Connector;
+using Sergin.MeterMinder.Connector.Application;
+using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.Create;
+using Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate;
+using Sergin.MeterMinder.Connector.Domain.MeterProfiles;
+using Sergin.MeterMinder.Connector.Infrastructure.Data;
+using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
+using Sergin.SharedKernel.Application.Securities.Users;
+using Sergin.SharedKernel.Infrastracture.Data;
+using Sergin.SharedKernel.Infrastructure.Data.EFCore.Outbox;
+using Sergin.SharedKernel.IntegrationTests;
+using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
+
+namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
+
+/// <summary>
+/// The listener's view of the meter profiles in <c>cn</c>: a Ready profile by its system title with its keys in clear and its
+/// settings; nothing for a Pending or retired profile or one whose keys cannot be unprotected; a push counter accepted only
+/// above the highest one, by one atomic update; and a read recorded as a <c>cn.meter.read.v1</c> outbox row.
+/// </summary>
+[Collection(nameof(IntegrationTestCollection))]
+public sealed class EfMeterDirectoryTests(SerginWebApiFactory<Program> factory)
+{
+    [Fact]
+    public async Task FindReady_ReturnsTheEndpointWithUnprotectedKeys()
+    {
+        MeterKey encryption = NewKey();
+        MeterKey authentication = NewKey();
+        (MeterProfile profile, Guid settingsId) = await SaveProfileAsync(UniqueName(), encryption, authentication, NewKey());
+
+        MeterEndpoint? endpoint = await Directory().FindReadyAsync(profile.SystemTitle!.Value, CancellationToken.None);
+
+        Assert.NotNull(endpoint);
+        Assert.Equal(profile.Id.Value, endpoint.ProfileId);
+        Assert.Equal(profile.LogicalDeviceName!.Value, endpoint.LogicalDeviceName);
+        Assert.Equal(encryption.Value, endpoint.EncryptionKey);
+        Assert.Equal(authentication.Value, endpoint.AuthenticationKey);
+        Assert.Equal(7, endpoint.ClientSap);
+        Assert.Equal("SRGHES01", endpoint.ClientSystemTitle);
+        Assert.Equal(3, endpoint.SecurityPolicy);
+        Assert.Equal(TimeSpan.FromSeconds(45), endpoint.ResponseTimeout);
+        Assert.Equal(1024, endpoint.MaxPduSize);
+        Assert.Equal(TimeSpan.FromSeconds(10), endpoint.IdentificationTimeout);
+        Assert.NotEqual(Guid.Empty, settingsId);
+    }
+
+    [Fact]
+    public async Task FindReady_PendingOrRetired_ReturnsNull()
+    {
+        (MeterProfile pending, _) = await SaveProfileAsync(UniqueName(), NewKey(), NewKey(), master: null);
+        (MeterProfile retired, _) = await SaveProfileAsync(UniqueName(), NewKey(), NewKey(), NewKey());
+        await RetireAsync(retired.Id);
+
+        Assert.Null(await Directory().FindReadyAsync(pending.SystemTitle!.Value, CancellationToken.None));
+        Assert.Null(await Directory().FindReadyAsync(retired.SystemTitle!.Value, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task FindReady_UnknownTitle_ReturnsNull()
+        => Assert.Null(await Directory().FindReadyAsync(SystemTitle.From(new LogicalDeviceName(UniqueName())).Value, CancellationToken.None));
+
+    // An unreadable key refuses that meter alone: the lookup answers null rather than throwing into the listener.
+    [Fact]
+    public async Task FindReady_KeysThatCannotBeUnprotected_ReturnsNull()
+    {
+        (MeterProfile profile, _) = await SaveProfileAsync(UniqueName(), NewKey(), NewKey(), NewKey());
+        await OverwriteEncryptionKeyAsync(profile.Id.Value, RandomNumberGenerator.GetBytes(64));
+
+        Assert.Null(await Directory().FindReadyAsync(profile.SystemTitle!.Value, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task TryAcceptPushCounter_TwoConcurrentCallsWithOneCounter_AcceptExactlyOne()
+    {
+        (MeterProfile profile, _) = await SaveProfileAsync(UniqueName(), NewKey(), NewKey(), NewKey());
+        EfMeterDirectory directory = Directory();
+
+        bool[] accepted = await Task.WhenAll(
+            Task.Run(() => directory.TryAcceptPushCounterAsync(profile.Id.Value, 42, CancellationToken.None)),
+            Task.Run(() => directory.TryAcceptPushCounterAsync(profile.Id.Value, 42, CancellationToken.None)));
+
+        Assert.Single(accepted, a => a);
+        Assert.Equal(42u, (await LoadAsync(profile.Id)).HighestPushCounter);
+    }
+
+    [Fact]
+    public async Task TryAcceptPushCounter_ALowerCounter_IsRefused()
+    {
+        (MeterProfile profile, _) = await SaveProfileAsync(UniqueName(), NewKey(), NewKey(), NewKey());
+        EfMeterDirectory directory = Directory();
+
+        Assert.True(await directory.TryAcceptPushCounterAsync(profile.Id.Value, 100, CancellationToken.None));
+        Assert.False(await directory.TryAcceptPushCounterAsync(profile.Id.Value, 99, CancellationToken.None));
+        Assert.False(await directory.TryAcceptPushCounterAsync(profile.Id.Value, 100, CancellationToken.None));
+        Assert.True(await directory.TryAcceptPushCounterAsync(profile.Id.Value, 101, CancellationToken.None));
+        Assert.Equal(101u, (await LoadAsync(profile.Id)).HighestPushCounter);
+    }
+
+    // A new meter's first push carries counter 0; a profile that has accepted none takes it.
+    [Fact]
+    public async Task TryAcceptPushCounter_FirstCounterZero_IsAccepted()
+    {
+        (MeterProfile profile, _) = await SaveProfileAsync(UniqueName(), NewKey(), NewKey(), NewKey());
+
+        Assert.Null((await LoadAsync(profile.Id)).HighestPushCounter);
+        Assert.True(await Directory().TryAcceptPushCounterAsync(profile.Id.Value, 0, CancellationToken.None));
+        Assert.Equal(0u, (await LoadAsync(profile.Id)).HighestPushCounter);
+    }
+
+    [Fact]
+    public async Task TryAcceptPushCounter_ZeroAgain_IsRefused()
+    {
+        (MeterProfile profile, _) = await SaveProfileAsync(UniqueName(), NewKey(), NewKey(), NewKey());
+        EfMeterDirectory directory = Directory();
+        Assert.True(await directory.TryAcceptPushCounterAsync(profile.Id.Value, 0, CancellationToken.None));
+
+        Assert.False(await directory.TryAcceptPushCounterAsync(profile.Id.Value, 0, CancellationToken.None));
+        Assert.Equal(0u, (await LoadAsync(profile.Id)).HighestPushCounter);
+    }
+
+    [Fact]
+    public async Task RecordRead_WritesACnMeterReadOutboxRow()
+    {
+        (MeterProfile profile, _) = await SaveProfileAsync(UniqueName(), NewKey(), NewKey(), NewKey());
+        var readAt = new DateTimeOffset(2026, 12, 6, 10, 30, 0, TimeSpan.Zero);
+        var reading = new MeterReading(profile.LogicalDeviceName!.Value, readAt.AddSeconds(-2), "10000001", 123_456, readAt);
+
+        await Directory().RecordReadAsync(profile.Id.Value, reading, CancellationToken.None);
+
+        using IServiceScope scope = factory.Services.CreateScope();
+        IConnectorDbContext context = scope.ServiceProvider.GetRequiredService<IConnectorDbContext>();
+        List<OutboxMessage> rows = await context.Set<OutboxMessage>().AsNoTracking()
+            .Where(message => message.Type == "cn.meter.read.v1")
+            .ToListAsync();
+        OutboxMessage row = Assert.Single(rows, r => r.Content.Contains(profile.DeviceId.Value.ToString(), StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(profile.LogicalDeviceName.Value, row.Content, StringComparison.Ordinal);
+        Assert.Contains("123456", row.Content, StringComparison.Ordinal);
+        Assert.Contains("10000001", row.Content, StringComparison.Ordinal);
+        Assert.Equal(readAt.UtcDateTime, row.OccurredOnUtc);
+        Assert.Equal(readAt.UtcDateTime, (await LoadAsync(profile.Id)).LastReadAtUtc);
+    }
+
+    // Hosts.Connector composes the module with AddSerginWorker(..., "connector"): the read's save is stamped with the worker's
+    // system identity (SystemActor.Id, the same id the outbox relay stamps), not with whoever opened the profile. The audit
+    // columns hold an id, so the name "connector" itself is not recorded.
+    [Fact]
+    public async Task RecordRead_UnderTheConnectorWorker_StampsTheSystemActor()
+    {
+        (MeterProfile profile, _) = await SaveProfileAsync(UniqueName(), NewKey(), NewKey(), NewKey());
+        HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Sergin:ConnectionStrings:Database"] = Environment.GetEnvironmentVariable("Sergin__ConnectionStrings__Database"),
+            ["Sergin:ApplicationName"] = "test",
+        });
+        builder.AddSerginWorker([new ConnectorModule()], "connector");
+        using IHost worker = builder.Build();
+        var directory = new EfMeterDirectory(
+            worker.Services.GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(new ConnectorListenerOptions()),
+            NullLogger<EfMeterDirectory>.Instance);
+        DateTimeOffset readAt = DateTimeOffset.UtcNow;
+
+        await directory.RecordReadAsync(
+            profile.Id.Value, new MeterReading(profile.LogicalDeviceName!.Value, readAt, "10000001", 1, readAt), CancellationToken.None);
+
+        (Guid createdBy, Guid? modifiedBy) = await AuditActorsAsync(profile.Id.Value);
+        Assert.Equal(SystemActor.Id, modifiedBy);
+        Assert.NotEqual(SystemActor.Id, createdBy);
+    }
+
+    private EfMeterDirectory Directory() => new(
+        factory.Services.GetRequiredService<IServiceScopeFactory>(),
+        Options.Create(new ConnectorListenerOptions()),
+        NullLogger<EfMeterDirectory>.Instance);
+
+    private static MeterKey NewKey() => new(RandomNumberGenerator.GetBytes(MeterKey.Length));
+
+    private static string UniqueName() => $"SRG00107{RandomNumberGenerator.GetInt32(10_000_000, 100_000_000)}";
+
+    private async Task<(MeterProfile Profile, Guid SettingsId)> SaveProfileAsync(string name, MeterKey encryption, MeterKey authentication, MeterKey? master)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        ErrorOr<CreateConnectionSettingsCommandResponse> settings = await dispatcher.SendAsync(new CreateConnectionSettingsCommand(
+            new ConnectionSettingsName($"settings-{Guid.CreateVersion7()}"), new ClientSap(7), new ClientSystemTitle("SRGHES01"),
+            new SecurityPolicy(3), new TimeoutSeconds(45), new MaxPduSize(1024), IsDefault: false));
+        Assert.False(settings.IsError, settings.IsError ? settings.FirstError.Description : string.Empty);
+
+        var profile = MeterProfile.Open(
+            new DeviceReference(Guid.CreateVersion7()), new ConnectionSettingsId(settings.Value.Id), new LogicalDeviceName(name));
+        profile.SetKeys(encryption, authentication, master);
+
+        scope.ServiceProvider.GetRequiredService<IMeterProfileRepository>().Insert(profile);
+        await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
+
+        return (profile, settings.Value.Id);
+    }
+
+    private async Task RetireAsync(MeterProfileId id)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        IMeterProfileRepository profiles = scope.ServiceProvider.GetRequiredService<IMeterProfileRepository>();
+        profiles.Remove((await profiles.GetAsync(id))!);
+        await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
+    }
+
+    private async Task<MeterProfile> LoadAsync(MeterProfileId id)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        MeterProfile? profile = await scope.ServiceProvider.GetRequiredService<IMeterProfileRepository>().GetAsync(id);
+        Assert.NotNull(profile);
+        return profile;
+    }
+
+    private async Task<(Guid CreatedBy, Guid? ModifiedBy)> AuditActorsAsync(Guid id)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+        await using DbCommand command = connection.CreateCommand();
+        command.CommandText = "SELECT created_by, modified_by FROM cn.meter_profile WHERE id = @id;";
+        DbParameter idParameter = command.CreateParameter();
+        idParameter.ParameterName = "id";
+        idParameter.Value = id;
+        command.Parameters.Add(idParameter);
+        await using DbDataReader reader = await command.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        return (reader.GetGuid(0), await reader.IsDBNullAsync(1) ? null : reader.GetGuid(1));
+    }
+
+    private async Task OverwriteEncryptionKeyAsync(Guid id, byte[] value)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+        await using DbCommand command = connection.CreateCommand();
+        command.CommandText = "UPDATE cn.meter_profile SET encryption_key = @value WHERE id = @id;";
+        DbParameter idParameter = command.CreateParameter();
+        idParameter.ParameterName = "id";
+        idParameter.Value = id;
+        command.Parameters.Add(idParameter);
+        DbParameter valueParameter = command.CreateParameter();
+        valueParameter.ParameterName = "value";
+        valueParameter.Value = value;
+        command.Parameters.Add(valueParameter);
+        Assert.Equal(1, await command.ExecuteNonQueryAsync());
+    }
+}
