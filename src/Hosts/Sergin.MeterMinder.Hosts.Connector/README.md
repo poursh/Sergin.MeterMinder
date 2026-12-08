@@ -53,7 +53,7 @@ In Development only, and only with `Count` above 0, the host makes sure before t
 connection settings record exists (it creates **FID2 development**: client SAP 1, policy 3, title `ClientSystemTitle`,
 when no record is the default) and that each name `NamePrefix` + serial `FirstSerial` .. `FirstSerial + Count - 1`
 (eight digits) has a Ready profile with the three keys below. It is idempotent by name: a name a live profile already
-uses is left alone, keys included. Seeded profiles name no real DeviceManagement device (each gets a fresh device id).
+uses is left alone, keys included. Each seeded profile names the device id derived from its name (the first 16 bytes of SHA-256 over the name). `docker-compose/.files/seed/dev-seed.sql` gives the simulator's 100 DeviceManagement devices the same id, spread over the 4 regions and 12 areas, so after both seeds have run every simulated meter is a device in a scope, whichever ran first.
 
 `appsettings.Development.json` matches the simulator's defaults and the FID2 interoperability test keys (Package 1
 §17.2):

@@ -1,4 +1,5 @@
--- DEV ONLY mock data: 4 regions / 12 areas, 5 manufacturers, 11 models, N devices (default 1000),
+-- DEV ONLY mock data: 4 regions / 12 areas, 5 manufacturers, 11 models, N devices (default 1000), the device
+-- simulator's 100 meters as devices spread over the regions and areas,
 -- and two Settings languages (fa published and fully translated, de as a draft).
 -- Run after the app has applied migrations (Development startup):
 --   docker exec -i -e PGPASSWORD=<pwd> Sergin.Database psql -U postgres -d Sergin_DB -v ON_ERROR_STOP=1 -v device_count=100000 < docker-compose/.files/seed/dev-seed.sql
@@ -840,5 +841,45 @@ CROSS JOIN mods
 JOIN leaves l ON l.rn = g % 12;
 COMMIT;
 \endif
+-- Simulator devices: one per meter the device simulator plays, SRG0010710000001 .. SRG0010710000100, the names the
+-- Connector's DevSeed opens Ready profiles for. Round-robin over the 4 regions and 12 areas (16 scopes, about 6 each), on the
+-- Iran Transfo models. Each device's id is derived from its name, the same id ConnectorDevSeedOptions.DeviceIdOf gives its
+-- profile, so device and profile meet whichever is seeded first. Inserted directly, so no dm.device.created.v1 is published.
+-- Top-up only: a name a live device already has is skipped.
+BEGIN;
+WITH sc AS (SELECT id, path, row_number() OVER (ORDER BY nlevel(path), name) - 1 AS rn
+            FROM ua.scopes WHERE nlevel(path) IN (2, 3) AND deleted_at_utc IS NULL),
+mods AS (SELECT array_agg(dm_.id ORDER BY dm_.name) AS ids
+         FROM dm.device_model dm_ JOIN dm.manufacturer mf ON mf.id = dm_.manufacturer_id
+         WHERE mf.name = 'Iran Transfo' AND dm_.deleted_at_utc IS NULL),
+n AS (SELECT g, 'SRG00107' || lpad((10000000 + g)::text, 8, '0') AS name FROM generate_series(1, 100) g)
+INSERT INTO dm.device(id,device_id,device_model_id,created_at_utc,created_by,row_version,scope_id,scope_path)
+SELECT substr(encode(sha256(convert_to(n.name, 'UTF8')), 'hex'), 1, 32)::uuid,
+  n.name,
+  mods.ids[1 + n.g % cardinality(mods.ids)],
+  now() - (random()*interval '90 days'), '01920000-0000-7000-8000-00000000000f', gen_random_uuid(),
+  sc.id, sc.path
+FROM n
+CROSS JOIN mods
+JOIN sc ON sc.rn = (n.g - 1) % (SELECT count(*) FROM sc)
+WHERE NOT EXISTS (SELECT 1 FROM dm.device d WHERE d.device_id = n.name AND d.deleted_at_utc IS NULL)
+ON CONFLICT (id) DO NOTHING;
+COMMIT;
+
+-- Link the Connector profiles a seed opened before the device ids were derived from the name (each then named a random
+-- device): point each live profile at the live device of the same name. A device another live profile already names is
+-- left alone. Skipped until the cn migrations have run.
+SELECT to_regclass('cn.meter_profile') IS NOT NULL AS have_connector \gset
+\if :have_connector
+UPDATE cn.meter_profile p
+SET device_id = d.id, row_version = gen_random_uuid(),
+    modified_at_utc = now(), modified_by = '01920000-0000-7000-8000-00000000000f'
+FROM dm.device d
+WHERE d.device_id = p.logical_device_name AND d.deleted_at_utc IS NULL AND p.deleted_at_utc IS NULL
+  AND d.device_id LIKE 'SRG00107%' AND p.device_id <> d.id
+  AND NOT EXISTS (SELECT 1 FROM cn.meter_profile o WHERE o.device_id = d.id AND o.deleted_at_utc IS NULL);
+\endif
+
 ANALYZE dm.device;
 SELECT count(*) AS devices FROM dm.device WHERE device_id LIKE 'MTR-%';
+SELECT count(*) AS simulator_devices FROM dm.device WHERE device_id LIKE 'SRG00107%' AND deleted_at_utc IS NULL;

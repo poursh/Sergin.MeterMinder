@@ -12,8 +12,9 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 /// Development only (<see cref="ConnectorListenerExtensions.AddConnectorListener"/> registers it there, and only with a
 /// <see cref="ConnectorDevSeedOptions.Count"/> above zero): before the listener opens, makes sure the live default connection
 /// settings exist ("FID2 development", created when no record is the default) and that every name of the configured range has
-/// a Ready profile on them. Idempotent by name: a name a live profile already uses is left as it is, keys included. The
-/// profiles name no real DeviceManagement device; each gets a device id of its own.
+/// a Ready profile on them. Idempotent by name: a name a live profile already uses is left as it is, keys included. Each
+/// profile names the device id <see cref="ConnectorDevSeedOptions.DeviceIdOf"/> derives from its name, the id
+/// <c>dev-seed.sql</c> gives the simulator's DeviceManagement devices, so the two meet in whichever order they are seeded.
 /// </summary>
 internal sealed partial class ConnectorDevSeeder(
     IServiceScopeFactory scopes,
@@ -57,13 +58,15 @@ internal sealed partial class ConnectorDevSeeder(
         int added = 0;
         for (int index = 0; index < seed.Count; index++)
         {
-            var name = new LogicalDeviceName(seed.NameOf(index));
+            string value = seed.NameOf(index);
+            var name = new LogicalDeviceName(value);
             if (await profiles.IsTakenAsync(name, cancellationToken))
             {
                 continue;
             }
 
-            var profile = MeterProfile.Open(new DeviceReference(Guid.CreateVersion7()), settings.Id, name);
+            var device = new DeviceReference(ConnectorDevSeedOptions.DeviceIdOf(value));
+            var profile = MeterProfile.Open(device, settings.Id, name);
             profile.SetKeys(encryption, authentication, master);
             profiles.Insert(profile);
             added++;

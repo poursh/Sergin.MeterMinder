@@ -75,6 +75,33 @@ public sealed class ConnectorDevSeederTests(SerginWebApiFactory<Program> factory
         Assert.Equal(4, (await ProfilesNamedAsync(options.NamePrefix)).Count);
     }
 
+    // dev-seed.sql gives the simulator's devices the id Postgres derives here; the profile must name the same one.
+    [Fact]
+    public async Task DevSeed_NamesTheDeviceIdDevSeedSqlDerivesFromTheName()
+    {
+        ConnectorDevSeedOptions options = Options(UniquePrefix(), count: 3);
+
+        await Seeder(options).StartAsync(CancellationToken.None);
+
+        using IServiceScope scope = factory.Services.CreateScope();
+        using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+        await using DbCommand command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT count(*) FILTER (WHERE device_id = substr(encode(sha256(convert_to(logical_device_name, 'UTF8')), 'hex'), 1, 32)::uuid),
+                   count(*)
+            FROM cn.meter_profile
+            WHERE deleted_at_utc IS NULL AND starts_with(logical_device_name, @prefix);
+            """;
+        DbParameter parameter = command.CreateParameter();
+        parameter.ParameterName = "prefix";
+        parameter.Value = options.NamePrefix;
+        command.Parameters.Add(parameter);
+        await using DbDataReader reader = await command.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.Equal(3L, reader.GetInt64(1));
+        Assert.Equal(3L, reader.GetInt64(0));
+    }
+
     private ConnectorDevSeeder Seeder(ConnectorDevSeedOptions options) => new(
         factory.Services.GetRequiredService<IServiceScopeFactory>(),
         Microsoft.Extensions.Options.Options.Create(options),

@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Extensions.Options;
 using Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate;
 using Sergin.MeterMinder.Connector.Domain.MeterProfiles;
@@ -34,6 +36,19 @@ public sealed class ConnectorDevSeedOptions
 
     internal string NameOf(int index)
         => string.Create(CultureInfo.InvariantCulture, $"{NamePrefix}{FirstSerial + (uint)index:D8}");
+
+    /// <summary>
+    /// The DeviceManagement device id a seeded profile names: the first 16 bytes of SHA-256 over the name's UTF-8, read big
+    /// endian. <c>docker-compose/.files/seed/dev-seed.sql</c> gives the simulator's devices the same id
+    /// (<c>substr(encode(sha256(convert_to(name, 'UTF8')), 'hex'), 1, 32)::uuid</c>), so the profile and its device meet
+    /// whichever of the two is seeded first.
+    /// </summary>
+    internal static Guid DeviceIdOf(string name)
+    {
+        Span<byte> hash = stackalloc byte[SHA256.HashSizeInBytes];
+        SHA256.HashData(Encoding.UTF8.GetBytes(name), hash);
+        return new Guid(hash[..16], bigEndian: true);
+    }
 }
 
 /// <summary>Names the offending key, as the listener's own options do.</summary>
