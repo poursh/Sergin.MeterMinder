@@ -31,7 +31,10 @@ Development. Its first start step is a schema check that stops start with
 
 > The cn schema is missing: start Hosts.All in Development once, or apply the Connector migrations.
 
-when `cn.meter_profile` does not exist.
+when `cn.meter_profile` does not exist. `Sergin:Connector:SchemaWaitSeconds` (default 0, Development 120) makes it
+wait that long for the migrations first, polling every 2 s; a database that does not exist yet counts as not migrated
+yet. That wait is what lets Visual Studio's Compose launch start both hosts at once: under the debugger no restart
+policy applies.
 
 ## Configuration (`Sergin:Connector`)
 
@@ -87,10 +90,10 @@ Both launch profiles set `DOTNET_ENVIRONMENT=Development`. The simulator keeps e
 profiles keep their `HighestPushCounter`: each meter's first pushes are refused as replays (`repeats invocation counter`)
 until its counter passes the stored one. Setting new keys on a profile resets its counter.
 
-In Docker Compose both run behind the `simulator` profile, beside the rest of the stack:
+In Docker Compose both start with the rest of the stack (no profile, so Visual Studio's Compose launch finds them):
 
 ```bash
-docker compose -f docker-compose/docker-compose.yml --profile simulator up --build
+docker compose -f docker-compose/docker-compose.yml up --build
 ```
 
 The simulator keeps its state file on the `simulator-state` volume, so a recreated container carries on from its counters. `docker compose down -v`, or deleting that volume, restarts the counters from 0, and the stored counters must then be cleared too (re-seed after resetting the database, or set new keys on the profiles). The Connector container starts after the app container and restarts on failure until the app has migrated `cn`. It

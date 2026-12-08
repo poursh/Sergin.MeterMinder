@@ -26,6 +26,7 @@ public class ConnectorOptionsTests
     [InlineData("Port", "70000")]
     [InlineData("ReceiveTimeoutSeconds", "0")]
     [InlineData("IdentificationTimeoutSeconds", "0")]
+    [InlineData("SchemaWaitSeconds", "-1")]
     public async Task Options_BadValue_FailsStartNamingTheKey(string key, string value)
     {
         using IHost host = Build(new() { ["Sergin:Connector:Port"] = "0", [$"Sergin:Connector:{key}"] = value });

@@ -4,7 +4,9 @@
       "commandName": "DockerCompose",
       "commandVersion": "1.0",
       "serviceActions": {
-        "sergin.meter-minder.hosts-all": "StartDebugging"
+        "sergin.meter-minder.hosts-all": "StartDebugging",
+        "sergin.connector": "StartDebugging",
+        "sergin.device-simulator": "StartWithoutDebugging"
       }
     }
   }

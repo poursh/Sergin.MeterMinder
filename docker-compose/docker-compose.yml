@@ -102,12 +102,13 @@ services:
       - 4317:18889
 
   # The Connector: the listener meters dial into, composing the Connector module (schema cn) as the "connector" worker
-  # identity. Only with `--profile simulator`. It never migrates: Hosts.All applies the cn migrations, and the Connector
-  # refuses to start until they exist (its schema check), so it restarts until the app container has migrated.
+  # identity. No Compose profile: Visual Studio's Compose launch passes none and fails on a service it
+  # cannot find. It never migrates: Hosts.All applies the cn migrations, and the Connector
+  # refuses to start until they exist (its schema check, which waits up to 120 s in Development), and restarts until the
+  # app container has migrated.
   sergin.connector:
     image: ${DOCKER_REGISTRY-}sergin.meter-minder.hosts-connector
     container_name: Sergin.Connector
-    profiles: [simulator]
     build:
       context: ..
       dockerfile: src/Hosts/Sergin.MeterMinder.Hosts.Connector/Dockerfile
@@ -132,7 +133,6 @@ services:
   sergin.device-simulator:
     image: ${DOCKER_REGISTRY-}sergin.meter-minder.device-simulator
     container_name: Sergin.DeviceSimulator
-    profiles: [simulator]
     build:
       context: ..
       dockerfile: tools/Sergin.MeterMinder.DeviceSimulator/Dockerfile

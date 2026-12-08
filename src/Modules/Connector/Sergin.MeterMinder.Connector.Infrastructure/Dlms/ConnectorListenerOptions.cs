@@ -20,6 +20,12 @@ public sealed class ConnectorListenerOptions
 
     /// <summary>How long to wait for a meter's reply to a request.</summary>
     public double ReceiveTimeoutSeconds { get; set; } = 30;
+
+    /// <summary>
+    /// How long start waits for Hosts.All to apply the cn migrations before it fails. Zero (the default) fails at once;
+    /// Development sets a wait, since a debugger launch starts both hosts together and restarts neither.
+    /// </summary>
+    public double SchemaWaitSeconds { get; set; }
 }
 
 /// <summary>Names the offending key, so a bad setting fails start with a message that says what to fix.</summary>
@@ -42,6 +48,11 @@ internal sealed class ConnectorListenerOptionsValidator : IValidateOptions<Conne
         if (options.ReceiveTimeoutSeconds <= 0)
         {
             failures.Add($"{ConnectorListenerOptions.SectionName}:ReceiveTimeoutSeconds must be above zero.");
+        }
+
+        if (options.SchemaWaitSeconds < 0)
+        {
+            failures.Add($"{ConnectorListenerOptions.SectionName}:SchemaWaitSeconds must not be negative.");
         }
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);

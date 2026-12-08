@@ -1,4 +1,5 @@
-FROM mcr.microsoft.com/dotnet/runtime:10.0 AS base
+# aspnet, not runtime: the Connector module projects carry the Microsoft.AspNetCore.App framework reference.
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
 USER app
 WORKDIR /app
 # The port meters dial into.

@@ -1,5 +1,6 @@
 using System.Data.Common;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.SharedKernel.Infrastracture.Data;
@@ -14,10 +15,12 @@ namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 [Collection(nameof(IntegrationTestCollection))]
 public sealed class ConnectorSchemaCheckTests(SerginWebApiFactory<Program> factory)
 {
+    private static readonly IOptions<ConnectorListenerOptions> noWait = Options.Create(new ConnectorListenerOptions());
+
     [Fact]
     public async Task SchemaCheck_PassesWhenMigrated()
     {
-        var check = new ConnectorSchemaCheck(factory.Services.GetRequiredService<IServiceScopeFactory>());
+        var check = new ConnectorSchemaCheck(factory.Services.GetRequiredService<IServiceScopeFactory>(), noWait);
 
         await check.StartAsync(CancellationToken.None);
     }
@@ -47,7 +50,7 @@ public sealed class ConnectorSchemaCheckTests(SerginWebApiFactory<Program> facto
         await using ServiceProvider services = new ServiceCollection()
             .AddScoped<IDbConnectionFactory>(_ => new EmptyDatabase(builder.ConnectionString))
             .BuildServiceProvider(validateScopes: true);
-        var check = new ConnectorSchemaCheck(services.GetRequiredService<IServiceScopeFactory>());
+        var check = new ConnectorSchemaCheck(services.GetRequiredService<IServiceScopeFactory>(), noWait);
 
         InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => check.StartAsync(CancellationToken.None));
 

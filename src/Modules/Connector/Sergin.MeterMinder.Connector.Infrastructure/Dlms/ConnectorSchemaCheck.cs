@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Sergin.SharedKernel.Infrastracture.Data;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
@@ -8,25 +9,69 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 /// <summary>
 /// The first thing the listener does at start: the Connector host never migrates (Hosts.All applies the <c>cn</c> migrations),
 /// so a database that lacks them stops start here with what to do, rather than failing on the first meter that dials in.
-/// The connection factory is scoped, so the check opens a scope of its own.
+/// With <see cref="ConnectorListenerOptions.SchemaWaitSeconds"/> above zero it first waits that long for the migrations,
+/// for a launch that starts both hosts at once and restarts neither (Visual Studio's Compose launch under the debugger).
+/// The connection factory is scoped, so each probe opens a scope of its own.
 /// </summary>
-internal sealed class ConnectorSchemaCheck(IServiceScopeFactory scopes) : IHostedService
+internal sealed class ConnectorSchemaCheck(IServiceScopeFactory scopes, IOptions<ConnectorListenerOptions> options) : IHostedService
 {
     internal const string MissingMessage =
         "The cn schema is missing: start Hosts.All in Development once, or apply the Connector migrations.";
 
-    public async Task StartAsync(CancellationToken cancellationToken)
+    private static readonly TimeSpan pollInterval = TimeSpan.FromSeconds(2);
+
+    public Task StartAsync(CancellationToken cancellationToken) =>
+        WaitForSchemaAsync(IsPresentAsync, TimeSpan.FromSeconds(options.Value.SchemaWaitSeconds), pollInterval, cancellationToken);
+
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>
+    /// Probes until the schema is there or <paramref name="wait"/> has passed, then fails with <see cref="MissingMessage"/>.
+    /// A database error during the wait (the database not created yet, the server not up yet) counts as not yet; one at
+    /// the end is rethrown, since it says more than the missing-schema message would.
+    /// </summary>
+    internal static async Task WaitForSchemaAsync(
+        Func<CancellationToken, Task<bool>> isPresent,
+        TimeSpan wait,
+        TimeSpan poll,
+        CancellationToken cancellationToken)
+    {
+        DateTime deadline = DateTime.UtcNow + wait;
+
+        while (true)
+        {
+            bool lastProbe;
+
+            try
+            {
+                lastProbe = DateTime.UtcNow >= deadline;
+
+                if (await isPresent(cancellationToken))
+                {
+                    return;
+                }
+            }
+            catch (DbException) when (DateTime.UtcNow < deadline)
+            {
+                lastProbe = false;
+            }
+
+            if (lastProbe)
+            {
+                throw new InvalidOperationException(MissingMessage);
+            }
+
+            await Task.Delay(poll, cancellationToken);
+        }
+    }
+
+    private async Task<bool> IsPresentAsync(CancellationToken cancellationToken)
     {
         using IServiceScope scope = scopes.CreateScope();
         using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
         await using DbCommand command = connection.CreateCommand();
         command.CommandText = "SELECT to_regclass('cn.meter_profile') IS NOT NULL;";
 
-        if (await command.ExecuteScalarAsync(cancellationToken) is not true)
-        {
-            throw new InvalidOperationException(MissingMessage);
-        }
+        return await command.ExecuteScalarAsync(cancellationToken) is true;
     }
-
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }

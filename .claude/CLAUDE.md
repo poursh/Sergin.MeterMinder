@@ -46,7 +46,7 @@ docker exec -i -e PGPASSWORD=<pwd> Sergin.Database psql -U postgres -d Sergin_DB
 dotnet run --project src/Hosts/Sergin.MeterMinder.Hosts.Connector
 dotnet run --project tools/Sergin.MeterMinder.DeviceSimulator
 # ...or in Compose beside the stack
-docker compose -f docker-compose/docker-compose.yml --profile simulator up --build
+# (the plain `up --build` above already starts both)
 
 # Run the Connector and simulator tests (no Docker: everything on loopback)
 dotnet test tests/Sergin.MeterMinder.Connector.IntegrationTests/Sergin.MeterMinder.Connector.IntegrationTests.csproj
@@ -69,7 +69,7 @@ dotnet test tests/Sergin.Administration.UserAccess.UnitTests/Sergin.Administrati
 | 8080 | Keycloak (identity provider, Docker Compose only) |
 | 18888 | Aspire dashboard UI |
 | 4317 | OTLP ingest (maps to the dashboard container's 18889) |
-| 4056 | Connector listener: FID2 meters dial in (Compose `simulator` profile) |
+| 4056 | Connector listener: FID2 meters dial in (Compose service `sergin.connector`) |
 
 There are **three** test projects. `tests/Sergin.MeterMinder.Connector.IntegrationTests` covers the listener and the device simulator end to end on loopback (no Docker, an in-memory `IMeterDirectory` in place of `cn`): meter identity, state file, one Gurux meter driven by the real Sergin.Dlms client, the fleet, push identification, first-contact reads, restarts of either side, the listener options, and `AddSerginWorker`. Everything of the Connector module that needs Postgres is in the main project's `Connector/` folder (below). The main one is integration-only — xUnit + `Testcontainers.PostgreSql` +
 `Microsoft.AspNetCore.Mvc.Testing`, exercising a real host end-to-end against a disposable container rather
