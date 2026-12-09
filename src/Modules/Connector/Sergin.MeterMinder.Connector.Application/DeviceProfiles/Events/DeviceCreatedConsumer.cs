@@ -1,12 +1,14 @@
 using Microsoft.Extensions.Logging;
+using Sergin.MeterMinder.Connector.Application.Devices;
+using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Events;
 using Sergin.SharedKernel.Application.Events.Integration;
 
 namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Events;
 
 /// <summary>
-/// Opens a Pending device profile for a device DeviceManagement created, on the connection profile that is the default for
-/// the device's model, or else on the default record, with the name
+/// Copies a device DeviceManagement created into the Connector's copy of DM's names, and opens a Pending device profile
+/// for it on the connection profile that is the default for the device's model, or else on the default record, with the name
 /// pre-filled when the device's id is an FID2 logical device name no live profile holds. Once per delivery (the inbox); a
 /// device that already has a live profile gets no second one, and a device already deleted (its delete overtook this event,
 /// leaving a <see cref="RetiredDevice"/> tombstone) gets none.
@@ -21,6 +23,7 @@ internal sealed partial class DeviceCreatedConsumer(
     IConnectorUnitOfWork unitOfWork,
     IDeviceProfileRepository profiles,
     IConnectionProfileRepository settings,
+    IDeviceRepository copy,
     ILogger<DeviceCreatedConsumer> logger)
     : InboxIntegrationEventHandler<DeviceCreatedIntegrationEvent, IConnectorUnitOfWork>(inbox, unitOfWork)
 {
@@ -30,8 +33,21 @@ internal sealed partial class DeviceCreatedConsumer(
 
         var device = new DeviceReference(integrationEvent.DeviceId);
 
-        if (await profiles.IsRetiredAsync(device, cancellationToken)
-            || await profiles.GetByDeviceAsync(device, cancellationToken) is not null)
+        if (await profiles.IsRetiredAsync(device, cancellationToken))
+        {
+            return;
+        }
+
+        // The copy rides this save: when no default connection profile exists below, the throw rolls it back too, and the
+        // retried delivery writes it with the profile.
+        new DeviceCopyWriter(copy).WriteDevice(
+            await copy.GetDeviceAsync(device, cancellationToken),
+            device,
+            integrationEvent.DeviceIdText,
+            new DeviceModelReference(integrationEvent.DeviceModelId),
+            integrationEvent.OccurredOnUtc);
+
+        if (await profiles.GetByDeviceAsync(device, cancellationToken) is not null)
         {
             return;
         }

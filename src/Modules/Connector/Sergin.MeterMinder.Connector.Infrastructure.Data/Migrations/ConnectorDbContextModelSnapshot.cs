@@ -248,6 +248,81 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                     b.ToTable("retired_device", "cn");
                 });
 
+            modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.Devices.Device", b =>
+                {
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_id");
+
+                    b.Property<string>("DeviceIdText")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("device_id_text");
+
+                    b.Property<Guid>("DeviceModelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_model_id");
+
+                    b.Property<DateTime>("SourceOccurredAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("source_occurred_at_utc");
+
+                    b.HasKey("DeviceId")
+                        .HasName("pk_device");
+
+                    b.ToTable("device", "cn");
+                });
+
+            modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.Devices.DeviceModel", b =>
+                {
+                    b.Property<Guid>("DeviceModelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_model_id");
+
+                    b.Property<Guid>("ManufacturerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("manufacturer_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<DateTime?>("RemovedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("removed_at_utc");
+
+                    b.Property<DateTime>("SourceOccurredAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("source_occurred_at_utc");
+
+                    b.HasKey("DeviceModelId")
+                        .HasName("pk_device_model");
+
+                    b.ToTable("device_model", "cn");
+                });
+
+            modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.Devices.Manufacturer", b =>
+                {
+                    b.Property<Guid>("ManufacturerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("manufacturer_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<DateTime>("SourceOccurredAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("source_occurred_at_utc");
+
+                    b.HasKey("ManufacturerId")
+                        .HasName("pk_manufacturer");
+
+                    b.ToTable("manufacturer", "cn");
+                });
+
             modelBuilder.Entity("Sergin.SharedKernel.Infrastructure.Data.EFCore.Outbox.InboxMessage", b =>
                 {
                     b.Property<Guid>("MessageId")

@@ -1,3 +1,4 @@
+using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Events;
 using Sergin.SharedKernel.Application.Events.Integration;
 
@@ -6,12 +7,14 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Events;
 /// <summary>
 /// Retires the device profile of a device DeviceManagement deleted: <c>Remove</c> is a soft delete, which frees the device
 /// id, name and system title for a profile opened later. Either way the device gets a <see cref="RetiredDevice"/> tombstone,
-/// so a create that this delete overtook opens nothing when it arrives (<see cref="DeviceCreatedConsumer"/>).
+/// so a create or update that this delete overtook opens and copies nothing when it arrives (<see cref="DeviceCreatedConsumer"/>).
+/// The device's row in the copy of DM's names goes too.
 /// </summary>
 internal sealed class DeviceDeletedConsumer(
     IInbox<IConnectorUnitOfWork> inbox,
     IConnectorUnitOfWork unitOfWork,
-    IDeviceProfileRepository profiles)
+    IDeviceProfileRepository profiles,
+    IDeviceRepository copy)
     : InboxIntegrationEventHandler<DeviceDeletedIntegrationEvent, IConnectorUnitOfWork>(inbox, unitOfWork)
 {
     public override async Task Handle(DeviceDeletedIntegrationEvent integrationEvent, CancellationToken cancellationToken)
@@ -23,6 +26,13 @@ internal sealed class DeviceDeletedConsumer(
         if (profile is not null)
         {
             profiles.Remove(profile);
+        }
+
+        Device? copied = await copy.GetDeviceAsync(new DeviceReference(integrationEvent.DeviceId), cancellationToken);
+
+        if (copied is not null)
+        {
+            copy.Remove(copied);
         }
 
         await profiles.MarkRetiredAsync(new DeviceReference(integrationEvent.DeviceId), cancellationToken);
