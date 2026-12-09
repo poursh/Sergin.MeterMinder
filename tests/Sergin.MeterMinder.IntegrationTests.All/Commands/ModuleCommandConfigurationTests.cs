@@ -230,8 +230,8 @@ public sealed class ModuleCommandConfigurationTests
     }
 
     [Fact]
-    public void ModulesDeclareThirtyEightRequests()
+    public void ModulesDeclareThirtyNineRequests()
     {
-        Assert.Equal(38, Registry.ConfiguredTypes.Count);
+        Assert.Equal(39, Registry.ConfiguredTypes.Count);
     }
 }
