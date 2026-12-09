@@ -116,7 +116,7 @@ services:
       - 4056:4056
     restart: on-failure
     environment:
-      # Development loads appsettings.Development.json, whose Sergin:Connector:DevSeed opens 100 Ready meter profiles
+      # Development loads appsettings.Development.json, whose Sergin:Connector:DevSeed opens 100 Ready device profiles
       # with the FID2 interoperability test keys (Package 1 §17.2), named as the simulator below dials in.
       DOTNET_ENVIRONMENT: Development
       Sergin__ConnectionStrings__Database: Host=sergin.database;Port=5432;Database=Sergin_DB;Username=postgres;Password=Ww4pC8bzn4
