@@ -53,8 +53,7 @@ internal sealed partial class DeviceCreatedConsumer(
             return;
         }
 
-        ConnectionProfile? defaults = await settings.GetForModelAsync(integrationEvent.DeviceModelId, cancellationToken)
-            ?? await settings.GetDefaultAsync(cancellationToken);
+        ConnectionProfile? defaults = await settings.GetDefaultAsync(cancellationToken);
 
         if (defaults is null)
         {

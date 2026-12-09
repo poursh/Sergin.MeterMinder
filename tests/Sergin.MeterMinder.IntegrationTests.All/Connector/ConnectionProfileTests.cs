@@ -7,7 +7,11 @@ using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Comm
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.GetList;
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Update;
+using Sergin.MeterMinder.Connector.Application;
+using Sergin.MeterMinder.Connector.Application.Configurations.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.SharedKernel.Application;
 using Sergin.SharedKernel.Application.Commands.Queries;
 using Sergin.SharedKernel.Application.Concurrency;
@@ -41,9 +45,8 @@ public sealed class ConnectionProfileTests(SerginWebApiFactory<Program> factory)
             await dispatcher.SendAsync(new GetConnectionProfileByIdQueryCommand(new ConnectionProfileId(created.Value.Id)));
 
         Assert.False(loaded.IsError, loaded.IsError ? loaded.FirstError.Description : string.Empty);
-        Assert.Empty(loaded.Value.DeviceModelIds);
         Assert.Equal(
-            new ConnectionProfileQueryResponse(created.Value.Id, name, 16, "SRG00001", 3, 45, 1024, IsDefault: false, loaded.Value.DeviceModelIds),
+            new ConnectionProfileQueryResponse(created.Value.Id, name, 16, "SRG00001", 3, 45, 1024, IsDefault: false),
             loaded.Value);
     }
 
@@ -146,6 +149,30 @@ public sealed class ConnectionProfileTests(SerginWebApiFactory<Program> factory)
         ErrorOr<ConnectionProfileQueryResponse> again =
             await dispatcher.SendAsync(new GetConnectionProfileByIdQueryCommand(new ConnectionProfileId(id)));
         Assert.Equal(ErrorType.NotFound, again.FirstError.Type);
+    }
+
+    [Fact]
+    public async Task Delete_RefusedWhileAModelProfileUsesIt()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        Guid id = await CreateAsync(dispatcher, UniqueName());
+        var modelProfile = DeviceModelProfile.Open(new DeviceModelReference(Guid.CreateVersion7()));
+        modelProfile.Update(DeviceStandardCode.Generic, new ConnectionProfileId(id));
+        scope.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>().Insert(modelProfile);
+        await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
+
+        ErrorOr<Versioned<ConnectionProfileQueryResponse>> loaded =
+            await dispatcher.SendVersionedAsync(new GetConnectionProfileByIdQueryCommand(new ConnectionProfileId(id)));
+        ErrorOr<Versioned<DeleteConnectionProfileCommandResponse>> deleted =
+            await dispatcher.SendVersionedAsync(new DeleteConnectionProfileCommand(new ConnectionProfileId(id)), loaded.Value.Version);
+
+        Assert.True(deleted.IsError);
+        Error error = Assert.Single(deleted.Errors);
+        Assert.Equal(ErrorType.Validation, error.Type);
+        Assert.Equal(nameof(DeleteConnectionProfileCommand.Id), error.Code);
+        Assert.Contains(ConnectionProfileTexts.InUse.Default, error.Description, StringComparison.Ordinal);
+        Assert.False((await dispatcher.SendAsync(new GetConnectionProfileByIdQueryCommand(new ConnectionProfileId(id)))).IsError);
     }
 
     // The one-default rule lives only in InitialCreate's hand-written SQL, outside the EF model, so a regenerated

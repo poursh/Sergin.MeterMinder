@@ -2,6 +2,7 @@ global using ErrorOr;
 global using Sergin.SharedKernel.Domain;
 global using Sergin.SharedKernel.Application;
 global using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
+global using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 global using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 global using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Create;
 global using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Delete;
@@ -9,8 +10,6 @@ global using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfil
 global using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.GetList;
 global using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.GetOne;
 global using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Update;
-global using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.AddModelDefault;
-global using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.RemoveModelDefault;
 global using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetAudit;
 global using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetList;
 global using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;

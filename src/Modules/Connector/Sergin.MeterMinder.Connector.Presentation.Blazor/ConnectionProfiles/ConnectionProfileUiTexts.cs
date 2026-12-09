@@ -28,12 +28,4 @@ public static class ConnectionProfileUiTexts
     public static readonly TextDefinition DeleteManyConfirm =
         category.Text("DeleteManyConfirm", "Delete {Count} connection profiles? They disappear from every list and page.");
 
-    public static readonly TextDefinition ModelDefaultsEmpty =
-        category.Text("ModelDefaultsEmpty", "No device model uses these settings by default; their devices take the default record.");
-
-    public static readonly TextDefinition Manufacturer = category.Text("Manufacturer", "Manufacturer");
-
-    public static readonly TextDefinition AddModel = category.Text("AddModel", "Add model");
-
-    public static readonly TextDefinition ModelName = category.Text("ModelName", "{Manufacturer} / {Model}");
 }

@@ -186,8 +186,7 @@ internal sealed class SyncFromDeviceManagementCommandHandler(
         {
             if (!settingsByModel.TryGetValue(device.DeviceModelId, out ConnectionProfileId? settingsId))
             {
-                settingsId = (await settings.GetForModelAsync(device.DeviceModelId, cancellationToken)
-                    ?? await settings.GetDefaultAsync(cancellationToken))?.Id;
+                settingsId = (await settings.GetDefaultAsync(cancellationToken))?.Id;
                 settingsByModel[device.DeviceModelId] = settingsId;
             }
 

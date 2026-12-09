@@ -36,20 +36,16 @@ internal sealed class ConnectionProfileQueryRepository(IDbConnectionFactory conn
                    is_default AS isDefault, row_version AS rowVersion
             FROM cn.connection_profile
             WHERE id = @Id AND deleted_at_utc IS NULL;
-
-            SELECT device_model_id FROM cn.connection_profile_model WHERE connection_profile_id = @Id ORDER BY device_model_id;
             """;
 
-        GridReader res = await connection.QueryMultipleAsync(query, new { Id = id.Value });
-        SettingsRow? row = await res.ReadSingleOrDefaultAsync<SettingsRow>();
-        IReadOnlyCollection<Guid> models = [.. await res.ReadAsync<Guid>()];
+        SettingsRow? row = await connection.QuerySingleOrDefaultAsync<SettingsRow>(query, new { Id = id.Value });
 
         return row is null
             ? null
             : new Versioned<ConnectionProfileQueryResponse>(
                 new ConnectionProfileQueryResponse(
                     row.Id, row.Name, row.ClientSap, row.ClientSystemTitle, row.SecurityPolicy, row.ResponseTimeout, row.MaxPduSize,
-                    row.IsDefault, models),
+                    row.IsDefault),
                 RowVersion.Create(row.RowVersion));
     }
 

@@ -22,7 +22,11 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
     /// <summary>Derived from <see cref="LogicalDeviceName"/>, and stored for the lookup index.</summary>
     public SystemTitle? SystemTitle { get; private set; }
 
-    public ConnectionProfileId ConnectionProfileId { get; private set; }
+    /// <summary>The DeviceManagement device model the device is of, read from its copy; null where no copy row exists.</summary>
+    public DeviceModelReference? DeviceModelId { get; private set; }
+
+    /// <summary>The connection profile the device names itself; null takes its model's, then the default record.</summary>
+    public ConnectionProfileId? ConnectionProfileId { get; private set; }
 
     public DeviceKey? EncryptionKey { get; private set; }
 
@@ -39,10 +43,10 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
 
     public DateTime? LastReadAtUtc { get; private set; }
 
-    public DeviceProfileStatus Status =>
-        LogicalDeviceName is not null && EncryptionKey is not null && AuthenticationKey is not null && MasterKey is not null
-            ? DeviceProfileStatus.Ready
-            : DeviceProfileStatus.Pending;
+    /// <summary>Stored, and set by the profile's own behaviour; <see cref="PendingReason"/> says why it is not Ready.</summary>
+    public DeviceProfileStatus Status { get; private set; }
+
+    public DeviceProfilePendingReason? PendingReason { get; private set; }
 
     public static DeviceProfile Open(DeviceReference deviceId, ConnectionProfileId settingsId, LogicalDeviceName? name)
     {
@@ -58,6 +62,8 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
             profile.Rename(name);
         }
 
+        profile.RefreshStatus();
+
         return profile;
     }
 
@@ -69,6 +75,7 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
 
         SystemTitle = Fid2Standard.Derive(name);
         LogicalDeviceName = name;
+        RefreshStatus();
     }
 
     public void UseSettings(ConnectionProfileId settingsId) => ConnectionProfileId = settingsId;
@@ -89,6 +96,27 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
         EncryptionKey = encryption ?? EncryptionKey;
         AuthenticationKey = authentication ?? AuthenticationKey;
         MasterKey = master ?? MasterKey;
+        RefreshStatus();
+    }
+
+    // Today's rule: Ready once the name and all three own keys are there. The standard-aware rule replaces it later.
+    private void RefreshStatus()
+    {
+        if (LogicalDeviceName is null)
+        {
+            Status = DeviceProfileStatus.Pending;
+            PendingReason = DeviceProfilePendingReason.NoName;
+        }
+        else if (EncryptionKey is null || AuthenticationKey is null || MasterKey is null)
+        {
+            Status = DeviceProfileStatus.Pending;
+            PendingReason = DeviceProfilePendingReason.KeyMissing;
+        }
+        else
+        {
+            Status = DeviceProfileStatus.Ready;
+            PendingReason = null;
+        }
     }
 
     /// <summary>The listener read the meter: records when, and raises <see cref="DeviceReadDomainEvent"/> with what it read.</summary>

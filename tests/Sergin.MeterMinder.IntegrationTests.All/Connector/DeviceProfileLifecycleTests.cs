@@ -47,7 +47,7 @@ public sealed class DeviceProfileLifecycleTests(SerginWebApiFactory<Program> fac
         Guid deviceId = await CreateDeviceAsync(dispatcher, $"device-{Guid.CreateVersion7()}");
 
         DeviceProfile profile = await WaitForLiveProfileAsync(deviceId);
-        Assert.Equal(settingsId, profile.ConnectionProfileId.Value);
+        Assert.Equal(settingsId, profile.ConnectionProfileId?.Value);
         Assert.Equal(DeviceProfileStatus.Pending, profile.Status);
         Assert.Null(profile.LogicalDeviceName);
         Assert.Null(profile.SystemTitle);

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Application.Configurations;
+using Sergin.MeterMinder.Connector.Infrastructure.Data.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.Data.DeviceProfiles;
 using Sergin.SharedKernel.Application.Aggregates;
 using Sergin.SharedKernel.Infrastructure.Data.EFCore;
@@ -78,6 +79,7 @@ internal sealed class ConnectorDbContext(DbContextOptions<ConnectorDbContext> op
 
         modelBuilder.ApplyConfigurationsFromAssembly(GetType().Assembly);
         modelBuilder.ApplyConfiguration(new DeviceProfileEntityTypeConfiguration(keyProtector));
+        modelBuilder.ApplyConfiguration(new DeviceModelProfileEntityTypeConfiguration(keyProtector));
         modelBuilder.ApplyOutbox();
 
         modelBuilder.Entity<DataProtectionKey>().ToTable("data_protection_keys");

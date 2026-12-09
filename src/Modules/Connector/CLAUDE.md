@@ -13,11 +13,14 @@ the simulator: `src/Hosts/Sergin.MeterMinder.Hosts.Connector/README.md`.
   `permission.cn.connection-profiles.*`; named `ConnectionSettings` in a `ConnectionSettingsAggregate/` folder until
   migration `RenameConnectionSettingsToConnectionProfile`, renamed because a plural-named type cannot follow the plural
   folder convention without its namespace colliding with the type): name, client SAP, client system title (8 ASCII),
-  security policy, response timeout, max PDU size, `IsDefault`, and the device models it is the default for
-  (`cn.connection_profile_model`, a value list edited on the profile's page). `Audited().SoftDeletable().Versioned()`,
+  security policy, response timeout, max PDU size and `IsDefault`. `Audited().SoftDeletable().Versioned()`,
   unscoped. No `IdentificationTimeout`: before the push names the meter there is no profile to read, so it is the listener option `Sergin:Connector:IdentificationTimeoutSeconds`.
-  A delete is refused while a live profile uses the record, and clears its model defaults first (a soft delete keeps
-  owned rows, and the model's unique index would otherwise hold the model for a record no one sees).
+  A delete is refused while a live device profile or device model profile uses the record.
+- **`DeviceModelProfile`** (`DeviceModelProfiles/`, table `cn.device_model_profile`; permissions
+  `permission.cn.device-model-profiles.{read,update,keys}`): per DeviceManagement device model, the device standard
+  (`generic` or `fid2`), the connection profile its devices take and default keys they inherit. One live record per model;
+  `Audited().SoftDeletable().Versioned()`. Replaced the model defaults on connection profiles (migration
+  `AddDeviceModelProfiles`). Its slices and pages come in later tasks of the device standards work.
 - **`DeviceProfile`** (`DeviceProfiles/`): the DeviceManagement device id, the FID2 logical device name and the system title
   derived from it (the lookup key; each unique among live rows), the connection profile it uses, three keys, `HighestPushCounter`,
   `LastReadAtUtc`. `Status` is derived: Ready with a name and all three keys, else Pending; retired = soft deleted.

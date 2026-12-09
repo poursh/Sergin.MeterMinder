@@ -6,9 +6,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
-using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.AddModelDefault;
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Create;
-using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Sync;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.SetKeys;
@@ -39,7 +37,7 @@ namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 /// <summary>
 /// The device profile's own slices through <see cref="ISerginDispatcher"/>: Set keys needs its own permission, keeps a key
 /// left blank and refuses one that is not 32 hex digits; a name another live profile holds is refused; the detail response
-/// carries no key; a device of a model with a model default opens on that model's settings; and Sync from Device Management
+/// carries no key; and Sync from Device Management
 /// opens one Pending profile per device that has none, once, and fills the copy of DM's names without overwriting a newer row.
 /// </summary>
 [Collection(nameof(IntegrationTestCollection))]
@@ -198,46 +196,6 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         Assert.False(loaded.Value.AuthenticationKeySet);
         Assert.True(loaded.Value.MasterKeySet);
         Assert.DoesNotContain(KeyA, loaded.Value.ToString(), StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public async Task DeviceCreated_ForAMappedModel_UsesThatModelsSettings()
-    {
-        using IServiceScope scope = factory.Services.CreateScope();
-        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
-        await CreateSettingsAsync(dispatcher, isDefault: true);
-        Guid mapped = await CreateSettingsAsync(dispatcher, isDefault: false);
-        Guid model = await CreateModelAsync(dispatcher);
-
-        ErrorOr<Versioned<ConnectionProfileQueryResponse>> settings =
-            await dispatcher.SendVersionedAsync(new GetConnectionProfileByIdQueryCommand(new ConnectionProfileId(mapped)));
-        ErrorOr<Versioned<AddModelDefaultCommandResponse>> added = await dispatcher.SendVersionedAsync(
-            new AddModelDefaultCommand(new ConnectionProfileId(mapped), new DeviceModelReference(model)), settings.Value.Version);
-        Assert.False(added.IsError, added.IsError ? added.FirstError.Code + ": " + added.FirstError.Description : string.Empty);
-
-        Guid device = await CreateDeviceAsync(dispatcher, model, $"device-{Guid.CreateVersion7()}");
-
-        DeviceProfile profile = await WaitForLiveProfileAsync(device);
-        Assert.Equal(mapped, profile.ConnectionProfileId.Value);
-    }
-
-    [Fact]
-    public async Task AddModelDefault_AModelAnotherRecordMaps_IsAValidationError()
-    {
-        using IServiceScope scope = factory.Services.CreateScope();
-        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
-        Guid first = await CreateSettingsAsync(dispatcher, isDefault: false);
-        Guid second = await CreateSettingsAsync(dispatcher, isDefault: false);
-        var model = new DeviceModelReference(Guid.CreateVersion7());
-        ErrorOr<Versioned<AddModelDefaultCommandResponse>> once = await AddModelDefaultAsync(dispatcher, first, model);
-        Assert.False(once.IsError, once.IsError ? once.FirstError.Code + ": " + once.FirstError.Description : string.Empty);
-
-        ErrorOr<Versioned<AddModelDefaultCommandResponse>> again = await AddModelDefaultAsync(dispatcher, second, model);
-
-        Assert.True(again.IsError);
-        Error error = Assert.Single(again.Errors);
-        Assert.Equal(ErrorType.Validation, error.Type);
-        Assert.Equal(nameof(AddModelDefaultCommand.DeviceModelId), error.Code);
     }
 
     [Fact]
@@ -520,15 +478,6 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
     }
 
-    private static async Task<ErrorOr<Versioned<AddModelDefaultCommandResponse>>> AddModelDefaultAsync(
-        ISerginDispatcher dispatcher, Guid settings, DeviceModelReference model)
-    {
-        ErrorOr<Versioned<ConnectionProfileQueryResponse>> loaded =
-            await dispatcher.SendVersionedAsync(new GetConnectionProfileByIdQueryCommand(new ConnectionProfileId(settings)));
-
-        return await dispatcher.SendVersionedAsync(new AddModelDefaultCommand(new ConnectionProfileId(settings), model), loaded.Value.Version);
-    }
-
     /// <summary>A device row as one created before DeviceManagement raised events: no outbox row, so no profile opens.</summary>
     private async Task<Guid> InsertLegacyDeviceAsync(Guid likeDevice)
     {
@@ -656,22 +605,20 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         return created.Value.Id;
     }
 
-    /// <summary>Runs <c>race</c> once, the first time the handler asks for a model's settings, then answers as the real one.</summary>
+    /// <summary>Runs <c>race</c> once, the first time the handler asks for the default settings, then answers as the real one.</summary>
     private sealed class RacingSettingsRepository(IConnectionProfileRepository inner, Func<Task> race) : IConnectionProfileRepository
     {
         private Func<Task>? pending = race;
 
-        public async Task<ConnectionProfile?> GetForModelAsync(Guid deviceModelId, CancellationToken cancellationToken = default)
+        public async Task<ConnectionProfile?> GetDefaultAsync(CancellationToken cancellationToken = default)
         {
             if (Interlocked.Exchange(ref pending, null) is { } run)
             {
                 await run();
             }
 
-            return await inner.GetForModelAsync(deviceModelId, cancellationToken);
+            return await inner.GetDefaultAsync(cancellationToken);
         }
-
-        public Task<ConnectionProfile?> GetDefaultAsync(CancellationToken cancellationToken = default) => inner.GetDefaultAsync(cancellationToken);
 
         public Task<bool> IsTakenByOtherAsync(ConnectionProfileName key, ConnectionProfileId exceptId, CancellationToken cancellationToken = default)
             => inner.IsTakenByOtherAsync(key, exceptId, cancellationToken);
