@@ -1,5 +1,6 @@
 using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
 using Sergin.SharedKernel.Application.Commands;
+using Sergin.SharedKernel.Application.Times;
 
 namespace Sergin.MeterMinder.DeviceManagement.Application.Devices.Commands.Update;
 
@@ -7,7 +8,8 @@ namespace Sergin.MeterMinder.DeviceManagement.Application.Devices.Commands.Updat
 // the soft-delete query filter, so updating one is a not-found too.
 internal sealed class UpdateDeviceCommandHandler(
     IDeviceManagementUnitOfWork unitOfWork,
-    IDeviceRepository repository) : ICommandHandler<UpdateDeviceCommand, UpdateDeviceCommandResponse>
+    IDeviceRepository repository,
+    IDateTimeProvider clock) : ICommandHandler<UpdateDeviceCommand, UpdateDeviceCommandResponse>
 {
     public async Task<ErrorOr<UpdateDeviceCommandResponse>> Handle(
         UpdateDeviceCommand request, CancellationToken cancellationToken)
@@ -19,7 +21,7 @@ internal sealed class UpdateDeviceCommandHandler(
             return Error.NotFound();
         }
 
-        device.Update(request.DeviceId, request.DeviceModelId);
+        device.Update(request.DeviceId, request.DeviceModelId, clock.UtcNow);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 

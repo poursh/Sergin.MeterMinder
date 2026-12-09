@@ -1,5 +1,6 @@
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
 using Sergin.SharedKernel.Application.Commands;
+using Sergin.SharedKernel.Application.Times;
 
 namespace Sergin.MeterMinder.DeviceManagement.Application.Manufacturers.Commands.Delete;
 
@@ -7,7 +8,8 @@ namespace Sergin.MeterMinder.DeviceManagement.Application.Manufacturers.Commands
 // them itself, but loading them here makes it one query rather than two.
 internal sealed class DeleteManufacturerCommandHandler(
     IDeviceManagementUnitOfWork unitOfWork,
-    IManufacturerRepository repository) : ICommandHandler<DeleteManufacturerCommand, DeleteManufacturerCommandResponse>
+    IManufacturerRepository repository,
+    IDateTimeProvider clock) : ICommandHandler<DeleteManufacturerCommand, DeleteManufacturerCommandResponse>
 {
     public async Task<ErrorOr<DeleteManufacturerCommandResponse>> Handle(
         DeleteManufacturerCommand request, CancellationToken cancellationToken)
@@ -18,6 +20,8 @@ internal sealed class DeleteManufacturerCommandHandler(
         {
             return Error.NotFound();
         }
+
+        manufacturer.MarkDeleted(clock.UtcNow);
 
         repository.Remove(manufacturer);
 
