@@ -20,6 +20,8 @@ internal sealed class ManufacturerEntityTypeConfiguration : IEntityTypeConfigura
 
         builder.Property(m => m.Name).IsRequired();
 
-        builder.Property(m => m.SourceOccurredAtUtc).IsRequired();
+        // The concurrency token: a sync loads a row long before it saves, and a consumer may write the row in between;
+        // the stale save is then refused rather than overwriting a newer event or moving the time back.
+        builder.Property(m => m.SourceOccurredAtUtc).IsRequired().IsConcurrencyToken();
     }
 }

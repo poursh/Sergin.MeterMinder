@@ -264,6 +264,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasColumnName("device_model_id");
 
                     b.Property<DateTime>("SourceOccurredAtUtc")
+                        .IsConcurrencyToken()
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("source_occurred_at_utc");
 
@@ -293,6 +294,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasColumnName("removed_at_utc");
 
                     b.Property<DateTime>("SourceOccurredAtUtc")
+                        .IsConcurrencyToken()
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("source_occurred_at_utc");
 
@@ -314,6 +316,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasColumnName("name");
 
                     b.Property<DateTime>("SourceOccurredAtUtc")
+                        .IsConcurrencyToken()
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("source_occurred_at_utc");
 

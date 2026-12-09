@@ -25,6 +25,8 @@ internal sealed class DeviceEntityTypeConfiguration : IEntityTypeConfiguration<D
             .HasConversion<DeviceModelReferenceConverter>()
             .IsRequired();
 
-        builder.Property(d => d.SourceOccurredAtUtc).IsRequired();
+        // The concurrency token: a sync loads a row long before it saves, and a consumer may write the row in between;
+        // the stale save is then refused rather than overwriting a newer event or moving the time back.
+        builder.Property(d => d.SourceOccurredAtUtc).IsRequired().IsConcurrencyToken();
     }
 }

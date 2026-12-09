@@ -29,7 +29,9 @@ using Sergin.SharedKernel.Infrastracture.Data;
 using Sergin.SharedKernel.Infrastructure.Data.EFCore.Outbox;
 using Sergin.SharedKernel.IntegrationTests;
 using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
+using CnDevice = Sergin.MeterMinder.Connector.Domain.Devices.Device;
 using CnDeviceModel = Sergin.MeterMinder.Connector.Domain.Devices.DeviceModel;
+using SourceTime = Sergin.MeterMinder.Connector.Domain.Devices.SourceTime;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 
@@ -386,6 +388,61 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         Assert.NotNull(model);
         Assert.Equal("unseen-model", model.Name);
         Assert.Null(model.RemovedAtUtc);
+    }
+
+    [Fact]
+    public async Task Sync_WhenAnEventUpdatesACopiedRowMeanwhile_ReturnsARetryableError_AndKeepsTheEvent()
+    {
+        DateTime future = SourceTime.Of(DateTime.UtcNow.AddHours(1));
+        (ErrorOr<SyncFromDeviceManagementCommandResponse> raced, Guid device) = await SyncRacingACopiedDeviceAsync(
+            (copy, id, model) => copy.DeliverAsync("dm.device.updated.v1", new DeviceUpdatedIntegrationEvent(
+                Guid.CreateVersion7(), future, id, "racer", model)));
+
+        Assert.True(raced.IsError);
+        Assert.Equal("DeviceProfiles.ChangedMeanwhile", raced.FirstError.Code);
+        CnDevice? row = await new DeviceManagementCopyTests(factory).ReadDeviceAsync(device);
+        Assert.Equal("racer", row?.DeviceIdText);
+        Assert.Equal(future, row?.SourceOccurredAtUtc);
+    }
+
+    [Fact]
+    public async Task Sync_WhenACopiedRowIsDeletedMeanwhile_ReturnsARetryableError()
+    {
+        (ErrorOr<SyncFromDeviceManagementCommandResponse> raced, _) = await SyncRacingACopiedDeviceAsync(
+            (copy, id, _) => copy.DeliverAsync("dm.device.deleted.v1", new DeviceDeletedIntegrationEvent(
+                Guid.CreateVersion7(), DateTime.UtcNow, id)));
+
+        Assert.True(raced.IsError);
+        Assert.Equal(ErrorType.Conflict, raced.FirstError.Type);
+        Assert.Equal("DeviceProfiles.ChangedMeanwhile", raced.FirstError.Code);
+    }
+
+    /// <summary>
+    /// A sync that has loaded a device's copied row, and then, while it resolves settings for a device without a profile
+    /// (after the load, before the save), <paramref name="race"/> writes that row through a consumer.
+    /// </summary>
+    private async Task<(ErrorOr<SyncFromDeviceManagementCommandResponse> Result, Guid Device)> SyncRacingACopiedDeviceAsync(
+        Func<DeviceManagementCopyTests, Guid, Guid, Task> race)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        await CreateSettingsAsync(dispatcher, isDefault: true);
+        Guid model = await CreateModelAsync(dispatcher);
+        Guid copied = await CreateDeviceAsync(dispatcher, model, $"device-{Guid.CreateVersion7()}");
+        await WaitForLiveProfileAsync(copied);
+        await InsertLegacyDeviceAsync(copied);
+        var copy = new DeviceManagementCopyTests(factory);
+
+        using WebApplicationFactory<Program> host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            Type inner = services.Last(d => d.ServiceType == typeof(IConnectionProfileRepository)).ImplementationType!;
+            services.AddTransient<IConnectionProfileRepository>(provider => new RacingSettingsRepository(
+                (IConnectionProfileRepository)ActivatorUtilities.CreateInstance(provider, inner),
+                () => race(copy, copied, model)));
+        }));
+        using IServiceScope racingScope = host.Services.CreateScope();
+
+        return (await racingScope.ServiceProvider.GetRequiredService<ISerginDispatcher>().SendAsync(new SyncFromDeviceManagementCommand()), copied);
     }
 
     internal static string UniqueFid2Name()

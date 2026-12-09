@@ -12,7 +12,7 @@ using Sergin.MeterMinder.Connector.Infrastructure.Data;
 namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
 {
     [DbContext(typeof(ConnectorDbContext))]
-    [Migration("20261209193426_AddDeviceManagementCopy")]
+    [Migration("20261209201004_AddDeviceManagementCopy")]
     partial class AddDeviceManagementCopy
     {
         /// <inheritdoc />
@@ -267,6 +267,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasColumnName("device_model_id");
 
                     b.Property<DateTime>("SourceOccurredAtUtc")
+                        .IsConcurrencyToken()
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("source_occurred_at_utc");
 
@@ -296,6 +297,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasColumnName("removed_at_utc");
 
                     b.Property<DateTime>("SourceOccurredAtUtc")
+                        .IsConcurrencyToken()
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("source_occurred_at_utc");
 
@@ -317,6 +319,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasColumnName("name");
 
                     b.Property<DateTime>("SourceOccurredAtUtc")
+                        .IsConcurrencyToken()
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("source_occurred_at_utc");
 
