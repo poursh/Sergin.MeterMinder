@@ -25,6 +25,35 @@ the simulator: `src/Hosts/Sergin.MeterMinder.Hosts.Connector/README.md`.
   Named `MeterProfile` (table `cn.meter_profile`, permissions `permission.cn.meters.*`, event `cn.meter.read.v1`) until
   migration `RenameMeterProfileToDeviceProfile`; the Data Protection purpose kept its name, `Sergin.Connector.MeterKeys`,
   so stored keys stay readable (`DeviceKeyProtectionTests.Purpose_KeepsItsOriginalName_SoStoredKeysStayReadable`).
+  The list and detail show the device's id text, model and manufacturer from the copy below: both reads `LEFT JOIN`
+  `cn.device`, `cn.device_model` and `cn.manufacturer`, so a profile whose device or model the copy lacks is still read,
+  with DM's id (`p.device_id::text`) as the text and no model. The list searches the id text, the name, the model and the
+  system title, and sorts by id text, model or name; the id text is the list's link column and the detail's title.
+
+## The copy of DeviceManagement's names (`Domain/Devices/`)
+
+The Connector shows a device's id text, model and manufacturer without reading `dm`: it keeps its own copy, written from
+DM's integration events. Three plain tables, not aggregates (`Device`, `DeviceModel`, `Manufacturer` in
+`Connector.Domain.Devices`, read and written through `IDeviceRepository`; no audit, scope or version), each keyed by DM's
+id: `cn.device` (`device_id_text`, `device_model_id`), `cn.device_model` (`name`, `manufacturer_id`, `removed_at_utc`) and
+`cn.manufacturer` (`name`), each with `source_occurred_at_utc`. The manufacturer's name has its own row rather than a
+copy on every model row, so a rename touches one row. Migration `AddDeviceManagementCopy`.
+
+- **Last writer by source time wins.** Events are delivered at least once and unordered, so each row keeps the
+  `OccurredOnUtc` of the event it was last written from and `Apply` takes only a strictly newer one. Every time goes
+  through `SourceTime.Of` (truncated to whole microseconds, Postgres' precision), so a time read back compares equal to
+  the event it came from. `DeviceCopyWriter` inserts a missing row or applies to the existing one.
+- **The events**: `dm.device.created.v1`/`updated.v1` write the device (`DeviceCreatedConsumer` writes it in the same save
+  as the profile, so a delivery retried for want of a default connection profile retries the copy too);
+  `dm.device.deleted.v1` drops the row, and the `RetiredDevice` tombstone makes a late create or update copy nothing;
+  `dm.device-model.added.v1`/`renamed.v1` write the model and, from the name the event carries, its manufacturer;
+  `dm.device-model.removed.v1` marks the model removed; `dm.manufacturer.updated.v1` writes the manufacturer, inserting it
+  when the copy has not seen it. Consumers are in `Connector.Application/Devices/Events/` and `DeviceProfiles/Events/`.
+- **A removed model is a tombstone.** `MarkRemoved` applies whatever its time (a remove is final in DM) and the row is
+  kept, so a late add or rename changes nothing and a device still on it shows its name. A remove that overtakes its add
+  writes the tombstone named from the remove event. Device rows are dropped instead, since the profile is retired anyway.
+- **Sync fills the gaps.** Rows that predate the events, or whose delivery was lost, are filled by Sync from Device
+  Management (below), which writes at its own start time and so never overwrites a row an event wrote after it began.
 
 ## Things that are easy to break
 
@@ -37,7 +66,7 @@ the simulator: `src/Hosts/Sergin.MeterMinder.Hosts.Connector/README.md`.
   `ConnectionProfileTests.TwoLiveDefaults_AreRefusedAtCommit_ByTheDeferredExclusionConstraint` pins it.
 - **The tombstone.** Device events are delivered at least once and unordered, so `dm.device.deleted.v1` can arrive before
   its `dm.device.created.v1`. `DeviceDeletedConsumer` retires the profile and always writes a `cn.retired_device` row
-  (`RetiredDevice`, kept for good: device ids are Guid v7, never reused); `DeviceCreatedConsumer` and Open missing open
+  (`RetiredDevice`, kept for good: device ids are Guid v7, never reused); `DeviceCreatedConsumer` and Sync open
   nothing for a device that has one (`IDeviceProfileRepository.WithProfileOrRetiredAsync`). Do not purge it.
 - **Key protection, and its gap.** The three keys are protected with ASP.NET Core Data Protection, purpose
   `Sergin.Connector.MeterKeys` (`DeviceKeyProtector`, applied by `DeviceKeyConverter` while a row is written and
@@ -58,11 +87,16 @@ the simulator: `src/Hosts/Sergin.MeterMinder.Hosts.Connector/README.md`.
   (`UpdateDeviceProfileCommand`'s edit form), and the keys are write-only, which no generated form draws. The three keys are
   `NotShown` in its configuration, so the type guard sees a transition with only its id; the view hides it, and the
   detail page's Set keys dialog (`SetKeysDialog`) sends it. It requires `devices.keys`, not `devices.update`.
-- **`OpenMissingDeviceProfilesCommand` is an `ICreateCommand` with no fields**, typed as a creation over the profiles'
-  collection, run inline (not a task). It pages DeviceManagement's device list in process through its Contracts query (so
-  only `Hosts.All` can run it) and opens a Pending profile for each device without one. A race with a consumer opening the
-  same profile is a retryable conflict (`IConnectorUnitOfWork.TrySaveDeviceProfilesAsync` catches the profile indexes'
-  23505), not a 500.
+- **`SyncFromDeviceManagementCommand` is an `ICreateCommand` with no fields** (Sync from Device Management, page
+  `/cn/device-profiles/sync`, `POST /cn/device-profiles/sync`), typed as a creation over the
+  profiles' collection, run inline (not a task). It takes its own time first, then pages DeviceManagement's Contracts
+  queries in process (so only `Hosts.All` can run it, and the caller needs DM's read permissions): every live model with
+  its manufacturer's name (`GetAllDeviceModelsQueryCommand`, unscoped), then the devices in the current scope. It writes
+  each into the copy at its own time (a newer row stays; nothing is removed or tombstoned) and opens a Pending profile
+  for each listed device without one, all in one save. It answers `(DevicesCopied, ModelsCopied, ProfilesOpened)`. A race
+  with a consumer opening a profile or inserting a copied row is a retryable conflict, `DeviceProfiles.ChangedMeanwhile`
+  (`IConnectorUnitOfWork.TrySaveSyncAsync` catches 23505 on the profile indexes and on `pk_device`, `pk_device_model`,
+  `pk_manufacturer`, compared by equality since `pk_device` is a prefix of the other two), not a 500.
 
 - **Known constraint: both hosts run the `cn` outbox relay.** `Hosts.All` and the `Hosts.Connector` worker both compose
   `ConnectorModule`, so `AddSerginCore` starts a `cn` `OutboxRelayService` in each process, each with the in-process
