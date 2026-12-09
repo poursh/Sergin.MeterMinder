@@ -1,3 +1,4 @@
+using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.SharedKernel.Application.Localizations;
 
 namespace Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
@@ -33,6 +34,15 @@ public static class DeviceProfileTexts
 
     public static readonly FieldText Status = Category.Field("Status", "Status");
 
+    public static readonly FieldText PendingReason = Category.Field("PendingReason", "Pending because");
+
+    public static readonly EnumTexts<DeviceProfilePendingReason> PendingReasonValues = Category.Values(
+        (DeviceProfilePendingReason.NoName, "No logical device name", null),
+        (DeviceProfilePendingReason.NameInvalidForStandard, "The name is not valid for the device standard", null),
+        (DeviceProfilePendingReason.NoSystemTitle, "No system title", null),
+        (DeviceProfilePendingReason.SystemTitleInUse, "Another device profile holds the system title", null),
+        (DeviceProfilePendingReason.KeyMissing, "A key is missing", null));
+
     public static readonly FieldText EncryptionKeySet = Category.Field("EncryptionKeySet", "Encryption key");
 
     public static readonly FieldText AuthenticationKeySet = Category.Field("AuthenticationKeySet", "Authentication key");
@@ -55,17 +65,8 @@ public static class DeviceProfileTexts
 
     public static readonly TextDefinition Ready = statuses.Text("Ready", "Ready");
 
-    /// <summary><c>UpdateDeviceProfileCommandValidator</c>: the name is not an FID2 logical device name.</summary>
-    public static readonly TextDefinition LogicalDeviceNameFormat =
-        errors.Text("LogicalDeviceNameFormat", "The logical device name must be three upper-case letters and 13 digits (FID2).");
-
     /// <summary><c>SetDeviceKeysCommandValidator</c>: a key given is not 32 hex digits.</summary>
     public static readonly TextDefinition KeyFormat = errors.Text("KeyFormat", "A key is 32 hexadecimal digits (16 bytes).");
-
-    /// <summary><c>SyncFromDeviceManagementCommandHandler</c>: a device has neither model settings nor a default record to open on.</summary>
-    public static readonly TextDefinition NoSettings = errors.Text(
-        "NoSettings",
-        "No connection profile is the default, and some devices' models have none of their own: mark one record the default first.");
 
     /// <summary>
     /// <c>SyncFromDeviceManagementCommandHandler</c>: a profile was opened or named, or a copied row written, elsewhere during
@@ -82,4 +83,12 @@ public static class DeviceProfileTexts
     /// <summary><c>DeviceStandardErrorKeys.SystemTitleRequired</c>: a standard that does not derive the title was given none.</summary>
     public static readonly TextDefinition SystemTitleRequired = errors.Text(
         "SystemTitleRequired", "A system title is required for this device standard.");
+
+    /// <summary><c>UpdateDeviceProfileCommandValidator</c>: a title entered is not 16 hex digits.</summary>
+    public static readonly TextDefinition SystemTitleFormat = errors.Text(
+        "SystemTitleFormat", "A system title is 16 hexadecimal digits (8 bytes).");
+
+    /// <summary><c>UpdateDeviceProfileCommandValidator</c>: a title entered for a device whose standard derives it.</summary>
+    public static readonly TextDefinition SystemTitleDerived = errors.Text(
+        "SystemTitleDerived", "The system title follows from the name for this device standard.");
 }

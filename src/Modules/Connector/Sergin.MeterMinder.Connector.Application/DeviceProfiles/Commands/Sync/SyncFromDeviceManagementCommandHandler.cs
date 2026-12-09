@@ -18,15 +18,14 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Sync;
 /// <c>dm</c>, and the caller needs DM's read permissions too): every live device model with its manufacturer's name, then
 /// the devices in the caller's current scope. Each is written into the copy of DM's names at the run's own time, taken
 /// before the first read, so a row an event wrote after that time is newer and kept; the sync never removes or tombstones
-/// a row. Then it opens a Pending profile, as <c>DeviceCreatedConsumer</c> would have, for every listed device that has
-/// none: on its model's settings or else the default record, with the name pre-filled when the device id is a free FID2
-/// name. A device with a profile, live or retired, or with a tombstone gets none, which is what makes a second run open
-/// nothing.
+/// a row. Then it opens a profile, as <c>DeviceCreatedConsumer</c> would have, for every listed device that has none: on its
+/// model, with the name pre-filled when the model's standard reads a free one from the device id. A device with a profile,
+/// live or retired, or with a tombstone gets none, which is what makes a second run open nothing. Last, it re-runs readiness
+/// for every live profile, so a row an older build left (no model, a status the old rule gave) is judged by today's rule.
 /// <para>
-/// All or nothing, in one save: a list query refused (no permission, a validation error) returns its errors; a device with
-/// neither model settings nor a default record refuses the run with a validation error; and a run that another writer
-/// overtakes before its save (a profile opened or named, a copied row inserted) is a conflict error, after which a second
-/// run does what is still to do.
+/// All or nothing, in one save: a list query refused (no permission, a validation error) returns its errors; and a run that
+/// another writer overtakes before its save (a profile opened or named, a copied row inserted) is a conflict error, after
+/// which a second run does what is still to do.
 /// </para>
 /// </summary>
 internal sealed class SyncFromDeviceManagementCommandHandler(
@@ -34,9 +33,9 @@ internal sealed class SyncFromDeviceManagementCommandHandler(
     IDateTimeProvider clock,
     IConnectorUnitOfWork unitOfWork,
     IDeviceProfileRepository profiles,
-    IConnectionProfileRepository settings,
     IDeviceRepository copy,
-    IDeviceModelProfileRepository modelProfiles)
+    IDeviceModelProfileRepository modelProfiles,
+    DeviceProfileReassessor reassessor)
     : ICommandHandler<SyncFromDeviceManagementCommand, SyncFromDeviceManagementCommandResponse>
 {
     private const int PageSize = 500;
@@ -66,12 +65,9 @@ internal sealed class SyncFromDeviceManagementCommandHandler(
 
         await FillModelsAsync(devices.Value.ModelOf, cancellationToken);
 
-        ErrorOr<int> opened = await OpenProfilesAsync(devices.Value.Missing, cancellationToken);
+        int opened = await OpenProfilesAsync(devices.Value.Missing, cancellationToken);
 
-        if (opened.IsError)
-        {
-            return opened.Errors;
-        }
+        await ReassessLiveProfilesAsync(cancellationToken);
 
         // The checks above are advisory: a DeviceCreated delivery may open a profile, take a pre-filled name or insert a
         // copied row before this save, and a unique index or primary key refuses it. Then the run saves nothing and asks to
@@ -82,7 +78,7 @@ internal sealed class SyncFromDeviceManagementCommandHandler(
                 ChangedMeanwhileCode, DeviceProfileTexts.ChangedMeanwhile.Default, ErrorText.Of(DeviceProfileTexts.ChangedMeanwhile.Key.Value));
         }
 
-        return new SyncFromDeviceManagementCommandResponse(devices.Value.Copied, models.Value.Copied, opened.Value, models.Value.ProfilesOpened);
+        return new SyncFromDeviceManagementCommandResponse(devices.Value.Copied, models.Value.Copied, opened, models.Value.ProfilesOpened);
     }
 
     private async Task<ErrorOr<(int Copied, int ProfilesOpened)>> CopyModelsAsync(
@@ -222,27 +218,19 @@ internal sealed class SyncFromDeviceManagementCommandHandler(
         }
     }
 
-    private async Task<ErrorOr<int>> OpenProfilesAsync(List<GetDeviceListItem> missing, CancellationToken cancellationToken)
+    private async Task<int> OpenProfilesAsync(List<GetDeviceListItem> missing, CancellationToken cancellationToken)
     {
-        Dictionary<Guid, ConnectionProfileId?> settingsByModel = [];
+        IReadOnlyDictionary<DeviceModelReference, DeviceModelProfile> models =
+            await modelProfiles.GetByModelsAsync([.. missing.Select(device => new DeviceModelReference(device.DeviceModelId)).Distinct()], cancellationToken);
         HashSet<string> namesTaken = new(StringComparer.Ordinal);
         List<DeviceProfile> opened = [];
 
         foreach (GetDeviceListItem device in missing)
         {
-            if (!settingsByModel.TryGetValue(device.DeviceModelId, out ConnectionProfileId? settingsId))
-            {
-                settingsId = (await settings.GetDefaultAsync(cancellationToken))?.Id;
-                settingsByModel[device.DeviceModelId] = settingsId;
-            }
+            var modelId = new DeviceModelReference(device.DeviceModelId);
+            LogicalDeviceName? name = await NameFromAsync(models.GetValueOrDefault(modelId), device.DeviceId, namesTaken, cancellationToken);
 
-            if (settingsId is null)
-            {
-                return Error.Validation(
-                    nameof(DeviceProfile.ConnectionProfileId), DeviceProfileTexts.NoSettings.Default, ErrorText.Of(DeviceProfileTexts.NoSettings.Key.Value));
-            }
-
-            opened.Add(DeviceProfile.Open(new DeviceReference(device.Id), settingsId, await NameFromAsync(device.DeviceId, namesTaken, cancellationToken)));
+            opened.Add(DeviceProfile.Open(new DeviceReference(device.Id), modelId, name));
         }
 
         foreach (DeviceProfile profile in opened)
@@ -254,21 +242,32 @@ internal sealed class SyncFromDeviceManagementCommandHandler(
     }
 
     // As DeviceCreatedConsumer: a name another live profile holds, or one this run already gave, is left out.
-    private async Task<LogicalDeviceName?> NameFromAsync(string deviceIdText, HashSet<string> namesTaken, CancellationToken cancellationToken)
+    private async Task<LogicalDeviceName?> NameFromAsync(
+        DeviceModelProfile? model, string deviceIdText, HashSet<string> namesTaken, CancellationToken cancellationToken)
     {
-        if (!Fid2Standard.IsFid2Name(deviceIdText) || namesTaken.Contains(deviceIdText))
+        LogicalDeviceName? name = DeviceStandards.Get(model?.Standard ?? DeviceStandardCode.Generic).NameFromDeviceId(deviceIdText);
+
+        if (name is null || namesTaken.Contains(name.Value) || await profiles.IsTakenAsync(name, cancellationToken))
         {
             return null;
         }
 
-        var name = new LogicalDeviceName(deviceIdText);
-
-        if (await profiles.IsTakenAsync(name, cancellationToken))
-        {
-            return null;
-        }
-
-        namesTaken.Add(deviceIdText);
+        namesTaken.Add(name.Value);
         return name;
+    }
+
+    // The profiles opened above are judged in the save, by the handler of the event Open raises; these are the ones already
+    // stored, whatever rule last judged them.
+    private async Task ReassessLiveProfilesAsync(CancellationToken cancellationToken)
+    {
+        IReadOnlyCollection<DeviceProfile> live = await profiles.GetLiveAsync(cancellationToken);
+        IReadOnlyDictionary<DeviceModelReference, DeviceModelProfile> models = await modelProfiles.GetByModelsAsync(
+            [.. live.Select(profile => profile.DeviceModelId).OfType<DeviceModelReference>().Distinct()], cancellationToken);
+
+        foreach (DeviceProfile profile in live)
+        {
+            DeviceModelProfile? model = profile.DeviceModelId is { } modelId ? models.GetValueOrDefault(modelId) : null;
+            await reassessor.ReassessAsync(profile, model, cancellationToken);
+        }
     }
 }

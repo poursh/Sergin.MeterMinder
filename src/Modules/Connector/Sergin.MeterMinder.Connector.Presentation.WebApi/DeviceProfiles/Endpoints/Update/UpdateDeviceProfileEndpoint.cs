@@ -15,7 +15,8 @@ internal class UpdateDeviceProfileEndpoint : IEndpoint
             ErrorOr<UpdateDeviceProfileCommandResponse> res = await sender.Send(new UpdateDeviceProfileCommand(
                 new DeviceProfileId(deviceProfileId),
                 string.IsNullOrWhiteSpace(profile.LogicalDeviceName) ? null : new LogicalDeviceName(profile.LogicalDeviceName),
-                new ConnectionProfileId(profile.ConnectionProfileId)));
+                profile.SystemTitleHex,
+                profile.ConnectionProfileId is { } connectionProfileId ? new ConnectionProfileId(connectionProfileId) : null));
 
             return res.ToApiResult();
         });

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
@@ -66,8 +67,12 @@ internal sealed partial class ConnectorDevSeeder(
             }
 
             var device = new DeviceReference(ConnectorDevSeedOptions.DeviceIdOf(value));
-            var profile = DeviceProfile.Open(device, settings.Id, name);
-            profile.SetKeys(encryption, authentication, master);
+            // Until the seed opens the simulator's model profiles (FID2, with these keys as defaults), each profile names the
+            // connection profile and holds the keys itself, and its title is entered: with no model profile it is Generic.
+            var profile = DeviceProfile.Open(device, deviceModelId: null, name);
+            profile.UseConnectionProfile(settings.Id);
+            profile.EnterSystemTitle(Fid2Standard.Derive(name));
+            profile.SetKeys(encryption, authentication, master, model: null);
             profiles.Insert(profile);
             added++;
         }

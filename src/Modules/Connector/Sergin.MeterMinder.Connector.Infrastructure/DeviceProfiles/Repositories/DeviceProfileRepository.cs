@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -36,19 +37,60 @@ internal partial class DeviceProfileRepository(IConnectorDbContext dbContext, IL
         retired.Add(RetiredDevice.Of(deviceId));
     }
 
-    public async Task<IReadOnlyCollection<DeviceProfile>> GetLiveWithoutModelAsync(CancellationToken cancellationToken = default)
+    public Task<IReadOnlyCollection<DeviceProfile>> GetLiveWithoutModelAsync(CancellationToken cancellationToken = default)
+        => ReadableAsync(p => p.DeviceModelId == null, cancellationToken);
+
+    public Task<IReadOnlyCollection<DeviceProfile>> GetLiveAsync(CancellationToken cancellationToken = default)
+        => ReadableAsync(_ => true, cancellationToken);
+
+    public async Task<IReadOnlyCollection<DeviceProfile>> GetByModelAsync(DeviceModelReference modelId, CancellationToken cancellationToken = default)
+    {
+        // Local first: a profile added or attached earlier in this unit of work is not (as it now is) in the database.
+        List<DeviceProfile> found = [.. Set.Local.Where(p => p.DeviceModelId == modelId && Live(p))];
+        List<DeviceProfile> stored = await Set.Where(p => p.DeviceModelId == modelId).ToListAsync(cancellationToken);
+
+        found.AddRange(stored.Where(p => Live(p) && !found.Contains(p)));
+
+        return found;
+    }
+
+    public Task<bool> IsTakenByOtherAsync(LogicalDeviceName key, DeviceProfileId exceptId, CancellationToken cancellationToken = default)
+        => AnyAsync(p => p.LogicalDeviceName == key && p.Id != exceptId, cancellationToken);
+
+    // The soft-delete filter keeps the query to live rows.
+    public Task<bool> IsSystemTitleTakenByOtherAsync(SystemTitle title, DeviceProfileId exceptId, CancellationToken cancellationToken = default)
+        => AnyAsync(p => p.SystemTitle == title && p.Id != exceptId, cancellationToken);
+
+    public async Task<IReadOnlySet<DeviceReference>> WithProfileOrRetiredAsync(
+        IReadOnlyCollection<DeviceReference> deviceIds, CancellationToken cancellationToken = default)
+    {
+        List<DeviceReference> profiled = await Set.IgnoreQueryFilters([SoftDeleteColumns.QueryFilterName])
+            .Where(p => deviceIds.Contains(p.DeviceId))
+            .Select(p => p.DeviceId)
+            .ToListAsync(cancellationToken);
+
+        List<DeviceReference> tombstoned = await SetOf<RetiredDevice>()
+            .Where(d => deviceIds.Contains(d.DeviceId))
+            .Select(d => d.DeviceId)
+            .ToListAsync(cancellationToken);
+
+        return new HashSet<DeviceReference>([.. profiled, .. tombstoned]);
+    }
+
+    private async Task<IReadOnlyCollection<DeviceProfile>> ReadableAsync(
+        Expression<Func<DeviceProfile, bool>> filter, CancellationToken cancellationToken)
     {
         try
         {
-            return [.. (await Set.Where(p => p.DeviceModelId == null).ToListAsync(cancellationToken)).Where(Live)];
+            return [.. (await Set.Where(filter).ToListAsync(cancellationToken)).Where(Live)];
         }
         catch (CryptographicException)
         {
             // Loading a profile unprotects its keys, and one whose keys cannot be read (a key ring lost, a damaged value)
             // fails the whole query. That profile alone is left out (and named in the log), so it cannot keep every other one
-            // from getting its model. The ids come first and each profile is loaded alone only now, after the batch failed,
-            // so the common case costs one query.
-            List<DeviceProfileId> ids = await Set.Where(p => p.DeviceModelId == null).Select(p => p.Id).ToListAsync(cancellationToken);
+            // from Sync. The ids come first and each profile is loaded alone only now, after the batch failed, so the common
+            // case costs one query.
+            List<DeviceProfileId> ids = await Set.Where(filter).Select(p => p.Id).ToListAsync(cancellationToken);
             List<DeviceProfile> readable = [];
 
             foreach (DeviceProfileId id in ids)
@@ -68,36 +110,6 @@ internal partial class DeviceProfileRepository(IConnectorDbContext dbContext, IL
 
             return readable;
         }
-    }
-
-    public async Task<IReadOnlyCollection<DeviceProfile>> GetByModelAsync(DeviceModelReference modelId, CancellationToken cancellationToken = default)
-    {
-        // Local first: a profile added or attached earlier in this unit of work is not (as it now is) in the database.
-        List<DeviceProfile> found = [.. Set.Local.Where(p => p.DeviceModelId == modelId && Live(p))];
-        List<DeviceProfile> stored = await Set.Where(p => p.DeviceModelId == modelId).ToListAsync(cancellationToken);
-
-        found.AddRange(stored.Where(p => Live(p) && !found.Contains(p)));
-
-        return found;
-    }
-
-    public Task<bool> IsTakenByOtherAsync(LogicalDeviceName key, DeviceProfileId exceptId, CancellationToken cancellationToken = default)
-        => AnyAsync(p => p.LogicalDeviceName == key && p.Id != exceptId, cancellationToken);
-
-    public async Task<IReadOnlySet<DeviceReference>> WithProfileOrRetiredAsync(
-        IReadOnlyCollection<DeviceReference> deviceIds, CancellationToken cancellationToken = default)
-    {
-        List<DeviceReference> profiled = await Set.IgnoreQueryFilters([SoftDeleteColumns.QueryFilterName])
-            .Where(p => deviceIds.Contains(p.DeviceId))
-            .Select(p => p.DeviceId)
-            .ToListAsync(cancellationToken);
-
-        List<DeviceReference> tombstoned = await SetOf<RetiredDevice>()
-            .Where(d => deviceIds.Contains(d.DeviceId))
-            .Select(d => d.DeviceId)
-            .ToListAsync(cancellationToken);
-
-        return new HashSet<DeviceReference>([.. profiled, .. tombstoned]);
     }
 
     private bool Live(DeviceProfile profile) => LiveTracked.IsLive(Set, profile);

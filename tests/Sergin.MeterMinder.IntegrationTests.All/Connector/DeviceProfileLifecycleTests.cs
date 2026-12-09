@@ -6,7 +6,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Create;
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Delete;
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.GetOne;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Update;
+using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Events;
@@ -38,16 +42,16 @@ public sealed class DeviceProfileLifecycleTests(SerginWebApiFactory<Program> fac
     private static readonly TimeSpan deliveryTimeout = TimeSpan.FromSeconds(30);
 
     [Fact]
-    public async Task DeviceCreated_OpensAPendingProfile_WithTheDefaultSettings()
+    public async Task DeviceCreated_OpensAPendingProfile_InheritingItsConnectionProfile()
     {
         using IServiceScope scope = factory.Services.CreateScope();
         ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
-        Guid settingsId = await CreateDefaultSettingsAsync(dispatcher);
+        await CreateDefaultSettingsAsync(dispatcher);
 
         Guid deviceId = await CreateDeviceAsync(dispatcher, $"device-{Guid.CreateVersion7()}");
 
         DeviceProfile profile = await WaitForLiveProfileAsync(deviceId);
-        Assert.Equal(settingsId, profile.ConnectionProfileId?.Value);
+        Assert.Null(profile.ConnectionProfileId);
         Assert.Equal(DeviceProfileStatus.Pending, profile.Status);
         Assert.Null(profile.LogicalDeviceName);
         Assert.Null(profile.SystemTitle);
@@ -56,19 +60,20 @@ public sealed class DeviceProfileLifecycleTests(SerginWebApiFactory<Program> fac
     }
 
     [Fact]
-    public async Task DeviceCreated_WithAnFid2DeviceId_PrefillsTheName()
+    public async Task DeviceCreated_OnAnFid2Model_WithAnFid2DeviceId_PrefillsTheName()
     {
         using IServiceScope scope = factory.Services.CreateScope();
         ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
         await CreateDefaultSettingsAsync(dispatcher);
         string name = UniqueFid2Name();
 
-        Guid deviceId = await CreateDeviceAsync(dispatcher, name);
+        Guid deviceId = await CreateDeviceAsync(dispatcher, name, fid2: true);
 
         DeviceProfile profile = await WaitForLiveProfileAsync(deviceId);
         Assert.Equal(new LogicalDeviceName(name), profile.LogicalDeviceName);
         Assert.Equal(Fid2Standard.Derive(new LogicalDeviceName(name)), profile.SystemTitle);
         Assert.Equal(DeviceProfileStatus.Pending, profile.Status);
+        Assert.Equal(DeviceProfilePendingReason.KeyMissing, profile.PendingReason);
     }
 
     [Fact]
@@ -112,12 +117,12 @@ public sealed class DeviceProfileLifecycleTests(SerginWebApiFactory<Program> fac
         ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
         await CreateDefaultSettingsAsync(dispatcher);
         string name = UniqueFid2Name();
-        Guid first = await CreateDeviceAsync(dispatcher, name);
+        Guid first = await CreateDeviceAsync(dispatcher, name, fid2: true);
         DeviceProfile firstProfile = await WaitForLiveProfileAsync(first);
         await DeleteDeviceAsync(dispatcher, first);
         await WaitUntilAsync(async () => await CountProfilesAsync(first) == (0, 1));
 
-        Guid second = await CreateDeviceAsync(dispatcher, name);
+        Guid second = await CreateDeviceAsync(dispatcher, name, fid2: true);
 
         DeviceProfile secondProfile = await WaitForLiveProfileAsync(second);
         Assert.NotEqual(firstProfile.Id, secondProfile.Id);
@@ -132,7 +137,13 @@ public sealed class DeviceProfileLifecycleTests(SerginWebApiFactory<Program> fac
         ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
         Guid settingsId = await CreateDefaultSettingsAsync(dispatcher);
         Guid deviceId = await CreateDeviceAsync(dispatcher, $"device-{Guid.CreateVersion7()}");
-        await WaitForLiveProfileAsync(deviceId);
+        DeviceProfile profile = await WaitForLiveProfileAsync(deviceId);
+
+        // A new profile inherits; this one names the record itself.
+        ErrorOr<Versioned<DeviceProfileQueryResponse>> current = await dispatcher.SendVersionedAsync(new GetDeviceProfileByIdQueryCommand(profile.Id));
+        ErrorOr<Versioned<UpdateDeviceProfileCommandResponse>> named = await dispatcher.SendVersionedAsync(
+            new UpdateDeviceProfileCommand(profile.Id, null, null, new ConnectionProfileId(settingsId)), current.Value.Version);
+        Assert.False(named.IsError, named.IsError ? named.FirstError.Description : string.Empty);
 
         ErrorOr<Versioned<ConnectionProfileQueryResponse>> loaded =
             await dispatcher.SendVersionedAsync(new GetConnectionProfileByIdQueryCommand(new ConnectionProfileId(settingsId)));
@@ -249,7 +260,8 @@ public sealed class DeviceProfileLifecycleTests(SerginWebApiFactory<Program> fac
         return created.Value.Id;
     }
 
-    private static async Task<Guid> CreateDeviceAsync(ISerginDispatcher dispatcher, string deviceId)
+    /// <summary>A device on a new model; with <paramref name="fid2"/>, the model's profile is set to FID2 before the device is created.</summary>
+    private async Task<Guid> CreateDeviceAsync(ISerginDispatcher dispatcher, string deviceId, bool fid2 = false)
     {
         ErrorOr<CreateManufacturerCommandResponse> manufacturer = await dispatcher.SendAsync(
             new CreateManufacturerCommand(new ManufacturerName($"manufacturer-{Guid.CreateVersion7()}"), Address: null));
@@ -260,11 +272,31 @@ public sealed class DeviceProfileLifecycleTests(SerginWebApiFactory<Program> fac
             manufacturerId.Value, new AddDeviceModelCommand(manufacturerId, new DeviceModelName($"model-{Guid.CreateVersion7()}")));
         Assert.False(model.IsError, model.IsError ? model.FirstError.Description : string.Empty);
 
+        if (fid2)
+        {
+            await MakeFid2Async(model.Value.Id);
+        }
+
         ErrorOr<CreateDeviceCommandResponse> created = await dispatcher.SendAsync(
             new CreateDeviceCommand(new DeviceId(deviceId), new DeviceModelInternalId(model.Value.Id)));
         Assert.False(created.IsError, created.IsError ? created.FirstError.Description : string.Empty);
 
         return created.Value.Id;
+    }
+
+    private async Task MakeFid2Async(Guid model)
+    {
+        await WaitUntilAsync(async () =>
+        {
+            using IServiceScope scope = factory.Services.CreateScope();
+            return await scope.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>().GetByModelAsync(new DeviceModelReference(model)) is not null;
+        });
+
+        using IServiceScope unit = factory.Services.CreateScope();
+        DeviceModelProfile loaded = (await unit.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>()
+            .GetByModelAsync(new DeviceModelReference(model)))!;
+        loaded.Update(DeviceStandardCode.Fid2, null);
+        await unit.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
     }
 
     private static async Task DeleteDeviceAsync(ISerginDispatcher dispatcher, Guid deviceId)

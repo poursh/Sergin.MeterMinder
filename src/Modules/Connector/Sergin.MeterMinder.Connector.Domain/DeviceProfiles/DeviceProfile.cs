@@ -1,15 +1,17 @@
 using System.Text;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
-using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.SharedKernel.Domain;
 
 namespace Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 
 /// <summary>
-/// What the Connector knows about one meter: the DeviceManagement device it belongs to, its FID2 logical device name and
-/// the system title derived from it (the key a ciphered push is looked up by), the connection profile it uses, and its
-/// three keys. Opened Pending when the device is created; Ready once it has a name and all three keys; retired (soft
-/// deleted) when the device is deleted.
+/// What the Connector knows about one meter: the DeviceManagement device it belongs to and its model, its logical device
+/// name and its system title (the key a ciphered push is looked up by), and the connection profile and three keys it holds
+/// of its own; each of those left null is inherited from its model's profile. Opened Pending when the device is created;
+/// retired (soft deleted) when the device is deleted. <see cref="Status"/> and <see cref="PendingReason"/> are stored and
+/// set by <see cref="DeviceProfileReadiness"/> alone, re-run in every save that changes the profile (every change raises
+/// <see cref="DeviceProfileChanged"/>).
 /// </summary>
 public class DeviceProfile : AggregateRoot<DeviceProfileId>
 {
@@ -19,83 +21,103 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
 
     public LogicalDeviceName? LogicalDeviceName { get; private set; }
 
-    /// <summary>Derived from <see cref="LogicalDeviceName"/>, and stored for the lookup index.</summary>
+    /// <summary>The lookup key, stored for the index: derived from the name under a deriving standard, else entered.</summary>
     public SystemTitle? SystemTitle { get; private set; }
 
-    /// <summary>The DeviceManagement device model the device is of, read from its copy; null where no copy row exists.</summary>
+    /// <summary>The DeviceManagement device model the device is of; its profile is where inherited values come from.</summary>
     public DeviceModelReference? DeviceModelId { get; private set; }
 
     /// <summary>The connection profile the device names itself; null takes its model's, then the default record.</summary>
     public ConnectionProfileId? ConnectionProfileId { get; private set; }
 
+    /// <summary>The device's own key; null inherits its model's default.</summary>
     public DeviceKey? EncryptionKey { get; private set; }
 
+    /// <summary>The device's own key; null inherits its model's default.</summary>
     public DeviceKey? AuthenticationKey { get; private set; }
 
+    /// <summary>The device's own key; null inherits its model's default.</summary>
     public DeviceKey? MasterKey { get; private set; }
 
     /// <summary>
     /// The highest push invocation counter accepted; a push at or below it is a replay. Null until one is accepted (a new
-    /// meter's first push carries 0), and again after the encryption or authentication key changes, since the meter's
-    /// counter restarts with its keys.
+    /// meter's first push carries 0), and again whenever the effective encryption or authentication key changes, since the
+    /// meter's counter restarts with its keys.
     /// </summary>
     public uint? HighestPushCounter { get; private set; }
 
     public DateTime? LastReadAtUtc { get; private set; }
 
-    /// <summary>Stored, and set by the profile's own behaviour; <see cref="PendingReason"/> says why it is not Ready.</summary>
+    /// <summary>Stored; set only by <see cref="ApplyReadiness"/>. <see cref="PendingReason"/> says why it is not Ready.</summary>
     public DeviceProfileStatus Status { get; private set; }
 
     public DeviceProfilePendingReason? PendingReason { get; private set; }
 
-    public static DeviceProfile Open(DeviceReference deviceId, ConnectionProfileId settingsId, LogicalDeviceName? name)
+    /// <summary>Opens a profile Pending with no name; the readiness run in its save then judges it.</summary>
+    public static DeviceProfile Open(DeviceReference deviceId, DeviceModelReference? deviceModelId, LogicalDeviceName? name)
     {
+        ArgumentNullException.ThrowIfNull(deviceId);
+
         var profile = new DeviceProfile
         {
             Id = new DeviceProfileId(Guid.CreateVersion7()),
             DeviceId = deviceId,
-            ConnectionProfileId = settingsId,
+            DeviceModelId = deviceModelId,
+            LogicalDeviceName = name,
+            Status = DeviceProfileStatus.Pending,
+            PendingReason = DeviceProfilePendingReason.NoName,
         };
 
-        if (name is not null)
-        {
-            profile.Rename(name);
-        }
-
-        profile.RefreshStatus();
+        profile.RaiseChanged();
 
         return profile;
     }
 
-    /// <summary>Records the model of a profile that has none; a profile that has one keeps it.</summary>
+    /// <summary>Records the model of a profile that has none; a profile that has one keeps it, and nothing is raised.</summary>
     public void AttachToModel(DeviceModelReference modelId)
     {
         ArgumentNullException.ThrowIfNull(modelId);
 
-        DeviceModelId ??= modelId;
+        if (DeviceModelId is not null)
+        {
+            return;
+        }
+
+        DeviceModelId = modelId;
+        RaiseChanged();
     }
 
-    /// <summary>Names the meter; its system title follows from the name.</summary>
-    /// <exception cref="ArgumentException">The name is not an FID2 logical device name.</exception>
+    /// <summary>Names the meter. Whether the name is valid, and the title under a deriving standard, are readiness's.</summary>
     public void Rename(LogicalDeviceName name)
     {
         ArgumentNullException.ThrowIfNull(name);
 
-        SystemTitle = Fid2Standard.Derive(name);
         LogicalDeviceName = name;
-        RefreshStatus();
+        RaiseChanged();
     }
 
-    public void UseSettings(ConnectionProfileId settingsId) => ConnectionProfileId = settingsId;
+    /// <summary>Enters the system title; under a deriving standard readiness replaces it with the derived one.</summary>
+    public void EnterSystemTitle(SystemTitle? title)
+    {
+        SystemTitle = title;
+        RaiseChanged();
+    }
+
+    /// <summary>Names the connection profile the device uses; null inherits its model's, then the default record.</summary>
+    public void UseConnectionProfile(ConnectionProfileId? id)
+    {
+        ConnectionProfileId = id;
+        RaiseChanged();
+    }
 
     /// <summary>
-    /// Replaces the keys given; a null keeps the stored key. A new encryption or authentication key (one that differs from the
-    /// stored key) forgets the highest push counter: the meter's invocation counter restarts with its keys.
+    /// Sets the own keys given; a null keeps the stored one. An encryption or authentication key that differs from the
+    /// <em>effective</em> one (own, else <paramref name="model"/>'s) forgets the highest push counter.
     /// </summary>
-    public void SetKeys(DeviceKey? encryption, DeviceKey? authentication, DeviceKey? master)
+    public void SetKeys(DeviceKey? encryption, DeviceKey? authentication, DeviceKey? master, DeviceModelProfile? model)
     {
-        bool encryptionChanges = encryption is not null && encryption != EncryptionKey;
-        bool authenticationChanges = authentication is not null && authentication != AuthenticationKey;
+        bool encryptionChanges = encryption is not null && encryption != EffectiveKey(DeviceKeyKind.Encryption, model);
+        bool authenticationChanges = authentication is not null && authentication != EffectiveKey(DeviceKeyKind.Authentication, model);
         if (encryptionChanges || authenticationChanges)
         {
             HighestPushCounter = null;
@@ -104,26 +126,98 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
         EncryptionKey = encryption ?? EncryptionKey;
         AuthenticationKey = authentication ?? AuthenticationKey;
         MasterKey = master ?? MasterKey;
-        RefreshStatus();
+        RaiseChanged();
     }
 
-    // Today's rule: Ready once the name and all three own keys are there. The standard-aware rule replaces it later.
-    private void RefreshStatus()
+    /// <summary>
+    /// Drops one own key, so the device inherits <paramref name="model"/>'s again; a key not held changes nothing. Clearing
+    /// an encryption or authentication key that differs from the model's default forgets the highest push counter.
+    /// </summary>
+    public void ClearKey(DeviceKeyKind kind, DeviceModelProfile? model)
     {
-        if (LogicalDeviceName is null)
+        DeviceKey? own = OwnKey(kind);
+        if (own is null)
         {
-            Status = DeviceProfileStatus.Pending;
-            PendingReason = DeviceProfilePendingReason.NoName;
+            return;
         }
-        else if (EncryptionKey is null || AuthenticationKey is null || MasterKey is null)
+
+        if (kind is DeviceKeyKind.Encryption or DeviceKeyKind.Authentication && own != model?.DefaultKey(kind))
         {
-            Status = DeviceProfileStatus.Pending;
-            PendingReason = DeviceProfilePendingReason.KeyMissing;
+            HighestPushCounter = null;
         }
-        else
+
+        switch (kind)
         {
-            Status = DeviceProfileStatus.Ready;
-            PendingReason = null;
+            case DeviceKeyKind.Encryption:
+                EncryptionKey = null;
+                break;
+            case DeviceKeyKind.Authentication:
+                AuthenticationKey = null;
+                break;
+            case DeviceKeyKind.Master:
+                MasterKey = null;
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(kind), kind, null);
+        }
+
+        RaiseChanged();
+    }
+
+    /// <summary>
+    /// Re-points the profile at another model (the device moved in DeviceManagement). An encryption or authentication key
+    /// the device inherits whose default differs between <paramref name="from"/> and <paramref name="to"/> forgets the
+    /// highest push counter. Moving to the model it is on changes nothing.
+    /// </summary>
+    public void MoveToModel(DeviceModelReference deviceModelId, DeviceModelProfile? from, DeviceModelProfile? to)
+    {
+        ArgumentNullException.ThrowIfNull(deviceModelId);
+
+        if (deviceModelId == DeviceModelId)
+        {
+            return;
+        }
+
+        ForgetPushCounterIfInheriting(
+            from?.DefaultKey(DeviceKeyKind.Encryption) != to?.DefaultKey(DeviceKeyKind.Encryption),
+            from?.DefaultKey(DeviceKeyKind.Authentication) != to?.DefaultKey(DeviceKeyKind.Authentication));
+
+        DeviceModelId = deviceModelId;
+        RaiseChanged();
+    }
+
+    /// <summary>
+    /// Forgets the highest push counter when an inherited encryption or authentication key changed (its model's default did).
+    /// Raises nothing: it is called while a save is reconsidering the model's devices.
+    /// </summary>
+    public void ForgetPushCounterIfInheriting(bool encryptionChanged, bool authenticationChanged)
+    {
+        if (encryptionChanged && EncryptionKey is null || authenticationChanged && AuthenticationKey is null)
+        {
+            HighestPushCounter = null;
+        }
+    }
+
+    /// <summary>The key the device uses: its own, else <paramref name="model"/>'s default.</summary>
+    public DeviceKey? EffectiveKey(DeviceKeyKind kind, DeviceModelProfile? model) => OwnKey(kind) ?? model?.DefaultKey(kind);
+
+    /// <summary>The connection profile the device names, else <paramref name="model"/>'s; null leaves the default record to the caller.</summary>
+    public ConnectionProfileId? EffectiveConnectionProfileId(DeviceModelProfile? model) => ConnectionProfileId ?? model?.ConnectionProfileId;
+
+    /// <summary>
+    /// Stores what <see cref="DeviceProfileReadiness"/> found, and under a deriving standard the title with it. Raises
+    /// nothing, so the readiness run a change starts cannot start another.
+    /// </summary>
+    public void ApplyReadiness(DeviceProfileReadinessResult result, bool standardDerivesTitle)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+
+        Status = result.Status;
+        PendingReason = result.Reason;
+
+        if (standardDerivesTitle)
+        {
+            SystemTitle = result.SystemTitle;
         }
     }
 
@@ -139,7 +233,20 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
         LastReadAtUtc = readAtUtc;
         Raise(new DeviceReadDomainEvent(Guid.CreateVersion7(), readAtUtc, Id, DeviceId, name, values));
     }
+
+    private DeviceKey? OwnKey(DeviceKeyKind kind) => kind switch
+    {
+        DeviceKeyKind.Encryption => EncryptionKey,
+        DeviceKeyKind.Authentication => AuthenticationKey,
+        DeviceKeyKind.Master => MasterKey,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+    };
+
+    private void RaiseChanged() => Raise(new DeviceProfileChanged(Guid.CreateVersion7(), DateTime.UtcNow, Id));
 }
+
+/// <summary>A device profile changed; its handler re-runs readiness in the same save.</summary>
+public sealed record DeviceProfileChanged(Guid Id, DateTime OccurredOnUtc, DeviceProfileId ProfileId) : IDomainEvent;
 
 /// <summary>What one read of a meter returned: its clock, its serial number (device ID 1) and active energy import.</summary>
 public sealed record DeviceReadValues(DateTimeOffset MeterClock, string SerialNumber, long ActiveEnergyImportWh) : IValueObject;
@@ -153,7 +260,7 @@ public sealed record DeviceReadDomainEvent(
     LogicalDeviceName LogicalDeviceName,
     DeviceReadValues Values) : IDomainEvent;
 
-/// <summary>Pending (a name or a key missing) or Ready. A retired profile is a soft-deleted one, never loaded.</summary>
+/// <summary>Pending (see <see cref="DeviceProfilePendingReason"/>) or Ready. A retired profile is a soft-deleted one, never loaded.</summary>
 public enum DeviceProfileStatus
 {
     Pending,

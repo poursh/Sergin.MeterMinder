@@ -1,4 +1,4 @@
-using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
+using Sergin.MeterMinder.Connector.Application.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.DeviceModels.Events;
 using Sergin.SharedKernel.Application.Events.Integration;
@@ -7,13 +7,16 @@ namespace Sergin.MeterMinder.Connector.Application.Devices.Events;
 
 /// <summary>
 /// Marks a model DeviceManagement removed, whatever the order: a remove that overtook its add leaves a tombstone named from
-/// this event, and the late add then changes nothing. The model's profile is retired with it.
+/// this event, and the late add then changes nothing. The model's profile is retired with it, and the device profiles still
+/// on the model are re-assessed in the same save with no model profile: the Generic standard and no defaults to inherit.
 /// </summary>
 internal sealed class DeviceModelRemovedConsumer(
     IInbox<IConnectorUnitOfWork> inbox,
     IConnectorUnitOfWork unitOfWork,
     IDeviceRepository copy,
-    IDeviceModelProfileRepository modelProfiles)
+    IDeviceModelProfileRepository modelProfiles,
+    IDeviceProfileRepository profiles,
+    DeviceProfileReassessor reassessor)
     : InboxIntegrationEventHandler<DeviceModelRemovedIntegrationEvent, IConnectorUnitOfWork>(inbox, unitOfWork)
 {
     public override async Task Handle(DeviceModelRemovedIntegrationEvent integrationEvent, CancellationToken cancellationToken)
@@ -29,9 +32,21 @@ internal sealed class DeviceModelRemovedConsumer(
             new ManufacturerReference(integrationEvent.ManufacturerId),
             integrationEvent.OccurredOnUtc);
 
-        if (await modelProfiles.GetByModelAsync(modelId, cancellationToken) is { } profile)
+        DeviceModelProfile? retired = await modelProfiles.GetByModelAsync(modelId, cancellationToken);
+
+        if (retired is not null)
         {
-            modelProfiles.Remove(profile);
+            modelProfiles.Remove(retired);
+        }
+
+        // A device that inherited a default key loses it: its effective key changed, so the counter rule applies too.
+        bool encryptionChanged = retired?.DefaultKey(DeviceKeyKind.Encryption) is not null;
+        bool authenticationChanged = retired?.DefaultKey(DeviceKeyKind.Authentication) is not null;
+
+        foreach (DeviceProfile deviceProfile in await profiles.GetByModelAsync(modelId, cancellationToken))
+        {
+            deviceProfile.ForgetPushCounterIfInheriting(encryptionChanged, authenticationChanged);
+            await reassessor.ReassessAsync(deviceProfile, model: null, cancellationToken);
         }
     }
 }

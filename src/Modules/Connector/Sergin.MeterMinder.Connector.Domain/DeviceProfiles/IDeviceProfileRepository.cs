@@ -27,9 +27,21 @@ public interface IDeviceProfileRepository : IRepository<DeviceProfile, DevicePro
     /// <summary>The live profiles with no model recorded, tracked: Sync fills them from the copy.</summary>
     Task<IReadOnlyCollection<DeviceProfile>> GetLiveWithoutModelAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Every live profile, tracked: Sync re-runs readiness for each. One whose keys this host cannot read is left out (and
+    /// logged), as by <see cref="GetLiveWithoutModelAsync"/>.
+    /// </summary>
+    Task<IReadOnlyCollection<DeviceProfile>> GetLiveAsync(CancellationToken cancellationToken = default);
+
     /// <summary>The live profiles of the devices of a model, tracked: one added or changed earlier in this unit of work first, then the database.</summary>
     Task<IReadOnlyCollection<DeviceProfile>> GetByModelAsync(DeviceModelReference modelId, CancellationToken cancellationToken = default);
 
     /// <summary>Whether a live profile other than <paramref name="exceptId"/> uses the name — <c>IsTakenAsync</c> for an update.</summary>
     Task<bool> IsTakenByOtherAsync(LogicalDeviceName key, DeviceProfileId exceptId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Whether a live profile other than <paramref name="exceptId"/> holds the system title (advisory:
+    /// <c>ix_device_profile_system_title</c> is the guarantee).
+    /// </summary>
+    Task<bool> IsSystemTitleTakenByOtherAsync(SystemTitle title, DeviceProfileId exceptId, CancellationToken cancellationToken = default);
 }

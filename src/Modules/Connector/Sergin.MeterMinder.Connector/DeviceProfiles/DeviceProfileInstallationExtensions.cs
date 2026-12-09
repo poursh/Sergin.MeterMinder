@@ -14,6 +14,8 @@ using Sergin.MeterMinder.Connector.Infrastructure.DeviceModelProfiles.Repositori
 using Sergin.MeterMinder.Connector.Infrastructure.DeviceProfiles.Repositories;
 using Sergin.MeterMinder.Connector.Infrastructure.Devices.Repositories;
 using Sergin.MeterMinder.Connector.Infrastructure.DeviceProfiles.Repositories.Queries;
+using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceProfiles.Endpoints.ClearConnectionProfile;
+using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceProfiles.Endpoints.ClearKey;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceProfiles.Endpoints.GetAudit;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceProfiles.Endpoints.GetList;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceProfiles.Endpoints.GetOne;
@@ -38,6 +40,7 @@ internal static class DeviceProfileInstallationExtensions
 
         services.AddSingleton<DeviceKeyProtector>();
         services.AddTransient<IDeviceProfileRepository, DeviceProfileRepository>();
+        services.AddScoped<DeviceProfileReassessor>();
         services.AddTransient<IDeviceRepository, DeviceRepository>();
         services.AddTransient<IDeviceModelProfileRepository, DeviceModelProfileRepository>();
         services.AddTransient<IDeviceProfileAllQueryRepository, DeviceProfileQueryRepository>();
@@ -55,6 +58,8 @@ internal static class DeviceProfileInstallationExtensions
         new GetDeviceProfileAuditEndpoint().MapEndpoint(routeBuilder);
         new UpdateDeviceProfileEndpoint().MapEndpoint(routeBuilder);
         new SetDeviceKeysEndpoint().MapEndpoint(routeBuilder);
+        new ClearDeviceKeyEndpoint().MapEndpoint(routeBuilder);
+        new ClearDeviceConnectionProfileEndpoint().MapEndpoint(routeBuilder);
         new SyncFromDeviceManagementEndpoint().MapEndpoint(routeBuilder);
 
         return routeBuilder;

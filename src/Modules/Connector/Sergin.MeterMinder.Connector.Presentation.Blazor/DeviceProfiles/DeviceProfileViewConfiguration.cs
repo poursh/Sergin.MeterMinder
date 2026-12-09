@@ -1,3 +1,5 @@
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.ClearConnectionProfile;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.ClearKey;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetList;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Sync;
@@ -29,12 +31,19 @@ internal sealed class DeviceProfileViewConfiguration : IAggregateViewConfigurati
 
         view.Command<SyncFromDeviceManagementCommand>().Label(DeviceProfileUiTexts.Sync).Icon(MudBlazor.Icons.Material.Filled.Sync);
         view.Command<SetDeviceKeysCommand>().Hidden();
+        view.Command<ClearDeviceKeyCommand>().Hidden();
+        view.Command<ClearDeviceConnectionProfileCommand>()
+            .Label(DeviceProfileUiTexts.ClearConnectionProfile)
+            .Icon(MudBlazor.Icons.Material.Outlined.LinkOff)
+            .AppliesWhen<DeviceProfileQueryResponse>(profile => profile.ConnectionProfileId is not null);
 
         view.Detail<DeviceProfileQueryResponse>(detail =>
         {
             detail.Title(x => x.DeviceIdText);
             detail.Field(x => x.DeviceIdText).Link(profile => $"/dm/devices/{profile.DeviceId}");
-            detail.Field(x => x.ConnectionProfileName).Link(profile => $"/cn/connection-profiles/{profile.ConnectionProfileId}");
+            detail.Field(x => x.ConnectionProfileName).Link(profile => profile.ConnectionProfileId is { } id
+                ? $"/cn/connection-profiles/{id}"
+                : "/cn/connection-profiles");
             detail.Field(x => x.Status).Component<DeviceProfileStatusValue>();
             detail.Field(x => x.EncryptionKeySet).BoolTexts(DeviceProfileUiTexts.KeySet, DeviceProfileUiTexts.KeyNotSet);
             detail.Field(x => x.AuthenticationKeySet).BoolTexts(DeviceProfileUiTexts.KeySet, DeviceProfileUiTexts.KeyNotSet);

@@ -487,12 +487,13 @@ connector.device-model-profiles.permissions.keys
 connector.device-model-profiles.permissions.read
 connector.device-model-profiles.permissions.update
 connector.device-model-profiles.singular
+connector.device-profiles.clear-connection-profile
 connector.device-profiles.edit-title
 connector.device-profiles.errors.changed-meanwhile
 connector.device-profiles.errors.key-format
-connector.device-profiles.errors.logical-device-name-format
 connector.device-profiles.errors.name-invalid-for-standard
-connector.device-profiles.errors.no-settings
+connector.device-profiles.errors.system-title-derived
+connector.device-profiles.errors.system-title-format
 connector.device-profiles.errors.system-title-required
 connector.device-profiles.fields.authentication-key-hex.label
 connector.device-profiles.fields.authentication-key-set.label
@@ -510,6 +511,7 @@ connector.device-profiles.fields.manufacturer-name.label
 connector.device-profiles.fields.master-key-hex.label
 connector.device-profiles.fields.master-key-set.label
 connector.device-profiles.fields.model-name.label
+connector.device-profiles.fields.pending-reason.label
 connector.device-profiles.fields.status.label
 connector.device-profiles.fields.system-title-hex.label
 connector.device-profiles.key-field-hint
@@ -531,6 +533,11 @@ connector.device-profiles.sync
 connector.device-profiles.sync-done
 connector.device-profiles.sync-explained
 connector.device-profiles.title
+connector.device-profiles.values.device-profile-pending-reason.key-missing
+connector.device-profiles.values.device-profile-pending-reason.name-invalid-for-standard
+connector.device-profiles.values.device-profile-pending-reason.no-name
+connector.device-profiles.values.device-profile-pending-reason.no-system-title
+connector.device-profiles.values.device-profile-pending-reason.system-title-in-use
 connector.menu-title
 device-management.devices.delete-confirm
 device-management.devices.delete-many-confirm

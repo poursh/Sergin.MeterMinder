@@ -27,6 +27,9 @@ public static class DeviceProfileUiTexts
 
     public static readonly TextDefinition SetKeys = category.Text("SetKeys", "Set keys");
 
+    /// <summary>The detail page's action that returns a profile to its model's connection profile.</summary>
+    public static readonly TextDefinition ClearConnectionProfile = category.Text("ClearConnectionProfile", "Clear connection profile");
+
     public static readonly TextDefinition KeyFieldHint = category.Text("KeyFieldHint", "32 hexadecimal digits. Leave blank to keep the stored key.");
 
     public static readonly TextDefinition KeysSaved = category.Text("KeysSaved", "Keys saved.");

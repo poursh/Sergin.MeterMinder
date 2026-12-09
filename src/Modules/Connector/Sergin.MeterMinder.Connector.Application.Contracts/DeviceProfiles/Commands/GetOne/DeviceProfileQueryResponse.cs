@@ -1,3 +1,5 @@
+using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+
 namespace Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
 
 /// <summary>
@@ -8,7 +10,9 @@ namespace Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Comm
 /// when the copy has no row for the device yet.</param>
 /// <param name="ModelName">The device's model, from the copy; null while the copy has no row for it.</param>
 /// <param name="ManufacturerName">The model's manufacturer, from the copy; null while the copy has no row for it.</param>
+/// <param name="ConnectionProfileId">The connection profile the device names itself; null when it inherits its model's.</param>
 /// <param name="Status">Pending or Ready (<c>DeviceProfileStatus</c>'s names).</param>
+/// <param name="PendingReason">Why a Pending profile is not Ready; null when Ready.</param>
 /// <param name="HighestPushCounter">Null until a push is accepted, and again after a key change.</param>
 public sealed record DeviceProfileQueryResponse(
     Guid Id,
@@ -18,9 +22,10 @@ public sealed record DeviceProfileQueryResponse(
     string? ManufacturerName,
     string? LogicalDeviceName,
     string? SystemTitleHex,
-    Guid ConnectionProfileId,
-    string ConnectionProfileName,
+    Guid? ConnectionProfileId,
+    string? ConnectionProfileName,
     string Status,
+    DeviceProfilePendingReason? PendingReason,
     bool EncryptionKeySet,
     bool AuthenticationKeySet,
     bool MasterKeySet,

@@ -113,8 +113,8 @@ public sealed class DeviceModelProfileLifecycleTests(SerginWebApiFactory<Program
         IConnectorUnitOfWork unitOfWork = scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>();
         var modelId = new DeviceModelReference(Guid.CreateVersion7());
         Guid settings = await DeviceProfileCommandTests.CreateSettingsAsync(scope.ServiceProvider.GetRequiredService<ISerginDispatcher>(), isDefault: false);
-        var profile = DeviceProfile.Open(new DeviceReference(Guid.CreateVersion7()), new ConnectionProfileId(settings), null);
-        profile.AttachToModel(modelId);
+        var profile = DeviceProfile.Open(new DeviceReference(Guid.CreateVersion7()), modelId, null);
+        profile.UseConnectionProfile(new ConnectionProfileId(settings));
         repository.Insert(profile);
 
         Assert.Same(profile, Assert.Single(await repository.GetByModelAsync(modelId)));
@@ -203,8 +203,7 @@ public sealed class DeviceModelProfileLifecycleTests(SerginWebApiFactory<Program
         }
     }
 
-    // Task 4 removes the skip. The status the readiness rule gives is the only part the old rule cannot answer.
-    [Fact(Skip = "Task 4")]
+    [Fact]
     public async Task Sync_FillsModelIdAndReassessesExistingProfiles()
     {
         using IServiceScope scope = factory.Services.CreateScope();
@@ -225,9 +224,9 @@ public sealed class DeviceModelProfileLifecycleTests(SerginWebApiFactory<Program
         Assert.Equal("Pending", await ScalarAsync<string?>("SELECT status FROM cn.device_profile WHERE id = @id;", profile));
     }
 
-    // Task 4 removes the skip. Lines marked "Task 4" may need adjusting to its API: AttachToModel then raises
-    // DeviceProfileChanged, and the profiles' readiness follows the model profile's standard and keys.
-    [Fact(Skip = "Task 4")]
+    // The removed model's profile is retired in the same save, so its devices are judged with no model profile: Generic, no
+    // default keys.
+    [Fact]
     public async Task ModelRemoved_ReassessesItsDeviceProfiles()
     {
         const string keyA = "000102030405060708090A0B0C0D0E0F";
@@ -256,9 +255,8 @@ public sealed class DeviceModelProfileLifecycleTests(SerginWebApiFactory<Program
         DeviceProfile inheritingProfile = await commands.WaitForLiveProfileAsync(inheriting);
         DeviceProfile ownProfile = await commands.WaitForLiveProfileAsync(own);
         await commands.SetKeysAsync(ownProfile.Id.Value, keyA, keyB, keyC);
-        await AttachAsync(inheritingProfile.Id.Value, model); // Task 4: Open may already record the model.
-        await AttachAsync(ownProfile.Id.Value, model);
-        Assert.Equal("Ready", await ScalarAsync<string?>("SELECT status FROM cn.device_profile WHERE id = @id;", inheritingProfile.Id.Value)); // Task 4
+        Assert.Equal(model, inheritingProfile.DeviceModelId?.Value);
+        Assert.Equal("Ready", await ScalarAsync<string?>("SELECT status FROM cn.device_profile WHERE id = @id;", inheritingProfile.Id.Value));
         Assert.Equal("Ready", await ScalarAsync<string?>("SELECT status FROM cn.device_profile WHERE id = @id;", ownProfile.Id.Value));
 
         await copy.DeliverAsync("dm.device-model.removed.v1", new DeviceModelRemovedIntegrationEvent(
@@ -270,14 +268,6 @@ public sealed class DeviceModelProfileLifecycleTests(SerginWebApiFactory<Program
     }
 
     private static DeviceKey KeyOf(byte seed) => new([.. Enumerable.Range(0, DeviceKey.Length).Select(i => (byte)(seed * 16 + i))]);
-
-    private async Task AttachAsync(Guid profile, Guid model)
-    {
-        using IServiceScope unit = factory.Services.CreateScope();
-        DeviceProfile loaded = (await unit.ServiceProvider.GetRequiredService<IDeviceProfileRepository>().GetAsync(new DeviceProfileId(profile)))!;
-        loaded.AttachToModel(new DeviceModelReference(model));
-        await unit.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
-    }
 
     private async Task<T?> ScalarAsync<T>(string sql, Guid id)
     {

@@ -197,9 +197,13 @@ public sealed class EfDeviceDirectoryTests(SerginWebApiFactory<Program> factory)
             new SecurityPolicy(3), new TimeoutSeconds(45), new MaxPduSize(1024), IsDefault: false));
         Assert.False(settings.IsError, settings.IsError ? settings.FirstError.Description : string.Empty);
 
-        var profile = DeviceProfile.Open(
-            new DeviceReference(Guid.CreateVersion7()), new ConnectionProfileId(settings.Value.Id), new LogicalDeviceName(name));
-        profile.SetKeys(encryption, authentication, master);
+        var logicalName = new LogicalDeviceName(name);
+        var profile = DeviceProfile.Open(new DeviceReference(Guid.CreateVersion7()), deviceModelId: null, logicalName);
+        profile.UseConnectionProfile(new ConnectionProfileId(settings.Value.Id));
+
+        // No model profile, so the Generic standard: its title is entered, here the one FID2 would derive.
+        profile.EnterSystemTitle(Fid2Standard.Derive(logicalName));
+        profile.SetKeys(encryption, authentication, master, model: null);
 
         scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>().Insert(profile);
         await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();

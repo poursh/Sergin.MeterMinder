@@ -13,7 +13,6 @@ using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Update;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
-using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Events;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.DeviceModels.Events;
 using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
@@ -43,9 +42,9 @@ namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 [Collection(nameof(IntegrationTestCollection))]
 public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> factory)
 {
-    private const string KeyA = "000102030405060708090A0B0C0D0E0F";
-    private const string KeyB = "101112131415161718191A1B1C1D1E1F";
-    private const string KeyC = "202122232425262728292A2B2C2D2E2F";
+    internal const string KeyA = "000102030405060708090A0B0C0D0E0F";
+    internal const string KeyB = "101112131415161718191A1B1C1D1E1F";
+    internal const string KeyC = "202122232425262728292A2B2C2D2E2F";
     private const string KeyD = "303132333435363738393A3B3C3D3E3F";
 
     private static readonly TimeSpan deliveryTimeout = TimeSpan.FromSeconds(30);
@@ -140,7 +139,7 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
 
         ErrorOr<Versioned<UpdateDeviceProfileCommandResponse>> sent = await dispatcher.SendVersionedAsync(
-            new UpdateDeviceProfileCommand(new DeviceProfileId(other), new LogicalDeviceName(name), new ConnectionProfileId(settings)),
+            new UpdateDeviceProfileCommand(new DeviceProfileId(other), new LogicalDeviceName(name), null, new ConnectionProfileId(settings)),
             await VersionOfAsync(dispatcher, other));
 
         Assert.True(sent.IsError);
@@ -160,16 +159,18 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         Guid settings = await CreateSettingsAsync(dispatcher, isDefault: false);
 
         ErrorOr<Versioned<UpdateDeviceProfileCommandResponse>> sent = await dispatcher.SendVersionedAsync(
-            new UpdateDeviceProfileCommand(new DeviceProfileId(profile), new LogicalDeviceName(name), new ConnectionProfileId(settings)),
+            new UpdateDeviceProfileCommand(new DeviceProfileId(profile), new LogicalDeviceName(name), null, new ConnectionProfileId(settings)),
             await VersionOfAsync(dispatcher, profile));
         Assert.False(sent.IsError, sent.IsError ? sent.FirstError.Description : string.Empty);
 
         ErrorOr<DeviceProfileQueryResponse> loaded = await dispatcher.SendAsync(new GetDeviceProfileByIdQueryCommand(new DeviceProfileId(profile)));
         Assert.False(loaded.IsError, loaded.IsError ? loaded.FirstError.Description : string.Empty);
         Assert.Equal(name, loaded.Value.LogicalDeviceName);
-        Assert.Equal(Convert.ToHexString(Fid2Standard.Derive(new LogicalDeviceName(name)).Value), loaded.Value.SystemTitleHex);
+        // No model profile: the Generic standard, which derives no title, so the profile waits for one.
+        Assert.Null(loaded.Value.SystemTitleHex);
         Assert.Equal(settings, loaded.Value.ConnectionProfileId);
         Assert.Equal(nameof(DeviceProfileStatus.Pending), loaded.Value.Status);
+        Assert.Equal(DeviceProfilePendingReason.NoSystemTitle, loaded.Value.PendingReason);
     }
 
     [Fact]
@@ -245,14 +246,15 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         Guid racing = await InsertLegacyDeviceAsync(withEvent);
         Guid other = await InsertLegacyDeviceAsync(withEvent);
 
-        // The race, made certain: the run has found both devices without a profile, and while it resolves their settings
+        // The race, made certain: the run has found both devices without a profile, and while it looks for profiles with no model
         // (after the check, before the save) a profile for one of them is opened elsewhere, as a DeviceCreated delivery would.
+        var race = new RaceOnce(() => OpenProfileAsync(deviceId: racing));
         using WebApplicationFactory<Program> host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
-            Type inner = services.Last(d => d.ServiceType == typeof(IConnectionProfileRepository)).ImplementationType!;
-            services.AddTransient<IConnectionProfileRepository>(provider => new RacingSettingsRepository(
-                (IConnectionProfileRepository)ActivatorUtilities.CreateInstance(provider, inner),
-                () => OpenProfileAsync(deviceId: racing)));
+            Type inner = services.Last(d => d.ServiceType == typeof(IDeviceProfileRepository)).ImplementationType!;
+            services.AddTransient<IDeviceProfileRepository>(provider => new RacingProfileRepository(
+                (IDeviceProfileRepository)ActivatorUtilities.CreateInstance(provider, inner),
+                race));
         }));
         using IServiceScope racingScope = host.Services.CreateScope();
         ISerginDispatcher racingDispatcher = racingScope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
@@ -377,7 +379,7 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
     }
 
     /// <summary>
-    /// A sync that has loaded a device's copied row, and then, while it resolves settings for a device without a profile
+    /// A sync that has loaded a device's copied row, and then, while it looks for profiles with no model
     /// (after the load, before the save), <paramref name="race"/> writes that row through a consumer.
     /// </summary>
     private async Task<(ErrorOr<SyncFromDeviceManagementCommandResponse> Result, Guid Device)> SyncRacingACopiedDeviceAsync(
@@ -391,13 +393,14 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         await WaitForLiveProfileAsync(copied);
         await InsertLegacyDeviceAsync(copied);
         var copy = new DeviceManagementCopyTests(factory);
+        var raceOnce = new RaceOnce(() => race(copy, copied, model));
 
         using WebApplicationFactory<Program> host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
-            Type inner = services.Last(d => d.ServiceType == typeof(IConnectionProfileRepository)).ImplementationType!;
-            services.AddTransient<IConnectionProfileRepository>(provider => new RacingSettingsRepository(
-                (IConnectionProfileRepository)ActivatorUtilities.CreateInstance(provider, inner),
-                () => race(copy, copied, model)));
+            Type inner = services.Last(d => d.ServiceType == typeof(IDeviceProfileRepository)).ImplementationType!;
+            services.AddTransient<IDeviceProfileRepository>(provider => new RacingProfileRepository(
+                (IDeviceProfileRepository)ActivatorUtilities.CreateInstance(provider, inner),
+                raceOnce));
         }));
         using IServiceScope racingScope = host.Services.CreateScope();
 
@@ -412,7 +415,8 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
     {
         Guid settings = await DefaultSettingsIdAsync();
         using IServiceScope scope = factory.Services.CreateScope();
-        var profile = DeviceProfile.Open(new DeviceReference(deviceId ?? Guid.CreateVersion7()), new ConnectionProfileId(settings), name);
+        var profile = DeviceProfile.Open(new DeviceReference(deviceId ?? Guid.CreateVersion7()), deviceModelId: null, name);
+        profile.UseConnectionProfile(new ConnectionProfileId(settings));
         scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>().Insert(profile);
         await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
 
@@ -605,32 +609,65 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         return created.Value.Id;
     }
 
-    /// <summary>Runs <c>race</c> once, the first time the handler asks for the default settings, then answers as the real one.</summary>
-    private sealed class RacingSettingsRepository(IConnectionProfileRepository inner, Func<Task> race) : IConnectionProfileRepository
+    /// <summary>Runs its race once, however many repositories in the scope share it.</summary>
+    private sealed class RaceOnce(Func<Task> race)
     {
         private Func<Task>? pending = race;
 
-        public async Task<ConnectionProfile?> GetDefaultAsync(CancellationToken cancellationToken = default)
+        public async Task RunAsync()
         {
             if (Interlocked.Exchange(ref pending, null) is { } run)
             {
                 await run();
             }
+        }
+    }
 
-            return await inner.GetDefaultAsync(cancellationToken);
+    /// <summary>Runs the race the first time the handler asks for the profiles with no model, then answers as the real one.</summary>
+    private sealed class RacingProfileRepository(IDeviceProfileRepository inner, RaceOnce race) : IDeviceProfileRepository
+    {
+        public async Task<IReadOnlyCollection<DeviceProfile>> GetLiveWithoutModelAsync(CancellationToken cancellationToken = default)
+        {
+            await race.RunAsync();
+
+            return await inner.GetLiveWithoutModelAsync(cancellationToken);
         }
 
-        public Task<bool> IsTakenByOtherAsync(ConnectionProfileName key, ConnectionProfileId exceptId, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyCollection<DeviceProfile>> GetLiveAsync(CancellationToken cancellationToken = default) => inner.GetLiveAsync(cancellationToken);
+
+        public Task<DeviceProfile?> GetByDeviceAsync(DeviceReference deviceId, CancellationToken cancellationToken = default)
+            => inner.GetByDeviceAsync(deviceId, cancellationToken);
+
+        public Task<bool> AnyUsingSettingsAsync(ConnectionProfileId settingsId, CancellationToken cancellationToken = default)
+            => inner.AnyUsingSettingsAsync(settingsId, cancellationToken);
+
+        public Task<bool> IsRetiredAsync(DeviceReference deviceId, CancellationToken cancellationToken = default)
+            => inner.IsRetiredAsync(deviceId, cancellationToken);
+
+        public Task MarkRetiredAsync(DeviceReference deviceId, CancellationToken cancellationToken = default)
+            => inner.MarkRetiredAsync(deviceId, cancellationToken);
+
+        public Task<IReadOnlySet<DeviceReference>> WithProfileOrRetiredAsync(
+            IReadOnlyCollection<DeviceReference> deviceIds, CancellationToken cancellationToken = default)
+            => inner.WithProfileOrRetiredAsync(deviceIds, cancellationToken);
+
+        public Task<IReadOnlyCollection<DeviceProfile>> GetByModelAsync(DeviceModelReference modelId, CancellationToken cancellationToken = default)
+            => inner.GetByModelAsync(modelId, cancellationToken);
+
+        public Task<bool> IsTakenByOtherAsync(LogicalDeviceName key, DeviceProfileId exceptId, CancellationToken cancellationToken = default)
             => inner.IsTakenByOtherAsync(key, exceptId, cancellationToken);
 
-        public ValueTask<ConnectionProfile?> GetAsync(ConnectionProfileId id, CancellationToken cancellationToken = default) => inner.GetAsync(id, cancellationToken);
+        public Task<bool> IsSystemTitleTakenByOtherAsync(SystemTitle title, DeviceProfileId exceptId, CancellationToken cancellationToken = default)
+            => inner.IsSystemTitleTakenByOtherAsync(title, exceptId, cancellationToken);
 
-        public Task<bool> ExistsAsync(ConnectionProfileId id, CancellationToken cancellationToken = default) => inner.ExistsAsync(id, cancellationToken);
+        public ValueTask<DeviceProfile?> GetAsync(DeviceProfileId id, CancellationToken cancellationToken = default) => inner.GetAsync(id, cancellationToken);
 
-        public void Insert(ConnectionProfile aggregate) => inner.Insert(aggregate);
+        public Task<bool> ExistsAsync(DeviceProfileId id, CancellationToken cancellationToken = default) => inner.ExistsAsync(id, cancellationToken);
 
-        public void Remove(ConnectionProfile aggregate) => inner.Remove(aggregate);
+        public void Insert(DeviceProfile aggregate) => inner.Insert(aggregate);
 
-        public Task<bool> IsTakenAsync(ConnectionProfileName key, CancellationToken cancellationToken = default) => inner.IsTakenAsync(key, cancellationToken);
+        public void Remove(DeviceProfile aggregate) => inner.Remove(aggregate);
+
+        public Task<bool> IsTakenAsync(LogicalDeviceName key, CancellationToken cancellationToken = default) => inner.IsTakenAsync(key, cancellationToken);
     }
 }
