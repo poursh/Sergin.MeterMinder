@@ -6,9 +6,11 @@ using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetAudit;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetList;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
 using Sergin.MeterMinder.Connector.Infrastructure.Data.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.DeviceProfiles.Repositories;
+using Sergin.MeterMinder.Connector.Infrastructure.Devices.Repositories;
 using Sergin.MeterMinder.Connector.Infrastructure.DeviceProfiles.Repositories.Queries;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceProfiles.Endpoints.GetAudit;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceProfiles.Endpoints.GetList;
@@ -34,6 +36,7 @@ internal static class DeviceProfileInstallationExtensions
 
         services.AddSingleton<DeviceKeyProtector>();
         services.AddTransient<IDeviceProfileRepository, DeviceProfileRepository>();
+        services.AddTransient<IDeviceRepository, DeviceRepository>();
         services.AddTransient<IDeviceProfileAllQueryRepository, DeviceProfileQueryRepository>();
         services.AddTransient<IGetDeviceProfileQueryRepository, DeviceProfileQueryRepository>();
         services.AddTransient<IGetDeviceProfileListQueryRepository, DeviceProfileQueryRepository>();
