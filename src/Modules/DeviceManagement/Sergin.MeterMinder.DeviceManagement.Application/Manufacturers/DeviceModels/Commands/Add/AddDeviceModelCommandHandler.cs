@@ -1,6 +1,7 @@
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels;
 using Sergin.SharedKernel.Application.Commands;
+using Sergin.SharedKernel.Application.Times;
 
 namespace Sergin.MeterMinder.DeviceManagement.Application.Manufacturers.DeviceModels.Commands.Add;
 
@@ -8,7 +9,8 @@ namespace Sergin.MeterMinder.DeviceManagement.Application.Manufacturers.DeviceMo
 // aggregate owns the uniqueness rule. The validator checks shape only.
 internal sealed class AddDeviceModelCommandHandler(
     IDeviceManagementUnitOfWork unitOfWork,
-    IManufacturerRepository repository) : ICommandHandler<AddDeviceModelCommand, AddDeviceModelCommandResponse>
+    IManufacturerRepository repository,
+    IDateTimeProvider clock) : ICommandHandler<AddDeviceModelCommand, AddDeviceModelCommandResponse>
 {
     public async Task<ErrorOr<AddDeviceModelCommandResponse>> Handle(
         AddDeviceModelCommand request, CancellationToken cancellationToken)
@@ -21,7 +23,7 @@ internal sealed class AddDeviceModelCommandHandler(
             return Error.NotFound();
         }
 
-        ErrorOr<DeviceModel> added = manufacturer.AddModel(request.Name);
+        ErrorOr<DeviceModel> added = manufacturer.AddModel(request.Name, clock.UtcNow);
 
         if (added.IsError)
         {

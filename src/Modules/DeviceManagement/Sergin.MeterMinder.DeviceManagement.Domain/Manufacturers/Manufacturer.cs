@@ -25,10 +25,25 @@ public class Manufacturer : AggregateRoot<ManufacturerId>
         };
     }
 
-    public void Update(ManufacturerName name, ManufacturerAddress? address)
+    public void Update(ManufacturerName name, ManufacturerAddress? address, DateTime updatedAtUtc)
     {
         Name = name;
         Address = address;
+
+        Raise(new ManufacturerUpdatedDomainEvent(Guid.CreateVersion7(), updatedAtUtc, Id, name));
+    }
+
+    /// <summary>
+    /// Records that the manufacturer is about to be deleted: each of its models is removed with it (the soft delete cascades),
+    /// so each raises <see cref="DeviceModelRemovedDomainEvent"/>. The delete itself is the repository's <c>Remove</c>; call
+    /// this first, in the same save, on a manufacturer loaded with its models (<c>GetWithModelsAsync</c>).
+    /// </summary>
+    public void MarkDeleted(DateTime deletedAtUtc)
+    {
+        foreach (DeviceModel model in models)
+        {
+            Raise(new DeviceModelRemovedDomainEvent(Guid.CreateVersion7(), deletedAtUtc, Id, model.Id, model.Name));
+        }
     }
 
     /// <summary>
@@ -38,7 +53,7 @@ public class Manufacturer : AggregateRoot<ManufacturerId>
     /// (<c>IManufacturerRepository.GetWithModelsAsync</c>); on a manufacturer loaded through <c>GetAsync</c>
     /// the collection is empty and the check cannot see existing names.
     /// </summary>
-    public ErrorOr<DeviceModel> AddModel(DeviceModelName name)
+    public ErrorOr<DeviceModel> AddModel(DeviceModelName name, DateTime addedAtUtc)
     {
         if (models.Exists(model => model.Name == name))
         {
@@ -48,6 +63,8 @@ public class Manufacturer : AggregateRoot<ManufacturerId>
         var model = DeviceModel.Create(Id, name);
         models.Add(model);
 
+        Raise(new DeviceModelAddedDomainEvent(Guid.CreateVersion7(), addedAtUtc, Id, Name, model.Id, name));
+
         return model;
     }
 
@@ -56,7 +73,7 @@ public class Manufacturer : AggregateRoot<ManufacturerId>
     /// with the same error <see cref="AddModel"/> returns; renaming a model to its own current name succeeds.
     /// Requires the manufacturer to have been loaded with its models (<c>GetWithModelsAsync</c>).
     /// </summary>
-    public ErrorOr<DeviceModel> RenameModel(DeviceModelInternalId id, DeviceModelName name)
+    public ErrorOr<DeviceModel> RenameModel(DeviceModelInternalId id, DeviceModelName name, DateTime renamedAtUtc)
     {
         DeviceModel? model = models.Find(candidate => candidate.Id == id);
 
@@ -72,6 +89,8 @@ public class Manufacturer : AggregateRoot<ManufacturerId>
 
         model.Rename(name);
 
+        Raise(new DeviceModelRenamedDomainEvent(Guid.CreateVersion7(), renamedAtUtc, Id, Name, model.Id, name));
+
         return model;
     }
 
@@ -82,7 +101,7 @@ public class Manufacturer : AggregateRoot<ManufacturerId>
     /// aggregate; <c>RemoveDeviceModelCommandValidator</c> checks it.
     /// Requires the manufacturer to have been loaded with its models (<c>GetWithModelsAsync</c>).
     /// </summary>
-    public ErrorOr<Deleted> RemoveModel(DeviceModelInternalId id)
+    public ErrorOr<Deleted> RemoveModel(DeviceModelInternalId id, DateTime removedAtUtc)
     {
         DeviceModel? model = models.Find(candidate => candidate.Id == id);
 
@@ -92,6 +111,8 @@ public class Manufacturer : AggregateRoot<ManufacturerId>
         }
 
         models.Remove(model);
+
+        Raise(new DeviceModelRemovedDomainEvent(Guid.CreateVersion7(), removedAtUtc, Id, model.Id, model.Name));
 
         return Result.Deleted;
     }
@@ -103,6 +124,21 @@ public class Manufacturer : AggregateRoot<ManufacturerId>
     private static Error NameInUse() => Error.Validation(
         nameof(DeviceModel.Name), "'Name' is already in use.", ErrorText.Of(ManufacturerErrorKeys.ModelNameInUse));
 }
+
+public sealed record ManufacturerUpdatedDomainEvent(Guid Id, DateTime OccurredOnUtc, ManufacturerId ManufacturerId, ManufacturerName Name)
+    : IDomainEvent;
+
+public sealed record DeviceModelAddedDomainEvent(
+    Guid Id, DateTime OccurredOnUtc, ManufacturerId ManufacturerId, ManufacturerName ManufacturerName,
+    DeviceModelInternalId DeviceModelId, DeviceModelName Name) : IDomainEvent;
+
+public sealed record DeviceModelRenamedDomainEvent(
+    Guid Id, DateTime OccurredOnUtc, ManufacturerId ManufacturerId, ManufacturerName ManufacturerName,
+    DeviceModelInternalId DeviceModelId, DeviceModelName Name) : IDomainEvent;
+
+public sealed record DeviceModelRemovedDomainEvent(
+    Guid Id, DateTime OccurredOnUtc, ManufacturerId ManufacturerId, DeviceModelInternalId DeviceModelId, DeviceModelName Name)
+    : IDomainEvent;
 
 public sealed record ManufacturerId(Guid Value) : IValueObject<Guid>;
 

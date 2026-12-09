@@ -34,14 +34,21 @@ public class Device : AggregateRoot<DeviceIntenralId>
     public void MarkDeleted(DateTime deletedAtUtc) =>
         Raise(new DeviceDeletedDomainEvent(Guid.CreateVersion7(), deletedAtUtc, Id));
 
-    public void Update(DeviceId deviceId, DeviceModelInternalId deviceModelId)
+    /// <summary>Changes the device's id text and model, and publishes the change for the modules that copy them.</summary>
+    public void Update(DeviceId deviceId, DeviceModelInternalId deviceModelId, DateTime updatedAtUtc)
     {
         DeviceId = deviceId;
         DeviceModelId = deviceModelId;
+
+        Raise(new DeviceUpdatedDomainEvent(Guid.CreateVersion7(), updatedAtUtc, Id, deviceId, deviceModelId));
     }
 }
 
 public sealed record DeviceCreatedDomainEvent(
+    Guid Id, DateTime OccurredOnUtc, DeviceIntenralId DeviceId, DeviceId DeviceIdText, DeviceModelInternalId DeviceModelId)
+    : IDomainEvent;
+
+public sealed record DeviceUpdatedDomainEvent(
     Guid Id, DateTime OccurredOnUtc, DeviceIntenralId DeviceId, DeviceId DeviceIdText, DeviceModelInternalId DeviceModelId)
     : IDomainEvent;
 
