@@ -7,5 +7,5 @@ public interface IConnectorUnitOfWork : IUnitOfWork
     /// the device, the name or the system title) refuses a row, which means another writer opened or named a profile since
     /// the caller checked. Nothing is saved then, and the change tracker is cleared. Any other failure still throws.
     /// </summary>
-    Task<bool> TrySaveMeterProfilesAsync(CancellationToken cancellationToken = default);
+    Task<bool> TrySaveDeviceProfilesAsync(CancellationToken cancellationToken = default);
 }

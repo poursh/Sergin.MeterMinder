@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Options;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
-using Sergin.MeterMinder.Connector.Domain.MeterProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
@@ -89,9 +89,9 @@ internal sealed class ConnectorDevSeedOptionsValidator : IValidateOptions<Connec
 
     private static void AddKeyFailure(List<string> failures, string key, string? value)
     {
-        if (value is not { Length: MeterKey.Length * 2 } || !value.All(char.IsAsciiHexDigit))
+        if (value is not { Length: DeviceKey.Length * 2 } || !value.All(char.IsAsciiHexDigit))
         {
-            failures.Add($"{ConnectorDevSeedOptions.SectionName}:{key} must be {MeterKey.Length * 2} hex characters.");
+            failures.Add($"{ConnectorDevSeedOptions.SectionName}:{key} must be {DeviceKey.Length * 2} hex characters.");
         }
     }
 }

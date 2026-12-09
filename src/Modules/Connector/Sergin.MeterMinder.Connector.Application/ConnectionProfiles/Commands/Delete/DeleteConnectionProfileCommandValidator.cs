@@ -9,7 +9,7 @@ namespace Sergin.MeterMinder.Connector.Application.ConnectionProfiles.Commands.D
 // the save still lands on a deleted record.
 internal sealed class DeleteConnectionProfileCommandValidator : AbstractValidator<DeleteConnectionProfileCommand>
 {
-    public DeleteConnectionProfileCommandValidator(IMeterProfileRepository profiles)
+    public DeleteConnectionProfileCommandValidator(IDeviceProfileRepository profiles)
     {
         RuleFor(x => x.Id.Value).NotEmpty().OverridePropertyName(nameof(DeleteConnectionProfileCommand.Id));
 

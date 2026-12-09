@@ -11,7 +11,7 @@ using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Comm
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Delete;
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
-using Sergin.MeterMinder.Connector.Domain.MeterProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.Delete;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.Commands.Delete;
 using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
@@ -107,7 +107,7 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
         Guid language = await AddLanguageAsync(dispatcher, "da-DK", $"lang-{marker}");
         Guid message = await SendMessageAsync(dispatcher, $"msg-{marker}");
         Guid settings = await CreateConnectionProfileAsync(dispatcher, $"conn-{marker}");
-        Guid profile = await new MeterProfileCommandTests(factory).OpenProfileAsync(new LogicalDeviceName(MeterProfileCommandTests.UniqueFid2Name()));
+        Guid profile = await new DeviceProfileCommandTests(factory).OpenProfileAsync(new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name()));
 
         try
         {

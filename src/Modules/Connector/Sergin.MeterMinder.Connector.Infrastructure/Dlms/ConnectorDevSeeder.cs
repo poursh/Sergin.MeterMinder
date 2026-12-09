@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
-using Sergin.MeterMinder.Connector.Domain.MeterProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
@@ -31,7 +31,7 @@ internal sealed partial class ConnectorDevSeeder(
 
         using IServiceScope scope = scopes.CreateScope();
         IConnectionProfileRepository settingsRepository = scope.ServiceProvider.GetRequiredService<IConnectionProfileRepository>();
-        IMeterProfileRepository profiles = scope.ServiceProvider.GetRequiredService<IMeterProfileRepository>();
+        IDeviceProfileRepository profiles = scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>();
         IConnectorUnitOfWork unitOfWork = scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>();
 
         ConnectionProfile? settings = await settingsRepository.GetDefaultAsync(cancellationToken);
@@ -51,9 +51,9 @@ internal sealed partial class ConnectorDevSeeder(
             LogSettingsCreated(logger, ConnectorDevSeedOptions.SettingsName);
         }
 
-        var encryption = new MeterKey(Convert.FromHexString(seed.EncryptionKeyHex));
-        var authentication = new MeterKey(Convert.FromHexString(seed.AuthenticationKeyHex));
-        var master = new MeterKey(Convert.FromHexString(seed.MasterKeyHex));
+        var encryption = new DeviceKey(Convert.FromHexString(seed.EncryptionKeyHex));
+        var authentication = new DeviceKey(Convert.FromHexString(seed.AuthenticationKeyHex));
+        var master = new DeviceKey(Convert.FromHexString(seed.MasterKeyHex));
 
         int added = 0;
         for (int index = 0; index < seed.Count; index++)
@@ -66,7 +66,7 @@ internal sealed partial class ConnectorDevSeeder(
             }
 
             var device = new DeviceReference(ConnectorDevSeedOptions.DeviceIdOf(value));
-            var profile = MeterProfile.Open(device, settings.Id, name);
+            var profile = DeviceProfile.Open(device, settings.Id, name);
             profile.SetKeys(encryption, authentication, master);
             profiles.Insert(profile);
             added++;

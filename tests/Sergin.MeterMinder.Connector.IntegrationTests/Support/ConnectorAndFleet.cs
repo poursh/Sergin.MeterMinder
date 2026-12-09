@@ -12,7 +12,7 @@ namespace Sergin.MeterMinder.Connector.IntegrationTests.Support;
 
 /// <summary>
 /// A Connector and one or more simulator fleets in this process, on a free loopback port. The listener reads its meter
-/// profiles from an <see cref="InMemoryMeterDirectory"/> that outlives a Connector restart, so no database is needed.
+/// profiles from an <see cref="InMemoryDeviceDirectory"/> that outlives a Connector restart, so no database is needed.
 /// </summary>
 internal sealed class ConnectorAndFleet : IAsyncDisposable
 {
@@ -22,7 +22,7 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
     private readonly string stateDirectory = Directory.CreateTempSubdirectory("connector-").FullName;
     private IHost connector;
 
-    private ConnectorAndFleet(Dictionary<string, string?> connectorSettings, IHost connector, InMemoryMeterDirectory directory)
+    private ConnectorAndFleet(Dictionary<string, string?> connectorSettings, IHost connector, InMemoryDeviceDirectory directory)
     {
         this.connectorSettings = connectorSettings;
         this.connector = connector;
@@ -31,9 +31,9 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
 
     public int Port { get; private init; }
 
-    public InMemoryMeterDirectory Profiles { get; }
+    public InMemoryDeviceDirectory Profiles { get; }
 
-    public OnlineMeters OnlineMeters => connector.Services.GetRequiredService<OnlineMeters>();
+    public OnlineDevices OnlineDevices => connector.Services.GetRequiredService<OnlineDevices>();
 
     public static async Task<ConnectorAndFleet> StartConnectorAsync(Dictionary<string, string?>? overrides = null)
     {
@@ -49,7 +49,7 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
             settings[key] = value;
         }
 
-        var directory = new InMemoryMeterDirectory();
+        var directory = new InMemoryDeviceDirectory();
         IHost connector = BuildConnector(settings, directory);
         await connector.StartAsync();
 
@@ -103,14 +103,14 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
     }
 
     /// <summary>Polls until <paramref name="condition"/> holds; fails the test when it never does.</summary>
-    public async Task WaitForAsync(Func<OnlineMeters, bool> condition, TimeSpan timeout)
+    public async Task WaitForAsync(Func<OnlineDevices, bool> condition, TimeSpan timeout)
     {
         DateTimeOffset deadline = DateTimeOffset.UtcNow + timeout;
-        while (!condition(OnlineMeters))
+        while (!condition(OnlineDevices))
         {
             if (DateTimeOffset.UtcNow > deadline)
             {
-                Assert.Fail($"Condition not met within {timeout}: {OnlineMeters.LastReadings.Count} read, {OnlineMeters.Failures.Count} failed, {OnlineMeters.OnlineCount} online.");
+                Assert.Fail($"Condition not met within {timeout}: {OnlineDevices.LastReadings.Count} read, {OnlineDevices.Failures.Count} failed, {OnlineDevices.OnlineCount} online.");
             }
 
             await Task.Delay(100);
@@ -145,11 +145,11 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         }
     }
 
-    private static IHost BuildConnector(Dictionary<string, string?> settings, InMemoryMeterDirectory directory)
+    private static IHost BuildConnector(Dictionary<string, string?> settings, InMemoryDeviceDirectory directory)
     {
         HostApplicationBuilder builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
         builder.Configuration.AddInMemoryCollection(settings);
-        builder.Services.AddSingleton<IMeterDirectory>(directory);
+        builder.Services.AddSingleton<IDeviceDirectory>(directory);
         builder.AddConnectorListener();
         return builder.Build();
     }

@@ -1,0 +1,110 @@
+using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
+
+namespace Sergin.MeterMinder.Connector.IntegrationTests.Support;
+
+/// <summary>
+/// The meter profiles a loopback test's listener reads, in memory, so these tests need no database. It outlives a Connector
+/// restart when the test keeps the instance, as the <c>cn</c> tables do.
+/// </summary>
+internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
+{
+    private readonly Dictionary<string, Entry> byName = new(StringComparer.Ordinal);
+    private readonly List<(Guid ProfileId, DeviceReading Reading)> reads = [];
+    private readonly Lock gate = new();
+
+    public IReadOnlyCollection<(Guid ProfileId, DeviceReading Reading)> Reads
+    {
+        get
+        {
+            lock (gate)
+            {
+                return [.. reads];
+            }
+        }
+    }
+
+    /// <summary>A Ready profile with the FID2 test keys, unless others are given.</summary>
+    public Guid AddReady(string logicalDeviceName, string encryptionKeyHex = TestKeys.EncryptionKeyHex, string authenticationKeyHex = TestKeys.AuthenticationKeyHex)
+        => Add(logicalDeviceName, Status.Ready, encryptionKeyHex, authenticationKeyHex);
+
+    public Guid AddPending(string logicalDeviceName) => Add(logicalDeviceName, Status.Pending, TestKeys.EncryptionKeyHex, TestKeys.AuthenticationKeyHex);
+
+    /// <summary>A Ready profile whose keys cannot be unprotected: the lookup answers null, as <c>EfDeviceDirectory</c> does.</summary>
+    public Guid AddUnreadable(string logicalDeviceName) => Add(logicalDeviceName, Status.Unreadable, TestKeys.EncryptionKeyHex, TestKeys.AuthenticationKeyHex);
+
+    /// <summary>The profile's highest accepted push counter; null until one is accepted.</summary>
+    public uint? HighestPushCounter(string logicalDeviceName)
+    {
+        lock (gate)
+        {
+            return byName[logicalDeviceName].HighestPushCounter;
+        }
+    }
+
+    public Task<DeviceEndpoint?> FindReadyAsync(byte[] systemTitle, CancellationToken cancellationToken)
+    {
+        lock (gate)
+        {
+            Entry? entry = byName.Values.SingleOrDefault(e => e.SystemTitle.AsSpan().SequenceEqual(systemTitle));
+            return Task.FromResult(entry is { Status: Status.Ready } ? entry.Endpoint : null);
+        }
+    }
+
+    public Task<bool> TryAcceptPushCounterAsync(Guid profileId, uint counter, CancellationToken cancellationToken)
+    {
+        lock (gate)
+        {
+            Entry entry = byName.Values.Single(e => e.Endpoint.ProfileId == profileId);
+            if (entry.HighestPushCounter is { } highest && counter <= highest)
+            {
+                return Task.FromResult(false);
+            }
+
+            entry.HighestPushCounter = counter;
+            return Task.FromResult(true);
+        }
+    }
+
+    public Task RecordReadAsync(Guid profileId, DeviceReading reading, CancellationToken cancellationToken)
+    {
+        lock (gate)
+        {
+            reads.Add((profileId, reading));
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private Guid Add(string logicalDeviceName, Status status, string encryptionKeyHex, string authenticationKeyHex)
+    {
+        var endpoint = new DeviceEndpoint(
+            Guid.CreateVersion7(), logicalDeviceName, Convert.FromHexString(encryptionKeyHex), Convert.FromHexString(authenticationKeyHex),
+            ClientSap: 1, TestKeys.HesSystemTitle, SecurityPolicy: 3, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5), MaxPduSize: 1024);
+
+        lock (gate)
+        {
+            byName[logicalDeviceName] = new Entry(SystemTitle.From(new LogicalDeviceName(logicalDeviceName)).Value, endpoint, status);
+        }
+
+        return endpoint.ProfileId;
+    }
+
+    private enum Status
+    {
+        Pending,
+        Ready,
+        Unreadable,
+    }
+
+    private sealed class Entry(byte[] systemTitle, DeviceEndpoint endpoint, Status status)
+    {
+        public byte[] SystemTitle { get; } = systemTitle;
+
+        public DeviceEndpoint Endpoint { get; } = endpoint;
+
+        public Status Status { get; } = status;
+
+        public uint? HighestPushCounter { get; set; }
+    }
+}

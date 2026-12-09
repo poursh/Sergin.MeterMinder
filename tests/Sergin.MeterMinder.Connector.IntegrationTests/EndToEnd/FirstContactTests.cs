@@ -17,13 +17,13 @@ public class FirstContactTests
 
         await system.WaitForAsync(online => online.LastReadings.Count == 5, wait);
 
-        IReadOnlyCollection<MeterReading> readings = system.OnlineMeters.LastReadings;
+        IReadOnlyCollection<DeviceReading> readings = system.OnlineDevices.LastReadings;
         Assert.Equal(5, readings.Select(r => r.LogicalDeviceName).Distinct().Count());
         Assert.All(readings, r => Assert.Equal(r.LogicalDeviceName[^8..], r.SerialNumber));
         Assert.All(readings, r => Assert.InRange(r.MeterClock, DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddMinutes(1)));
         Assert.All(readings, r => Assert.True(r.EnergyWh >= 0));
-        Assert.Equal(5, system.OnlineMeters.OnlineCount);
-        Assert.Empty(system.OnlineMeters.Failures);
+        Assert.Equal(5, system.OnlineDevices.OnlineCount);
+        Assert.Empty(system.OnlineDevices.Failures);
         Assert.Equal(5, system.Profiles.Reads.Select(r => r.ProfileId).Distinct().Count());
     }
 
@@ -38,9 +38,9 @@ public class FirstContactTests
         await system.WaitForAsync(online => online.LastReadings.Count == 4, wait);
         await Task.Delay(TimeSpan.FromSeconds(2));
 
-        Assert.Equal(4, system.OnlineMeters.OnlineCount);
-        Assert.Empty(system.OnlineMeters.Failures);
-        Assert.DoesNotContain(system.OnlineMeters.LastReadings, r => r.LogicalDeviceName.EndsWith("20000001", StringComparison.Ordinal));
+        Assert.Equal(4, system.OnlineDevices.OnlineCount);
+        Assert.Empty(system.OnlineDevices.Failures);
+        Assert.DoesNotContain(system.OnlineDevices.LastReadings, r => r.LogicalDeviceName.EndsWith("20000001", StringComparison.Ordinal));
     }
 
     // A meter that hangs up is no longer online.
@@ -65,7 +65,7 @@ public class FirstContactTests
 
         await system.WaitForAsync(online => online.LastReadings.Count == 3, wait);
 
-        Assert.Empty(system.OnlineMeters.Failures);
+        Assert.Empty(system.OnlineDevices.Failures);
     }
 
     // Review Focus 2.
@@ -93,6 +93,6 @@ public class FirstContactTests
 
         await Task.Delay(TimeSpan.FromSeconds(5));
 
-        Assert.Equal(1, system.OnlineMeters.OnlineCount);
+        Assert.Equal(1, system.OnlineDevices.OnlineCount);
     }
 }

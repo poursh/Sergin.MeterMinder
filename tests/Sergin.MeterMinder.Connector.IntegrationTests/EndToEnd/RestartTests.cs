@@ -18,7 +18,7 @@ public class RestartTests
         await system.RestartFleetsAsync();
 
         await system.WaitForAsync(online => online.LastReadings.Count(r => r.ReadAtUtc > restartedAt) == 3, wait);
-        Assert.Empty(system.OnlineMeters.Failures);
+        Assert.Empty(system.OnlineDevices.Failures);
     }
 
     // Review Focus 4: a new Connector starts its counter above each meter's, read through the public client.
@@ -32,7 +32,7 @@ public class RestartTests
         await system.RestartConnectorAsync();
 
         await system.WaitForAsync(online => online.LastReadings.Count == 3, wait);
-        Assert.Empty(system.OnlineMeters.Failures);
-        Assert.Equal(3, system.OnlineMeters.OnlineCount);
+        Assert.Empty(system.OnlineDevices.Failures);
+        Assert.Equal(3, system.OnlineDevices.OnlineCount);
     }
 }

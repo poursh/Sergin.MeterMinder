@@ -41,15 +41,15 @@ public sealed class IdentificationTests : IDisposable
 
     private static readonly TimeSpan wait = TimeSpan.FromSeconds(20);
 
-    private readonly InMemoryMeterDirectory directory = new();
+    private readonly InMemoryDeviceDirectory directory = new();
 
     private static ConnectorListenerOptions Options(double identificationTimeoutSeconds = 5) => new()
     {
         IdentificationTimeoutSeconds = identificationTimeoutSeconds,
     };
 
-    private ConnectivityPushIdentifierProvider Provider(ConnectorListenerOptions options, IdentifiedMeters? identified = null)
-        => new(directory, identified ?? new IdentifiedMeters(), Microsoft.Extensions.Options.Options.Create(options), NullLogger<ConnectivityPushIdentifierProvider>.Instance);
+    private ConnectivityPushIdentifierProvider Provider(ConnectorListenerOptions options, IdentifiedDevices? identified = null)
+        => new(directory, identified ?? new IdentifiedDevices(), Microsoft.Extensions.Options.Options.Create(options), NullLogger<ConnectivityPushIdentifierProvider>.Instance);
 
     private async Task<ClientConnection> AcceptAsync()
     {
@@ -130,7 +130,7 @@ public sealed class IdentificationTests : IDisposable
     [Fact]
     public async Task ConfigurationProvider_BuildsWrapperHlsGmacConfiguration()
     {
-        var identified = new IdentifiedMeters();
+        var identified = new IdentifiedDevices();
         directory.AddReady("SRG0010710000001");
         identified.Remember((await directory.FindReadyAsync(identity.SystemTitle, CancellationToken.None))!);
         var provider = new ConnectorDeviceConfigurationProvider(identified);
@@ -195,7 +195,7 @@ public sealed class IdentificationTests : IDisposable
     public async Task AcceptedPush_StoresItsCounter_AndTheEndpointForTheConfiguration()
     {
         directory.AddReady(identity.LogicalDeviceName);
-        var identified = new IdentifiedMeters();
+        var identified = new IdentifiedDevices();
         StartMeter(new(TestKeys.AuthenticationKey, TestKeys.EncryptionKey, TestKeys.MasterKey), MeterState.CreateNew(10000001, 1000, TimeProvider.System));
         ClientConnection connection = await AcceptAsync();
 
@@ -203,7 +203,7 @@ public sealed class IdentificationTests : IDisposable
 
         Assert.True(result.IsSuccessfull, result.ErrorReason?.ErrorMessage);
         Assert.NotNull(directory.HighestPushCounter(identity.LogicalDeviceName));
-        Assert.True(identified.TryGet(identity.LogicalDeviceName, out MeterEndpoint? endpoint));
+        Assert.True(identified.TryGet(identity.LogicalDeviceName, out DeviceEndpoint? endpoint));
         Assert.Equal(identity.LogicalDeviceName, endpoint.LogicalDeviceName);
     }
 
@@ -221,9 +221,9 @@ public sealed class IdentificationTests : IDisposable
         await system.WaitForAsync(online => online.LastReadings.Count == 1, wait);
         await Task.Delay(TimeSpan.FromSeconds(2), stop.Token);
 
-        Assert.Equal(readable, Assert.Single(system.OnlineMeters.LastReadings).LogicalDeviceName);
-        Assert.Equal(1, system.OnlineMeters.OnlineCount);
-        Assert.Empty(system.OnlineMeters.Failures);
+        Assert.Equal(readable, Assert.Single(system.OnlineDevices.LastReadings).LogicalDeviceName);
+        Assert.Equal(1, system.OnlineDevices.OnlineCount);
+        Assert.Empty(system.OnlineDevices.Failures);
         Assert.Null(system.Profiles.HighestPushCounter(unreadable));
     }
 

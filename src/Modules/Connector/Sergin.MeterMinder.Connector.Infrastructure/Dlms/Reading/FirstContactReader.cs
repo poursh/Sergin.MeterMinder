@@ -21,9 +21,9 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 /// </summary>
 internal sealed partial class FirstContactReader(
     IDeviceConfigurationProvider configurations,
-    IdentifiedMeters identified,
-    IMeterDirectory directory,
-    OnlineMeters online,
+    IdentifiedDevices identified,
+    IDeviceDirectory directory,
+    OnlineDevices online,
     IDateTimeProvider clock,
     ILogger<FirstContactReader> logger) : IDeviceConnectedHandler
 {
@@ -57,7 +57,7 @@ internal sealed partial class FirstContactReader(
                 return;
             }
 
-            var reading = new MeterReading(
+            var reading = new DeviceReading(
                 id,
                 ParseClock(DataOf(result.Data[0]).Hex),
                 Encoding.ASCII.GetString(Convert.FromHexString(DataOf(result.Data[1]).Hex)),
@@ -75,11 +75,11 @@ internal sealed partial class FirstContactReader(
     }
 
     /// <summary>A read that cannot be recorded did not leave the Connector, so it counts as a failure at its own step.</summary>
-    private async Task RecordAsync(string id, MeterReading reading, CancellationToken cancellationToken)
+    private async Task RecordAsync(string id, DeviceReading reading, CancellationToken cancellationToken)
     {
         try
         {
-            if (!identified.TryGet(id, out MeterEndpoint? endpoint))
+            if (!identified.TryGet(id, out DeviceEndpoint? endpoint))
             {
                 throw new InvalidOperationException($"No connection is identified as meter '{id}'.");
             }

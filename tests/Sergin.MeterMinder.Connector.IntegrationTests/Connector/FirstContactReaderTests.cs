@@ -40,11 +40,11 @@ public sealed class FirstContactReaderTests : IDisposable
         using var client = new ClientConnection(accepted, new ConnectionOptions { IsUnsolicitedFrame = ConnectorFrames.IsPush });
         await client.WaitForFrameAsync(TimeSpan.FromSeconds(5), stop.Token);
         using var connection = new DeviceConnection(identity.LogicalDeviceName, client);
-        var directory = new InMemoryMeterDirectory();
+        var directory = new InMemoryDeviceDirectory();
         Guid profileId = directory.AddReady(identity.LogicalDeviceName);
-        var identified = new IdentifiedMeters();
+        var identified = new IdentifiedDevices();
         identified.Remember((await directory.FindReadyAsync(identity.SystemTitle, stop.Token))!);
-        using var online = new OnlineMeters(NullLogger<OnlineMeters>.Instance);
+        using var online = new OnlineDevices(NullLogger<OnlineDevices>.Instance);
         var reader = new FirstContactReader(new ConnectorDeviceConfigurationProvider(identified), identified, directory, online, new DefaultDateTimeProvider(), NullLogger<FirstContactReader>.Instance);
 
         await reader.OnConnectedAsync(connection, stop.Token);

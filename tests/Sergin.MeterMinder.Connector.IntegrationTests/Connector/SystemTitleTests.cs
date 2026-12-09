@@ -1,4 +1,4 @@
-using Sergin.MeterMinder.Connector.Domain.MeterProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.DeviceSimulator.Meters;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
