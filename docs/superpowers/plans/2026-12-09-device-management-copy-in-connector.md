@@ -7,9 +7,9 @@
 **Architecture:**
 - **DM side.** Aggregates raise new domain events. Translators turn them into five integration events, written through the outbox.
 - **`cn` side.** Consumers write three copy tables:
-  - `cn.known_device`;
-  - `cn.known_device_model`, which keeps a tombstone when a model is removed;
-  - `cn.known_manufacturer`.
+  - `cn.device`;
+  - `cn.device_model`, which keeps a tombstone when a model is removed;
+  - `cn.manufacturer`.
 
   Each row keeps the source time of the event that last wrote it, and an older event never overwrites a newer row.
 - **Sync.** It pages DM's device list and a new "all device models" list in process. It writes the copy stamped with the time the sync started, then opens missing profiles as before.
@@ -25,7 +25,7 @@
 - Integration events are at-least-once and unordered. Every consumer derives from `InboxIntegrationEventHandler<TEvent, IConnectorUnitOfWork>`.
 - **Last writer by source time wins.** An event applies only if its `OccurredOnUtc` is strictly newer than the row's `source_occurred_at_utc`. An older event, or one with an equal time, is acknowledged and dropped. Compare times truncated to whole microseconds, Postgres `timestamptz` precision (see Task 3).
 - A removed model keeps its row, with `removed_at_utc` set. Any later `added` or `renamed` event for it is dropped, whatever its time. Model ids are Guid v7 and never reused.
-- A deleted device: `DeviceDeletedConsumer` deletes the `cn.known_device` row (builder's choice in the spec: delete, not mark). The `cn.retired_device` tombstone already exists, so a later `created` or `updated` event for it is dropped.
+- A deleted device: `DeviceDeletedConsumer` deletes the `cn.device` row (builder's choice in the spec: delete, not mark). The `cn.retired_device` tombstone already exists, so a later `created` or `updated` event for it is dropped.
 - The Connector never reads `dm` tables. A module's migration writes only its own schema.
 - Wire names, exactly:
   - `dm.device.updated.v1`
@@ -42,7 +42,7 @@
 
 ## Calls made in this plan (differ from the spec's letter; flag at review)
 
-1. **The manufacturer name is its own copy, `cn.known_manufacturer`.** The spec has no such table: it keeps `manufacturer_name` on every model row and fans a rename out to them. That loses data under reordering.
+1. **The manufacturer name is its own copy, `cn.manufacturer`.** The spec has no such table: it keeps `manufacturer_name` on every model row and fans a rename out to them. That loses data under reordering.
    - **Case 1.** A model is renamed at t1, then its manufacturer at t2. If the manufacturer event arrives first, it stamps the model row t2, and the model rename is then dropped.
    - **Case 2.** A rename arrives before any model row exists. It updates nothing, and a later `added` event writes the old manufacturer name for good.
 
@@ -52,6 +52,7 @@
    - Its configuration calls `.Texts(DeviceModelTexts.Category)`.
    - An untyped request is checked on the caller's current scope, which `Hosts.All` defaults to Root.
 3. **The device profile list shows Manufacturer and Model as two columns, not one combined column.**
+4. **The copy uses plain names (user decision):** classes `Device`, `DeviceModel`, `Manufacturer` in `Sergin.MeterMinder.Connector.Domain.Devices`, tables `cn.device`, `cn.device_model`, `cn.manufacturer`, `IDeviceRepository`, `DeviceCopyWriter`. They are not aggregates (no `AggregateRoot`, no commands); each class says in its doc comment that it is a read-only copy written only by the consumers and the sync. A file that imports both DM's and the Connector's domain namespaces uses a `using` alias.
 
 ## Review Focus
 
@@ -178,66 +179,66 @@
 ### Task 3: The Connector keeps the copy
 
 **Files:**
-- Create in `src/Modules/Connector/Sergin.MeterMinder.Connector.Domain/KnownDevices/`:
-  - `KnownDevice.cs`
-  - `KnownDeviceModel.cs`
-  - `KnownManufacturer.cs` (with `public sealed record ManufacturerReference(Guid Value) : IValueObject<Guid>;` trailing)
-  - `IKnownDeviceRepository.cs`
+- Create in `src/Modules/Connector/Sergin.MeterMinder.Connector.Domain/Devices/`:
+  - `Device.cs`
+  - `DeviceModel.cs`
+  - `Manufacturer.cs` (with `public sealed record ManufacturerReference(Guid Value) : IValueObject<Guid>;` trailing)
+  - `IDeviceRepository.cs`
   - `SourceTime.cs`
-- Create in `.Infrastructure.Data/KnownDevices/`:
-  - `KnownDeviceEntityTypeConfiguration.cs`
-  - `KnownDeviceModelEntityTypeConfiguration.cs`
-  - `KnownManufacturerEntityTypeConfiguration.cs`
+- Create in `.Infrastructure.Data/Devices/`:
+  - `DeviceEntityTypeConfiguration.cs`
+  - `DeviceModelEntityTypeConfiguration.cs`
+  - `ManufacturerEntityTypeConfiguration.cs`
   - `Converters/ManufacturerReferenceConverter.cs`
 - Create: `.Infrastructure.Data/Migrations/<timestamp>_AddDeviceManagementCopy.cs` (scaffolded, then converted to a file-scoped namespace).
-- Create: `.Infrastructure/KnownDevices/Repositories/KnownDeviceRepository.cs`, registered transient in `Sergin.MeterMinder.Connector/DeviceProfiles/DeviceProfileInstallationExtensions.cs`.
-- Create in `.Application/KnownDevices/`:
-  - `KnownCopyWriter.cs` (registered scoped)
+- Create: `.Infrastructure/Devices/Repositories/DeviceRepository.cs`, registered transient in `Sergin.MeterMinder.Connector/DeviceProfiles/DeviceProfileInstallationExtensions.cs`.
+- Create in `.Application/Devices/`:
+  - `DeviceCopyWriter.cs` (registered scoped)
   - `Events/DeviceUpdatedConsumer.cs`
   - `Events/DeviceModelAddedConsumer.cs`
   - `Events/DeviceModelRenamedConsumer.cs`
   - `Events/DeviceModelRemovedConsumer.cs`
   - `Events/ManufacturerUpdatedConsumer.cs`
 - Modify `.Application/DeviceProfiles/Events/DeviceCreatedConsumer.cs` and `DeviceDeletedConsumer.cs` to write the copy as well.
-- Test: `tests/Sergin.MeterMinder.IntegrationTests.All/Connector/KnownCopyRuleTests.cs` (no database).
+- Test: `tests/Sergin.MeterMinder.IntegrationTests.All/Connector/DeviceCopyRuleTests.cs` (no database).
 - Test: `tests/Sergin.MeterMinder.IntegrationTests.All/Connector/DeviceManagementCopyTests.cs`.
 
 **Interfaces:**
 - Produces (Domain; plain `sealed class`es like `RetiredDevice`, private constructor, private setters):
   - `static class SourceTime`, with `DateTime Of(DateTime utc)`: it truncates to whole microseconds (`utc.AddTicks(-(utc.Ticks % 10))`) and specifies `DateTimeKind.Utc`. Every stored and every compared time goes through it.
-  - `KnownDevice`: `DeviceReference DeviceId`, `string DeviceIdText`, `DeviceModelReference DeviceModelId`, `DateTime SourceOccurredAtUtc`.
-    - `static KnownDevice Record(DeviceReference id, string deviceIdText, DeviceModelReference modelId, DateTime occurredOnUtc)`
+  - `Device`: `DeviceReference DeviceId`, `string DeviceIdText`, `DeviceModelReference DeviceModelId`, `DateTime SourceOccurredAtUtc`.
+    - `static Device Record(DeviceReference id, string deviceIdText, DeviceModelReference modelId, DateTime occurredOnUtc)`
     - `bool Apply(string deviceIdText, DeviceModelReference modelId, DateTime occurredOnUtc)`: true and applied only when `SourceTime.Of(occurredOnUtc) > SourceOccurredAtUtc`.
-  - `KnownDeviceModel`: `DeviceModelReference DeviceModelId`, `string Name`, `ManufacturerReference ManufacturerId`, `DateTime? RemovedAtUtc`, `DateTime SourceOccurredAtUtc`.
+  - `DeviceModel`: `DeviceModelReference DeviceModelId`, `string Name`, `ManufacturerReference ManufacturerId`, `DateTime? RemovedAtUtc`, `DateTime SourceOccurredAtUtc`.
     - `static Record(id, name, manufacturerId, occurredOnUtc)` and `static RecordRemoved(id, name, manufacturerId, occurredOnUtc)`.
     - `bool Apply(string name, ManufacturerReference manufacturerId, DateTime occurredOnUtc)`: false when removed or not newer.
     - `bool MarkRemoved(DateTime occurredOnUtc)`: applies whenever not yet removed, whatever the time, and sets `RemovedAtUtc` and `SourceOccurredAtUtc` to the event's time.
-  - `KnownManufacturer`: `ManufacturerReference ManufacturerId`, `string Name`, `DateTime SourceOccurredAtUtc`.
+  - `Manufacturer`: `ManufacturerReference ManufacturerId`, `string Name`, `DateTime SourceOccurredAtUtc`.
     - `static Record(id, name, occurredOnUtc)`
     - `bool Apply(string name, DateTime occurredOnUtc)`
-  - `IKnownDeviceRepository`:
+  - `IDeviceRepository`:
     - `GetDeviceAsync(DeviceReference, ct)`, `GetModelAsync(DeviceModelReference, ct)`, `GetManufacturerAsync(ManufacturerReference, ct)`: each returns the tracked row or null.
     - `GetDevicesAsync(IReadOnlyCollection<DeviceReference>, ct)`, `GetModelsAsync(…)`, `GetManufacturersAsync(…)`: each returns an `IReadOnlyDictionary` keyed by id, for the sync's batches.
-    - `void Insert(KnownDevice)`, `void Insert(KnownDeviceModel)`, `void Insert(KnownManufacturer)`, `void Remove(KnownDevice)`.
-- Produces (Application) `internal sealed class KnownCopyWriter(IKnownDeviceRepository copy)`. Each method returns whether it wrote:
-  - `bool WriteDevice(KnownDevice? existing, DeviceReference id, string deviceIdText, DeviceModelReference modelId, DateTime occurredOnUtc)`: inserts when `existing` is null, else `Apply`.
-  - `bool WriteModel(KnownDeviceModel? existing, DeviceModelReference id, string name, ManufacturerReference manufacturerId, DateTime occurredOnUtc)`
-  - `bool WriteRemovedModel(KnownDeviceModel? existing, DeviceModelReference id, string name, ManufacturerReference manufacturerId, DateTime occurredOnUtc)`
-  - `bool WriteManufacturer(KnownManufacturer? existing, ManufacturerReference id, string name, DateTime occurredOnUtc)`
+    - `void Insert(Device)`, `void Insert(DeviceModel)`, `void Insert(Manufacturer)`, `void Remove(Device)`.
+- Produces (Application) `internal sealed class DeviceCopyWriter(IDeviceRepository copy)`. Each method returns whether it wrote:
+  - `bool WriteDevice(Device? existing, DeviceReference id, string deviceIdText, DeviceModelReference modelId, DateTime occurredOnUtc)`: inserts when `existing` is null, else `Apply`.
+  - `bool WriteModel(DeviceModel? existing, DeviceModelReference id, string name, ManufacturerReference manufacturerId, DateTime occurredOnUtc)`
+  - `bool WriteRemovedModel(DeviceModel? existing, DeviceModelReference id, string name, ManufacturerReference manufacturerId, DateTime occurredOnUtc)`
+  - `bool WriteManufacturer(Manufacturer? existing, ManufacturerReference id, string name, DateTime occurredOnUtc)`
 - Tables, all in `cn`:
-  - `known_device`: `device_id uuid` PK, `device_id_text text NOT NULL`, `device_model_id uuid NOT NULL`, `source_occurred_at_utc timestamptz NOT NULL`.
-  - `known_device_model`: `device_model_id uuid` PK, `name text NOT NULL`, `manufacturer_id uuid NOT NULL`, `removed_at_utc timestamptz NULL`, `source_occurred_at_utc timestamptz NOT NULL`.
-  - `known_manufacturer`: `manufacturer_id uuid` PK, `name text NOT NULL`, `source_occurred_at_utc timestamptz NOT NULL`.
-  - PK names: `pk_known_device`, `pk_known_device_model`, `pk_known_manufacturer`.
+  - `device`: `device_id uuid` PK, `device_id_text text NOT NULL`, `device_model_id uuid NOT NULL`, `source_occurred_at_utc timestamptz NOT NULL`.
+  - `device_model`: `device_model_id uuid` PK, `name text NOT NULL`, `manufacturer_id uuid NOT NULL`, `removed_at_utc timestamptz NULL`, `source_occurred_at_utc timestamptz NOT NULL`.
+  - `manufacturer`: `manufacturer_id uuid` PK, `name text NOT NULL`, `source_occurred_at_utc timestamptz NOT NULL`.
+  - PK names: `pk_device`, `pk_device_model`, `pk_manufacturer`.
 - Consumer rules. Each consumer loads, calls the writer and lets the base save.
   - `DeviceCreatedConsumer`: writes the device unless `profiles.IsRetiredAsync`. Keep its profile logic as it is: when it throws for lack of a default connection profile, the copy rolls back and is retried with it.
   - `DeviceUpdatedConsumer`: drops the event if the device is retired, else writes the device.
-  - `DeviceDeletedConsumer`: also removes the `known_device` row when present.
+  - `DeviceDeletedConsumer`: also removes the `device` row when present.
   - `DeviceModelAdded` and `DeviceModelRenamed` consumers: write the model, and also write the manufacturer from the event's `ManufacturerName` at the event's time.
   - `DeviceModelRemovedConsumer`: writes the removed model.
   - `ManufacturerUpdatedConsumer`: writes the manufacturer, inserting the row when none exists.
 
-- [ ] **Step 1: Write the failing rule tests** (`KnownCopyRuleTests`, no fixture, construct the domain types directly).
+- [ ] **Step 1: Write the failing rule tests** (`DeviceCopyRuleTests`, no fixture, construct the domain types directly).
   - `Apply_Newer_Applies` and `Apply_Older_IsDropped`
   - `Apply_EqualTime_IsDropped`
   - `Apply_OlderWithinTheSameMicrosecond_IsDropped`:
@@ -265,7 +266,7 @@
     - `ManufacturerUpdated_ThenAnOlderModelAdded_KeepsTheNewerManufacturerName`
     - `ManufacturerUpdated_ForAnUnknownManufacturer_RecordsIt`
     - `SameMessageDeliveredTwice_AppliesOnce`: deliver an `updated` envelope twice by the same message id, then a third, older envelope.
-- [ ] **Step 3: Run them to see them fail.** Run: `dotnet test … --filter "FullyQualifiedName~KnownCopyRuleTests|FullyQualifiedName~DeviceManagementCopyTests"`. Expected: compile failure.
+- [ ] **Step 3: Run them to see them fail.** Run: `dotnet test … --filter "FullyQualifiedName~DeviceCopyRuleTests|FullyQualifiedName~DeviceManagementCopyTests"`. Expected: compile failure.
 - [ ] **Step 4: Implement the domain, EF configurations and repository.** Then scaffold the migration:
 
   ```bash
@@ -300,7 +301,7 @@
   - `tests/…/Connector/DeviceProfileCommandTests.cs`, its `OpenMissing_*` tests.
 
 **Interfaces:**
-- Consumes: `KnownCopyWriter` and `IKnownDeviceRepository` (Task 3); `GetAllDeviceModelsQueryCommand` and `GetAllDeviceModelsListItem` (Task 2); `GetDeviceListQueryCommand` and `GetDeviceListItem(Guid Id, string DeviceId, Guid DeviceModelId, string DeviceModelName, Guid ManufacturerId, string ManufacturerName)` (DM, unchanged).
+- Consumes: `DeviceCopyWriter` and `IDeviceRepository` (Task 3); `GetAllDeviceModelsQueryCommand` and `GetAllDeviceModelsListItem` (Task 2); `GetDeviceListQueryCommand` and `GetDeviceListItem(Guid Id, string DeviceId, Guid DeviceModelId, string DeviceModelName, Guid ManufacturerId, string ManufacturerName)` (DM, unchanged).
 - Produces:
   - `SyncFromDeviceManagementCommand : ICommand<SyncFromDeviceManagementCommandResponse>, ICreateCommand<DeviceProfile, DeviceProfileId>` (no fields)
   - `SyncFromDeviceManagementCommandResponse(int DevicesCopied, int ModelsCopied, int ProfilesOpened)`
@@ -312,7 +313,7 @@
   5. Save once with the widened try-save.
   - Either query refused (Forbidden, validation): return its errors and save nothing.
   - Nothing is ever removed or tombstoned by the sync.
-- `IConnectorUnitOfWork.TrySaveDeviceProfilesAsync` is renamed `TrySaveSyncAsync`. It also answers `false` on 23505 for `pk_known_device`, `pk_known_device_model` and `pk_known_manufacturer`, since a consumer inserted the row first.
+- `IConnectorUnitOfWork.TrySaveDeviceProfilesAsync` is renamed `TrySaveSyncAsync`. It also answers `false` on 23505 for `pk_device`, `pk_device_model` and `pk_manufacturer`, since a consumer inserted the row first. Compare constraint names by equality, not prefix: `pk_device` is a prefix of `pk_device_model` and `pk_device_profile`.
 - Texts:
   - Remove `OpenMissing`, `OpenMissingExplained`, `OpenMissingDone` and `OpenedMeanwhile`.
   - Add in `DeviceProfileUiTexts`:
@@ -325,7 +326,7 @@
 - [ ] **Step 1: Rename the tests and write the new failing ones** in `DeviceProfileCommandTests`:
   - `Sync_OpensOneProfilePerDeviceWithout_AndIsIdempotent`: the old test renamed. The second run answers `ProfilesOpened == 0`.
   - `Sync_CopiesDevicesAndModels`:
-    - Setup: create a manufacturer, a model and a device through DM, then delete the `cn.known_*` rows the consumers wrote.
+    - Setup: create a manufacturer, a model and a device through DM, then delete the copy rows (`cn.device`, `cn.device_model`, `cn.manufacturer`) the consumers wrote.
     - Assert: after sync, the rows are back with DM's names.
   - `Sync_NeverOverwritesARowNewerThanTheSync`:
     - Setup: deliver a `dm.device.updated.v1` envelope with `OccurredOnUtc = DateTime.UtcNow.AddHours(1)` and text `"from-the-future"` for a real DM device, then run sync.
@@ -364,9 +365,9 @@
   - add `DeviceIdText = Category.Field("DeviceIdText", "Device")`, `ModelName = Category.Field("ModelName", "Model")` and `ManufacturerName = Category.Field("ManufacturerName", "Manufacturer")`;
   - change `SearchPlaceholder` to "Search device, name, model or system title…".
 - SQL, in both reads:
-  - `LEFT JOIN cn.known_device d ON d.device_id = p.device_id`
-  - `LEFT JOIN cn.known_device_model m ON m.device_model_id = d.device_model_id`
-  - `LEFT JOIN cn.known_manufacturer f ON f.manufacturer_id = m.manufacturer_id`
+  - `LEFT JOIN cn.device d ON d.device_id = p.device_id`
+  - `LEFT JOIN cn.device_model m ON m.device_model_id = d.device_model_id`
+  - `LEFT JOIN cn.manufacturer f ON f.manufacturer_id = m.manufacturer_id`
   - `coalesce(d.device_id_text, p.device_id::text) AS deviceIdText`, `m.name AS modelName`, `f.name AS manufacturerName`
   - A removed model still shows its name.
   - Columns: `deviceIdText` maps to `coalesce(d.device_id_text, p.device_id::text)`, `modelName` to `m.name`.
@@ -381,8 +382,8 @@
   - `List_ShowsTheDeviceIdTextAndModel`
   - `List_SearchesByModelName`
   - `List_SortsByDeviceIdText`: two devices, ascending.
-  - `ProfileWithoutACopy_ShowsTheDeviceManagementId`: delete the `known_device` row, then expect `DeviceIdText == deviceId.ToString()`.
-  - `ProfileWhoseModelIsNotCopied_IsStillListed`: delete the `known_device_model` row, then expect `ModelName` null and the item still present.
+  - `ProfileWithoutACopy_ShowsTheDeviceManagementId`: delete the `device` row, then expect `DeviceIdText == deviceId.ToString()`.
+  - `ProfileWhoseModelIsNotCopied_IsStillListed`: delete the `device_model` row, then expect `ModelName` null and the item still present.
   - `Detail_TitleIsTheDeviceIdText`: in `DeviceProfilePageTests`, the prerendered detail page contains the id text inside the page title.
 - [ ] **Step 2: Run them to see them fail.** Expected: compile failure.
 - [ ] **Step 3: Implement.** Update `catalog-keys.txt` with the three new field keys: `…fields.device-id-text.label`, `…fields.model-name.label` and `…fields.manufacturer-name.label`, with the suffixes the existing fields use. Sort and keep CRLF.
@@ -393,14 +394,14 @@
 
 **Files:**
 - `src/Modules/Connector/CLAUDE.md`:
-  - a section on the copy (three tables, the source-time rule, the tombstones, the `known_manufacturer` call);
+  - a section on the copy (three tables, the source-time rule, the tombstones, the `manufacturer` call);
   - the Sync command replacing the Open missing bullet;
   - the list's join.
 - `src/Modules/DeviceManagement/CLAUDE.md`: the five new events and `Manufacturer.MarkDeleted`.
 - `.claude/CLAUDE.md`:
   - the "Domain events" bullet (aggregates that raise, the event names);
   - the "Outbox" bullet (DM now publishes seven events, which the Connector consumes);
-  - the `Connector/` test list (`DeviceManagementCopyTests`, `KnownCopyRuleTests`, `DeviceProfileListTests`);
+  - the `Connector/` test list (`DeviceManagementCopyTests`, `DeviceCopyRuleTests`, `DeviceProfileListTests`);
   - the `Manufacturers/` mention of `AllDeviceModelsQueryTests`.
 - `src/Hosts/Sergin.MeterMinder.Hosts.Connector/README.md`: any mention of Open missing.
 
