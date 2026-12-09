@@ -491,10 +491,10 @@ connector.connection-profiles.search-placeholder
 connector.connection-profiles.singular
 connector.connection-profiles.title
 connector.device-profiles.edit-title
+connector.device-profiles.errors.changed-meanwhile
 connector.device-profiles.errors.key-format
 connector.device-profiles.errors.logical-device-name-format
 connector.device-profiles.errors.no-settings
-connector.device-profiles.errors.opened-meanwhile
 connector.device-profiles.fields.authentication-key-hex.label
 connector.device-profiles.fields.authentication-key-set.label
 connector.device-profiles.fields.connection-profile-id.label
@@ -517,9 +517,6 @@ connector.device-profiles.keys
 connector.device-profiles.keys-changed
 connector.device-profiles.keys-hint
 connector.device-profiles.keys-saved
-connector.device-profiles.open-missing
-connector.device-profiles.open-missing-done
-connector.device-profiles.open-missing-explained
 connector.device-profiles.permissions.keys
 connector.device-profiles.permissions.read
 connector.device-profiles.permissions.update
@@ -528,6 +525,9 @@ connector.device-profiles.set-keys
 connector.device-profiles.singular
 connector.device-profiles.statuses.pending
 connector.device-profiles.statuses.ready
+connector.device-profiles.sync
+connector.device-profiles.sync-done
+connector.device-profiles.sync-explained
 connector.device-profiles.title
 connector.menu-title
 device-management.devices.delete-confirm

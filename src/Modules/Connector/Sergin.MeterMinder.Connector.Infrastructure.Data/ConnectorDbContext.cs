@@ -32,7 +32,10 @@ internal sealed class ConnectorDbContext(DbContextOptions<ConnectorDbContext> op
     /// <summary>The model's key converter holds it, so it is part of the model's cache key (<see cref="ConnectorModelCacheKeyFactory"/>).</summary>
     internal DeviceKeyProtector KeyProtector => keyProtector;
 
-    public async Task<bool> TrySaveDeviceProfilesAsync(CancellationToken cancellationToken = default)
+    // By equality, not prefix: pk_device is a prefix of pk_device_model and pk_device_profile.
+    private static readonly HashSet<string> copyPrimaryKeys = new(StringComparer.Ordinal) { "pk_device", "pk_device_model", "pk_manufacturer" };
+
+    public async Task<bool> TrySaveSyncAsync(CancellationToken cancellationToken = default)
     {
         try
         {
@@ -41,7 +44,8 @@ internal sealed class ConnectorDbContext(DbContextOptions<ConnectorDbContext> op
         }
         catch (DbUpdateException exception) when (
             exception.InnerException is Npgsql.PostgresException { SqlState: "23505", ConstraintName: { } constraint }
-            && constraint.StartsWith(DeviceProfileEntityTypeConfiguration.IndexPrefix, StringComparison.Ordinal))
+            && (constraint.StartsWith(DeviceProfileEntityTypeConfiguration.IndexPrefix, StringComparison.Ordinal)
+                || copyPrimaryKeys.Contains(constraint)))
         {
             ChangeTracker.Clear();
             return false;
