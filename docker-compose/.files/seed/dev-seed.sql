@@ -869,15 +869,15 @@ COMMIT;
 -- Link the Connector profiles a seed opened before the device ids were derived from the name (each then named a random
 -- device): point each live profile at the live device of the same name. A device another live profile already names is
 -- left alone. Skipped until the cn migrations have run.
-SELECT to_regclass('cn.meter_profile') IS NOT NULL AS have_connector \gset
+SELECT to_regclass('cn.device_profile') IS NOT NULL AS have_connector \gset
 \if :have_connector
-UPDATE cn.meter_profile p
+UPDATE cn.device_profile p
 SET device_id = d.id, row_version = gen_random_uuid(),
     modified_at_utc = now(), modified_by = '01920000-0000-7000-8000-00000000000f'
 FROM dm.device d
 WHERE d.device_id = p.logical_device_name AND d.deleted_at_utc IS NULL AND p.deleted_at_utc IS NULL
   AND d.device_id LIKE 'SRG00107%' AND p.device_id <> d.id
-  AND NOT EXISTS (SELECT 1 FROM cn.meter_profile o WHERE o.device_id = d.id AND o.deleted_at_utc IS NULL);
+  AND NOT EXISTS (SELECT 1 FROM cn.device_profile o WHERE o.device_id = d.id AND o.deleted_at_utc IS NULL);
 \endif
 
 ANALYZE dm.device;

@@ -17,8 +17,8 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 /// it is checked the same way, logged and skipped, so the meter's next frame is a reply, not a push.
 /// </summary>
 internal sealed partial class ConnectivityPushIdentifierProvider(
-    IMeterDirectory directory,
-    IdentifiedMeters identified,
+    IDeviceDirectory directory,
+    IdentifiedDevices identified,
     IOptions<ConnectorListenerOptions> options,
     ILogger<ConnectivityPushIdentifierProvider> logger) : IDeviceIdentifierProvider
 {
@@ -46,12 +46,12 @@ internal sealed partial class ConnectivityPushIdentifierProvider(
                 foreach (byte[] frame in WrapperFrame.Split(await connection.WaitForFrameAsync(remaining)))
                 {
                     byte[] systemTitle = PushAuthenticator.ReadSystemTitle(frame);
-                    MeterEndpoint? endpoint = await directory.FindReadyAsync(systemTitle, expiry.Token);
+                    DeviceEndpoint? endpoint = await directory.FindReadyAsync(systemTitle, expiry.Token);
                     if (endpoint is null)
                     {
                         string title = Convert.ToHexString(systemTitle);
                         LogUnknownTitle(logger, title);
-                        return Result.Error<string>($"No Ready meter profile has system title {title}: refused.");
+                        return Result.Error<string>($"No Ready device profile has system title {title}: refused.");
                     }
 
                     Push push = ReadPush(frame, endpoint);
@@ -83,7 +83,7 @@ internal sealed partial class ConnectivityPushIdentifierProvider(
     }
 
     /// <summary>The push body is the logical device name, then (connectivity only) the IP address.</summary>
-    private static Push ReadPush(byte[] frame, MeterEndpoint endpoint)
+    private static Push ReadPush(byte[] frame, DeviceEndpoint endpoint)
     {
         // Opened and verified here: the Gurux-based deciphering in Sergin.Dlms does not check the tag.
         AuthenticPush authentic = PushAuthenticator.Open(frame, endpoint.EncryptionKey, endpoint.AuthenticationKey);
@@ -120,6 +120,6 @@ internal sealed partial class ConnectivityPushIdentifierProvider(
     private static partial void LogInstallationPush(ILogger logger, string logicalDeviceName);
 
     [LoggerMessage(EventName = "connector.identification.unknown-title", Level = LogLevel.Warning,
-        Message = "connector.identification.unknown-title: no Ready meter profile has system title {SystemTitle}; the connection is refused.")]
+        Message = "connector.identification.unknown-title: no Ready device profile has system title {SystemTitle}; the connection is refused.")]
     private static partial void LogUnknownTitle(ILogger logger, string systemTitle);
 }

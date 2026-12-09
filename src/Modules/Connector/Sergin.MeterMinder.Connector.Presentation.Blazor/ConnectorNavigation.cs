@@ -1,8 +1,8 @@
 using MudBlazor;
 using Sergin.MeterMinder.Connector.Application.Configurations.ConnectionProfiles;
-using Sergin.MeterMinder.Connector.Application.Configurations.MeterProfiles;
+using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.ConnectionProfiles;
-using Sergin.MeterMinder.Connector.Presentation.Blazor.MeterProfiles;
+using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles;
 using Sergin.SharedKernel.Modules;
 
 namespace Sergin.MeterMinder.Connector.Presentation.Blazor;
@@ -19,12 +19,12 @@ public static class ConnectorNavigation
         Order: 100,
         RequiredPermission: ConnectionProfilePermissions.Read);
 
-    public static SerginNavItem MeterProfiles { get; } = new(
-        MeterProfileUiTexts.Title,
-        "/cn/meter-profiles",
+    public static SerginNavItem DeviceProfiles { get; } = new(
+        DeviceProfileUiTexts.Title,
+        "/cn/device-profiles",
         Icons.Material.Filled.ElectricMeter,
         Order: 110,
-        RequiredPermission: MeterProfilePermissions.Read);
+        RequiredPermission: DeviceProfilePermissions.Read);
 
-    public static IReadOnlyCollection<SerginNavItem> Items { get; } = [ConnectionProfile, MeterProfiles];
+    public static IReadOnlyCollection<SerginNavItem> Items { get; } = [ConnectionProfile, DeviceProfiles];
 }

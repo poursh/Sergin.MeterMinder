@@ -9,7 +9,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 /// the meter's, read through the public client (FID2 §17.4.3). No connection address: the meter dialled in, so its
 /// connection is the one it registered.
 /// </summary>
-internal sealed class ConnectorDeviceConfigurationProvider(IdentifiedMeters identified) : IDeviceConfigurationProvider
+internal sealed class ConnectorDeviceConfigurationProvider(IdentifiedDevices identified) : IDeviceConfigurationProvider
 {
     private const byte ManagementLogicalDevice = 1;
     private const string ReceiveFrameCounterUnicast = "0-0:43.1.0*255";
@@ -17,7 +17,7 @@ internal sealed class ConnectorDeviceConfigurationProvider(IdentifiedMeters iden
     /// <exception cref="InvalidOperationException">No connection was identified under <paramref name="deviceId"/>.</exception>
     public Task<DeviceConfiguration> GetConfig(string deviceId)
     {
-        if (!identified.TryGet(deviceId, out MeterEndpoint? endpoint))
+        if (!identified.TryGet(deviceId, out DeviceEndpoint? endpoint))
         {
             throw new InvalidOperationException($"No connection is identified as meter '{deviceId}'.");
         }

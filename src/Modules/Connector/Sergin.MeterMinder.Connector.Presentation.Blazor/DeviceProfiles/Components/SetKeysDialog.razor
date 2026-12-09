@@ -1,0 +1,24 @@
+@* Set keys: three write-only fields that start empty; a field left blank keeps the stored key. *@
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="2">
+            @if (changed)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true">@Localizer.Text(DeviceProfileUiTexts.KeysChanged)</MudAlert>
+            }
+            <MudTextField T="string" @bind-Value="encryption" InputType="InputType.Password" Variant="Variant.Outlined" autocomplete="off"
+                          Label="@Localizer.Text(DeviceProfileTexts.EncryptionKeyHex.Label)" HelperText="@Localizer.Text(DeviceProfileUiTexts.KeyFieldHint)"
+                          Error="@(ErrorOf(nameof(SetDeviceKeysCommand.EncryptionKeyHex)) is not null)" ErrorText="@ErrorOf(nameof(SetDeviceKeysCommand.EncryptionKeyHex))" />
+            <MudTextField T="string" @bind-Value="authentication" InputType="InputType.Password" Variant="Variant.Outlined" autocomplete="off"
+                          Label="@Localizer.Text(DeviceProfileTexts.AuthenticationKeyHex.Label)" HelperText="@Localizer.Text(DeviceProfileUiTexts.KeyFieldHint)"
+                          Error="@(ErrorOf(nameof(SetDeviceKeysCommand.AuthenticationKeyHex)) is not null)" ErrorText="@ErrorOf(nameof(SetDeviceKeysCommand.AuthenticationKeyHex))" />
+            <MudTextField T="string" @bind-Value="master" InputType="InputType.Password" Variant="Variant.Outlined" autocomplete="off"
+                          Label="@Localizer.Text(DeviceProfileTexts.MasterKeyHex.Label)" HelperText="@Localizer.Text(DeviceProfileUiTexts.KeyFieldHint)"
+                          Error="@(ErrorOf(nameof(SetDeviceKeysCommand.MasterKeyHex)) is not null)" ErrorText="@ErrorOf(nameof(SetDeviceKeysCommand.MasterKeyHex))" />
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">@Localizer.Text(CommonTexts.Cancel)</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="busy" OnClick="SaveAsync">@Localizer.Text(CommonTexts.Save)</MudButton>
+    </DialogActions>
+</MudDialog>

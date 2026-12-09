@@ -38,9 +38,9 @@ public static class ConnectionProfileTexts
     public static readonly TextDefinition ClientSystemTitleFormat =
         errors.Text("ClientSystemTitleFormat", "The client system title must be exactly eight ASCII characters.");
 
-    /// <summary><c>DeleteConnectionProfileCommandValidator</c>: a live meter profile still uses the record.</summary>
+    /// <summary><c>DeleteConnectionProfileCommandValidator</c>: a live device profile still uses the record.</summary>
     public static readonly TextDefinition InUse =
-        errors.Text("InUse", "This connection profile is still used by a meter profile; move those meter profiles to another connection profile first.");
+        errors.Text("InUse", "This connection profile is still used by a device profile; move those device profiles to another connection profile first.");
 
     /// <summary><c>AddModelDefaultCommandValidator</c>: another live record is already the default for the model.</summary>
     public static readonly TextDefinition ModelMappedElsewhere =

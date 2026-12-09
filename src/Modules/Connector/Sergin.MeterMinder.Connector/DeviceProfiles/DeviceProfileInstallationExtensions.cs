@@ -1,0 +1,56 @@
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Sergin.MeterMinder.Connector.Application.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetAudit;
+using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetList;
+using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetOne;
+using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Infrastructure.Data;
+using Sergin.MeterMinder.Connector.Infrastructure.Data.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Infrastructure.DeviceProfiles.Repositories;
+using Sergin.MeterMinder.Connector.Infrastructure.DeviceProfiles.Repositories.Queries;
+using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceProfiles.Endpoints.GetAudit;
+using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceProfiles.Endpoints.GetList;
+using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceProfiles.Endpoints.GetOne;
+using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceProfiles.Endpoints.OpenMissing;
+using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceProfiles.Endpoints.SetKeys;
+using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceProfiles.Endpoints.Update;
+
+namespace Sergin.MeterMinder.Connector.DeviceProfiles;
+
+internal static class DeviceProfileInstallationExtensions
+{
+    /// <summary>The application name every host shares, so each reads the keys another stored.</summary>
+    private const string DataProtectionApplicationName = "Sergin.MeterMinder";
+
+    internal static IServiceCollection AddDeviceProfileDependencies(this IServiceCollection services)
+    {
+        // The host's one key ring, kept in cn.data_protection_keys: the device keys and anything else the host protects
+        // (its cookies, its antiforgery tokens) share it.
+        services.AddDataProtection()
+            .SetApplicationName(DataProtectionApplicationName)
+            .PersistKeysToDbContext<ConnectorDbContext>();
+
+        services.AddSingleton<DeviceKeyProtector>();
+        services.AddTransient<IDeviceProfileRepository, DeviceProfileRepository>();
+        services.AddTransient<IDeviceProfileAllQueryRepository, DeviceProfileQueryRepository>();
+        services.AddTransient<IGetDeviceProfileQueryRepository, DeviceProfileQueryRepository>();
+        services.AddTransient<IGetDeviceProfileListQueryRepository, DeviceProfileQueryRepository>();
+        services.AddTransient<IGetDeviceProfileAuditQueryRepository, DeviceProfileQueryRepository>();
+
+        return services;
+    }
+
+    internal static IEndpointRouteBuilder MapDeviceProfileEndpoints(this IEndpointRouteBuilder routeBuilder)
+    {
+        new GetDeviceProfileEndpoint().MapEndpoint(routeBuilder);
+        new GetDeviceProfileListEndpoint().MapEndpoint(routeBuilder);
+        new GetDeviceProfileAuditEndpoint().MapEndpoint(routeBuilder);
+        new UpdateDeviceProfileEndpoint().MapEndpoint(routeBuilder);
+        new SetDeviceKeysEndpoint().MapEndpoint(routeBuilder);
+        new OpenMissingDeviceProfilesEndpoint().MapEndpoint(routeBuilder);
+
+        return routeBuilder;
+    }
+}

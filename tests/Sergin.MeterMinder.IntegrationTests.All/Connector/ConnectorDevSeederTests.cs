@@ -3,7 +3,7 @@ using System.Security.Cryptography;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Sergin.MeterMinder.Connector.Domain.MeterProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.SharedKernel.Infrastracture.Data;
 using Sergin.SharedKernel.IntegrationTests;
@@ -34,12 +34,12 @@ public sealed class ConnectorDevSeederTests(SerginWebApiFactory<Program> factory
             rows.Select(r => r.Name).Order(StringComparer.Ordinal));
 
         using IServiceScope scope = factory.Services.CreateScope();
-        IMeterProfileRepository profiles = scope.ServiceProvider.GetRequiredService<IMeterProfileRepository>();
+        IDeviceProfileRepository profiles = scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>();
         foreach ((Guid id, _) in rows)
         {
-            MeterProfile? profile = await profiles.GetAsync(new MeterProfileId(id));
+            DeviceProfile? profile = await profiles.GetAsync(new DeviceProfileId(id));
             Assert.NotNull(profile);
-            Assert.Equal(MeterProfileStatus.Ready, profile.Status);
+            Assert.Equal(DeviceProfileStatus.Ready, profile.Status);
             Assert.Equal(Convert.FromHexString(EncryptionKeyHex), profile.EncryptionKey!.Value);
             Assert.Equal(Convert.FromHexString(AuthenticationKeyHex), profile.AuthenticationKey!.Value);
             Assert.Equal(Convert.FromHexString(MasterKeyHex), profile.MasterKey!.Value);
@@ -89,7 +89,7 @@ public sealed class ConnectorDevSeederTests(SerginWebApiFactory<Program> factory
         command.CommandText = """
             SELECT count(*) FILTER (WHERE device_id = substr(encode(sha256(convert_to(logical_device_name, 'UTF8')), 'hex'), 1, 32)::uuid),
                    count(*)
-            FROM cn.meter_profile
+            FROM cn.device_profile
             WHERE deleted_at_utc IS NULL AND starts_with(logical_device_name, @prefix);
             """;
         DbParameter parameter = command.CreateParameter();
@@ -134,7 +134,7 @@ public sealed class ConnectorDevSeederTests(SerginWebApiFactory<Program> factory
         using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
         await using DbCommand command = connection.CreateCommand();
         command.CommandText = """
-            SELECT id, logical_device_name FROM cn.meter_profile
+            SELECT id, logical_device_name FROM cn.device_profile
             WHERE deleted_at_utc IS NULL AND starts_with(logical_device_name, @prefix);
             """;
         DbParameter parameter = command.CreateParameter();

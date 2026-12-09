@@ -7,9 +7,9 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MudBlazor;
-using Sergin.MeterMinder.Connector.Application.Contracts.MeterProfiles.Commands.GetOne;
-using Sergin.MeterMinder.Connector.Domain.MeterProfiles;
-using Sergin.MeterMinder.Connector.Presentation.Blazor.MeterProfiles.Components;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
+using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Components;
 using Sergin.SharedKernel.Application.Concurrency;
 using Sergin.SharedKernel.IntegrationTests;
 using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
@@ -30,21 +30,21 @@ public sealed class SetKeysDialogTests(SerginWebApiFactory<Program> factory)
     [Fact]
     public async Task Save_AfterAConcurrentVersionBump_IsStaleOnce_ThenSucceedsAtTheRefreshedVersion()
     {
-        var commands = new MeterProfileCommandTests(factory);
+        var commands = new DeviceProfileCommandTests(factory);
         Guid profile = await commands.OpenProfileAsync();
         await commands.SetKeysAsync(profile, KeyA, null, null);
 
         await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
         ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
-        ErrorOr<Versioned<MeterProfileQueryResponse>> opened =
-            await dispatcher.SendVersionedAsync(new GetMeterProfileByIdQueryCommand(new MeterProfileId(profile)));
+        ErrorOr<Versioned<DeviceProfileQueryResponse>> opened =
+            await dispatcher.SendVersionedAsync(new GetDeviceProfileByIdQueryCommand(new DeviceProfileId(profile)));
         Assert.False(opened.IsError);
 
         // Something else (a push, another operator) moves the record while the dialog is open.
         await commands.SetKeysAsync(profile, KeyB, null, null);
 
         ((IHostEnvironmentNavigationManager)scope.ServiceProvider.GetRequiredService<NavigationManager>())
-            .Initialize("http://localhost/", $"http://localhost/cn/meter-profiles/{profile}");
+            .Initialize("http://localhost/", $"http://localhost/cn/device-profiles/{profile}");
         await using var renderer = new HtmlRenderer(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
 
         await renderer.Dispatcher.InvokeAsync(async () =>
@@ -71,7 +71,7 @@ public sealed class SetKeysDialogTests(SerginWebApiFactory<Program> factory)
             Assert.False(result!.Canceled);
         });
 
-        MeterProfile stored = await commands.LoadAsync(profile);
+        DeviceProfile stored = await commands.LoadAsync(profile);
         Assert.Equal(Convert.FromHexString(KeyC), stored.EncryptionKey!.Value);
     }
 

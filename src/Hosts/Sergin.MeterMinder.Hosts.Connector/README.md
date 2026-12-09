@@ -5,7 +5,7 @@ The Connector host: the listener that FAHAM FID2 meters dial into. It composes t
 (audit stamps carry `SystemActor.Id`, the same id the outbox relay stamps; the name `connector` is not stored), and adds
 the listener with `AddConnectorListener()`. For each meter that connects it:
 
-1. waits for the connectivity push and looks up the **Ready** meter profile whose system title the push carries in
+1. waits for the connectivity push and looks up the **Ready** device profile whose system title the push carries in
    clear; no such profile (unknown, Pending, retired, or keys this host's key ring cannot read) refuses the connection
    (`connector.identification.unknown-title`, `connector.keys.unreadable`). An installation push sent before it is
    logged and skipped;
@@ -14,9 +14,9 @@ the listener with `AddConnectorListener()`. For each meter that connects it:
    (one conditional `UPDATE`, so a replay is refused even across restarts and between connections);
 3. logs in as the management client with the profile's connection profile (client SAP, client system title, security
    policy, response timeout, max PDU size), reads the clock (`0-0:1.0.0.255`), device ID 1 (`0-0:96.1.0.255`) and
-   active energy import (`1-0:1.8.0.255`), and records the read on the profile, which writes `cn.meter.read.v1` to the
+   active energy import (`1-0:1.8.0.255`), and records the read on the profile, which writes `cn.device.read.v1` to the
    outbox in the same save;
-4. keeps the TCP connection open and counts the meter as online (`connector.meters.online` gauge, meter
+4. keeps the TCP connection open and counts the meter as online (`connector.devices.online` gauge, meter
    `Sergin.MeterMinder.Connector`).
 
 Settings and keys are read per connection, so an edit on the `/cn/` pages applies on the meter's next dial-in. The keys
@@ -31,7 +31,7 @@ Development. Its first start step is a schema check that stops start with
 
 > The cn schema is missing: start Hosts.All in Development once, or apply the Connector migrations.
 
-when `cn.meter_profile` does not exist. `Sergin:Connector:SchemaWaitSeconds` (default 0, Development 120) makes it
+when `cn.device_profile` does not exist. `Sergin:Connector:SchemaWaitSeconds` (default 0, Development 120) makes it
 wait that long for the migrations first, polling every 2 s; a database that does not exist yet counts as not migrated
 yet. That wait is what lets Visual Studio's Compose launch start both hosts at once: under the debugger no restart
 policy applies.
@@ -45,7 +45,7 @@ policy applies.
 | `ReceiveTimeoutSeconds` | 30 | How long to wait for a meter's reply. An idle connection is never closed for inactivity. |
 
 A bad value stops start and names the key. Keys and the client system title are no longer configuration: they are a
-meter profile's and its connection profile's.
+device profile's and its connection profile's.
 
 ### Development seed (`Sergin:Connector:DevSeed`)
 
@@ -104,16 +104,16 @@ exposes port 4056 and sends telemetry to the Aspire dashboard at http://localhos
 ### Development seed, 2026-12-06
 
 `dotnet run` (Development) on one Windows 11 machine, Postgres from Compose: Hosts.All once (migrated `cn`), then the
-Connector (log: `created the default connection profile "FID2 development"`, `added 100 of 100 Ready meter profiles,
+Connector (log: `created the default connection profile "FID2 development"`, `added 100 of 100 Ready device profiles,
 SRG0010710000001 to SRG0010710000100`), then the simulator with 100 meters. **Passed:** 100 `read:` log lines,
-`Meters online: 100`, `cn.meter_profile.highest_push_counter` = 1 and `last_read_at_utc` set on all 100, 100
-`cn.meter.read.v1` outbox rows, every profile's `created_by` and `modified_by` = `SystemActor.Id`. A second simulator run
+`Devices online: 100`, `cn.device_profile.highest_push_counter` = 1 and `last_read_at_utc` set on all 100, 100
+`cn.device.read.v1` outbox rows, every profile's `created_by` and `modified_by` = `SystemActor.Id`. A second simulator run
 with a deleted state file: each meter's push at counter 0 refused as a replay, then read at counter 2.
 
 ### Load check, 2026-12-02 (before the module)
 
 100 single-phase meters, `StartupSpreadSeconds=10`: all identified and read 21 seconds after the simulator started,
-0 read failures, `Meters online: 100` after 30 minutes; working set Connector 57 MB, simulator 52 MB.
+0 read failures, `Devices online: 100` after 30 minutes; working set Connector 57 MB, simulator 52 MB.
 
 ## Known limitations
 
@@ -124,10 +124,10 @@ with a deleted state file: each meter's push at counter 0 refused as a replay, t
 - Alarm push, profile reads and every write are out of this version.
 - **Known constraint, fix before the first consumer: both hosts run the `cn` outbox relay.** `Hosts.All` and this worker
   both compose `ConnectorModule`, so `AddSerginCore` starts a `cn` `OutboxRelayService` in each, with the in-process
-  dispatcher. It has no effect today, because `cn.meter.read.v1` has no consumer. Once a module in `Hosts.All` consumes it,
+  dispatcher. It has no effect today, because `cn.device.read.v1` has no consumer. Once a module in `Hosts.All` consumes it,
   this worker will claim some of the rows, find no handler and mark them processed: readings are lost silently. Before the
   first consumer exists, the worker must not run the `cn` relay (an `AddSerginWorker` option to skip it, or relaying only
   the worker's own sources), or a broker-backed `IIntegrationEventDispatcher` must be registered.
-- **Deployment order.** `Hosts.All` persists ASP.NET Core Data Protection (cookies, antiforgery, and the meter keys) to
+- **Deployment order.** `Hosts.All` persists ASP.NET Core Data Protection (cookies, antiforgery, and the device keys) to
   `cn.data_protection_keys`. Outside Development the `cn` migration must be applied before `Hosts.All` starts: with the
   table missing every page fails, sign-in included.

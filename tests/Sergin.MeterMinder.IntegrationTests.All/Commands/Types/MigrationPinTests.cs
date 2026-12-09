@@ -21,8 +21,8 @@ public sealed class MigrationPinTests(SerginWebApiFactory<Program> factory)
     [
         "AddDeviceModel", "AddModelDefault", "ChangeTranslation", "DeleteConnectionProfile", "DeleteDevice", "DeleteLanguage", "DeleteManufacturer", "DeleteRole",
         "DeleteTranslation", "GrantRolePermission", "PublishLanguage", "RemoveDeviceModel", "RemoveModelDefault", "RenameDeviceModel",
-        "RenameLanguage", "RenameRole", "RenameScope", "RevokeRolePermission", "SetLanguageDirection", "SetMeterKeys",
-        "SetRoleInheritable", "UnpublishLanguage", "UpdateConnectionProfile", "UpdateDevice", "UpdateManufacturer", "UpdateMeterProfile",
+        "RenameLanguage", "RenameRole", "RenameScope", "RevokeRolePermission", "SetLanguageDirection", "SetDeviceKeys",
+        "SetRoleInheritable", "UnpublishLanguage", "UpdateConnectionProfile", "UpdateDevice", "UpdateManufacturer", "UpdateDeviceProfile",
     ];
 
     [Fact]

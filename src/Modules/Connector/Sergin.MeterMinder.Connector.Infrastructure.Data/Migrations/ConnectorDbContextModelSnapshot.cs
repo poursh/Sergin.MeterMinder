@@ -132,7 +132,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasAnnotation("Sergin:Versioned", true);
                 });
 
-            modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.MeterProfiles.MeterProfile", b =>
+            modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.DeviceProfiles.DeviceProfile", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
@@ -205,29 +205,29 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasColumnName("system_title");
 
                     b.HasKey("Id")
-                        .HasName("pk_meter_profile");
+                        .HasName("pk_device_profile");
 
                     b.HasIndex("ConnectionProfileId")
-                        .HasDatabaseName("ix_meter_profile_connection_profile_id");
+                        .HasDatabaseName("ix_device_profile_connection_profile_id");
 
                     b.HasIndex("DeviceId")
                         .IsUnique()
-                        .HasDatabaseName("ix_meter_profile_device_id")
+                        .HasDatabaseName("ix_device_profile_device_id")
                         .HasFilter("deleted_at_utc IS NULL");
 
                     b.HasIndex("LogicalDeviceName")
                         .IsUnique()
-                        .HasDatabaseName("ix_meter_profile_logical_device_name")
+                        .HasDatabaseName("ix_device_profile_logical_device_name")
                         .HasFilter("deleted_at_utc IS NULL");
 
                     b.HasIndex("SystemTitle")
                         .IsUnique()
-                        .HasDatabaseName("ix_meter_profile_system_title")
+                        .HasDatabaseName("ix_device_profile_system_title")
                         .HasFilter("deleted_at_utc IS NULL");
 
-                    b.ToTable("meter_profile", "cn", t =>
+                    b.ToTable("device_profile", "cn", t =>
                         {
-                            t.HasCheckConstraint("ck_meter_profile_soft_delete", "(deleted_at_utc IS NULL) = (deleted_by IS NULL)");
+                            t.HasCheckConstraint("ck_device_profile_soft_delete", "(deleted_at_utc IS NULL) = (deleted_by IS NULL)");
                         });
 
                     b
@@ -236,7 +236,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasAnnotation("Sergin:Versioned", true);
                 });
 
-            modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.MeterProfiles.RetiredDevice", b =>
+            modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.DeviceProfiles.RetiredDevice", b =>
                 {
                     b.Property<Guid>("DeviceId")
                         .HasColumnType("uuid")
@@ -374,14 +374,14 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                     b.Navigation("DeviceModelIds");
                 });
 
-            modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.MeterProfiles.MeterProfile", b =>
+            modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.DeviceProfiles.DeviceProfile", b =>
                 {
                     b.HasOne("Sergin.MeterMinder.Connector.Domain.ConnectionProfiles.ConnectionProfile", null)
                         .WithMany()
                         .HasForeignKey("ConnectionProfileId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
-                        .HasConstraintName("fk_meter_profile_connection_profile_connection_profile_id");
+                        .HasConstraintName("fk_device_profile_connection_profile_connection_profile_id");
                 });
 #pragma warning restore 612, 618
         }

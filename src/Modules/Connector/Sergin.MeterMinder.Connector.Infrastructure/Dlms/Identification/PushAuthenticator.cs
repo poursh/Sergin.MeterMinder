@@ -22,7 +22,7 @@ internal static class PushAuthenticator
     private const int SystemTitleLength = 8;
 
     /// <summary>
-    /// The sender's system title, in clear in the general-glo-ciphering header: what a push's meter profile is looked up by,
+    /// The sender's system title, in clear in the general-glo-ciphering header: what a push's device profile is looked up by,
     /// before its keys are known. Nothing about the frame is verified yet.
     /// </summary>
     /// <exception cref="InvalidDataException">The frame is not a general-glo-ciphering APDU with an 8-byte system title.</exception>

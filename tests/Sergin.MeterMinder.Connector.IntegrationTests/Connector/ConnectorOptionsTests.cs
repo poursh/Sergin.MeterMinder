@@ -17,7 +17,7 @@ public class ConnectorOptionsTests
     {
         HostApplicationBuilder builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(settings);
-        builder.Services.AddSingleton<IMeterDirectory>(new InMemoryMeterDirectory());
+        builder.Services.AddSingleton<IDeviceDirectory>(new InMemoryDeviceDirectory());
         builder.AddConnectorListener();
         return builder.Build();
     }

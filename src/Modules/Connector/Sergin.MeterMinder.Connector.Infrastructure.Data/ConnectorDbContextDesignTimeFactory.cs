@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore.Migrations;
-using Sergin.MeterMinder.Connector.Infrastructure.Data.MeterProfiles;
+using Sergin.MeterMinder.Connector.Infrastructure.Data.DeviceProfiles;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.Data;
 
@@ -26,6 +26,6 @@ internal sealed class ConnectorDbContextDesignTimeFactory() : IDesignTimeDbConte
             .UseSnakeCaseNamingConvention();
 
         // Design time only builds the model, which needs a protector for the key columns' converter but never protects anything.
-        return new ConnectorDbContext(optionBuilder.Options, new MeterKeyProtector(new EphemeralDataProtectionProvider()));
+        return new ConnectorDbContext(optionBuilder.Options, new DeviceKeyProtector(new EphemeralDataProtectionProvider()));
     }
 }

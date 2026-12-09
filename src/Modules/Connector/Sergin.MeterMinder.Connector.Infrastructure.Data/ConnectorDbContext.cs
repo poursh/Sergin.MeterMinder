@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Application.Configurations;
-using Sergin.MeterMinder.Connector.Infrastructure.Data.MeterProfiles;
+using Sergin.MeterMinder.Connector.Infrastructure.Data.DeviceProfiles;
 using Sergin.SharedKernel.Application.Aggregates;
 using Sergin.SharedKernel.Infrastructure.Data.EFCore;
 using Sergin.SharedKernel.Infrastructure.Data.EFCore.Outbox;
@@ -16,9 +16,9 @@ public interface IConnectorDbContext : IDbContext;
 /// The Connector module's context, schema <c>cn</c>. Opts into the outbox (<see cref="IOutboxDbContext"/>): the Connector
 /// consumes DeviceManagement's device events and publishes meter readings, both through its own inbox and outbox tables.
 /// It also holds the host's Data Protection key ring (<see cref="IDataProtectionKeyContext"/>, <c>cn.data_protection_keys</c>),
-/// which <see cref="MeterKeyProtector"/> protects the meter keys with.
+/// which <see cref="DeviceKeyProtector"/> protects the device keys with.
 /// </summary>
-internal sealed class ConnectorDbContext(DbContextOptions<ConnectorDbContext> options, MeterKeyProtector keyProtector)
+internal sealed class ConnectorDbContext(DbContextOptions<ConnectorDbContext> options, DeviceKeyProtector keyProtector)
     : SerginDbContext(options), IConnectorDbContext, IConnectorUnitOfWork, IOutboxDbContext, IDataProtectionKeyContext
 {
     public const string Schema = "cn";
@@ -30,9 +30,9 @@ internal sealed class ConnectorDbContext(DbContextOptions<ConnectorDbContext> op
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     /// <summary>The model's key converter holds it, so it is part of the model's cache key (<see cref="ConnectorModelCacheKeyFactory"/>).</summary>
-    internal MeterKeyProtector KeyProtector => keyProtector;
+    internal DeviceKeyProtector KeyProtector => keyProtector;
 
-    public async Task<bool> TrySaveMeterProfilesAsync(CancellationToken cancellationToken = default)
+    public async Task<bool> TrySaveDeviceProfilesAsync(CancellationToken cancellationToken = default)
     {
         try
         {
@@ -41,7 +41,7 @@ internal sealed class ConnectorDbContext(DbContextOptions<ConnectorDbContext> op
         }
         catch (DbUpdateException exception) when (
             exception.InnerException is Npgsql.PostgresException { SqlState: "23505", ConstraintName: { } constraint }
-            && constraint.StartsWith(MeterProfileEntityTypeConfiguration.IndexPrefix, StringComparison.Ordinal))
+            && constraint.StartsWith(DeviceProfileEntityTypeConfiguration.IndexPrefix, StringComparison.Ordinal))
         {
             ChangeTracker.Clear();
             return false;
@@ -65,7 +65,7 @@ internal sealed class ConnectorDbContext(DbContextOptions<ConnectorDbContext> op
         modelBuilder.HasDefaultSchema(Schema);
 
         modelBuilder.ApplyConfigurationsFromAssembly(GetType().Assembly);
-        modelBuilder.ApplyConfiguration(new MeterProfileEntityTypeConfiguration(keyProtector));
+        modelBuilder.ApplyConfiguration(new DeviceProfileEntityTypeConfiguration(keyProtector));
         modelBuilder.ApplyOutbox();
 
         modelBuilder.Entity<DataProtectionKey>().ToTable("data_protection_keys");

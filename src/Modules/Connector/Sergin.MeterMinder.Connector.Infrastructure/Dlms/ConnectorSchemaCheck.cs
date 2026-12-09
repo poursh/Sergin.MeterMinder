@@ -70,7 +70,7 @@ internal sealed class ConnectorSchemaCheck(IServiceScopeFactory scopes, IOptions
         using IServiceScope scope = scopes.CreateScope();
         using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
         await using DbCommand command = connection.CreateCommand();
-        command.CommandText = "SELECT to_regclass('cn.meter_profile') IS NOT NULL;";
+        command.CommandText = "SELECT to_regclass('cn.device_profile') IS NOT NULL;";
 
         return await command.ExecuteScalarAsync(cancellationToken) is true;
     }

@@ -3,12 +3,12 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Options;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
-using Sergin.MeterMinder.Connector.Domain.MeterProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
 /// <summary>
-/// The Development seed, bound from <c>Sergin:Connector:DevSeed</c>: Ready meter profiles named <see cref="NamePrefix"/> plus
+/// The Development seed, bound from <c>Sergin:Connector:DevSeed</c>: Ready device profiles named <see cref="NamePrefix"/> plus
 /// the serials <see cref="FirstSerial"/> to <see cref="FirstSerial"/> + <see cref="Count"/> - 1, so a simulator with the same
 /// settings is identified without anyone entering keys. Off (<see cref="Count"/> 0) by default, and never run outside Development.
 /// </summary>
@@ -89,9 +89,9 @@ internal sealed class ConnectorDevSeedOptionsValidator : IValidateOptions<Connec
 
     private static void AddKeyFailure(List<string> failures, string key, string? value)
     {
-        if (value is not { Length: MeterKey.Length * 2 } || !value.All(char.IsAsciiHexDigit))
+        if (value is not { Length: DeviceKey.Length * 2 } || !value.All(char.IsAsciiHexDigit))
         {
-            failures.Add($"{ConnectorDevSeedOptions.SectionName}:{key} must be {MeterKey.Length * 2} hex characters.");
+            failures.Add($"{ConnectorDevSeedOptions.SectionName}:{key} must be {DeviceKey.Length * 2} hex characters.");
         }
     }
 }
