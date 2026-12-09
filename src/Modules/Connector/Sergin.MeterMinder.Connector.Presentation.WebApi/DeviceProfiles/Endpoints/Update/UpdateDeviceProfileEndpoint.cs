@@ -9,11 +9,11 @@ internal class UpdateDeviceProfileEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder routeBuilder)
     {
-        routeBuilder.MapPut("/meter-profiles/{meterProfileId:guid}", async (
-            [FromRoute] Guid meterProfileId, [FromBody] UpdateDeviceProfileModel profile, ISender sender) =>
+        routeBuilder.MapPut("/device-profiles/{deviceProfileId:guid}", async (
+            [FromRoute] Guid deviceProfileId, [FromBody] UpdateDeviceProfileModel profile, ISender sender) =>
         {
             ErrorOr<UpdateDeviceProfileCommandResponse> res = await sender.Send(new UpdateDeviceProfileCommand(
-                new DeviceProfileId(meterProfileId),
+                new DeviceProfileId(deviceProfileId),
                 string.IsNullOrWhiteSpace(profile.LogicalDeviceName) ? null : new LogicalDeviceName(profile.LogicalDeviceName),
                 new ConnectionProfileId(profile.ConnectionProfileId)));
 

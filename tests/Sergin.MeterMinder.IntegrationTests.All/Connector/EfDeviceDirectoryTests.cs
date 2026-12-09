@@ -23,9 +23,9 @@ using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 
 /// <summary>
-/// The listener's view of the meter profiles in <c>cn</c>: a Ready profile by its system title with its keys in clear and its
+/// The listener's view of the device profiles in <c>cn</c>: a Ready profile by its system title with its keys in clear and its
 /// settings; nothing for a Pending or retired profile or one whose keys cannot be unprotected; a push counter accepted only
-/// above the highest one, by one atomic update; and a read recorded as a <c>cn.meter.read.v1</c> outbox row.
+/// above the highest one, by one atomic update; and a read recorded as a <c>cn.device.read.v1</c> outbox row.
 /// </summary>
 [Collection(nameof(IntegrationTestCollection))]
 public sealed class EfDeviceDirectoryTests(SerginWebApiFactory<Program> factory)
@@ -139,7 +139,7 @@ public sealed class EfDeviceDirectoryTests(SerginWebApiFactory<Program> factory)
         using IServiceScope scope = factory.Services.CreateScope();
         IConnectorDbContext context = scope.ServiceProvider.GetRequiredService<IConnectorDbContext>();
         List<OutboxMessage> rows = await context.Set<OutboxMessage>().AsNoTracking()
-            .Where(message => message.Type == "cn.meter.read.v1")
+            .Where(message => message.Type == "cn.device.read.v1")
             .ToListAsync();
         OutboxMessage row = Assert.Single(rows, r => r.Content.Contains(profile.DeviceId.Value.ToString(), StringComparison.OrdinalIgnoreCase));
         Assert.Contains(profile.LogicalDeviceName.Value, row.Content, StringComparison.Ordinal);
@@ -227,7 +227,7 @@ public sealed class EfDeviceDirectoryTests(SerginWebApiFactory<Program> factory)
         using IServiceScope scope = factory.Services.CreateScope();
         using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
         await using DbCommand command = connection.CreateCommand();
-        command.CommandText = "SELECT created_by, modified_by FROM cn.meter_profile WHERE id = @id;";
+        command.CommandText = "SELECT created_by, modified_by FROM cn.device_profile WHERE id = @id;";
         DbParameter idParameter = command.CreateParameter();
         idParameter.ParameterName = "id";
         idParameter.Value = id;
@@ -242,7 +242,7 @@ public sealed class EfDeviceDirectoryTests(SerginWebApiFactory<Program> factory)
         using IServiceScope scope = factory.Services.CreateScope();
         using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
         await using DbCommand command = connection.CreateCommand();
-        command.CommandText = "UPDATE cn.meter_profile SET encryption_key = @value WHERE id = @id;";
+        command.CommandText = "UPDATE cn.device_profile SET encryption_key = @value WHERE id = @id;";
         DbParameter idParameter = command.CreateParameter();
         idParameter.ParameterName = "id";
         idParameter.Value = id;

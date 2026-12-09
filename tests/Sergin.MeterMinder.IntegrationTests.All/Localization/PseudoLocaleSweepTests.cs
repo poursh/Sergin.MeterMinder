@@ -66,8 +66,8 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
         "/",
         "/cn/connection-profiles",
         "/cn/connection-profiles/new",
-        "/cn/meter-profiles",
-        "/cn/meter-profiles/open-missing",
+        "/cn/device-profiles",
+        "/cn/device-profiles/open-missing",
         "/dm/devices",
         "/dm/devices/new",
         "/dm/manufacturers",
@@ -116,8 +116,8 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
                 .. ParameterlessRoutes,
                 $"/cn/connection-profiles/{settings}",
                 $"/cn/connection-profiles/{settings}/edit",
-                $"/cn/meter-profiles/{profile}",
-                $"/cn/meter-profiles/{profile}/edit",
+                $"/cn/device-profiles/{profile}",
+                $"/cn/device-profiles/{profile}/edit",
                 $"/dm/devices/{device}",
                 $"/dm/devices/{device}/edit",
                 $"/dm/manufacturers/{manufacturer.Value}",
@@ -164,7 +164,7 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
         finally
         {
             await DeleteLanguageAsync(dispatcher, language);
-            await ExecuteAsync("DELETE FROM cn.meter_profile WHERE id = @Id;", profile);
+            await ExecuteAsync("DELETE FROM cn.device_profile WHERE id = @Id;", profile);
             await DeleteConnectionProfileAsync(dispatcher, settings);
             await DeleteCatalogRowsAsync(dispatcher, device, manufacturer);
             await ExecuteAsync("DELETE FROM ua.users WHERE id = @Id;", user);
@@ -288,11 +288,11 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
                 .Where(name => name.Length > 0));
         }
 
-        // A meter profile page shows the profiles' names, system titles and settings names: stored data, not texts.
-        if (route.StartsWith("/cn/meter-profiles", StringComparison.Ordinal))
+        // A device profile page shows the profiles' names, system titles and settings names: stored data, not texts.
+        if (route.StartsWith("/cn/device-profiles", StringComparison.Ordinal))
         {
             values.AddRange(await NamesAsync("""
-                SELECT v FROM cn.meter_profile p JOIN cn.connection_profile s ON s.id = p.connection_profile_id,
+                SELECT v FROM cn.device_profile p JOIN cn.connection_profile s ON s.id = p.connection_profile_id,
                     LATERAL (VALUES (p.logical_device_name), (upper(encode(p.system_title, 'hex'))), (s.name), (p.device_id::text)) AS t(v)
                 WHERE p.deleted_at_utc IS NULL AND v IS NOT NULL;
                 """));

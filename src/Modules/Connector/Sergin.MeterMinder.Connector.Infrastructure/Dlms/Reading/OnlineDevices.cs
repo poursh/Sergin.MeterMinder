@@ -7,7 +7,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
 /// <summary>
 /// The meters connected to this Connector, their last first-contact reading and any failure. In memory only;
-/// published as the <c>connector.meters.online</c> gauge and logged when the count changes.
+/// published as the <c>connector.devices.online</c> gauge and logged when the count changes.
 /// </summary>
 public sealed partial class OnlineDevices : IDisposable
 {
@@ -23,7 +23,7 @@ public sealed partial class OnlineDevices : IDisposable
     public OnlineDevices(ILogger<OnlineDevices> logger)
     {
         this.logger = logger;
-        meter.CreateObservableGauge("connector.meters.online", () => OnlineCount, description: "Meters with an open connection to this Connector.");
+        meter.CreateObservableGauge("connector.devices.online", () => OnlineCount, description: "Devices with an open connection to this Connector.");
     }
 
     public int OnlineCount => connections.Values.Count(connection => connection.IsConnected);
@@ -66,6 +66,6 @@ public sealed partial class OnlineDevices : IDisposable
 
     public void Dispose() => meter.Dispose();
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Meters online: {Count}")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Devices online: {Count}")]
     private static partial void LogOnline(ILogger logger, int count);
 }

@@ -8,7 +8,7 @@ namespace Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles
 /// </summary>
 public static class DeviceProfileTexts
 {
-    public static readonly TextCategory Category = TextCategory.Create("Connector", "MeterProfiles");
+    public static readonly TextCategory Category = TextCategory.Create("Connector", "DeviceProfiles");
 
     private static readonly TextCategory errors = Category.Child("Errors");
 
@@ -43,7 +43,7 @@ public static class DeviceProfileTexts
 
     public static readonly FieldText MasterKeyHex = Category.Field("MasterKeyHex", "Master key");
 
-    public static readonly TextDefinition Singular = Category.Text("Singular", "Meter profile");
+    public static readonly TextDefinition Singular = Category.Text("Singular", "Device profile");
 
     public static readonly TextDefinition Pending = statuses.Text("Pending", "Pending");
 

@@ -25,7 +25,7 @@ using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 
 /// <summary>
-/// A meter profile follows its device: DeviceManagement's <c>dm.device.created.v1</c> opens a Pending profile on the
+/// A device profile follows its device: DeviceManagement's <c>dm.device.created.v1</c> opens a Pending profile on the
 /// default connection profile (with the name pre-filled from an FID2 device id), a redelivery opens no second one,
 /// <c>dm.device.deleted.v1</c> retires it, and a settings record a live profile uses cannot be deleted. The events are
 /// delivered by manual passes of the <c>dm</c> relay source; the host's background relay may deliver a row first, which
@@ -214,7 +214,7 @@ public sealed class DeviceProfileLifecycleTests(SerginWebApiFactory<Program> fac
         using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
         await using DbCommand command = connection.CreateCommand();
         command.CommandText =
-            "SELECT count(*) FILTER (WHERE deleted_at_utc IS NULL)::int, count(*)::int FROM cn.meter_profile WHERE device_id = @id;";
+            "SELECT count(*) FILTER (WHERE deleted_at_utc IS NULL)::int, count(*)::int FROM cn.device_profile WHERE device_id = @id;";
         DbParameter parameter = command.CreateParameter();
         parameter.ParameterName = "id";
         parameter.Value = deviceId;

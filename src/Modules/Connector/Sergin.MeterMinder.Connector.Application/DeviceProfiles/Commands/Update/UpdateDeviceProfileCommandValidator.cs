@@ -7,7 +7,7 @@ using Sergin.SharedKernel.Application.Validations;
 
 namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Update;
 
-// The name is FID2 and free among the other live profiles (advisory: ix_meter_profile_logical_device_name is the
+// The name is FID2 and free among the other live profiles (advisory: ix_device_profile_logical_device_name is the
 // guarantee); the settings record must exist. Not-found of the profile is the handler's.
 internal sealed class UpdateDeviceProfileCommandValidator : AbstractValidator<UpdateDeviceProfileCommand>
 {

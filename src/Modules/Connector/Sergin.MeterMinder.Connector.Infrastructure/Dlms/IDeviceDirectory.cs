@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
 /// <summary>
-/// What the listener knows of the meter profiles: the Ready profile a push's system title names, the push counter it
+/// What the listener knows of the device profiles: the Ready profile a push's system title names, the push counter it
 /// accepts, and where a read is recorded. Registered as a singleton; every call stands alone.
 /// </summary>
 public interface IDeviceDirectory
@@ -17,7 +17,7 @@ public interface IDeviceDirectory
     /// <summary>Stores <paramref name="counter"/> as the profile's highest push counter if it is above it; false for a replay.</summary>
     Task<bool> TryAcceptPushCounterAsync(Guid profileId, uint counter, CancellationToken cancellationToken);
 
-    /// <summary>Records the read on the profile, which publishes <c>cn.meter.read.v1</c>.</summary>
+    /// <summary>Records the read on the profile, which publishes <c>cn.device.read.v1</c>.</summary>
     Task RecordReadAsync(Guid profileId, DeviceReading reading, CancellationToken cancellationToken);
 }
 

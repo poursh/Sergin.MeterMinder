@@ -3,16 +3,16 @@ using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles;
 
 /// <summary>
-/// The texts only the meter profile pages show. The fields, the name, the statuses and the error texts are in
+/// The texts only the device profile pages show. The fields, the name, the statuses and the error texts are in
 /// <see cref="DeviceProfileTexts"/>, whose category these build on.
 /// </summary>
 public static class DeviceProfileUiTexts
 {
     private static readonly TextCategory category = DeviceProfileTexts.Category;
 
-    public static readonly TextDefinition Title = category.Text("Title", "Meter profiles");
+    public static readonly TextDefinition Title = category.Text("Title", "Device profiles");
 
-    public static readonly TextDefinition EditTitle = category.Text("EditTitle", "Edit meter profile");
+    public static readonly TextDefinition EditTitle = category.Text("EditTitle", "Edit device profile");
 
     public static readonly TextDefinition SearchPlaceholder = category.Text("SearchPlaceholder", "Search name or system title…");
 
@@ -38,8 +38,8 @@ public static class DeviceProfileUiTexts
 
     public static readonly TextDefinition OpenMissingExplained = category.Text(
         "OpenMissingExplained",
-        "Opens a Pending profile for every device in the current scope that has none: devices created before meter profiles "
+        "Opens a Pending profile for every device in the current scope that has none: devices created before device profiles "
         + "existed, or whose profile could not open for lack of a connection profile. Retired devices are left alone.");
 
-    public static readonly TextDefinition OpenMissingDone = category.Text("OpenMissingDone", "Opened {Count} meter profiles.");
+    public static readonly TextDefinition OpenMissingDone = category.Text("OpenMissingDone", "Opened {Count} device profiles.");
 }

@@ -85,6 +85,6 @@ internal sealed partial class ConnectorDevSeeder(
     private static partial void LogSettingsCreated(ILogger logger, string name);
 
     [LoggerMessage(Level = LogLevel.Information,
-        Message = "Development seed: added {Added} of {Count} Ready meter profiles, {First} to {Last}; the rest already existed.")]
+        Message = "Development seed: added {Added} of {Count} Ready device profiles, {First} to {Last}; the rest already existed.")]
     private static partial void LogSeeded(ILogger logger, int added, int count, string first, string last);
 }

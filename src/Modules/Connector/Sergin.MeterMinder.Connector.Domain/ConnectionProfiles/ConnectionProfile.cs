@@ -3,7 +3,7 @@ using Sergin.SharedKernel.Domain;
 namespace Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 
 /// <summary>
-/// A named set of DLMS connection settings that many meter profiles share. At most one live record is the default, the one
+/// A named set of DLMS connection settings that many device profiles share. At most one live record is the default, the one
 /// a profile takes when nothing names another: making a record the default raises <see cref="ConnectionProfileMadeDefault"/>,
 /// whose handler clears the previous default in the same save; <c>ex_connection_profile_one_default</c> is the guarantee.
 /// </summary>

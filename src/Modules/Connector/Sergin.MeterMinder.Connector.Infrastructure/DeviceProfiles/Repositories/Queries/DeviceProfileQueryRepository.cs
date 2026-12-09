@@ -57,7 +57,7 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
                    p.encryption_key IS NOT NULL AS encryptionKeySet, p.authentication_key IS NOT NULL AS authenticationKeySet,
                    p.master_key IS NOT NULL AS masterKeySet, p.highest_push_counter AS highestPushCounter,
                    p.last_read_at_utc AS lastReadAtUtc, p.row_version AS rowVersion
-            FROM cn.meter_profile p
+            FROM cn.device_profile p
             JOIN cn.connection_profile s ON s.id = p.connection_profile_id
             WHERE p.id = @Id AND p.deleted_at_utc IS NULL;
             """;
@@ -82,12 +82,12 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
         string queries =
             $"""
             SELECT count(*)
-            FROM cn.meter_profile p
+            FROM cn.device_profile p
             JOIN cn.connection_profile s ON s.id = p.connection_profile_id
             WHERE p.deleted_at_utc IS NULL{criteria.Where};
 
             SELECT {Columns}
-            FROM cn.meter_profile p
+            FROM cn.device_profile p
             JOIN cn.connection_profile s ON s.id = p.connection_profile_id
             WHERE p.deleted_at_utc IS NULL{criteria.Where}
             {criteria.OrderBy}
@@ -112,7 +112,7 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
         const string query =
             $$"""
             SELECT {{AuditColumns.SelectSql}}, {{ScopeColumns.UnscopedSelectSql}}
-            FROM cn.meter_profile
+            FROM cn.device_profile
             WHERE id = @Id AND deleted_at_utc IS NULL;
             """;
 

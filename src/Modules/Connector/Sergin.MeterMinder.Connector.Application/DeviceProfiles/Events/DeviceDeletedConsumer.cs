@@ -4,7 +4,7 @@ using Sergin.SharedKernel.Application.Events.Integration;
 namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Events;
 
 /// <summary>
-/// Retires the meter profile of a device DeviceManagement deleted: <c>Remove</c> is a soft delete, which frees the device
+/// Retires the device profile of a device DeviceManagement deleted: <c>Remove</c> is a soft delete, which frees the device
 /// id, name and system title for a profile opened later. Either way the device gets a <see cref="RetiredDevice"/> tombstone,
 /// so a create that this delete overtook opens nothing when it arrives (<see cref="DeviceCreatedConsumer"/>).
 /// </summary>

@@ -5,7 +5,7 @@ namespace Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Comm
 
 /// <summary>
 /// Replaces a meter's keys, each 32 hex digits (16 bytes); a key left null or blank keeps the stored one. Requires
-/// <c>permission.cn.meters.keys</c>, and the version the page holds.
+/// <c>permission.cn.devices.keys</c>, and the version the page holds.
 /// </summary>
 /// <remarks>
 /// Typed as a transition, not an update: a generated view takes exactly one <c>IUpdateCommand</c> per root, which is

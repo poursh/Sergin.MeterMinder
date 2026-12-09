@@ -5,7 +5,7 @@ namespace Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 
 public interface IDeviceProfileRepository : IRepository<DeviceProfile, DeviceProfileId>, IUniqueKeyRepository<LogicalDeviceName>
 {
-    /// <summary>The live profile of a device, if one is open; <c>ix_meter_profile_device_id</c> allows at most one.</summary>
+    /// <summary>The live profile of a device, if one is open; <c>ix_device_profile_device_id</c> allows at most one.</summary>
     Task<DeviceProfile?> GetByDeviceAsync(DeviceReference deviceId, CancellationToken cancellationToken = default);
 
     /// <summary>Whether a live profile uses the settings record: one that does cannot be deleted.</summary>

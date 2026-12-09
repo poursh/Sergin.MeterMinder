@@ -8,7 +8,7 @@ internal class OpenMissingDeviceProfilesEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder routeBuilder)
     {
-        routeBuilder.MapPost("/meter-profiles/open-missing", async (ISender sender) =>
+        routeBuilder.MapPost("/device-profiles/open-missing", async (ISender sender) =>
         {
             ErrorOr<OpenMissingDeviceProfilesCommandResponse> res = await sender.Send(new OpenMissingDeviceProfilesCommand());
 

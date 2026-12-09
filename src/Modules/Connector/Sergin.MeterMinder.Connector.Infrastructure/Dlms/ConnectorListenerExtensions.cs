@@ -15,7 +15,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 public static class ConnectorListenerExtensions
 {
     /// <summary>
-    /// The listener meters dial into, with push identification against the meter profiles in <c>cn</c>. Configured from
+    /// The listener meters dial into, with push identification against the device profiles in <c>cn</c>. Configured from
     /// <c>Sergin:Connector</c>. The profiles are read through <see cref="IDeviceDirectory"/>; one registered before this call
     /// (an in-memory one in a test) is kept, otherwise the module's database is.
     /// </summary>

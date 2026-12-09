@@ -31,7 +31,7 @@ using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 
 /// <summary>
-/// The meter profile's own slices through <see cref="ISerginDispatcher"/>: Set keys needs its own permission, keeps a key
+/// The device profile's own slices through <see cref="ISerginDispatcher"/>: Set keys needs its own permission, keeps a key
 /// left blank and refuses one that is not 32 hex digits; a name another live profile holds is refused; the detail response
 /// carries no key; a device of a model with a model default opens on that model's settings; and Open missing profiles opens
 /// one Pending profile per device that has none, once.
@@ -83,7 +83,7 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
     {
         Guid profile = await OpenProfileAsync();
         await SetKeysAsync(profile, KeyA, KeyB, KeyC);
-        await ExecuteAsync("UPDATE cn.meter_profile SET highest_push_counter = 42 WHERE id = @id;", ("id", profile));
+        await ExecuteAsync("UPDATE cn.device_profile SET highest_push_counter = 42 WHERE id = @id;", ("id", profile));
         Assert.Equal(42u, (await LoadAsync(profile)).HighestPushCounter);
 
         await SetKeysAsync(profile, null, KeyD, null);
@@ -96,7 +96,7 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
     {
         Guid profile = await OpenProfileAsync();
         await SetKeysAsync(profile, KeyA, KeyB, KeyC);
-        await ExecuteAsync("UPDATE cn.meter_profile SET highest_push_counter = 42 WHERE id = @id;", ("id", profile));
+        await ExecuteAsync("UPDATE cn.device_profile SET highest_push_counter = 42 WHERE id = @id;", ("id", profile));
 
         await SetKeysAsync(profile, string.Empty, null, KeyD);
         await SetKeysAsync(profile, KeyA, KeyB, null);
@@ -435,7 +435,7 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
         await using DbCommand command = connection.CreateCommand();
         command.CommandText =
-            "SELECT count(*) FILTER (WHERE deleted_at_utc IS NULL)::int, count(*)::int FROM cn.meter_profile WHERE device_id = @id;";
+            "SELECT count(*) FILTER (WHERE deleted_at_utc IS NULL)::int, count(*)::int FROM cn.device_profile WHERE device_id = @id;";
         DbParameter parameter = command.CreateParameter();
         parameter.ParameterName = "id";
         parameter.Value = deviceId;

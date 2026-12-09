@@ -5,7 +5,7 @@ using Sergin.SharedKernel.Presentation.Blazor.Aggregates;
 
 namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Components;
 
-/// <summary>The status field of the meter profile detail and list: Pending or Ready, as a declared text.</summary>
+/// <summary>The status field of the device profile detail and list: Pending or Ready, as a declared text.</summary>
 public sealed partial class DeviceProfileStatusValue
 {
     [Parameter]

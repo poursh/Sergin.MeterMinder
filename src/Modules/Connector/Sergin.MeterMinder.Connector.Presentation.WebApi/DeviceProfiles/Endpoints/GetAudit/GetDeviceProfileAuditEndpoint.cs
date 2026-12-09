@@ -10,9 +10,9 @@ internal class GetDeviceProfileAuditEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder routeBuilder)
     {
-        routeBuilder.MapGet("/meter-profiles/{meterProfileId:guid}/audit", async ([FromRoute] Guid meterProfileId, ISender sender) =>
+        routeBuilder.MapGet("/device-profiles/{deviceProfileId:guid}/audit", async ([FromRoute] Guid deviceProfileId, ISender sender) =>
         {
-            ErrorOr<AuditInfo> res = await sender.Send(new GetDeviceProfileAuditQueryCommand(new DeviceProfileId(meterProfileId)));
+            ErrorOr<AuditInfo> res = await sender.Send(new GetDeviceProfileAuditQueryCommand(new DeviceProfileId(deviceProfileId)));
 
             return res.ToApiResult();
         });

@@ -9,11 +9,11 @@ internal class SetDeviceKeysEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder routeBuilder)
     {
-        routeBuilder.MapPut("/meter-profiles/{meterProfileId:guid}/keys", async (
-            [FromRoute] Guid meterProfileId, [FromBody] SetDeviceKeysModel keys, ISender sender) =>
+        routeBuilder.MapPut("/device-profiles/{deviceProfileId:guid}/keys", async (
+            [FromRoute] Guid deviceProfileId, [FromBody] SetDeviceKeysModel keys, ISender sender) =>
         {
             ErrorOr<SetDeviceKeysCommandResponse> res = await sender.Send(new SetDeviceKeysCommand(
-                new DeviceProfileId(meterProfileId), keys.EncryptionKeyHex, keys.AuthenticationKeyHex, keys.MasterKeyHex));
+                new DeviceProfileId(deviceProfileId), keys.EncryptionKeyHex, keys.AuthenticationKeyHex, keys.MasterKeyHex));
 
             return res.ToApiResult();
         });

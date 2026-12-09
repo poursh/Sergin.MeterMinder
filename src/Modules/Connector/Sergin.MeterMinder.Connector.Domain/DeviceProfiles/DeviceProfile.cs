@@ -98,7 +98,7 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
         ArgumentNullException.ThrowIfNull(values);
 
         LogicalDeviceName name = LogicalDeviceName
-            ?? throw new InvalidOperationException("A meter profile with no logical device name cannot record a read.");
+            ?? throw new InvalidOperationException("A device profile with no logical device name cannot record a read.");
 
         LastReadAtUtc = readAtUtc;
         Raise(new DeviceReadDomainEvent(Guid.CreateVersion7(), readAtUtc, Id, DeviceId, name, values));
@@ -108,7 +108,7 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
 /// <summary>What one read of a meter returned: its clock, its serial number (device ID 1) and active energy import.</summary>
 public sealed record DeviceReadValues(DateTimeOffset MeterClock, string SerialNumber, long ActiveEnergyImportWh) : IValueObject;
 
-/// <summary>A meter was read; translated to <c>cn.meter.read.v1</c> in the save that records it.</summary>
+/// <summary>A meter was read; translated to <c>cn.device.read.v1</c> in the save that records it.</summary>
 public sealed record DeviceReadDomainEvent(
     Guid Id,
     DateTime OccurredOnUtc,
@@ -224,7 +224,7 @@ public sealed record DeviceKey : IValueObject<byte[]>
 
         if (value.Length != Length)
         {
-            throw new ArgumentException($"A meter key is {Length} bytes.", nameof(value));
+            throw new ArgumentException($"A device key is {Length} bytes.", nameof(value));
         }
 
         Value = [.. value];

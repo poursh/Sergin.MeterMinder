@@ -7,9 +7,9 @@ using Sergin.SharedKernel.Presentation.Blazor.Aggregates;
 namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Components;
 
 /// <summary>
-/// The keys section of the generated meter profile detail (its entities slot): Set keys opens <see cref="SetKeysDialog"/>
+/// The keys section of the generated device profile detail (its entities slot): Set keys opens <see cref="SetKeysDialog"/>
 /// with the version the view holds, and the view reads the profile again once the keys are saved. The action is hidden from
-/// a user without <c>permission.cn.meters.keys</c> (profiles are global, so on any scope).
+/// a user without <c>permission.cn.devices.keys</c> (profiles are global, so on any scope).
 /// </summary>
 public sealed partial class DeviceProfileKeysSlot
 {

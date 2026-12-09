@@ -11,7 +11,7 @@ using Sergin.SharedKernel.Presentation.Blazor.Aggregates.Model;
 namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles;
 
 /// <summary>
-/// The meter profiles' generated views. A profile is opened by its device, never created by hand, so the create route is
+/// The device profiles' generated views. A profile is opened by its device, never created by hand, so the create route is
 /// the Open missing profiles page (a hand-written page sending <see cref="OpenMissingDeviceProfilesCommand"/>, the root's
 /// one creation command). The keys show as Set or Not set; Set keys is hidden from the generated actions and sent by the
 /// detail's keys section, whose dialog draws the three write-only fields.
@@ -22,10 +22,10 @@ internal sealed class DeviceProfileViewConfiguration : IAggregateViewConfigurati
     {
         view.Title(DeviceProfileUiTexts.Title)
             .Routes(
-                "/cn/meter-profiles",
-                id => $"/cn/meter-profiles/{id}",
-                "/cn/meter-profiles/open-missing",
-                id => $"/cn/meter-profiles/{id}/edit");
+                "/cn/device-profiles",
+                id => $"/cn/device-profiles/{id}",
+                "/cn/device-profiles/open-missing",
+                id => $"/cn/device-profiles/{id}/edit");
 
         view.Command<OpenMissingDeviceProfilesCommand>().Label(DeviceProfileUiTexts.OpenMissing).Icon(MudBlazor.Icons.Material.Filled.PlaylistAdd);
         view.Command<SetDeviceKeysCommand>().Hidden();

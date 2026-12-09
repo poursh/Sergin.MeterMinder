@@ -16,7 +16,7 @@ public interface IConnectorDbContext : IDbContext;
 /// The Connector module's context, schema <c>cn</c>. Opts into the outbox (<see cref="IOutboxDbContext"/>): the Connector
 /// consumes DeviceManagement's device events and publishes meter readings, both through its own inbox and outbox tables.
 /// It also holds the host's Data Protection key ring (<see cref="IDataProtectionKeyContext"/>, <c>cn.data_protection_keys</c>),
-/// which <see cref="DeviceKeyProtector"/> protects the meter keys with.
+/// which <see cref="DeviceKeyProtector"/> protects the device keys with.
 /// </summary>
 internal sealed class ConnectorDbContext(DbContextOptions<ConnectorDbContext> options, DeviceKeyProtector keyProtector)
     : SerginDbContext(options), IConnectorDbContext, IConnectorUnitOfWork, IOutboxDbContext, IDataProtectionKeyContext

@@ -117,9 +117,9 @@ internal sealed partial class EfDeviceDirectory(
     }
 
     [LoggerMessage(EventName = "connector.keys.unreadable", Level = LogLevel.Error,
-        Message = "connector.keys.unreadable: the keys of meter profile {ProfileId} cannot be unprotected with this host's key ring; the meter is refused.")]
+        Message = "connector.keys.unreadable: the keys of device profile {ProfileId} cannot be unprotected with this host's key ring; the device is refused.")]
     private static partial void LogKeysUnreadable(ILogger logger, Guid profileId);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Meter profile {ProfileId} was retired before its read was recorded; the read is not published.")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Device profile {ProfileId} was retired before its read was recorded; the read is not published.")]
     private static partial void LogRetiredBeforeRecord(ILogger logger, Guid profileId);
 }

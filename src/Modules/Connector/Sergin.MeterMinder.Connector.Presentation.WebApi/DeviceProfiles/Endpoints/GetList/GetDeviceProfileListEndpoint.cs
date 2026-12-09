@@ -11,7 +11,7 @@ internal class GetDeviceProfileListEndpoint : IEndpoint
     public void MapEndpoint(IEndpointRouteBuilder routeBuilder)
     {
         routeBuilder
-            .MapGet("/meter-profiles", async ([AsParameters] ListQueryRequestModel request, ISender sender) =>
+            .MapGet("/device-profiles", async ([AsParameters] ListQueryRequestModel request, ISender sender) =>
             {
                 ErrorOr<ListQueryResponse<GetDeviceProfileListItem>> res = await sender.Send(
                     new GetDeviceProfileListQueryCommand(request.ToPaggination(), request.Term, request.Filtering, request.Sorting));

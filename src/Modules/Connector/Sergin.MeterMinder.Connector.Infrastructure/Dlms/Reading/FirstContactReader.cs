@@ -16,7 +16,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
 /// <summary>
 /// Reads a meter once it is identified: one HLS-GMAC association, the clock, device ID 1 and active energy import,
-/// then release, and records the read on the meter's profile, which publishes <c>cn.meter.read.v1</c>. The connection
+/// then release, and records the read on the meter's profile, which publishes <c>cn.device.read.v1</c>. The connection
 /// stays open either way.
 /// </summary>
 internal sealed partial class FirstContactReader(

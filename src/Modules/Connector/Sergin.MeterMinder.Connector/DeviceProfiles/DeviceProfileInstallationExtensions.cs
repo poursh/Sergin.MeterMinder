@@ -26,7 +26,7 @@ internal static class DeviceProfileInstallationExtensions
 
     internal static IServiceCollection AddDeviceProfileDependencies(this IServiceCollection services)
     {
-        // The host's one key ring, kept in cn.data_protection_keys: the meter keys and anything else the host protects
+        // The host's one key ring, kept in cn.data_protection_keys: the device keys and anything else the host protects
         // (its cookies, its antiforgery tokens) share it.
         services.AddDataProtection()
             .SetApplicationName(DataProtectionApplicationName)

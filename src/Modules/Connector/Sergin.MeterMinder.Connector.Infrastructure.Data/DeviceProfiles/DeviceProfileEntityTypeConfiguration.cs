@@ -14,12 +14,12 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.DeviceProfiles;
 /// </summary>
 internal sealed class DeviceProfileEntityTypeConfiguration(DeviceKeyProtector keyProtector) : IEntityTypeConfiguration<DeviceProfile>
 {
-    /// <summary>The name every unique index on <c>cn.meter_profile</c> starts with, which <c>TrySaveDeviceProfilesAsync</c> matches.</summary>
-    internal const string IndexPrefix = "ix_meter_profile_";
+    /// <summary>The name every unique index on <c>cn.device_profile</c> starts with, which <c>TrySaveDeviceProfilesAsync</c> matches.</summary>
+    internal const string IndexPrefix = "ix_device_profile_";
 
     public void Configure(EntityTypeBuilder<DeviceProfile> builder)
     {
-        builder.ToTable("meter_profile");
+        builder.ToTable("device_profile");
 
         builder.HasKey(p => p.Id);
 

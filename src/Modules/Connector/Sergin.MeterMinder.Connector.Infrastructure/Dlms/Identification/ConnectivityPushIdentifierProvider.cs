@@ -51,7 +51,7 @@ internal sealed partial class ConnectivityPushIdentifierProvider(
                     {
                         string title = Convert.ToHexString(systemTitle);
                         LogUnknownTitle(logger, title);
-                        return Result.Error<string>($"No Ready meter profile has system title {title}: refused.");
+                        return Result.Error<string>($"No Ready device profile has system title {title}: refused.");
                     }
 
                     Push push = ReadPush(frame, endpoint);
@@ -120,6 +120,6 @@ internal sealed partial class ConnectivityPushIdentifierProvider(
     private static partial void LogInstallationPush(ILogger logger, string logicalDeviceName);
 
     [LoggerMessage(EventName = "connector.identification.unknown-title", Level = LogLevel.Warning,
-        Message = "connector.identification.unknown-title: no Ready meter profile has system title {SystemTitle}; the connection is refused.")]
+        Message = "connector.identification.unknown-title: no Ready device profile has system title {SystemTitle}; the connection is refused.")]
     private static partial void LogUnknownTitle(ILogger logger, string systemTitle);
 }

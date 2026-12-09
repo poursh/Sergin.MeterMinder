@@ -13,7 +13,7 @@ using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 
 /// <summary>
-/// A meter profile's keys are stored protected by Data Protection (purpose <c>Sergin.Connector.MeterKeys</c>, key ring in
+/// A device profile's keys are stored protected by Data Protection (purpose <c>Sergin.Connector.MeterKeys</c>, key ring in
 /// <c>cn.data_protection_keys</c>) and read back in clear through EF; a profile is Ready only with a name and all three keys;
 /// and a key never prints.
 /// </summary>
@@ -40,7 +40,7 @@ public sealed class DeviceKeyProtectionTests(SerginWebApiFactory<Program> factor
         using IServiceScope scope = factory.Services.CreateScope();
         using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
         await using DbCommand command = connection.CreateCommand();
-        command.CommandText = "SELECT encryption_key FROM cn.meter_profile WHERE id = @id;";
+        command.CommandText = "SELECT encryption_key FROM cn.device_profile WHERE id = @id;";
         DbParameter parameter = command.CreateParameter();
         parameter.ParameterName = "id";
         parameter.Value = id.Value;

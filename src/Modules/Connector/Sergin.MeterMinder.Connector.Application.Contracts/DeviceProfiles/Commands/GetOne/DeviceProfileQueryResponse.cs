@@ -1,7 +1,7 @@
 namespace Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
 
 /// <summary>
-/// One meter profile as its pages show it. It carries whether each key is set, never a key: the query reads
+/// One device profile as its pages show it. It carries whether each key is set, never a key: the query reads
 /// <c>encryption_key IS NOT NULL</c> and never selects the key columns.
 /// </summary>
 /// <param name="Status">Pending or Ready (<c>DeviceProfileStatus</c>'s names).</param>

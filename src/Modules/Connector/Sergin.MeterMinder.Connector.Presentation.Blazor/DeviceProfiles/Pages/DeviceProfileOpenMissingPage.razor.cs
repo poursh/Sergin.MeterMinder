@@ -14,7 +14,7 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Pages;
 /// </summary>
 public sealed partial class DeviceProfileOpenMissingPage
 {
-    private const string ListRoute = "/cn/meter-profiles";
+    private const string ListRoute = "/cn/device-profiles";
 
     private bool running;
 

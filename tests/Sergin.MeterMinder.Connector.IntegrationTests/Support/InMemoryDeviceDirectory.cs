@@ -4,7 +4,7 @@ using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 namespace Sergin.MeterMinder.Connector.IntegrationTests.Support;
 
 /// <summary>
-/// The meter profiles a loopback test's listener reads, in memory, so these tests need no database. It outlives a Connector
+/// The device profiles a loopback test's listener reads, in memory, so these tests need no database. It outlives a Connector
 /// restart when the test keeps the instance, as the <c>cn</c> tables do.
 /// </summary>
 internal sealed class InMemoryDeviceDirectory : IDeviceDirectory

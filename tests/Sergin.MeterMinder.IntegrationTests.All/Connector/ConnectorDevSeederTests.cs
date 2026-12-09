@@ -89,7 +89,7 @@ public sealed class ConnectorDevSeederTests(SerginWebApiFactory<Program> factory
         command.CommandText = """
             SELECT count(*) FILTER (WHERE device_id = substr(encode(sha256(convert_to(logical_device_name, 'UTF8')), 'hex'), 1, 32)::uuid),
                    count(*)
-            FROM cn.meter_profile
+            FROM cn.device_profile
             WHERE deleted_at_utc IS NULL AND starts_with(logical_device_name, @prefix);
             """;
         DbParameter parameter = command.CreateParameter();
@@ -134,7 +134,7 @@ public sealed class ConnectorDevSeederTests(SerginWebApiFactory<Program> factory
         using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
         await using DbCommand command = connection.CreateCommand();
         command.CommandText = """
-            SELECT id, logical_device_name FROM cn.meter_profile
+            SELECT id, logical_device_name FROM cn.device_profile
             WHERE deleted_at_utc IS NULL AND starts_with(logical_device_name, @prefix);
             """;
         DbParameter parameter = command.CreateParameter();

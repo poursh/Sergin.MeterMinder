@@ -8,7 +8,7 @@ using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
 /// <summary>
-/// The Development seed, bound from <c>Sergin:Connector:DevSeed</c>: Ready meter profiles named <see cref="NamePrefix"/> plus
+/// The Development seed, bound from <c>Sergin:Connector:DevSeed</c>: Ready device profiles named <see cref="NamePrefix"/> plus
 /// the serials <see cref="FirstSerial"/> to <see cref="FirstSerial"/> + <see cref="Count"/> - 1, so a simulator with the same
 /// settings is identified without anyone entering keys. Off (<see cref="Count"/> 0) by default, and never run outside Development.
 /// </summary>

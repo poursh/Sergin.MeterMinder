@@ -21,7 +21,7 @@ public static class ConnectorNavigation
 
     public static SerginNavItem DeviceProfiles { get; } = new(
         DeviceProfileUiTexts.Title,
-        "/cn/meter-profiles",
+        "/cn/device-profiles",
         Icons.Material.Filled.ElectricMeter,
         Order: 110,
         RequiredPermission: DeviceProfilePermissions.Read);

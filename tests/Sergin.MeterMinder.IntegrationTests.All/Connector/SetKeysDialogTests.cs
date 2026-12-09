@@ -44,7 +44,7 @@ public sealed class SetKeysDialogTests(SerginWebApiFactory<Program> factory)
         await commands.SetKeysAsync(profile, KeyB, null, null);
 
         ((IHostEnvironmentNavigationManager)scope.ServiceProvider.GetRequiredService<NavigationManager>())
-            .Initialize("http://localhost/", $"http://localhost/cn/meter-profiles/{profile}");
+            .Initialize("http://localhost/", $"http://localhost/cn/device-profiles/{profile}");
         await using var renderer = new HtmlRenderer(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
 
         await renderer.Dispatcher.InvokeAsync(async () =>
