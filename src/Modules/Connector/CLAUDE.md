@@ -43,6 +43,9 @@ copy on every model row, so a rename touches one row. Migration `AddDeviceManage
   `OccurredOnUtc` of the event it was last written from and `Apply` takes only a strictly newer one. Every time goes
   through `SourceTime.Of` (truncated to whole microseconds, Postgres' precision), so a time read back compares equal to
   the event it came from. `DeviceCopyWriter` inserts a missing row or applies to the existing one.
+  `source_occurred_at_utc` is also the rows' EF concurrency token: a writer that loaded a row which another then wrote or
+  dropped is refused at save (a consumer throws and the relay retries; Sync answers `DeviceProfiles.ChangedMeanwhile`),
+  so a stale save can neither overwrite a newer event nor move the time back.
 - **The events**: `dm.device.created.v1`/`updated.v1` write the device (`DeviceCreatedConsumer` writes it in the same save
   as the profile, so a delivery retried for want of a default connection profile retries the copy too);
   `dm.device.deleted.v1` drops the row, and the `RetiredDevice` tombstone makes a late create or update copy nothing;

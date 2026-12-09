@@ -1,3 +1,4 @@
+using Sergin.SharedKernel.Application.Concurrency;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -41,6 +42,13 @@ internal sealed class ConnectorDbContext(DbContextOptions<ConnectorDbContext> op
         {
             await SaveChangesAsync(cancellationToken);
             return true;
+        }
+        catch (ConcurrencyConflictException)
+        {
+            // A copied row changed or went (its source time is the concurrency token) since the caller loaded it; SerginDbContext
+            // rewraps EF's DbUpdateConcurrencyException as this.
+            ChangeTracker.Clear();
+            return false;
         }
         catch (DbUpdateException exception) when (
             exception.InnerException is Npgsql.PostgresException { SqlState: "23505", ConstraintName: { } constraint }
