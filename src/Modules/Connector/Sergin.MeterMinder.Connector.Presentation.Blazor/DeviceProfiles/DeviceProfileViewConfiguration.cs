@@ -32,8 +32,8 @@ internal sealed class DeviceProfileViewConfiguration : IAggregateViewConfigurati
 
         view.Detail<DeviceProfileQueryResponse>(detail =>
         {
-            detail.Title(x => x.LogicalDeviceName);
-            detail.Field(x => x.DeviceId).Shown().Link(profile => $"/dm/devices/{profile.DeviceId}");
+            detail.Title(x => x.DeviceIdText);
+            detail.Field(x => x.DeviceIdText).Link(profile => $"/dm/devices/{profile.DeviceId}");
             detail.Field(x => x.ConnectionProfileName).Link(profile => $"/cn/connection-profiles/{profile.ConnectionProfileId}");
             detail.Field(x => x.Status).Component<DeviceProfileStatusValue>();
             detail.Field(x => x.EncryptionKeySet).BoolTexts(DeviceProfileUiTexts.KeySet, DeviceProfileUiTexts.KeyNotSet);
@@ -42,7 +42,7 @@ internal sealed class DeviceProfileViewConfiguration : IAggregateViewConfigurati
         });
         view.List<GetDeviceProfileListItem>(list =>
         {
-            list.Title(x => x.LogicalDeviceName).SearchPlaceholder(DeviceProfileUiTexts.SearchPlaceholder);
+            list.Title(x => x.DeviceIdText).SearchPlaceholder(DeviceProfileUiTexts.SearchPlaceholder);
             list.Field(x => x.Status).Component<DeviceProfileStatusValue>();
             list.Field(x => x.EncryptionKeySet).BoolTexts(DeviceProfileUiTexts.KeySet, DeviceProfileUiTexts.KeyNotSet);
             list.Field(x => x.AuthenticationKeySet).BoolTexts(DeviceProfileUiTexts.KeySet, DeviceProfileUiTexts.KeyNotSet);

@@ -16,6 +16,12 @@ public static class DeviceProfileTexts
 
     public static readonly FieldText DeviceId = Category.Field("DeviceId", "Device");
 
+    public static readonly FieldText DeviceIdText = Category.Field("DeviceIdText", "Device");
+
+    public static readonly FieldText ModelName = Category.Field("ModelName", "Model");
+
+    public static readonly FieldText ManufacturerName = Category.Field("ManufacturerName", "Manufacturer");
+
     public static readonly FieldText LogicalDeviceName = Category.Field(
         "LogicalDeviceName", "Logical device name", hint: "FID2: three letters, then 13 digits, such as SRG0010712345678.");
 
