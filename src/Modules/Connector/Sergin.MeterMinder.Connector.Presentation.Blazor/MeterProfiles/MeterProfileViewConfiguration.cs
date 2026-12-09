@@ -34,7 +34,7 @@ internal sealed class MeterProfileViewConfiguration : IAggregateViewConfiguratio
         {
             detail.Title(x => x.LogicalDeviceName);
             detail.Field(x => x.DeviceId).Shown().Link(profile => $"/dm/devices/{profile.DeviceId}");
-            detail.Field(x => x.ConnectionSettingsName).Link(profile => $"/cn/connection-settings/{profile.ConnectionSettingsId}");
+            detail.Field(x => x.ConnectionProfileName).Link(profile => $"/cn/connection-profiles/{profile.ConnectionProfileId}");
             detail.Field(x => x.Status).Component<MeterProfileStatusValue>();
             detail.Field(x => x.EncryptionKeySet).BoolTexts(MeterProfileUiTexts.KeySet, MeterProfileUiTexts.KeyNotSet);
             detail.Field(x => x.AuthenticationKeySet).BoolTexts(MeterProfileUiTexts.KeySet, MeterProfileUiTexts.KeyNotSet);

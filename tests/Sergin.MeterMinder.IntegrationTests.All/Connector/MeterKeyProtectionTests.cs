@@ -3,8 +3,8 @@ using System.Security.Cryptography;
 using ErrorOr;
 using Microsoft.Extensions.DependencyInjection;
 using Sergin.MeterMinder.Connector.Application;
-using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.Create;
-using Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate;
+using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Create;
+using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.MeterProfiles;
 using Sergin.SharedKernel.Infrastracture.Data;
 using Sergin.SharedKernel.IntegrationTests;
@@ -61,7 +61,7 @@ public sealed class MeterKeyProtectionTests(SerginWebApiFactory<Program> factory
     public void Status_IsReady_OnlyWithNameAndAllThreeKeys()
     {
         var name = new LogicalDeviceName("SRG0010710000001");
-        var settings = new ConnectionSettingsId(Guid.CreateVersion7());
+        var settings = new ConnectionProfileId(Guid.CreateVersion7());
 
         var unnamed = MeterProfile.Open(new DeviceReference(Guid.CreateVersion7()), settings, name: null);
         unnamed.SetKeys(NewKey(), NewKey(), NewKey());
@@ -100,13 +100,13 @@ public sealed class MeterKeyProtectionTests(SerginWebApiFactory<Program> factory
     {
         using IServiceScope scope = factory.Services.CreateScope();
         ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
-        ErrorOr<CreateConnectionSettingsCommandResponse> settings = await dispatcher.SendAsync(new CreateConnectionSettingsCommand(
-            new ConnectionSettingsName($"settings-{Guid.CreateVersion7()}"), new ClientSap(1), new ClientSystemTitle("SRG00001"),
+        ErrorOr<CreateConnectionProfileCommandResponse> settings = await dispatcher.SendAsync(new CreateConnectionProfileCommand(
+            new ConnectionProfileName($"profile-{Guid.CreateVersion7()}"), new ClientSap(1), new ClientSystemTitle("SRG00001"),
             new SecurityPolicy(3), new TimeoutSeconds(30), new MaxPduSize(1024), IsDefault: false));
         Assert.False(settings.IsError, settings.IsError ? settings.FirstError.Description : string.Empty);
 
         var profile = MeterProfile.Open(
-            new DeviceReference(Guid.CreateVersion7()), new ConnectionSettingsId(settings.Value.Id), name: null);
+            new DeviceReference(Guid.CreateVersion7()), new ConnectionProfileId(settings.Value.Id), name: null);
         profile.SetKeys(encryption, authentication, master);
 
         scope.ServiceProvider.GetRequiredService<IMeterProfileRepository>().Insert(profile);

@@ -1,9 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
-using Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate;
+using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.MeterProfiles;
-using Sergin.MeterMinder.Connector.Infrastructure.Data.ConnectionSettingsAggregate.Converters;
+using Sergin.MeterMinder.Connector.Infrastructure.Data.ConnectionProfiles.Converters;
 using Sergin.MeterMinder.Connector.Infrastructure.Data.MeterProfiles.Converters;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.Data.MeterProfiles;
@@ -41,13 +41,13 @@ internal sealed class MeterProfileEntityTypeConfiguration(MeterKeyProtector keyP
         builder.Property(p => p.SystemTitle).HasConversion<SystemTitleConverter>().HasColumnType("bytea");
         builder.HasIndex(p => p.SystemTitle).IsUnique().HasDatabaseName(IndexPrefix + "system_title");
 
-        builder.Property(p => p.ConnectionSettingsId).HasConversion<ConnectionSettingsIdConverter>().IsRequired();
+        builder.Property(p => p.ConnectionProfileId).HasConversion<ConnectionProfileIdConverter>().IsRequired();
 
         // Restrict, not the default cascade: a reference across an aggregate boundary must never delete the referrer. A soft
-        // delete fires no foreign key, so DeleteConnectionSettingsCommandValidator is what refuses a record in use.
-        builder.HasOne<ConnectionSettings>()
+        // delete fires no foreign key, so DeleteConnectionProfileCommandValidator is what refuses a record in use.
+        builder.HasOne<ConnectionProfile>()
             .WithMany()
-            .HasForeignKey(p => p.ConnectionSettingsId)
+            .HasForeignKey(p => p.ConnectionProfileId)
             .IsRequired()
             .OnDelete(DeleteBehavior.Restrict);
 

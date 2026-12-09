@@ -1,13 +1,13 @@
 using System.Globalization;
 using System.Text;
-using Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate;
+using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.SharedKernel.Domain;
 
 namespace Sergin.MeterMinder.Connector.Domain.MeterProfiles;
 
 /// <summary>
 /// What the Connector knows about one meter: the DeviceManagement device it belongs to, its FID2 logical device name and
-/// the system title derived from it (the key a ciphered push is looked up by), the connection settings it uses, and its
+/// the system title derived from it (the key a ciphered push is looked up by), the connection profile it uses, and its
 /// three keys. Opened Pending when the device is created; Ready once it has a name and all three keys; retired (soft
 /// deleted) when the device is deleted.
 /// </summary>
@@ -22,7 +22,7 @@ public class MeterProfile : AggregateRoot<MeterProfileId>
     /// <summary>Derived from <see cref="LogicalDeviceName"/>, and stored for the lookup index.</summary>
     public SystemTitle? SystemTitle { get; private set; }
 
-    public ConnectionSettingsId ConnectionSettingsId { get; private set; }
+    public ConnectionProfileId ConnectionProfileId { get; private set; }
 
     public MeterKey? EncryptionKey { get; private set; }
 
@@ -44,13 +44,13 @@ public class MeterProfile : AggregateRoot<MeterProfileId>
             ? MeterProfileStatus.Ready
             : MeterProfileStatus.Pending;
 
-    public static MeterProfile Open(DeviceReference deviceId, ConnectionSettingsId settingsId, LogicalDeviceName? name)
+    public static MeterProfile Open(DeviceReference deviceId, ConnectionProfileId settingsId, LogicalDeviceName? name)
     {
         var profile = new MeterProfile
         {
             Id = new MeterProfileId(Guid.CreateVersion7()),
             DeviceId = deviceId,
-            ConnectionSettingsId = settingsId,
+            ConnectionProfileId = settingsId,
         };
 
         if (name is not null)
@@ -71,7 +71,7 @@ public class MeterProfile : AggregateRoot<MeterProfileId>
         LogicalDeviceName = name;
     }
 
-    public void UseSettings(ConnectionSettingsId settingsId) => ConnectionSettingsId = settingsId;
+    public void UseSettings(ConnectionProfileId settingsId) => ConnectionProfileId = settingsId;
 
     /// <summary>
     /// Replaces the keys given; a null keeps the stored key. A new encryption or authentication key (one that differs from the

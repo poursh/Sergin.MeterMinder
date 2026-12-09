@@ -9,27 +9,29 @@ the simulator: `src/Hosts/Sergin.MeterMinder.Hosts.Connector/README.md`.
 
 ## Aggregates
 
-- **`ConnectionSettings`** (`ConnectionSettingsAggregate/`; the folder is not `ConnectionSettings/` because the type has
-  that name): name, client SAP, client system title (8 ASCII), security policy, response timeout, max PDU size,
-  `IsDefault`, and the device models it is the default for (`cn.connection_settings_model`, a value list edited on the
-  settings page). `Audited().SoftDeletable().Versioned()`, unscoped. No `IdentificationTimeout`: before the push names
-  the meter there are no settings to read, so it is the listener option `Sergin:Connector:IdentificationTimeoutSeconds`.
+- **`ConnectionProfile`** (`ConnectionProfiles/`, routes `/cn/connection-profiles`, permissions
+  `permission.cn.connection-profiles.*`; named `ConnectionSettings` in a `ConnectionSettingsAggregate/` folder until
+  migration `RenameConnectionSettingsToConnectionProfile`, renamed because a plural-named type cannot follow the plural
+  folder convention without its namespace colliding with the type): name, client SAP, client system title (8 ASCII),
+  security policy, response timeout, max PDU size, `IsDefault`, and the device models it is the default for
+  (`cn.connection_profile_model`, a value list edited on the profile's page). `Audited().SoftDeletable().Versioned()`,
+  unscoped. No `IdentificationTimeout`: before the push names the meter there is no profile to read, so it is the listener option `Sergin:Connector:IdentificationTimeoutSeconds`.
   A delete is refused while a live profile uses the record, and clears its model defaults first (a soft delete keeps
   owned rows, and the model's unique index would otherwise hold the model for a record no one sees).
 - **`MeterProfile`** (`MeterProfiles/`): the DeviceManagement device id, the FID2 logical device name and the system title
-  derived from it (the lookup key; each unique among live rows), the settings it uses, three keys, `HighestPushCounter`,
+  derived from it (the lookup key; each unique among live rows), the connection profile it uses, three keys, `HighestPushCounter`,
   `LastReadAtUtc`. `Status` is derived: Ready with a name and all three keys, else Pending; retired = soft deleted.
   `Audited().SoftDeletable().Versioned()`, unscoped.
 
 ## Things that are easy to break
 
-- **One default, guaranteed by a hand-written constraint.** `ConnectionSettings.MarkDefault` raises
-  `ConnectionSettingsMadeDefault`; `ClearPreviousDefaultHandler` clears the previous default on the same `DbContext`, so
-  both rows change in one save. The guarantee is `ex_connection_settings_one_default`, an `EXCLUDE USING btree
+- **One default, guaranteed by a hand-written constraint.** `ConnectionProfile.MarkDefault` raises
+  `ConnectionProfileMadeDefault`; `ClearPreviousDefaultHandler` clears the previous default on the same `DbContext`, so
+  both rows change in one save. The guarantee is `ex_connection_profile_one_default`, an `EXCLUDE USING btree
   (is_default WITH =) WHERE (is_default AND deleted_at_utc IS NULL) DEFERRABLE INITIALLY DEFERRED`, checked at commit so
   the order of the two UPDATEs does not matter. EF cannot model it: it is written by hand in `InitialCreate` (a
   `migrationBuilder.Sql`), the model snapshot does not know it, and a re-scaffolded migration would lose it.
-  `ConnectionSettingsTests.TwoLiveDefaults_AreRefusedAtCommit_ByTheDeferredExclusionConstraint` pins it.
+  `ConnectionProfileTests.TwoLiveDefaults_AreRefusedAtCommit_ByTheDeferredExclusionConstraint` pins it.
 - **The tombstone.** Device events are delivered at least once and unordered, so `dm.device.deleted.v1` can arrive before
   its `dm.device.created.v1`. `DeviceDeletedConsumer` retires the profile and always writes a `cn.retired_device` row
   (`RetiredDevice`, kept for good: device ids are Guid v7, never reused); `DeviceCreatedConsumer` and Open missing open

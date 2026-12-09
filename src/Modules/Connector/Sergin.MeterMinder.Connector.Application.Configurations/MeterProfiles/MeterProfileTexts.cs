@@ -21,9 +21,9 @@ public static class MeterProfileTexts
 
     public static readonly FieldText SystemTitleHex = Category.Field("SystemTitleHex", "System title");
 
-    public static readonly FieldText ConnectionSettingsId = Category.Field("ConnectionSettingsId", "Connection settings");
+    public static readonly FieldText ConnectionProfileId = Category.Field("ConnectionProfileId", "Connection profile");
 
-    public static readonly FieldText ConnectionSettingsName = Category.Field("ConnectionSettingsName", "Connection settings");
+    public static readonly FieldText ConnectionProfileName = Category.Field("ConnectionProfileName", "Connection profile");
 
     public static readonly FieldText Status = Category.Field("Status", "Status");
 
@@ -59,7 +59,7 @@ public static class MeterProfileTexts
     /// <summary><c>OpenMissingMeterProfilesCommandHandler</c>: a device has neither model settings nor a default record to open on.</summary>
     public static readonly TextDefinition NoSettings = errors.Text(
         "NoSettings",
-        "No connection settings record is the default, and some devices' models have none of their own: mark one record the default first.");
+        "No connection profile is the default, and some devices' models have none of their own: mark one record the default first.");
 
     /// <summary><c>OpenMissingMeterProfilesCommandHandler</c>: a profile was opened or named elsewhere during the run, which saved nothing.</summary>
     public static readonly TextDefinition OpenedMeanwhile = errors.Text(

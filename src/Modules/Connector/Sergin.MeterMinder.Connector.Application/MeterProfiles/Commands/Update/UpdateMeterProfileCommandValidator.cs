@@ -1,5 +1,5 @@
 using FluentValidation;
-using Sergin.MeterMinder.Connector.Application.Configurations.ConnectionSettingsAggregate;
+using Sergin.MeterMinder.Connector.Application.Configurations.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Application.Configurations.MeterProfiles;
 using Sergin.SharedKernel.Application.Localizations.Common;
 using Sergin.SharedKernel.Application.Localizations.Validation;
@@ -11,7 +11,7 @@ namespace Sergin.MeterMinder.Connector.Application.MeterProfiles.Commands.Update
 // guarantee); the settings record must exist. Not-found of the profile is the handler's.
 internal sealed class UpdateMeterProfileCommandValidator : AbstractValidator<UpdateMeterProfileCommand>
 {
-    public UpdateMeterProfileCommandValidator(IMeterProfileRepository profiles, IConnectionSettingsRepository settings)
+    public UpdateMeterProfileCommandValidator(IMeterProfileRepository profiles, IConnectionProfileRepository settings)
     {
         RuleFor(x => x.Id.Value).NotEmpty().OverridePropertyName(nameof(UpdateMeterProfileCommand.Id));
 
@@ -26,7 +26,7 @@ internal sealed class UpdateMeterProfileCommandValidator : AbstractValidator<Upd
             .WithMessage(_ => ValidationTexts.Template(CommonValidationTexts.MustBeUniqueIn))
             .When(x => x.LogicalDeviceName is not null && LogicalDeviceName.IsValid(x.LogicalDeviceName.Value) && x.Id.Value != Guid.Empty);
 
-        RuleFor(x => x.ConnectionSettingsId)
-            .MustExistIn(settings, ConnectionSettingsTexts.Singular);
+        RuleFor(x => x.ConnectionProfileId)
+            .MustExistIn(settings, ConnectionProfileTexts.Singular);
     }
 }

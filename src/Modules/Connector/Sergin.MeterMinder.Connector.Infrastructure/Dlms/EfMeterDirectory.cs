@@ -4,7 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Sergin.MeterMinder.Connector.Application;
-using Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate;
+using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.MeterProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
 
@@ -60,8 +60,8 @@ internal sealed partial class EfMeterDirectory(
             return null;
         }
 
-        ConnectionSettings? settings = await context.Set<ConnectionSettings>().AsNoTracking()
-            .SingleOrDefaultAsync(s => s.Id == profile.ConnectionSettingsId, cancellationToken);
+        ConnectionProfile? settings = await context.Set<ConnectionProfile>().AsNoTracking()
+            .SingleOrDefaultAsync(s => s.Id == profile.ConnectionProfileId, cancellationToken);
         if (settings is null)
         {
             return null;

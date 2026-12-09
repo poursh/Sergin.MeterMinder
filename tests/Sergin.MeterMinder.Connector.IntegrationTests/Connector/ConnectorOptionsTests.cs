@@ -9,7 +9,7 @@ namespace Sergin.MeterMinder.Connector.IntegrationTests.Connector;
 
 /// <summary>
 /// The listener's options are its port and timeouts; the keys and the client system title are a profile's and its
-/// connection settings', so they are no longer configuration.
+/// connection profile's, so they are no longer configuration.
 /// </summary>
 public class ConnectorOptionsTests
 {

@@ -7,10 +7,10 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.Create;
-using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.Delete;
-using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.GetOne;
-using Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate;
+using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Create;
+using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Delete;
+using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.GetOne;
+using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.MeterProfiles;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.Delete;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.Commands.Delete;
@@ -64,8 +64,8 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
     private static readonly string[] ParameterlessRoutes =
     [
         "/",
-        "/cn/connection-settings",
-        "/cn/connection-settings/new",
+        "/cn/connection-profiles",
+        "/cn/connection-profiles/new",
         "/cn/meter-profiles",
         "/cn/meter-profiles/open-missing",
         "/dm/devices",
@@ -106,7 +106,7 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
         Guid user = await CreateUserAsync(dispatcher, $"user-{marker}");
         Guid language = await AddLanguageAsync(dispatcher, "da-DK", $"lang-{marker}");
         Guid message = await SendMessageAsync(dispatcher, $"msg-{marker}");
-        Guid settings = await CreateConnectionSettingsAsync(dispatcher, $"conn-{marker}");
+        Guid settings = await CreateConnectionProfileAsync(dispatcher, $"conn-{marker}");
         Guid profile = await new MeterProfileCommandTests(factory).OpenProfileAsync(new LogicalDeviceName(MeterProfileCommandTests.UniqueFid2Name()));
 
         try
@@ -114,8 +114,8 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
             string[] routes =
             [
                 .. ParameterlessRoutes,
-                $"/cn/connection-settings/{settings}",
-                $"/cn/connection-settings/{settings}/edit",
+                $"/cn/connection-profiles/{settings}",
+                $"/cn/connection-profiles/{settings}/edit",
                 $"/cn/meter-profiles/{profile}",
                 $"/cn/meter-profiles/{profile}/edit",
                 $"/dm/devices/{device}",
@@ -165,7 +165,7 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
         {
             await DeleteLanguageAsync(dispatcher, language);
             await ExecuteAsync("DELETE FROM cn.meter_profile WHERE id = @Id;", profile);
-            await DeleteConnectionSettingsAsync(dispatcher, settings);
+            await DeleteConnectionProfileAsync(dispatcher, settings);
             await DeleteCatalogRowsAsync(dispatcher, device, manufacturer);
             await ExecuteAsync("DELETE FROM ua.users WHERE id = @Id;", user);
         }
@@ -292,7 +292,7 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
         if (route.StartsWith("/cn/meter-profiles", StringComparison.Ordinal))
         {
             values.AddRange(await NamesAsync("""
-                SELECT v FROM cn.meter_profile p JOIN cn.connection_settings s ON s.id = p.connection_settings_id,
+                SELECT v FROM cn.meter_profile p JOIN cn.connection_profile s ON s.id = p.connection_profile_id,
                     LATERAL (VALUES (p.logical_device_name), (upper(encode(p.system_title, 'hex'))), (s.name), (p.device_id::text)) AS t(v)
                 WHERE p.deleted_at_utc IS NULL AND v IS NOT NULL;
                 """));
@@ -412,22 +412,22 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
     }
 
     // The client system title is digits only, so the sweep needs no allowance for it.
-    private static async Task<Guid> CreateConnectionSettingsAsync(ISerginDispatcher dispatcher, string name)
+    private static async Task<Guid> CreateConnectionProfileAsync(ISerginDispatcher dispatcher, string name)
     {
-        ErrorOr<CreateConnectionSettingsCommandResponse> created = await dispatcher.SendAsync(new CreateConnectionSettingsCommand(
-            new ConnectionSettingsName(name), new ClientSap(1), new ClientSystemTitle("12345678"), new SecurityPolicy(3),
+        ErrorOr<CreateConnectionProfileCommandResponse> created = await dispatcher.SendAsync(new CreateConnectionProfileCommand(
+            new ConnectionProfileName(name), new ClientSap(1), new ClientSystemTitle("12345678"), new SecurityPolicy(3),
             new TimeoutSeconds(30), new MaxPduSize(1024), IsDefault: false));
 
         Assert.False(created.IsError, created.IsError ? created.FirstError.Description : string.Empty);
         return created.Value.Id;
     }
 
-    private static async Task DeleteConnectionSettingsAsync(ISerginDispatcher dispatcher, Guid id)
+    private static async Task DeleteConnectionProfileAsync(ISerginDispatcher dispatcher, Guid id)
     {
-        ErrorOr<Versioned<ConnectionSettingsQueryResponse>> loaded =
-            await dispatcher.SendVersionedAsync(new GetConnectionSettingsByIdQueryCommand(new ConnectionSettingsId(id)));
-        ErrorOr<Versioned<DeleteConnectionSettingsCommandResponse>> deleted = await dispatcher.SendVersionedAsync(
-            new DeleteConnectionSettingsCommand(new ConnectionSettingsId(id)), loaded.IsError ? RowVersion.Create() : loaded.Value.Version);
+        ErrorOr<Versioned<ConnectionProfileQueryResponse>> loaded =
+            await dispatcher.SendVersionedAsync(new GetConnectionProfileByIdQueryCommand(new ConnectionProfileId(id)));
+        ErrorOr<Versioned<DeleteConnectionProfileCommandResponse>> deleted = await dispatcher.SendVersionedAsync(
+            new DeleteConnectionProfileCommand(new ConnectionProfileId(id)), loaded.IsError ? RowVersion.Create() : loaded.Value.Version);
 
         Assert.False(deleted.IsError, deleted.IsError ? deleted.FirstError.Description : string.Empty);
     }

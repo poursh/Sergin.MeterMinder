@@ -23,7 +23,7 @@ internal sealed class OpenMissingMeterProfilesCommandHandler(
     ISender sender,
     IConnectorUnitOfWork unitOfWork,
     IMeterProfileRepository profiles,
-    IConnectionSettingsRepository settings)
+    IConnectionProfileRepository settings)
     : ICommandHandler<OpenMissingMeterProfilesCommand, OpenMissingMeterProfilesCommandResponse>
 {
     private const int PageSize = 500;
@@ -40,13 +40,13 @@ internal sealed class OpenMissingMeterProfilesCommandHandler(
             return missing.Errors;
         }
 
-        Dictionary<Guid, ConnectionSettingsId?> settingsByModel = [];
+        Dictionary<Guid, ConnectionProfileId?> settingsByModel = [];
         HashSet<string> namesTaken = new(StringComparer.Ordinal);
         List<MeterProfile> opened = [];
 
         foreach (GetDeviceListItem device in missing.Value)
         {
-            if (!settingsByModel.TryGetValue(device.DeviceModelId, out ConnectionSettingsId? settingsId))
+            if (!settingsByModel.TryGetValue(device.DeviceModelId, out ConnectionProfileId? settingsId))
             {
                 settingsId = (await settings.GetForModelAsync(device.DeviceModelId, cancellationToken)
                     ?? await settings.GetDefaultAsync(cancellationToken))?.Id;
@@ -56,7 +56,7 @@ internal sealed class OpenMissingMeterProfilesCommandHandler(
             if (settingsId is null)
             {
                 return Error.Validation(
-                    nameof(MeterProfile.ConnectionSettingsId), MeterProfileTexts.NoSettings.Default, ErrorText.Of(MeterProfileTexts.NoSettings.Key.Value));
+                    nameof(MeterProfile.ConnectionProfileId), MeterProfileTexts.NoSettings.Default, ErrorText.Of(MeterProfileTexts.NoSettings.Key.Value));
             }
 
             opened.Add(MeterProfile.Open(new DeviceReference(device.Id), settingsId, await NameFromAsync(device.DeviceId, namesTaken, cancellationToken)));

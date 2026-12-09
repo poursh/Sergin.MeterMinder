@@ -1,0 +1,29 @@
+using Sergin.SharedKernel.Application.Commands;
+
+namespace Sergin.MeterMinder.Connector.Application.ConnectionProfiles.Commands.Create;
+
+// A record created as the default raises ConnectionProfileMadeDefault; ClearPreviousDefaultHandler clears the old
+// default in this same save.
+internal sealed class CreateConnectionProfileCommandHandler(
+    IConnectorUnitOfWork unitOfWork,
+    IConnectionProfileRepository repository) : ICommandHandler<CreateConnectionProfileCommand, CreateConnectionProfileCommandResponse>
+{
+    public async Task<ErrorOr<CreateConnectionProfileCommandResponse>> Handle(
+        CreateConnectionProfileCommand request, CancellationToken cancellationToken)
+    {
+        var settings = ConnectionProfile.Create(
+            request.Name,
+            request.ClientSap,
+            request.ClientSystemTitle,
+            request.SecurityPolicy,
+            request.ResponseTimeout,
+            request.MaxPduSize,
+            request.IsDefault);
+
+        repository.Insert(settings);
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return new CreateConnectionProfileCommandResponse(settings.Id.Value);
+    }
+}

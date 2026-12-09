@@ -1,0 +1,30 @@
+@* The device models a connection profile is the default for, with the model picker. *@
+<SerginEntityListView TitleText="ConnectionProfileTexts.DeviceModelIds.Label" Count="Mapped.Count">
+    @if (Mapped.Count == 0)
+    {
+        <MudText Typo="Typo.body2">@Localizer.Text(ConnectionProfileUiTexts.ModelDefaultsEmpty)</MudText>
+    }
+    @foreach (Guid model in Mapped)
+    {
+        <MudChip T="Guid" Value="@model" OnClose="@(_ => RemoveAsync(model))">@NameOf(model)</MudChip>
+    }
+    <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="mt-2">
+        <MudSelect T="Guid?" Variant="Variant.Outlined" Margin="Margin.Dense" Label="@Localizer.Text(ConnectionProfileUiTexts.Manufacturer)"
+                   Value="manufacturer" ValueChanged="PickManufacturerAsync" ToStringFunc="@(id => id is { } m && manufacturerNames.TryGetValue(m, out string? name) ? name : string.Empty)">
+            @foreach ((Guid id, string name) in manufacturerNames)
+            {
+                <MudSelectItem T="Guid?" Value="@id">@name</MudSelectItem>
+            }
+        </MudSelect>
+        <MudSelect T="Guid?" Variant="Variant.Outlined" Margin="Margin.Dense" Label="@Localizer.Text(ConnectionProfileTexts.DeviceModelId.Label)"
+                   @bind-Value="modelToAdd" Disabled="@(manufacturer is null)" ToStringFunc="@(id => id is { } m && modelNames.TryGetValue(m, out (string Manufacturer, string Model) name) ? name.Model : string.Empty)">
+            @foreach (Guid id in ModelsOfManufacturer)
+            {
+                <MudSelectItem T="Guid?" Value="@id">@modelNames[id].Model</MudSelectItem>
+            }
+        </MudSelect>
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@(busy || modelToAdd is null)" OnClick="AddPickedAsync">
+            @Localizer.Text(ConnectionProfileUiTexts.AddModel)
+        </MudButton>
+    </MudStack>
+</SerginEntityListView>

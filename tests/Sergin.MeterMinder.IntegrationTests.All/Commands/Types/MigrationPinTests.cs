@@ -19,10 +19,10 @@ public sealed class MigrationPinTests(SerginWebApiFactory<Program> factory)
 {
     private static readonly string[] GuardedNames =
     [
-        "AddDeviceModel", "AddModelDefault", "ChangeTranslation", "DeleteConnectionSettings", "DeleteDevice", "DeleteLanguage", "DeleteManufacturer", "DeleteRole",
+        "AddDeviceModel", "AddModelDefault", "ChangeTranslation", "DeleteConnectionProfile", "DeleteDevice", "DeleteLanguage", "DeleteManufacturer", "DeleteRole",
         "DeleteTranslation", "GrantRolePermission", "PublishLanguage", "RemoveDeviceModel", "RemoveModelDefault", "RenameDeviceModel",
         "RenameLanguage", "RenameRole", "RenameScope", "RevokeRolePermission", "SetLanguageDirection", "SetMeterKeys",
-        "SetRoleInheritable", "UnpublishLanguage", "UpdateConnectionSettings", "UpdateDevice", "UpdateManufacturer", "UpdateMeterProfile",
+        "SetRoleInheritable", "UnpublishLanguage", "UpdateConnectionProfile", "UpdateDevice", "UpdateManufacturer", "UpdateMeterProfile",
     ];
 
     [Fact]

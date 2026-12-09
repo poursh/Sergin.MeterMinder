@@ -3,10 +3,10 @@ using System.Security.Cryptography;
 using ErrorOr;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.Create;
-using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.Delete;
-using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.GetOne;
-using Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate;
+using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Create;
+using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Delete;
+using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.GetOne;
+using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.MeterProfiles;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Events;
 using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
@@ -26,7 +26,7 @@ namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 
 /// <summary>
 /// A meter profile follows its device: DeviceManagement's <c>dm.device.created.v1</c> opens a Pending profile on the
-/// default connection settings (with the name pre-filled from an FID2 device id), a redelivery opens no second one,
+/// default connection profile (with the name pre-filled from an FID2 device id), a redelivery opens no second one,
 /// <c>dm.device.deleted.v1</c> retires it, and a settings record a live profile uses cannot be deleted. The events are
 /// delivered by manual passes of the <c>dm</c> relay source; the host's background relay may deliver a row first, which
 /// changes nothing here, since every pass claims with <c>FOR UPDATE SKIP LOCKED</c> and the test waits for the outcome.
@@ -46,7 +46,7 @@ public sealed class MeterProfileLifecycleTests(SerginWebApiFactory<Program> fact
         Guid deviceId = await CreateDeviceAsync(dispatcher, $"device-{Guid.CreateVersion7()}");
 
         MeterProfile profile = await WaitForLiveProfileAsync(deviceId);
-        Assert.Equal(settingsId, profile.ConnectionSettingsId.Value);
+        Assert.Equal(settingsId, profile.ConnectionProfileId.Value);
         Assert.Equal(MeterProfileStatus.Pending, profile.Status);
         Assert.Null(profile.LogicalDeviceName);
         Assert.Null(profile.SystemTitle);
@@ -125,7 +125,7 @@ public sealed class MeterProfileLifecycleTests(SerginWebApiFactory<Program> fact
     }
 
     [Fact]
-    public async Task DeleteConnectionSettings_InUse_IsAValidationError()
+    public async Task DeleteConnectionProfile_InUse_IsAValidationError()
     {
         using IServiceScope scope = factory.Services.CreateScope();
         ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
@@ -133,15 +133,15 @@ public sealed class MeterProfileLifecycleTests(SerginWebApiFactory<Program> fact
         Guid deviceId = await CreateDeviceAsync(dispatcher, $"device-{Guid.CreateVersion7()}");
         await WaitForLiveProfileAsync(deviceId);
 
-        ErrorOr<Versioned<ConnectionSettingsQueryResponse>> loaded =
-            await dispatcher.SendVersionedAsync(new GetConnectionSettingsByIdQueryCommand(new ConnectionSettingsId(settingsId)));
-        ErrorOr<Versioned<DeleteConnectionSettingsCommandResponse>> deleted = await dispatcher.SendVersionedAsync(
-            new DeleteConnectionSettingsCommand(new ConnectionSettingsId(settingsId)), loaded.Value.Version);
+        ErrorOr<Versioned<ConnectionProfileQueryResponse>> loaded =
+            await dispatcher.SendVersionedAsync(new GetConnectionProfileByIdQueryCommand(new ConnectionProfileId(settingsId)));
+        ErrorOr<Versioned<DeleteConnectionProfileCommandResponse>> deleted = await dispatcher.SendVersionedAsync(
+            new DeleteConnectionProfileCommand(new ConnectionProfileId(settingsId)), loaded.Value.Version);
 
         Assert.True(deleted.IsError);
         Error error = Assert.Single(deleted.Errors);
         Assert.Equal(ErrorType.Validation, error.Type);
-        Assert.Equal(nameof(DeleteConnectionSettingsCommand.Id), error.Code);
+        Assert.Equal(nameof(DeleteConnectionProfileCommand.Id), error.Code);
     }
 
     // Delivery is unordered: a delete that overtakes its create (the create retried for lack of a default, say) leaves a
@@ -240,8 +240,8 @@ public sealed class MeterProfileLifecycleTests(SerginWebApiFactory<Program> fact
 
     private static async Task<Guid> CreateDefaultSettingsAsync(ISerginDispatcher dispatcher)
     {
-        ErrorOr<CreateConnectionSettingsCommandResponse> created = await dispatcher.SendAsync(new CreateConnectionSettingsCommand(
-            new ConnectionSettingsName($"settings-{Guid.CreateVersion7()}"), new ClientSap(1), new ClientSystemTitle("SRG00001"),
+        ErrorOr<CreateConnectionProfileCommandResponse> created = await dispatcher.SendAsync(new CreateConnectionProfileCommand(
+            new ConnectionProfileName($"profile-{Guid.CreateVersion7()}"), new ClientSap(1), new ClientSystemTitle("SRG00001"),
             new SecurityPolicy(3), new TimeoutSeconds(30), new MaxPduSize(1024), IsDefault: true));
 
         Assert.False(created.IsError, created.IsError ? created.FirstError.Description : string.Empty);

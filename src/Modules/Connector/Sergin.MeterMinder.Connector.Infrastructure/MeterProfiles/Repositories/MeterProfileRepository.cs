@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate;
+using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.MeterProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
 using Sergin.SharedKernel.Infrastructure.Data.EFCore.Aggregates;
@@ -13,8 +13,8 @@ internal class MeterProfileRepository(IConnectorDbContext dbContext)
     public Task<MeterProfile?> GetByDeviceAsync(DeviceReference deviceId, CancellationToken cancellationToken = default)
         => Set.SingleOrDefaultAsync(p => p.DeviceId == deviceId, cancellationToken);
 
-    public Task<bool> AnyUsingSettingsAsync(ConnectionSettingsId settingsId, CancellationToken cancellationToken = default)
-        => AnyAsync(p => p.ConnectionSettingsId == settingsId, cancellationToken);
+    public Task<bool> AnyUsingSettingsAsync(ConnectionProfileId settingsId, CancellationToken cancellationToken = default)
+        => AnyAsync(p => p.ConnectionProfileId == settingsId, cancellationToken);
 
     public Task<bool> IsTakenAsync(LogicalDeviceName key, CancellationToken cancellationToken = default)
         => AnyAsync(p => p.LogicalDeviceName == key, cancellationToken);

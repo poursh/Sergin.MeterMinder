@@ -12,7 +12,7 @@ namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 
 /// <summary>
 /// The Development seed the Connector host runs before the listener: Ready profiles for the simulator's range of names, on the
-/// live default connection settings (created as "FID2 development" when there is none), and nothing more on a second run.
+/// live default connection profile (created as "FID2 development" when there is none), and nothing more on a second run.
 /// </summary>
 [Collection(nameof(IntegrationTestCollection))]
 public sealed class ConnectorDevSeederTests(SerginWebApiFactory<Program> factory)
@@ -157,7 +157,7 @@ public sealed class ConnectorDevSeederTests(SerginWebApiFactory<Program> factory
         using IServiceScope scope = factory.Services.CreateScope();
         using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
         await using DbCommand command = connection.CreateCommand();
-        command.CommandText = "SELECT count(*) FROM cn.connection_settings WHERE is_default AND deleted_at_utc IS NULL;";
+        command.CommandText = "SELECT count(*) FROM cn.connection_profile WHERE is_default AND deleted_at_utc IS NULL;";
         return Convert.ToInt64(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture) == 1;
     }
 }
