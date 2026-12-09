@@ -1,6 +1,6 @@
-using System.Globalization;
 using System.Text;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.SharedKernel.Domain;
 
 namespace Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
@@ -67,7 +67,7 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
     {
         ArgumentNullException.ThrowIfNull(name);
 
-        SystemTitle = SystemTitle.From(name);
+        SystemTitle = Fid2Standard.Derive(name);
         LogicalDeviceName = name;
     }
 
@@ -129,32 +129,16 @@ public sealed record DeviceProfileId(Guid Value) : IValueObject<Guid>;
 /// <summary>DeviceManagement's internal device id. The Connector never reads <c>dm</c>; the id arrives on its events.</summary>
 public sealed record DeviceReference(Guid Value) : IValueObject<Guid>;
 
-/// <summary>
-/// An FID2 logical device name (§4.2): three upper-case letters (the manufacturer flag), the device type (three digits,
-/// up to 255), the function type (two digits, up to 15) and the serial number (eight digits).
-/// </summary>
+/// <summary>A meter's logical device name: 1 to 16 characters. Which names are valid is the device standard's rule.</summary>
 public sealed record LogicalDeviceName(string Value) : IValueObject<string>
 {
-    public const int Length = 16;
-
-    public static bool IsValid(string? value)
-    {
-        if (value is not { Length: Length }
-            || value.AsSpan(0, 3).ContainsAnyExceptInRange('A', 'Z')
-            || value.AsSpan(3).ContainsAnyExceptInRange('0', '9'))
-        {
-            return false;
-        }
-
-        return int.Parse(value.AsSpan(3, 3), NumberStyles.None, CultureInfo.InvariantCulture) <= byte.MaxValue
-            && int.Parse(value.AsSpan(6, 2), NumberStyles.None, CultureInfo.InvariantCulture) <= 0x0F;
-    }
+    public const int MinLength = 1;
+    public const int MaxLength = 16;
 }
 
 /// <summary>
-/// An FID2 system title (§4.1), eight bytes saying what the logical device name says: the manufacturer flag in ASCII, the
-/// device type, the function type in the high nibble of byte 4 with serial bits 24-27 in its low nibble, and the low 24 bits
-/// of the serial. Equal by value.
+/// A meter's system title, eight bytes: the key a ciphered push is looked up by. Whether it follows from the name or is
+/// entered is the device standard's rule. Equal by value.
 /// </summary>
 public sealed record SystemTitle : IValueObject<byte[]>
 {
@@ -173,32 +157,6 @@ public sealed record SystemTitle : IValueObject<byte[]>
     }
 
     public byte[] Value { get; }
-
-    /// <exception cref="ArgumentException">The name is not an FID2 logical device name.</exception>
-    public static SystemTitle From(LogicalDeviceName name)
-    {
-        ArgumentNullException.ThrowIfNull(name);
-
-        if (!LogicalDeviceName.IsValid(name.Value))
-        {
-            throw new ArgumentException("The name is not an FID2 logical device name.", nameof(name));
-        }
-
-        string text = name.Value;
-        byte deviceType = byte.Parse(text.AsSpan(3, 3), NumberStyles.None, CultureInfo.InvariantCulture);
-        byte functionType = byte.Parse(text.AsSpan(6, 2), NumberStyles.None, CultureInfo.InvariantCulture);
-        uint serial = uint.Parse(text.AsSpan(8, 8), NumberStyles.None, CultureInfo.InvariantCulture);
-
-        byte[] title = new byte[Length];
-        Encoding.ASCII.GetBytes(text.AsSpan(0, 3), title);
-        title[3] = deviceType;
-        title[4] = (byte)(((uint)functionType << 4) | ((serial >> 24) & 0x0F));
-        title[5] = (byte)(serial >> 16);
-        title[6] = (byte)(serial >> 8);
-        title[7] = (byte)serial;
-
-        return new SystemTitle(title);
-    }
 
     public bool Equals(SystemTitle? other) => other is not null && Value.AsSpan().SequenceEqual(other.Value);
 

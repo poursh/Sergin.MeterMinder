@@ -74,4 +74,12 @@ public static class DeviceProfileTexts
     public static readonly TextDefinition ChangedMeanwhile = errors.Text(
         "ChangedMeanwhile",
         "Device profiles or names were written meanwhile, so this run saved nothing. Run it again.");
+
+    /// <summary><c>DeviceStandardErrorKeys.NameInvalid</c>: the name is not valid for the device's standard.</summary>
+    public static readonly TextDefinition NameInvalidForStandard = errors.Text(
+        "NameInvalidForStandard", "'{PropertyName}' is not a valid name for this device standard.");
+
+    /// <summary><c>DeviceStandardErrorKeys.SystemTitleRequired</c>: a standard that does not derive the title was given none.</summary>
+    public static readonly TextDefinition SystemTitleRequired = errors.Text(
+        "SystemTitleRequired", "A system title is required for this device standard.");
 }

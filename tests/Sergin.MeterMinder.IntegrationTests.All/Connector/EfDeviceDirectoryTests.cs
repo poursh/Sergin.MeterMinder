@@ -12,6 +12,7 @@ using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Create;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.SharedKernel.Application.Securities.Users;
@@ -66,7 +67,7 @@ public sealed class EfDeviceDirectoryTests(SerginWebApiFactory<Program> factory)
 
     [Fact]
     public async Task FindReady_UnknownTitle_ReturnsNull()
-        => Assert.Null(await Directory().FindReadyAsync(SystemTitle.From(new LogicalDeviceName(UniqueName())).Value, CancellationToken.None));
+        => Assert.Null(await Directory().FindReadyAsync(Fid2Standard.Derive(new LogicalDeviceName(UniqueName())).Value, CancellationToken.None));
 
     // An unreadable key refuses that meter alone: the lookup answers null rather than throwing into the listener.
     [Fact]

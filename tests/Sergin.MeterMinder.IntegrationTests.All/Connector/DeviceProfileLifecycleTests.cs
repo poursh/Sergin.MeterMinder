@@ -8,6 +8,7 @@ using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Comm
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Events;
 using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
@@ -66,7 +67,7 @@ public sealed class DeviceProfileLifecycleTests(SerginWebApiFactory<Program> fac
 
         DeviceProfile profile = await WaitForLiveProfileAsync(deviceId);
         Assert.Equal(new LogicalDeviceName(name), profile.LogicalDeviceName);
-        Assert.Equal(SystemTitle.From(new LogicalDeviceName(name)), profile.SystemTitle);
+        Assert.Equal(Fid2Standard.Derive(new LogicalDeviceName(name)), profile.SystemTitle);
         Assert.Equal(DeviceProfileStatus.Pending, profile.Status);
     }
 

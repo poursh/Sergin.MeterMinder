@@ -1,6 +1,7 @@
 using FluentValidation;
 using Sergin.MeterMinder.Connector.Application.Configurations.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.SharedKernel.Application.Localizations.Common;
 using Sergin.SharedKernel.Application.Localizations.Validation;
 using Sergin.SharedKernel.Application.Validations;
@@ -16,7 +17,7 @@ internal sealed class UpdateDeviceProfileCommandValidator : AbstractValidator<Up
         RuleFor(x => x.Id.Value).NotEmpty().OverridePropertyName(nameof(UpdateDeviceProfileCommand.Id));
 
         RuleFor(x => x.LogicalDeviceName)
-            .Must(name => LogicalDeviceName.IsValid(name!.Value))
+            .Must(name => Fid2Standard.IsFid2Name(name!.Value))
             .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.LogicalDeviceNameFormat))
             .When(x => x.LogicalDeviceName is not null);
 
@@ -24,7 +25,7 @@ internal sealed class UpdateDeviceProfileCommandValidator : AbstractValidator<Up
             .MustAsync(async (command, name, cancellationToken) =>
                 !await profiles.IsTakenByOtherAsync(name!, command.Id, cancellationToken))
             .WithMessage(_ => ValidationTexts.Template(CommonValidationTexts.MustBeUniqueIn))
-            .When(x => x.LogicalDeviceName is not null && LogicalDeviceName.IsValid(x.LogicalDeviceName.Value) && x.Id.Value != Guid.Empty);
+            .When(x => x.LogicalDeviceName is not null && Fid2Standard.IsFid2Name(x.LogicalDeviceName.Value) && x.Id.Value != Guid.Empty);
 
         RuleFor(x => x.ConnectionProfileId)
             .MustExistIn(settings, ConnectionProfileTexts.Singular);

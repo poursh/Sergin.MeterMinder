@@ -494,7 +494,9 @@ connector.device-profiles.edit-title
 connector.device-profiles.errors.changed-meanwhile
 connector.device-profiles.errors.key-format
 connector.device-profiles.errors.logical-device-name-format
+connector.device-profiles.errors.name-invalid-for-standard
 connector.device-profiles.errors.no-settings
+connector.device-profiles.errors.system-title-required
 connector.device-profiles.fields.authentication-key-hex.label
 connector.device-profiles.fields.authentication-key-set.label
 connector.device-profiles.fields.connection-profile-id.label

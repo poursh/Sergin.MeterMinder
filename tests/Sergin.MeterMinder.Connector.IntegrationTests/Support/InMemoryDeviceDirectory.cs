@@ -1,4 +1,5 @@
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
 namespace Sergin.MeterMinder.Connector.IntegrationTests.Support;
@@ -84,7 +85,7 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
 
         lock (gate)
         {
-            byName[logicalDeviceName] = new Entry(SystemTitle.From(new LogicalDeviceName(logicalDeviceName)).Value, endpoint, status);
+            byName[logicalDeviceName] = new Entry(Fid2Standard.Derive(new LogicalDeviceName(logicalDeviceName)).Value, endpoint, status);
         }
 
         return endpoint.ProfileId;

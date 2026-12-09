@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Sergin.MeterMinder.Connector.Application.Devices;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Events;
 using Sergin.SharedKernel.Application.Events.Integration;
@@ -69,7 +70,7 @@ internal sealed partial class DeviceCreatedConsumer(
     // name can be entered once the other profile lets it go.
     private async Task<LogicalDeviceName?> NameFromAsync(string deviceIdText, CancellationToken cancellationToken)
     {
-        if (!LogicalDeviceName.IsValid(deviceIdText))
+        if (!Fid2Standard.IsFid2Name(deviceIdText))
         {
             return null;
         }

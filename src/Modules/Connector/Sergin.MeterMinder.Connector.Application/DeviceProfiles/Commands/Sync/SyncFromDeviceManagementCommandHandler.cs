@@ -1,6 +1,7 @@
 using MediatR;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Devices;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.GetList;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.DeviceModels.Commands.GetAll;
@@ -210,7 +211,7 @@ internal sealed class SyncFromDeviceManagementCommandHandler(
     // As DeviceCreatedConsumer: a name another live profile holds, or one this run already gave, is left out.
     private async Task<LogicalDeviceName?> NameFromAsync(string deviceIdText, HashSet<string> namesTaken, CancellationToken cancellationToken)
     {
-        if (!LogicalDeviceName.IsValid(deviceIdText) || namesTaken.Contains(deviceIdText))
+        if (!Fid2Standard.IsFid2Name(deviceIdText) || namesTaken.Contains(deviceIdText))
         {
             return null;
         }

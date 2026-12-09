@@ -15,6 +15,7 @@ using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Update;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Events;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.DeviceModels.Events;
 using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
@@ -168,7 +169,7 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         ErrorOr<DeviceProfileQueryResponse> loaded = await dispatcher.SendAsync(new GetDeviceProfileByIdQueryCommand(new DeviceProfileId(profile)));
         Assert.False(loaded.IsError, loaded.IsError ? loaded.FirstError.Description : string.Empty);
         Assert.Equal(name, loaded.Value.LogicalDeviceName);
-        Assert.Equal(Convert.ToHexString(SystemTitle.From(new LogicalDeviceName(name)).Value), loaded.Value.SystemTitleHex);
+        Assert.Equal(Convert.ToHexString(Fid2Standard.Derive(new LogicalDeviceName(name)).Value), loaded.Value.SystemTitleHex);
         Assert.Equal(settings, loaded.Value.ConnectionProfileId);
         Assert.Equal(nameof(DeviceProfileStatus.Pending), loaded.Value.Status);
     }

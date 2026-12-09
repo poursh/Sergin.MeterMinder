@@ -1,12 +1,13 @@
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.DeviceSimulator.Meters;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
 namespace Sergin.MeterMinder.Connector.IntegrationTests.Connector;
 
 /// <summary>
-/// <see cref="SystemTitle.From"/> (FID2 §4.1) is the inverse of the listener's <see cref="PushAuthenticator.TitleMatchesName"/>
-/// and builds the title a simulated meter sends; <see cref="LogicalDeviceName.IsValid"/> accepts only FID2 §4.2 names.
+/// <see cref="Fid2Standard.Derive"/> (FID2 §4.1) is the inverse of the listener's <see cref="PushAuthenticator.TitleMatchesName"/>
+/// and builds the title a simulated meter sends; <see cref="Fid2Standard.IsFid2Name"/> accepts only FID2 §4.2 names.
 /// </summary>
 public class SystemTitleTests
 {
@@ -17,7 +18,7 @@ public class SystemTitleTests
     [InlineData("SRG0010726843545")]
     public void From_IsTheInverseOfTitleMatchesName(string name)
     {
-        var title = SystemTitle.From(new LogicalDeviceName(name));
+        SystemTitle title = Fid2Standard.Derive(new LogicalDeviceName(name));
 
         Assert.Equal(SystemTitle.Length, title.Value.Length);
         Assert.True(PushAuthenticator.TitleMatchesName(title.Value, name));
@@ -28,7 +29,7 @@ public class SystemTitleTests
     {
         var identity = new MeterIdentity("SRG", 90, MeterType.SinglePhase, 7, 2026, 10000001);
 
-        Assert.Equal(identity.SystemTitle, SystemTitle.From(new LogicalDeviceName(identity.LogicalDeviceName)).Value);
+        Assert.Equal(identity.SystemTitle, Fid2Standard.Derive(new LogicalDeviceName(identity.LogicalDeviceName)).Value);
     }
 
     [Theory]
@@ -42,11 +43,11 @@ public class SystemTitleTests
     [InlineData("SRG001071000000A", false)]
     [InlineData("device-123456789", false)]
     public void IsValid_AcceptsOnlyFid2Names(string name, bool valid)
-        => Assert.Equal(valid, LogicalDeviceName.IsValid(name));
+        => Assert.Equal(valid, Fid2Standard.IsFid2Name(name));
 
     [Fact]
     public void Titles_AreEqualByValue()
-        => Assert.Equal(SystemTitle.From(new LogicalDeviceName("SRG0010710000001")), new SystemTitle(PushTitle()));
+        => Assert.Equal(Fid2Standard.Derive(new LogicalDeviceName("SRG0010710000001")), new SystemTitle(PushTitle()));
 
-    private static byte[] PushTitle() => SystemTitle.From(new LogicalDeviceName("SRG0010710000001")).Value.ToArray();
+    private static byte[] PushTitle() => Fid2Standard.Derive(new LogicalDeviceName("SRG0010710000001")).Value.ToArray();
 }

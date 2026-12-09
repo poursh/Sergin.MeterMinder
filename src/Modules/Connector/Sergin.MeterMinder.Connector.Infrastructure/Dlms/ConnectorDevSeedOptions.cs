@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.Extensions.Options;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
@@ -70,7 +71,7 @@ internal sealed class ConnectorDevSeedOptionsValidator : IValidateOptions<Connec
         {
             failures.Add($"{section}:FirstSerial + Count - 1 must be at most {MaxSerial}.");
         }
-        else if (options.NamePrefix is not { Length: 8 } || !LogicalDeviceName.IsValid(options.NameOf(0)))
+        else if (options.NamePrefix is not { Length: 8 } || !Fid2Standard.IsFid2Name(options.NameOf(0)))
         {
             failures.Add($"{section}:NamePrefix must be eight characters that start an FID2 logical device name, e.g. SRG00107.");
         }

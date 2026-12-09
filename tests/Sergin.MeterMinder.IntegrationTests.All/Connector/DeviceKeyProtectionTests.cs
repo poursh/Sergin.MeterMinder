@@ -6,6 +6,7 @@ using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Create;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.SharedKernel.Infrastracture.Data;
 using Sergin.SharedKernel.IntegrationTests;
 using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
@@ -90,7 +91,7 @@ public sealed class DeviceKeyProtectionTests(SerginWebApiFactory<Program> factor
 
         unnamed.Rename(name);
         Assert.Equal(DeviceProfileStatus.Ready, unnamed.Status);
-        Assert.Equal(SystemTitle.From(name), unnamed.SystemTitle);
+        Assert.Equal(Fid2Standard.Derive(name), unnamed.SystemTitle);
     }
 
     [Fact]

@@ -34,7 +34,7 @@ internal sealed class DeviceProfileEntityTypeConfiguration(DeviceKeyProtector ke
         // Backs IUniqueKeyRepository<LogicalDeviceName>; soft deletion makes it partial over live rows.
         builder.Property(p => p.LogicalDeviceName)
             .HasConversion<LogicalDeviceNameConverter>()
-            .HasMaxLength(LogicalDeviceName.Length);
+            .HasMaxLength(LogicalDeviceName.MaxLength);
         builder.HasIndex(p => p.LogicalDeviceName).IsUnique().HasDatabaseName(IndexPrefix + "logical_device_name");
 
         // The lookup key of a ciphered push, which carries the title in clear before its tag is checked.
