@@ -499,6 +499,7 @@ connector.device-profiles.fields.authentication-key-hex.label
 connector.device-profiles.fields.authentication-key-set.label
 connector.device-profiles.fields.connection-profile-id.label
 connector.device-profiles.fields.connection-profile-name.label
+connector.device-profiles.fields.device-id-text.label
 connector.device-profiles.fields.device-id.label
 connector.device-profiles.fields.encryption-key-hex.label
 connector.device-profiles.fields.encryption-key-set.label
@@ -506,8 +507,10 @@ connector.device-profiles.fields.highest-push-counter.label
 connector.device-profiles.fields.last-read-at-utc.label
 connector.device-profiles.fields.logical-device-name.hint
 connector.device-profiles.fields.logical-device-name.label
+connector.device-profiles.fields.manufacturer-name.label
 connector.device-profiles.fields.master-key-hex.label
 connector.device-profiles.fields.master-key-set.label
+connector.device-profiles.fields.model-name.label
 connector.device-profiles.fields.status.label
 connector.device-profiles.fields.system-title-hex.label
 connector.device-profiles.key-field-hint

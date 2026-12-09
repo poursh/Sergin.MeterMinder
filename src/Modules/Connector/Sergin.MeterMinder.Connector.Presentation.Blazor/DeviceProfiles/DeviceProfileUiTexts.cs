@@ -14,7 +14,7 @@ public static class DeviceProfileUiTexts
 
     public static readonly TextDefinition EditTitle = category.Text("EditTitle", "Edit device profile");
 
-    public static readonly TextDefinition SearchPlaceholder = category.Text("SearchPlaceholder", "Search name or system title…");
+    public static readonly TextDefinition SearchPlaceholder = category.Text("SearchPlaceholder", "Search device, name, model or system title…");
 
     public static readonly TextDefinition KeySet = category.Text("KeySet", "Set");
 

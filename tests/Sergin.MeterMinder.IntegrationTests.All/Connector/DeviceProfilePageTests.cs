@@ -1,6 +1,8 @@
 using System.Net;
+using Microsoft.Extensions.DependencyInjection;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.SharedKernel.IntegrationTests;
+using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 
@@ -42,6 +44,27 @@ public sealed class DeviceProfilePageTests(SerginWebApiFactory<Program> factory)
         Assert.Contains("Highest push counter", html, StringComparison.Ordinal);
         Assert.Contains("Last read", html, StringComparison.Ordinal);
         Assert.DoesNotContain(key, html, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Detail_TitleIsTheDeviceIdText()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        DeviceProfileCommandTests commands = new(factory);
+        await DeviceProfileCommandTests.CreateSettingsAsync(dispatcher, isDefault: true);
+        Guid model = await DeviceProfileCommandTests.CreateModelAsync(dispatcher);
+        string text = $"titled-{Guid.CreateVersion7()}";
+        Guid device = await DeviceProfileCommandTests.CreateDeviceAsync(dispatcher, model, text);
+        DeviceProfile profile = await commands.WaitForLiveProfileAsync(device);
+        HttpClient client = factory.CreateClient();
+
+        string html = await client.GetStringAsync($"/cn/device-profiles/{profile.Id.Value}");
+
+        // The generated detail's <title> is the aggregate's name; the record's title is the trail's tail and the fields'
+        // heading.
+        Assert.Contains($"aria-current=\"page\">{text}", html, StringComparison.Ordinal);
+        Assert.Contains($"<h5 class=\"mud-typography mud-typography-h5 mb-3\">{text}", html, StringComparison.Ordinal);
     }
 
     [Fact]

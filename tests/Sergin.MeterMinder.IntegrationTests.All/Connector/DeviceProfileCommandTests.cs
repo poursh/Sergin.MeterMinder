@@ -487,7 +487,7 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         return id;
     }
 
-    private async Task ExecuteAsync(string sql, params (string Name, Guid Value)[] parameters)
+    internal async Task ExecuteAsync(string sql, params (string Name, Guid Value)[] parameters)
     {
         using IServiceScope scope = factory.Services.CreateScope();
         using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
@@ -526,7 +526,7 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         return (reader.GetInt32(0), reader.GetInt32(1));
     }
 
-    private async Task<DeviceProfile> WaitForLiveProfileAsync(Guid deviceId)
+    internal async Task<DeviceProfile> WaitForLiveProfileAsync(Guid deviceId)
     {
         IOutboxRelaySource dm = factory.Services.GetServices<IOutboxRelaySource>().Single(source => source.Schema == "dm");
         DateTime deadline = DateTime.UtcNow + deliveryTimeout;
@@ -548,7 +548,7 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         }
     }
 
-    private static async Task<Guid> CreateSettingsAsync(ISerginDispatcher dispatcher, bool isDefault)
+    internal static async Task<Guid> CreateSettingsAsync(ISerginDispatcher dispatcher, bool isDefault)
     {
         ErrorOr<CreateConnectionProfileCommandResponse> created = await dispatcher.SendAsync(new CreateConnectionProfileCommand(
             new ConnectionProfileName($"profile-{Guid.CreateVersion7()}"), new ClientSap(1), new ClientSystemTitle("SRG00001"),
@@ -558,7 +558,7 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         return created.Value.Id;
     }
 
-    private static async Task<Guid> CreateModelAsync(ISerginDispatcher dispatcher)
+    internal static async Task<Guid> CreateModelAsync(ISerginDispatcher dispatcher)
     {
         ErrorOr<CreateManufacturerCommandResponse> manufacturer = await dispatcher.SendAsync(
             new CreateManufacturerCommand(new ManufacturerName($"manufacturer-{Guid.CreateVersion7()}"), Address: null));
@@ -572,7 +572,7 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         return model.Value.Id;
     }
 
-    private static async Task<(Guid Manufacturer, string ManufacturerName, Guid Model, string ModelName)> CreateNamedModelAsync(
+    internal static async Task<(Guid Manufacturer, string ManufacturerName, Guid Model, string ModelName)> CreateNamedModelAsync(
         ISerginDispatcher dispatcher)
     {
         string manufacturerName = $"manufacturer-{Guid.CreateVersion7()}";
@@ -589,7 +589,7 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         return (manufacturerId.Value, manufacturerName, model.Value.Id, modelName);
     }
 
-    private static async Task<Guid> CreateDeviceAsync(ISerginDispatcher dispatcher, Guid model, string deviceId)
+    internal static async Task<Guid> CreateDeviceAsync(ISerginDispatcher dispatcher, Guid model, string deviceId)
     {
         ErrorOr<CreateDeviceCommandResponse> created = await dispatcher.SendAsync(
             new CreateDeviceCommand(new DeviceId(deviceId), new DeviceModelInternalId(model)));
