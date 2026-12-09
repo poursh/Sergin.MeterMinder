@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
@@ -8,7 +9,7 @@ using Sergin.SharedKernel.Infrastructure.Data.EFCore.Repositories;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.DeviceProfiles.Repositories;
 
-internal class DeviceProfileRepository(IConnectorDbContext dbContext)
+internal partial class DeviceProfileRepository(IConnectorDbContext dbContext, ILogger<DeviceProfileRepository> logger)
     : EfRepository<DeviceProfile, DeviceProfileId>(dbContext), IDeviceProfileRepository
 {
     public Task<DeviceProfile?> GetByDeviceAsync(DeviceReference deviceId, CancellationToken cancellationToken = default)
@@ -44,7 +45,9 @@ internal class DeviceProfileRepository(IConnectorDbContext dbContext)
         catch (CryptographicException)
         {
             // Loading a profile unprotects its keys, and one whose keys cannot be read (a key ring lost, a damaged value)
-            // fails the whole query. That profile alone is left out, so it cannot keep every other one from getting its model.
+            // fails the whole query. That profile alone is left out (and named in the log), so it cannot keep every other one
+            // from getting its model. The ids come first and each profile is loaded alone only now, after the batch failed,
+            // so the common case costs one query.
             List<DeviceProfileId> ids = await Set.Where(p => p.DeviceModelId == null).Select(p => p.Id).ToListAsync(cancellationToken);
             List<DeviceProfile> readable = [];
 
@@ -59,7 +62,7 @@ internal class DeviceProfileRepository(IConnectorDbContext dbContext)
                 }
                 catch (CryptographicException)
                 {
-                    // Skipped, as above.
+                    LogKeysUnreadable(logger, id.Value);
                 }
             }
 
@@ -98,4 +101,8 @@ internal class DeviceProfileRepository(IConnectorDbContext dbContext)
     }
 
     private bool Live(DeviceProfile profile) => LiveTracked.IsLive(Set, profile);
+
+    [LoggerMessage(EventName = "connector.keys.unreadable", Level = LogLevel.Warning,
+        Message = "connector.keys.unreadable: the keys of device profile {ProfileId} cannot be unprotected with this host's key ring; Sync leaves it out.")]
+    private static partial void LogKeysUnreadable(ILogger logger, Guid profileId);
 }

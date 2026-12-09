@@ -171,20 +171,132 @@ public sealed class DeviceModelProfileLifecycleTests(SerginWebApiFactory<Program
         Assert.Equal(model, (await commands.LoadAsync(profile.Id.Value)).DeviceModelId?.Value);
     }
 
+    [Fact]
+    public async Task Sync_SkipsAProfileWhoseKeysCannotBeRead_AndStillFillsTheOthers()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        await DeviceProfileCommandTests.CreateSettingsAsync(dispatcher, isDefault: true);
+        Guid model = await DeviceProfileCommandTests.CreateModelAsync(dispatcher);
+        Guid goodDevice = await DeviceProfileCommandTests.CreateDeviceAsync(dispatcher, model, $"device-{Guid.CreateVersion7()}");
+        Guid badDevice = await DeviceProfileCommandTests.CreateDeviceAsync(dispatcher, model, $"device-{Guid.CreateVersion7()}");
+        Guid good = (await commands.WaitForLiveProfileAsync(goodDevice)).Id.Value;
+        Guid bad = (await commands.WaitForLiveProfileAsync(badDevice)).Id.Value;
+        await commands.ExecuteAsync("UPDATE cn.device_profile SET device_model_id = NULL WHERE id = @id;", ("id", good));
+
+        // Keys no key ring protected: loading this profile fails, which must not fail the run.
+        await commands.ExecuteAsync(
+            "UPDATE cn.device_profile SET device_model_id = NULL, encryption_key = decode(repeat('ab', 64), 'hex') WHERE id = @id;", ("id", bad));
+
+        try
+        {
+            ErrorOr<SyncFromDeviceManagementCommandResponse> synced = await dispatcher.SendAsync(new SyncFromDeviceManagementCommand());
+
+            Assert.False(synced.IsError, synced.IsError ? synced.FirstError.Description : string.Empty);
+            Assert.Equal(model, await ScalarAsync<Guid?>("SELECT device_model_id FROM cn.device_profile WHERE id = @id;", good));
+            Assert.Null(await ScalarAsync<Guid?>("SELECT device_model_id FROM cn.device_profile WHERE id = @id;", bad));
+        }
+        finally
+        {
+            // The row would fail every other test that loads the profiles.
+            await commands.ExecuteAsync("DELETE FROM cn.device_profile WHERE id = @id;", ("id", bad));
+        }
+    }
+
+    // Task 4 removes the skip. The status the readiness rule gives is the only part the old rule cannot answer.
     [Fact(Skip = "Task 4")]
     public async Task Sync_FillsModelIdAndReassessesExistingProfiles()
     {
-        // A live profile whose model id is NULL and whose status says Ready though it has no keys: after Sync its
-        // device_model_id is the copy's model and its status is Pending. Needs the readiness rule (Task 4).
-        await Task.CompletedTask;
+        using IServiceScope scope = factory.Services.CreateScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        await DeviceProfileCommandTests.CreateSettingsAsync(dispatcher, isDefault: true);
+        Guid model = await DeviceProfileCommandTests.CreateModelAsync(dispatcher);
+        Guid device = await DeviceProfileCommandTests.CreateDeviceAsync(dispatcher, model, $"device-{Guid.CreateVersion7()}");
+        Guid profile = (await commands.WaitForLiveProfileAsync(device)).Id.Value;
+
+        // Ready with no keys at all, and no model: a row as an older build left it.
+        await commands.ExecuteAsync(
+            "UPDATE cn.device_profile SET device_model_id = NULL, status = 'Ready', pending_reason = NULL WHERE id = @id;", ("id", profile));
+
+        ErrorOr<SyncFromDeviceManagementCommandResponse> synced = await dispatcher.SendAsync(new SyncFromDeviceManagementCommand());
+
+        Assert.False(synced.IsError, synced.IsError ? synced.FirstError.Description : string.Empty);
+        Assert.Equal(model, await ScalarAsync<Guid?>("SELECT device_model_id FROM cn.device_profile WHERE id = @id;", profile));
+        Assert.Equal("Pending", await ScalarAsync<string?>("SELECT status FROM cn.device_profile WHERE id = @id;", profile));
     }
 
+    // Task 4 removes the skip. Lines marked "Task 4" may need adjusting to its API: AttachToModel then raises
+    // DeviceProfileChanged, and the profiles' readiness follows the model profile's standard and keys.
     [Fact(Skip = "Task 4")]
     public async Task ModelRemoved_ReassessesItsDeviceProfiles()
     {
-        // A device inheriting all keys from a FID2 model profile is Ready; after removed.v1 it is Pending KeyMissing; a
-        // second device with three own keys on the same model stays Ready. Needs the readiness rule (Task 4).
-        await Task.CompletedTask;
+        const string keyA = "000102030405060708090A0B0C0D0E0F";
+        const string keyB = "101112131415161718191A1B1C1D1E1F";
+        const string keyC = "202122232425262728292A2B2C2D2E2F";
+
+        using IServiceScope scope = factory.Services.CreateScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        await DeviceProfileCommandTests.CreateSettingsAsync(dispatcher, isDefault: true);
+        (Guid manufacturer, _, Guid model, string modelName) = await DeviceProfileCommandTests.CreateNamedModelAsync(dispatcher);
+        await WaitForModelProfileAsync(model);
+
+        // The model follows FID2 and holds all three default keys.
+        using (IServiceScope unit = factory.Services.CreateScope())
+        {
+            DeviceModelProfile modelProfile = (await unit.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>()
+                .GetByModelAsync(new DeviceModelReference(model)))!;
+            modelProfile.Update(DeviceStandardCode.Fid2, null);
+            modelProfile.SetDefaultKeys(KeyOf(1), KeyOf(2), KeyOf(3));
+            await unit.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
+        }
+
+        // One device inherits every key; the other holds three of its own. Both are FID2 names.
+        Guid inheriting = await DeviceProfileCommandTests.CreateDeviceAsync(dispatcher, model, DeviceProfileCommandTests.UniqueFid2Name());
+        Guid own = await DeviceProfileCommandTests.CreateDeviceAsync(dispatcher, model, DeviceProfileCommandTests.UniqueFid2Name());
+        DeviceProfile inheritingProfile = await commands.WaitForLiveProfileAsync(inheriting);
+        DeviceProfile ownProfile = await commands.WaitForLiveProfileAsync(own);
+        await commands.SetKeysAsync(ownProfile.Id.Value, keyA, keyB, keyC);
+        await AttachAsync(inheritingProfile.Id.Value, model); // Task 4: Open may already record the model.
+        await AttachAsync(ownProfile.Id.Value, model);
+        Assert.Equal("Ready", await ScalarAsync<string?>("SELECT status FROM cn.device_profile WHERE id = @id;", inheritingProfile.Id.Value)); // Task 4
+        Assert.Equal("Ready", await ScalarAsync<string?>("SELECT status FROM cn.device_profile WHERE id = @id;", ownProfile.Id.Value));
+
+        await copy.DeliverAsync("dm.device-model.removed.v1", new DeviceModelRemovedIntegrationEvent(
+            Guid.CreateVersion7(), DateTime.UtcNow, model, manufacturer, modelName));
+
+        Assert.Equal("Pending", await ScalarAsync<string?>("SELECT status FROM cn.device_profile WHERE id = @id;", inheritingProfile.Id.Value));
+        Assert.Equal("KeyMissing", await ScalarAsync<string?>("SELECT pending_reason FROM cn.device_profile WHERE id = @id;", inheritingProfile.Id.Value));
+        Assert.Equal("Ready", await ScalarAsync<string?>("SELECT status FROM cn.device_profile WHERE id = @id;", ownProfile.Id.Value));
+    }
+
+    private static DeviceKey KeyOf(byte seed) => new([.. Enumerable.Range(0, DeviceKey.Length).Select(i => (byte)(seed * 16 + i))]);
+
+    private async Task AttachAsync(Guid profile, Guid model)
+    {
+        using IServiceScope unit = factory.Services.CreateScope();
+        DeviceProfile loaded = (await unit.ServiceProvider.GetRequiredService<IDeviceProfileRepository>().GetAsync(new DeviceProfileId(profile)))!;
+        loaded.AttachToModel(new DeviceModelReference(model));
+        await unit.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
+    }
+
+    private async Task<T?> ScalarAsync<T>(string sql, Guid id)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+        await using DbCommand command = connection.CreateCommand();
+
+        // Every statement is a literal in this class; the id goes in as a parameter.
+#pragma warning disable CA2100
+        command.CommandText = sql;
+#pragma warning restore CA2100
+        DbParameter parameter = command.CreateParameter();
+        parameter.ParameterName = "id";
+        parameter.Value = id;
+        command.Parameters.Add(parameter);
+
+        object? value = await command.ExecuteScalarAsync();
+
+        return value is null or DBNull ? default : (T)value;
     }
 
     private IntegrationEventEnvelope Envelope(string type, DeviceModelAddedIntegrationEvent integrationEvent)
