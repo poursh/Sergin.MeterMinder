@@ -15,7 +15,7 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Events;
 /// <para>
 /// With neither a record for the model nor a default record there is nothing to open the profile on: the handler logs a
 /// warning and throws, so the inbox row is not saved and the relay delivers the message again later, when a default may
-/// exist. Open missing profiles re-drives such a device too.
+/// exist. Sync from Device Management re-drives such a device too.
 /// </para>
 /// </summary>
 internal sealed partial class DeviceCreatedConsumer(

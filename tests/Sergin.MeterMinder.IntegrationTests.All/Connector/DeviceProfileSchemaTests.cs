@@ -8,7 +8,7 @@ namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 /// <summary>
 /// The device profile table after the meter-to-device rename: <c>cn.meter_profile</c> is gone, and the table, its key, its
 /// indexes and its constraints carry the device profile names. The unique indexes' prefix matters beyond naming:
-/// <c>IConnectorUnitOfWork.TrySaveDeviceProfilesAsync</c> recognises a race by it.
+/// <c>IConnectorUnitOfWork.TrySaveSyncAsync</c> recognises a race by it.
 /// </summary>
 [Collection(nameof(IntegrationTestCollection))]
 public sealed class DeviceProfileSchemaTests(SerginWebApiFactory<Program> factory)

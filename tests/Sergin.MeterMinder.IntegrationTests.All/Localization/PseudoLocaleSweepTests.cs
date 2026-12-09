@@ -67,7 +67,7 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
         "/cn/connection-profiles",
         "/cn/connection-profiles/new",
         "/cn/device-profiles",
-        "/cn/device-profiles/open-missing",
+        "/cn/device-profiles/sync",
         "/dm/devices",
         "/dm/devices/new",
         "/dm/manufacturers",

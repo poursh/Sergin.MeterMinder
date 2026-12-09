@@ -1,6 +1,6 @@
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetList;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
-using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.OpenMissing;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Sync;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.SetKeys;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Update;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
@@ -12,7 +12,7 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles;
 
 /// <summary>
 /// The device profiles' generated views. A profile is opened by its device, never created by hand, so the create route is
-/// the Open missing profiles page (a hand-written page sending <see cref="OpenMissingDeviceProfilesCommand"/>, the root's
+/// the Sync from Device Management page (a hand-written page sending <see cref="SyncFromDeviceManagementCommand"/>, the root's
 /// one creation command). The keys show as Set or Not set; Set keys is hidden from the generated actions and sent by the
 /// detail's keys section, whose dialog draws the three write-only fields.
 /// </summary>
@@ -24,10 +24,10 @@ internal sealed class DeviceProfileViewConfiguration : IAggregateViewConfigurati
             .Routes(
                 "/cn/device-profiles",
                 id => $"/cn/device-profiles/{id}",
-                "/cn/device-profiles/open-missing",
+                "/cn/device-profiles/sync",
                 id => $"/cn/device-profiles/{id}/edit");
 
-        view.Command<OpenMissingDeviceProfilesCommand>().Label(DeviceProfileUiTexts.OpenMissing).Icon(MudBlazor.Icons.Material.Filled.PlaylistAdd);
+        view.Command<SyncFromDeviceManagementCommand>().Label(DeviceProfileUiTexts.Sync).Icon(MudBlazor.Icons.Material.Filled.Sync);
         view.Command<SetDeviceKeysCommand>().Hidden();
 
         view.Detail<DeviceProfileQueryResponse>(detail =>

@@ -10,11 +10,13 @@ using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Comm
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Create;
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
-using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.OpenMissing;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Sync;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.SetKeys;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Update;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Events;
+using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.DeviceModels.Events;
 using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels;
@@ -27,14 +29,15 @@ using Sergin.SharedKernel.Infrastracture.Data;
 using Sergin.SharedKernel.Infrastructure.Data.EFCore.Outbox;
 using Sergin.SharedKernel.IntegrationTests;
 using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
+using CnDeviceModel = Sergin.MeterMinder.Connector.Domain.Devices.DeviceModel;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 
 /// <summary>
 /// The device profile's own slices through <see cref="ISerginDispatcher"/>: Set keys needs its own permission, keeps a key
 /// left blank and refuses one that is not 32 hex digits; a name another live profile holds is refused; the detail response
-/// carries no key; a device of a model with a model default opens on that model's settings; and Open missing profiles opens
-/// one Pending profile per device that has none, once.
+/// carries no key; a device of a model with a model default opens on that model's settings; and Sync from Device Management
+/// opens one Pending profile per device that has none, once, and fills the copy of DM's names without overwriting a newer row.
 /// </summary>
 [Collection(nameof(IntegrationTestCollection))]
 public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> factory)
@@ -235,7 +238,7 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
     }
 
     [Fact]
-    public async Task OpenMissing_OpensOneProfilePerDeviceWithout_AndIsIdempotent()
+    public async Task Sync_OpensOneProfilePerDeviceWithout_AndIsIdempotent()
     {
         using IServiceScope scope = factory.Services.CreateScope();
         ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
@@ -253,9 +256,9 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         await TombstoneAsync(tombstoned);
         await RetireProfileAsync(await OpenProfileAsync(deviceId: retired));
 
-        ErrorOr<OpenMissingDeviceProfilesCommandResponse> first = await dispatcher.SendAsync(new OpenMissingDeviceProfilesCommand());
+        ErrorOr<SyncFromDeviceManagementCommandResponse> first = await dispatcher.SendAsync(new SyncFromDeviceManagementCommand());
         Assert.False(first.IsError, first.IsError ? first.FirstError.Description : string.Empty);
-        Assert.True(first.Value.Opened >= 1);
+        Assert.True(first.Value.ProfilesOpened >= 1);
 
         Assert.Equal((1, 1), await CountProfilesAsync(withEvent));
         Assert.Equal((1, 1), await CountProfilesAsync(plain));
@@ -263,14 +266,14 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         Assert.Equal((0, 1), await CountProfilesAsync(retired));
         Assert.Equal(DeviceProfileStatus.Pending, (await LoadByDeviceAsync(plain)).Status);
 
-        ErrorOr<OpenMissingDeviceProfilesCommandResponse> second = await dispatcher.SendAsync(new OpenMissingDeviceProfilesCommand());
+        ErrorOr<SyncFromDeviceManagementCommandResponse> second = await dispatcher.SendAsync(new SyncFromDeviceManagementCommand());
         Assert.False(second.IsError, second.IsError ? second.FirstError.Description : string.Empty);
-        Assert.Equal(0, second.Value.Opened);
+        Assert.Equal(0, second.Value.ProfilesOpened);
         Assert.Equal((1, 1), await CountProfilesAsync(plain));
     }
 
     [Fact]
-    public async Task OpenMissing_WhenAProfileIsOpenedMeanwhile_ReturnsARetryableError()
+    public async Task Sync_WhenAProfileIsOpenedMeanwhile_ReturnsARetryableError()
     {
         using IServiceScope scope = factory.Services.CreateScope();
         ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
@@ -293,19 +296,96 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         using IServiceScope racingScope = host.Services.CreateScope();
         ISerginDispatcher racingDispatcher = racingScope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
 
-        ErrorOr<OpenMissingDeviceProfilesCommandResponse> raced = await racingDispatcher.SendAsync(new OpenMissingDeviceProfilesCommand());
+        ErrorOr<SyncFromDeviceManagementCommandResponse> raced = await racingDispatcher.SendAsync(new SyncFromDeviceManagementCommand());
 
         Assert.True(raced.IsError);
         Assert.Equal(ErrorType.Conflict, raced.FirstError.Type);
-        Assert.Equal("DeviceProfiles.OpenedMeanwhile", raced.FirstError.Code);
+        Assert.Equal("DeviceProfiles.ChangedMeanwhile", raced.FirstError.Code);
         Assert.Equal((1, 1), await CountProfilesAsync(racing));
         Assert.Equal((0, 0), await CountProfilesAsync(other));
 
         // Retryable: the next run opens what is still missing.
-        ErrorOr<OpenMissingDeviceProfilesCommandResponse> again = await dispatcher.SendAsync(new OpenMissingDeviceProfilesCommand());
+        ErrorOr<SyncFromDeviceManagementCommandResponse> again = await dispatcher.SendAsync(new SyncFromDeviceManagementCommand());
         Assert.False(again.IsError, again.IsError ? again.FirstError.Description : string.Empty);
         Assert.Equal((1, 1), await CountProfilesAsync(other));
         Assert.Equal((1, 1), await CountProfilesAsync(racing));
+    }
+
+    [Fact]
+    public async Task Sync_CopiesDevicesAndModels()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        await CreateSettingsAsync(dispatcher, isDefault: true);
+        (Guid manufacturer, string manufacturerName, Guid model, string modelName) = await CreateNamedModelAsync(dispatcher);
+        string deviceText = $"device-{Guid.CreateVersion7()}";
+        Guid device = await CreateDeviceAsync(dispatcher, model, deviceText);
+        await WaitForLiveProfileAsync(device);
+
+        // The consumers wrote the copy; take it away, as for rows that predate the events.
+        await ExecuteAsync(
+            """
+            DELETE FROM cn.device WHERE device_id = @device;
+            DELETE FROM cn.device_model WHERE device_model_id = @model;
+            DELETE FROM cn.manufacturer WHERE manufacturer_id = @manufacturer;
+            """,
+            ("device", device),
+            ("model", model),
+            ("manufacturer", manufacturer));
+
+        ErrorOr<SyncFromDeviceManagementCommandResponse> synced = await dispatcher.SendAsync(new SyncFromDeviceManagementCommand());
+
+        Assert.False(synced.IsError, synced.IsError ? synced.FirstError.Description : string.Empty);
+        Assert.True(synced.Value.DevicesCopied >= 1);
+        Assert.True(synced.Value.ModelsCopied >= 1);
+        var copy = new DeviceManagementCopyTests(factory);
+        Assert.Equal(deviceText, (await copy.ReadDeviceAsync(device))?.DeviceIdText);
+        Assert.Equal(modelName, (await copy.ReadModelAsync(model))?.Name);
+        Assert.Equal(manufacturerName, (await copy.ReadManufacturerAsync(manufacturer))?.Name);
+    }
+
+    [Fact]
+    public async Task Sync_NeverOverwritesARowNewerThanTheSync()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        await CreateSettingsAsync(dispatcher, isDefault: true);
+        Guid model = await CreateModelAsync(dispatcher);
+        Guid device = await CreateDeviceAsync(dispatcher, model, $"device-{Guid.CreateVersion7()}");
+        await WaitForLiveProfileAsync(device);
+        var copy = new DeviceManagementCopyTests(factory);
+        await copy.DeliverAsync("dm.device.updated.v1", new DeviceUpdatedIntegrationEvent(
+            Guid.CreateVersion7(), DateTime.UtcNow.AddHours(1), device, "from-the-future", model));
+
+        ErrorOr<SyncFromDeviceManagementCommandResponse> synced = await dispatcher.SendAsync(new SyncFromDeviceManagementCommand());
+
+        Assert.False(synced.IsError, synced.IsError ? synced.FirstError.Description : string.Empty);
+        Assert.Equal("from-the-future", (await copy.ReadDeviceAsync(device))?.DeviceIdText);
+    }
+
+    [Fact]
+    public async Task Sync_LeavesCopiesItDidNotListAlone()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        await CreateSettingsAsync(dispatcher, isDefault: true);
+        var copy = new DeviceManagementCopyTests(factory);
+        var unseenDevice = Guid.CreateVersion7();
+        var unseenModel = Guid.CreateVersion7();
+        DateTime at = DateTime.UtcNow.AddMinutes(-5);
+        await copy.DeliverAsync("dm.device.created.v1", new DeviceCreatedIntegrationEvent(
+            Guid.CreateVersion7(), at, unseenDevice, "unseen-device", unseenModel));
+        await copy.DeliverAsync("dm.device-model.added.v1", new DeviceModelAddedIntegrationEvent(
+            Guid.CreateVersion7(), at, unseenModel, Guid.CreateVersion7(), "unseen-model", "unseen-maker"));
+
+        ErrorOr<SyncFromDeviceManagementCommandResponse> synced = await dispatcher.SendAsync(new SyncFromDeviceManagementCommand());
+
+        Assert.False(synced.IsError, synced.IsError ? synced.FirstError.Description : string.Empty);
+        Assert.Equal("unseen-device", (await copy.ReadDeviceAsync(unseenDevice))?.DeviceIdText);
+        CnDeviceModel? model = await copy.ReadModelAsync(unseenModel);
+        Assert.NotNull(model);
+        Assert.Equal("unseen-model", model.Name);
+        Assert.Null(model.RemovedAtUtc);
     }
 
     internal static string UniqueFid2Name()
@@ -490,6 +570,23 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         Assert.False(model.IsError, model.IsError ? model.FirstError.Description : string.Empty);
 
         return model.Value.Id;
+    }
+
+    private static async Task<(Guid Manufacturer, string ManufacturerName, Guid Model, string ModelName)> CreateNamedModelAsync(
+        ISerginDispatcher dispatcher)
+    {
+        string manufacturerName = $"manufacturer-{Guid.CreateVersion7()}";
+        string modelName = $"model-{Guid.CreateVersion7()}";
+        ErrorOr<CreateManufacturerCommandResponse> manufacturer = await dispatcher.SendAsync(
+            new CreateManufacturerCommand(new ManufacturerName(manufacturerName), Address: null));
+        Assert.False(manufacturer.IsError, manufacturer.IsError ? manufacturer.FirstError.Description : string.Empty);
+        var manufacturerId = new ManufacturerId(manufacturer.Value.Id);
+
+        ErrorOr<AddDeviceModelCommandResponse> model = await dispatcher.SendAtManufacturerVersionAsync(
+            manufacturerId.Value, new AddDeviceModelCommand(manufacturerId, new DeviceModelName(modelName)));
+        Assert.False(model.IsError, model.IsError ? model.FirstError.Description : string.Empty);
+
+        return (manufacturerId.Value, manufacturerName, model.Value.Id, modelName);
     }
 
     private static async Task<Guid> CreateDeviceAsync(ISerginDispatcher dispatcher, Guid model, string deviceId)

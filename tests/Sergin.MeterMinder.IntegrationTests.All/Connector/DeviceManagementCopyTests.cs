@@ -201,7 +201,7 @@ public sealed class DeviceManagementCopyTests(SerginWebApiFactory<Program> facto
         Assert.Equal(t0, copy?.SourceOccurredAtUtc);
     }
 
-    private async Task DeliverAsync(string type, IIntegrationEvent integrationEvent)
+    internal async Task DeliverAsync(string type, IIntegrationEvent integrationEvent)
     {
         InProcessIntegrationEventDispatcher transport = factory.Services.GetRequiredService<InProcessIntegrationEventDispatcher>();
         await transport.DispatchAsync(Envelope(type, integrationEvent), CancellationToken.None);
@@ -224,21 +224,21 @@ public sealed class DeviceManagementCopyTests(SerginWebApiFactory<Program> facto
         Assert.False(created.IsError, created.IsError ? created.FirstError.Description : string.Empty);
     }
 
-    private async Task<CnDevice?> ReadDeviceAsync(Guid deviceId)
+    internal async Task<CnDevice?> ReadDeviceAsync(Guid deviceId)
     {
         using IServiceScope scope = factory.Services.CreateScope();
         IConnectorDbContext context = scope.ServiceProvider.GetRequiredService<IConnectorDbContext>();
         return await context.Set<CnDevice>().AsNoTracking().SingleOrDefaultAsync(d => d.DeviceId == new DeviceReference(deviceId));
     }
 
-    private async Task<CnDeviceModel?> ReadModelAsync(Guid modelId)
+    internal async Task<CnDeviceModel?> ReadModelAsync(Guid modelId)
     {
         using IServiceScope scope = factory.Services.CreateScope();
         IConnectorDbContext context = scope.ServiceProvider.GetRequiredService<IConnectorDbContext>();
         return await context.Set<CnDeviceModel>().AsNoTracking().SingleOrDefaultAsync(m => m.DeviceModelId == new DeviceModelReference(modelId));
     }
 
-    private async Task<CnManufacturer?> ReadManufacturerAsync(Guid manufacturerId)
+    internal async Task<CnManufacturer?> ReadManufacturerAsync(Guid manufacturerId)
     {
         using IServiceScope scope = factory.Services.CreateScope();
         IConnectorDbContext context = scope.ServiceProvider.GetRequiredService<IConnectorDbContext>();

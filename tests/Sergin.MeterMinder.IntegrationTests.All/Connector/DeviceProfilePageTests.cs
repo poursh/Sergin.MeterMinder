@@ -6,7 +6,7 @@ namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 
 /// <summary>
 /// The device profile pages prerender: the list, the detail (whose key fields read "Set" or "Not set", never a key), the
-/// edit form and the Open missing profiles page.
+/// edit form and the Sync from Device Management page.
 /// </summary>
 [Collection(nameof(IntegrationTestCollection))]
 public sealed class DeviceProfilePageTests(SerginWebApiFactory<Program> factory)
@@ -21,7 +21,7 @@ public sealed class DeviceProfilePageTests(SerginWebApiFactory<Program> factory)
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("Device profiles", html, StringComparison.Ordinal);
-        Assert.Contains("/cn/device-profiles/open-missing", html, StringComparison.Ordinal);
+        Assert.Contains("/cn/device-profiles/sync", html, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -45,16 +45,16 @@ public sealed class DeviceProfilePageTests(SerginWebApiFactory<Program> factory)
     }
 
     [Fact]
-    public async Task EditAndOpenMissing_Render()
+    public async Task EditAndSync_Render()
     {
         Guid profile = await new DeviceProfileCommandTests(factory).OpenProfileAsync();
         HttpClient client = factory.CreateClient();
 
         HttpResponseMessage edit = await client.GetAsync($"/cn/device-profiles/{profile}/edit");
-        HttpResponseMessage openMissing = await client.GetAsync("/cn/device-profiles/open-missing");
+        HttpResponseMessage sync = await client.GetAsync("/cn/device-profiles/sync");
 
         Assert.Equal(HttpStatusCode.OK, edit.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, openMissing.StatusCode);
-        Assert.Contains("Open missing profiles", await openMissing.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, sync.StatusCode);
+        Assert.Contains("Sync from Device Management", await sync.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
 }

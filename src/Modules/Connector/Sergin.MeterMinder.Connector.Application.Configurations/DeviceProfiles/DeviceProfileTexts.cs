@@ -56,13 +56,16 @@ public static class DeviceProfileTexts
     /// <summary><c>SetDeviceKeysCommandValidator</c>: a key given is not 32 hex digits.</summary>
     public static readonly TextDefinition KeyFormat = errors.Text("KeyFormat", "A key is 32 hexadecimal digits (16 bytes).");
 
-    /// <summary><c>OpenMissingDeviceProfilesCommandHandler</c>: a device has neither model settings nor a default record to open on.</summary>
+    /// <summary><c>SyncFromDeviceManagementCommandHandler</c>: a device has neither model settings nor a default record to open on.</summary>
     public static readonly TextDefinition NoSettings = errors.Text(
         "NoSettings",
         "No connection profile is the default, and some devices' models have none of their own: mark one record the default first.");
 
-    /// <summary><c>OpenMissingDeviceProfilesCommandHandler</c>: a profile was opened or named elsewhere during the run, which saved nothing.</summary>
-    public static readonly TextDefinition OpenedMeanwhile = errors.Text(
-        "OpenedMeanwhile",
-        "Profiles were opened meanwhile, so this run opened none. Run it again.");
+    /// <summary>
+    /// <c>SyncFromDeviceManagementCommandHandler</c>: a profile was opened or named, or a copied row written, elsewhere during
+    /// the run, which saved nothing.
+    /// </summary>
+    public static readonly TextDefinition ChangedMeanwhile = errors.Text(
+        "ChangedMeanwhile",
+        "Device profiles or names were written meanwhile, so this run saved nothing. Run it again.");
 }

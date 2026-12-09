@@ -34,12 +34,14 @@ public static class DeviceProfileUiTexts
     public static readonly TextDefinition KeysChanged = category.Text(
         "KeysChanged", "The profile changed while this dialog was open. What you typed is kept: save again to apply it.");
 
-    public static readonly TextDefinition OpenMissing = category.Text("OpenMissing", "Open missing profiles");
+    public static readonly TextDefinition Sync = category.Text("Sync", "Sync from Device Management");
 
-    public static readonly TextDefinition OpenMissingExplained = category.Text(
-        "OpenMissingExplained",
-        "Opens a Pending profile for every device in the current scope that has none: devices created before device profiles "
-        + "existed, or whose profile could not open for lack of a connection profile. Retired devices are left alone.");
+    public static readonly TextDefinition SyncExplained = category.Text(
+        "SyncExplained",
+        "Copies the device and model names the Connector shows from Device Management, and opens a Pending profile for every "
+        + "device that has none. It reads the devices in the current scope only: run it at the root to sync the whole fleet. "
+        + "Retired devices are left alone.");
 
-    public static readonly TextDefinition OpenMissingDone = category.Text("OpenMissingDone", "Opened {Count} device profiles.");
+    public static readonly TextDefinition SyncDone = category.Text(
+        "SyncDone", "Copied {Devices} devices and {Models} models; opened {Opened} device profiles.");
 }
