@@ -72,7 +72,7 @@ public sealed partial class DeviceProfileSyncPage
 
         Snackbar.Add(Localizer.Text(
                 DeviceProfileUiTexts.SyncDone,
-                new { Devices = result.Value.DevicesCopied, Models = result.Value.ModelsCopied, Opened = result.Value.ProfilesOpened }), Severity.Success);
+                new { Devices = result.Value.DevicesCopied, Models = result.Value.ModelsCopied, Opened = result.Value.ProfilesOpened, ModelsOpened = result.Value.ModelProfilesOpened }), Severity.Success);
         Navigation.NavigateTo(ListRoute);
     }
 }

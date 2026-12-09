@@ -17,6 +17,9 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.DeviceModelProfiles;
 /// </summary>
 internal sealed class DeviceModelProfileEntityTypeConfiguration(DeviceKeyProtector keyProtector) : IEntityTypeConfiguration<DeviceModelProfile>
 {
+    /// <summary>The name every unique index on <c>cn.device_model_profile</c> starts with, which <c>TrySaveSyncAsync</c> matches.</summary>
+    internal const string IndexPrefix = "ix_device_model_profile_";
+
     public void Configure(EntityTypeBuilder<DeviceModelProfile> builder)
     {
         builder.ToTable("device_model_profile");
@@ -30,7 +33,7 @@ internal sealed class DeviceModelProfileEntityTypeConfiguration(DeviceKeyProtect
         // DeviceManagement's device model id: a reference into another module, so no foreign key. One live profile per model;
         // soft deletion makes the index partial over live rows.
         builder.Property(p => p.DeviceModelId).HasConversion<DeviceModelReferenceConverter>().IsRequired();
-        builder.HasIndex(p => p.DeviceModelId).IsUnique().HasDatabaseName("ix_device_model_profile_device_model_id");
+        builder.HasIndex(p => p.DeviceModelId).IsUnique().HasDatabaseName(IndexPrefix + "device_model_id");
 
         builder.Property(p => p.Standard).HasConversion<DeviceStandardCodeConverter>().IsRequired();
 

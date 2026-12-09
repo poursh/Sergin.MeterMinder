@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
@@ -34,6 +35,49 @@ internal class DeviceProfileRepository(IConnectorDbContext dbContext)
         retired.Add(RetiredDevice.Of(deviceId));
     }
 
+    public async Task<IReadOnlyCollection<DeviceProfile>> GetLiveWithoutModelAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return [.. (await Set.Where(p => p.DeviceModelId == null).ToListAsync(cancellationToken)).Where(Live)];
+        }
+        catch (CryptographicException)
+        {
+            // Loading a profile unprotects its keys, and one whose keys cannot be read (a key ring lost, a damaged value)
+            // fails the whole query. That profile alone is left out, so it cannot keep every other one from getting its model.
+            List<DeviceProfileId> ids = await Set.Where(p => p.DeviceModelId == null).Select(p => p.Id).ToListAsync(cancellationToken);
+            List<DeviceProfile> readable = [];
+
+            foreach (DeviceProfileId id in ids)
+            {
+                try
+                {
+                    if (await Set.SingleOrDefaultAsync(p => p.Id == id, cancellationToken) is { } profile && Live(profile))
+                    {
+                        readable.Add(profile);
+                    }
+                }
+                catch (CryptographicException)
+                {
+                    // Skipped, as above.
+                }
+            }
+
+            return readable;
+        }
+    }
+
+    public async Task<IReadOnlyCollection<DeviceProfile>> GetByModelAsync(DeviceModelReference modelId, CancellationToken cancellationToken = default)
+    {
+        // Local first: a profile added or attached earlier in this unit of work is not (as it now is) in the database.
+        List<DeviceProfile> found = [.. Set.Local.Where(p => p.DeviceModelId == modelId && Live(p))];
+        List<DeviceProfile> stored = await Set.Where(p => p.DeviceModelId == modelId).ToListAsync(cancellationToken);
+
+        found.AddRange(stored.Where(p => Live(p) && !found.Contains(p)));
+
+        return found;
+    }
+
     public Task<bool> IsTakenByOtherAsync(LogicalDeviceName key, DeviceProfileId exceptId, CancellationToken cancellationToken = default)
         => AnyAsync(p => p.LogicalDeviceName == key && p.Id != exceptId, cancellationToken);
 
@@ -52,4 +96,6 @@ internal class DeviceProfileRepository(IConnectorDbContext dbContext)
 
         return new HashSet<DeviceReference>([.. profiled, .. tombstoned]);
     }
+
+    private bool Live(DeviceProfile profile) => LiveTracked.IsLive(Set, profile);
 }

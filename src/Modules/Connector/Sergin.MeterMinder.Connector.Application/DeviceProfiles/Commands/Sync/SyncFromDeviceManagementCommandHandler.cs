@@ -1,6 +1,7 @@
 using MediatR;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Devices;
+using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.GetList;
@@ -34,7 +35,8 @@ internal sealed class SyncFromDeviceManagementCommandHandler(
     IConnectorUnitOfWork unitOfWork,
     IDeviceProfileRepository profiles,
     IConnectionProfileRepository settings,
-    IDeviceRepository copy)
+    IDeviceRepository copy,
+    IDeviceModelProfileRepository modelProfiles)
     : ICommandHandler<SyncFromDeviceManagementCommand, SyncFromDeviceManagementCommandResponse>
 {
     private const int PageSize = 500;
@@ -47,19 +49,22 @@ internal sealed class SyncFromDeviceManagementCommandHandler(
         DateTime syncedAtUtc = clock.UtcNow;
         var writer = new DeviceCopyWriter(copy);
 
-        ErrorOr<int> models = await CopyModelsAsync(writer, syncedAtUtc, cancellationToken);
+        ErrorOr<(int Copied, int ProfilesOpened)> models = await CopyModelsAsync(writer, syncedAtUtc, cancellationToken);
 
         if (models.IsError)
         {
             return models.Errors;
         }
 
-        ErrorOr<(int Copied, List<GetDeviceListItem> Missing)> devices = await CopyDevicesAsync(writer, syncedAtUtc, cancellationToken);
+        ErrorOr<(int Copied, List<GetDeviceListItem> Missing, Dictionary<DeviceReference, DeviceModelReference> ModelOf)> devices =
+            await CopyDevicesAsync(writer, syncedAtUtc, cancellationToken);
 
         if (devices.IsError)
         {
             return devices.Errors;
         }
+
+        await FillModelsAsync(devices.Value.ModelOf, cancellationToken);
 
         ErrorOr<int> opened = await OpenProfilesAsync(devices.Value.Missing, cancellationToken);
 
@@ -77,12 +82,14 @@ internal sealed class SyncFromDeviceManagementCommandHandler(
                 ChangedMeanwhileCode, DeviceProfileTexts.ChangedMeanwhile.Default, ErrorText.Of(DeviceProfileTexts.ChangedMeanwhile.Key.Value));
         }
 
-        return new SyncFromDeviceManagementCommandResponse(devices.Value.Copied, models.Value, opened.Value);
+        return new SyncFromDeviceManagementCommandResponse(devices.Value.Copied, models.Value.Copied, opened.Value, models.Value.ProfilesOpened);
     }
 
-    private async Task<ErrorOr<int>> CopyModelsAsync(DeviceCopyWriter writer, DateTime syncedAtUtc, CancellationToken cancellationToken)
+    private async Task<ErrorOr<(int Copied, int ProfilesOpened)>> CopyModelsAsync(
+        DeviceCopyWriter writer, DateTime syncedAtUtc, CancellationToken cancellationToken)
     {
         int copied = 0;
+        int profilesOpened = 0;
         int page = 1;
         bool more = true;
 
@@ -106,6 +113,9 @@ internal sealed class SyncFromDeviceManagementCommandHandler(
             IReadOnlyDictionary<ManufacturerReference, Manufacturer> existingManufacturers =
                 await copy.GetManufacturersAsync([.. items.Select(item => new ManufacturerReference(item.ManufacturerId)).Distinct()], cancellationToken);
 
+            IReadOnlyDictionary<DeviceModelReference, DeviceModelProfile> existingProfiles =
+                await modelProfiles.GetByModelsAsync([.. items.Select(item => new DeviceModelReference(item.Id))], cancellationToken);
+
             foreach (GetAllDeviceModelsListItem item in items)
             {
                 var modelId = new DeviceModelReference(item.Id);
@@ -114,6 +124,14 @@ internal sealed class SyncFromDeviceManagementCommandHandler(
                 if (writer.WriteModel(existingModels.GetValueOrDefault(modelId), modelId, item.Name, manufacturerId, syncedAtUtc))
                 {
                     copied++;
+                }
+
+                // DM lists the model live; a copy that says it was removed is an event the run has not caught up with, and
+                // the sync opens nothing for it.
+                if (!existingProfiles.ContainsKey(modelId) && existingModels.GetValueOrDefault(modelId) is not { RemovedAtUtc: not null })
+                {
+                    modelProfiles.Insert(DeviceModelProfile.Open(modelId));
+                    profilesOpened++;
                 }
 
                 if (manufacturersWritten.Add(manufacturerId))
@@ -127,14 +145,15 @@ internal sealed class SyncFromDeviceManagementCommandHandler(
             page++;
         }
 
-        return copied;
+        return (copied, profilesOpened);
     }
 
-    private async Task<ErrorOr<(int Copied, List<GetDeviceListItem> Missing)>> CopyDevicesAsync(
+    private async Task<ErrorOr<(int Copied, List<GetDeviceListItem> Missing, Dictionary<DeviceReference, DeviceModelReference> ModelOf)>> CopyDevicesAsync(
         DeviceCopyWriter writer, DateTime syncedAtUtc, CancellationToken cancellationToken)
     {
         int copied = 0;
         List<GetDeviceListItem> missing = [];
+        Dictionary<DeviceReference, DeviceModelReference> modelOf = [];
         int page = 1;
         bool more = true;
 
@@ -156,6 +175,7 @@ internal sealed class SyncFromDeviceManagementCommandHandler(
             foreach (GetDeviceListItem device in devices)
             {
                 var id = new DeviceReference(device.Id);
+                modelOf[id] = new DeviceModelReference(device.DeviceModelId);
 
                 if (writer.WriteDevice(
                     existing.GetValueOrDefault(id), id, device.DeviceId, new DeviceModelReference(device.DeviceModelId), syncedAtUtc))
@@ -173,7 +193,33 @@ internal sealed class SyncFromDeviceManagementCommandHandler(
             page++;
         }
 
-        return (copied, missing);
+        return (copied, missing, modelOf);
+    }
+
+    // A profile opened before the model was recorded gets it from the copy of its device, else (a device the run inserted
+    // into the copy, which a query cannot see yet) from what DM just listed. A device neither knows keeps none.
+    private async Task FillModelsAsync(Dictionary<DeviceReference, DeviceModelReference> listed, CancellationToken cancellationToken)
+    {
+        IReadOnlyCollection<DeviceProfile> without = await profiles.GetLiveWithoutModelAsync(cancellationToken);
+
+        if (without.Count == 0)
+        {
+            return;
+        }
+
+        IReadOnlyDictionary<DeviceReference, Device> copied = await copy.GetDevicesAsync([.. without.Select(p => p.DeviceId)], cancellationToken);
+
+        foreach (DeviceProfile profile in without)
+        {
+            if (copied.TryGetValue(profile.DeviceId, out Device? device))
+            {
+                profile.AttachToModel(device.DeviceModelId);
+            }
+            else if (listed.TryGetValue(profile.DeviceId, out DeviceModelReference? modelId))
+            {
+                profile.AttachToModel(modelId);
+            }
+        }
     }
 
     private async Task<ErrorOr<int>> OpenProfilesAsync(List<GetDeviceListItem> missing, CancellationToken cancellationToken)

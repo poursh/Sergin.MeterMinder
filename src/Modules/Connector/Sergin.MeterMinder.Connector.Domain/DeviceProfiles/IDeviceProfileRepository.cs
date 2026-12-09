@@ -24,6 +24,12 @@ public interface IDeviceProfileRepository : IRepository<DeviceProfile, DevicePro
     Task<IReadOnlySet<DeviceReference>> WithProfileOrRetiredAsync(
         IReadOnlyCollection<DeviceReference> deviceIds, CancellationToken cancellationToken = default);
 
+    /// <summary>The live profiles with no model recorded, tracked: Sync fills them from the copy.</summary>
+    Task<IReadOnlyCollection<DeviceProfile>> GetLiveWithoutModelAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>The live profiles of the devices of a model, tracked: one added or changed earlier in this unit of work first, then the database.</summary>
+    Task<IReadOnlyCollection<DeviceProfile>> GetByModelAsync(DeviceModelReference modelId, CancellationToken cancellationToken = default);
+
     /// <summary>Whether a live profile other than <paramref name="exceptId"/> uses the name — <c>IsTakenAsync</c> for an update.</summary>
     Task<bool> IsTakenByOtherAsync(LogicalDeviceName key, DeviceProfileId exceptId, CancellationToken cancellationToken = default);
 }

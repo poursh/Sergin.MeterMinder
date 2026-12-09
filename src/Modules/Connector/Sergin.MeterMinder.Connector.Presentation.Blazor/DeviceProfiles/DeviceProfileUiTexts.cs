@@ -43,5 +43,5 @@ public static class DeviceProfileUiTexts
         + "Retired devices are left alone.");
 
     public static readonly TextDefinition SyncDone = category.Text(
-        "SyncDone", "Copied {Devices} devices and {Models} models; opened {Opened} device profiles.");
+        "SyncDone", "Copied {Devices} devices and {Models} models; opened {Opened} device profiles and {ModelsOpened} device model profiles.");
 }

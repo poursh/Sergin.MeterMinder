@@ -67,6 +67,14 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
         return profile;
     }
 
+    /// <summary>Records the model of a profile that has none; a profile that has one keeps it.</summary>
+    public void AttachToModel(DeviceModelReference modelId)
+    {
+        ArgumentNullException.ThrowIfNull(modelId);
+
+        DeviceModelId ??= modelId;
+    }
+
     /// <summary>Names the meter; its system title follows from the name.</summary>
     /// <exception cref="ArgumentException">The name is not an FID2 logical device name.</exception>
     public void Rename(LogicalDeviceName name)
