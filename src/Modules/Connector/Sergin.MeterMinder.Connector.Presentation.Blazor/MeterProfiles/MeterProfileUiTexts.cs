@@ -39,7 +39,7 @@ public static class MeterProfileUiTexts
     public static readonly TextDefinition OpenMissingExplained = category.Text(
         "OpenMissingExplained",
         "Opens a Pending profile for every device in the current scope that has none: devices created before meter profiles "
-        + "existed, or whose profile could not open for lack of connection settings. Retired devices are left alone.");
+        + "existed, or whose profile could not open for lack of a connection profile. Retired devices are left alone.");
 
     public static readonly TextDefinition OpenMissingDone = category.Text("OpenMissingDone", "Opened {Count} meter profiles.");
 }

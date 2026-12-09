@@ -5,7 +5,7 @@ using Sergin.SharedKernel.Application.Events.Integration;
 namespace Sergin.MeterMinder.Connector.Application.MeterProfiles.Events;
 
 /// <summary>
-/// Opens a Pending meter profile for a device DeviceManagement created, on the connection settings that are the default for
+/// Opens a Pending meter profile for a device DeviceManagement created, on the connection profile that is the default for
 /// the device's model, or else on the default record, with the name
 /// pre-filled when the device's id is an FID2 logical device name no live profile holds. Once per delivery (the inbox); a
 /// device that already has a live profile gets no second one, and a device already deleted (its delete overtook this event,
@@ -20,7 +20,7 @@ internal sealed partial class DeviceCreatedConsumer(
     IInbox<IConnectorUnitOfWork> inbox,
     IConnectorUnitOfWork unitOfWork,
     IMeterProfileRepository profiles,
-    IConnectionSettingsRepository settings,
+    IConnectionProfileRepository settings,
     ILogger<DeviceCreatedConsumer> logger)
     : InboxIntegrationEventHandler<DeviceCreatedIntegrationEvent, IConnectorUnitOfWork>(inbox, unitOfWork)
 {
@@ -36,14 +36,14 @@ internal sealed partial class DeviceCreatedConsumer(
             return;
         }
 
-        ConnectionSettings? defaults = await settings.GetForModelAsync(integrationEvent.DeviceModelId, cancellationToken)
+        ConnectionProfile? defaults = await settings.GetForModelAsync(integrationEvent.DeviceModelId, cancellationToken)
             ?? await settings.GetDefaultAsync(cancellationToken);
 
         if (defaults is null)
         {
             LogNoDefaultSettings(integrationEvent.DeviceId);
             throw new InvalidOperationException(
-                $"No default connection settings record exists to open device {integrationEvent.DeviceId}'s meter profile on; the delivery is retried.");
+                $"No default connection profile exists to open device {integrationEvent.DeviceId}'s meter profile on; the delivery is retried.");
         }
 
         profiles.Insert(MeterProfile.Open(device, defaults.Id, await NameFromAsync(integrationEvent.DeviceIdText, cancellationToken)));
@@ -63,6 +63,6 @@ internal sealed partial class DeviceCreatedConsumer(
         return await profiles.IsTakenAsync(name, cancellationToken) ? null : name;
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Device {DeviceId} was created, but no default connection settings record exists: its meter profile is not opened yet, and the event is retried.")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Device {DeviceId} was created, but no default connection profile exists: its meter profile is not opened yet, and the event is retried.")]
     private partial void LogNoDefaultSettings(Guid deviceId);
 }

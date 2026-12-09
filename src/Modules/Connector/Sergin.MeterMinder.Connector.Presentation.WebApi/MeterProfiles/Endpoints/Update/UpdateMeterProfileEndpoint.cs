@@ -15,7 +15,7 @@ internal class UpdateMeterProfileEndpoint : IEndpoint
             ErrorOr<UpdateMeterProfileCommandResponse> res = await sender.Send(new UpdateMeterProfileCommand(
                 new MeterProfileId(meterProfileId),
                 string.IsNullOrWhiteSpace(profile.LogicalDeviceName) ? null : new LogicalDeviceName(profile.LogicalDeviceName),
-                new ConnectionSettingsId(profile.ConnectionSettingsId)));
+                new ConnectionProfileId(profile.ConnectionProfileId)));
 
             return res.ToApiResult();
         });

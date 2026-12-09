@@ -1,7 +1,7 @@
 using MudBlazor;
-using Sergin.MeterMinder.Connector.Application.Configurations.ConnectionSettingsAggregate;
+using Sergin.MeterMinder.Connector.Application.Configurations.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Application.Configurations.MeterProfiles;
-using Sergin.MeterMinder.Connector.Presentation.Blazor.ConnectionSettingsAggregate;
+using Sergin.MeterMinder.Connector.Presentation.Blazor.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.MeterProfiles;
 using Sergin.SharedKernel.Modules;
 
@@ -12,12 +12,12 @@ public static class ConnectorNavigation
 {
     public static SerginNavGroup Group { get; } = new(ConnectorUiTexts.MenuTitle, Icons.Material.Filled.Cable, Order: 110);
 
-    public static SerginNavItem ConnectionSettings { get; } = new(
-        ConnectionSettingsUiTexts.Title,
-        "/cn/connection-settings",
+    public static SerginNavItem ConnectionProfile { get; } = new(
+        ConnectionProfileUiTexts.Title,
+        "/cn/connection-profiles",
         Icons.Material.Filled.SettingsEthernet,
         Order: 100,
-        RequiredPermission: ConnectionSettingsPermissions.Read);
+        RequiredPermission: ConnectionProfilePermissions.Read);
 
     public static SerginNavItem MeterProfiles { get; } = new(
         MeterProfileUiTexts.Title,
@@ -26,5 +26,5 @@ public static class ConnectorNavigation
         Order: 110,
         RequiredPermission: MeterProfilePermissions.Read);
 
-    public static IReadOnlyCollection<SerginNavItem> Items { get; } = [ConnectionSettings, MeterProfiles];
+    public static IReadOnlyCollection<SerginNavItem> Items { get; } = [ConnectionProfile, MeterProfiles];
 }

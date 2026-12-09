@@ -4,7 +4,7 @@ public sealed record GetMeterProfileListItem(
     Guid Id,
     string? LogicalDeviceName,
     string? SystemTitleHex,
-    string ConnectionSettingsName,
+    string ConnectionProfileName,
     string Status,
     bool EncryptionKeySet,
     bool AuthenticationKeySet,

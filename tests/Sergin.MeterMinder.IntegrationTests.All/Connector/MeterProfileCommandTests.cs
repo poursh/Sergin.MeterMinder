@@ -6,14 +6,14 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Application.Configurations.MeterProfiles;
-using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.AddModelDefault;
-using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.Create;
-using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.GetOne;
+using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.AddModelDefault;
+using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Create;
+using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.Contracts.MeterProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.Contracts.MeterProfiles.Commands.OpenMissing;
 using Sergin.MeterMinder.Connector.Application.Contracts.MeterProfiles.Commands.SetKeys;
 using Sergin.MeterMinder.Connector.Application.Contracts.MeterProfiles.Commands.Update;
-using Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate;
+using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.MeterProfiles;
 using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
@@ -136,7 +136,7 @@ public sealed class MeterProfileCommandTests(SerginWebApiFactory<Program> factor
         ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
 
         ErrorOr<Versioned<UpdateMeterProfileCommandResponse>> sent = await dispatcher.SendVersionedAsync(
-            new UpdateMeterProfileCommand(new MeterProfileId(other), new LogicalDeviceName(name), new ConnectionSettingsId(settings)),
+            new UpdateMeterProfileCommand(new MeterProfileId(other), new LogicalDeviceName(name), new ConnectionProfileId(settings)),
             await VersionOfAsync(dispatcher, other));
 
         Assert.True(sent.IsError);
@@ -156,7 +156,7 @@ public sealed class MeterProfileCommandTests(SerginWebApiFactory<Program> factor
         Guid settings = await CreateSettingsAsync(dispatcher, isDefault: false);
 
         ErrorOr<Versioned<UpdateMeterProfileCommandResponse>> sent = await dispatcher.SendVersionedAsync(
-            new UpdateMeterProfileCommand(new MeterProfileId(profile), new LogicalDeviceName(name), new ConnectionSettingsId(settings)),
+            new UpdateMeterProfileCommand(new MeterProfileId(profile), new LogicalDeviceName(name), new ConnectionProfileId(settings)),
             await VersionOfAsync(dispatcher, profile));
         Assert.False(sent.IsError, sent.IsError ? sent.FirstError.Description : string.Empty);
 
@@ -164,7 +164,7 @@ public sealed class MeterProfileCommandTests(SerginWebApiFactory<Program> factor
         Assert.False(loaded.IsError, loaded.IsError ? loaded.FirstError.Description : string.Empty);
         Assert.Equal(name, loaded.Value.LogicalDeviceName);
         Assert.Equal(Convert.ToHexString(SystemTitle.From(new LogicalDeviceName(name)).Value), loaded.Value.SystemTitleHex);
-        Assert.Equal(settings, loaded.Value.ConnectionSettingsId);
+        Assert.Equal(settings, loaded.Value.ConnectionProfileId);
         Assert.Equal(nameof(MeterProfileStatus.Pending), loaded.Value.Status);
     }
 
@@ -203,16 +203,16 @@ public sealed class MeterProfileCommandTests(SerginWebApiFactory<Program> factor
         Guid mapped = await CreateSettingsAsync(dispatcher, isDefault: false);
         Guid model = await CreateModelAsync(dispatcher);
 
-        ErrorOr<Versioned<ConnectionSettingsQueryResponse>> settings =
-            await dispatcher.SendVersionedAsync(new GetConnectionSettingsByIdQueryCommand(new ConnectionSettingsId(mapped)));
+        ErrorOr<Versioned<ConnectionProfileQueryResponse>> settings =
+            await dispatcher.SendVersionedAsync(new GetConnectionProfileByIdQueryCommand(new ConnectionProfileId(mapped)));
         ErrorOr<Versioned<AddModelDefaultCommandResponse>> added = await dispatcher.SendVersionedAsync(
-            new AddModelDefaultCommand(new ConnectionSettingsId(mapped), new DeviceModelReference(model)), settings.Value.Version);
+            new AddModelDefaultCommand(new ConnectionProfileId(mapped), new DeviceModelReference(model)), settings.Value.Version);
         Assert.False(added.IsError, added.IsError ? added.FirstError.Code + ": " + added.FirstError.Description : string.Empty);
 
         Guid device = await CreateDeviceAsync(dispatcher, model, $"device-{Guid.CreateVersion7()}");
 
         MeterProfile profile = await WaitForLiveProfileAsync(device);
-        Assert.Equal(mapped, profile.ConnectionSettingsId.Value);
+        Assert.Equal(mapped, profile.ConnectionProfileId.Value);
     }
 
     [Fact]
@@ -285,9 +285,9 @@ public sealed class MeterProfileCommandTests(SerginWebApiFactory<Program> factor
         // (after the check, before the save) a profile for one of them is opened elsewhere, as a DeviceCreated delivery would.
         using WebApplicationFactory<Program> host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
-            Type inner = services.Last(d => d.ServiceType == typeof(IConnectionSettingsRepository)).ImplementationType!;
-            services.AddTransient<IConnectionSettingsRepository>(provider => new RacingSettingsRepository(
-                (IConnectionSettingsRepository)ActivatorUtilities.CreateInstance(provider, inner),
+            Type inner = services.Last(d => d.ServiceType == typeof(IConnectionProfileRepository)).ImplementationType!;
+            services.AddTransient<IConnectionProfileRepository>(provider => new RacingSettingsRepository(
+                (IConnectionProfileRepository)ActivatorUtilities.CreateInstance(provider, inner),
                 () => OpenProfileAsync(deviceId: racing)));
         }));
         using IServiceScope racingScope = host.Services.CreateScope();
@@ -316,7 +316,7 @@ public sealed class MeterProfileCommandTests(SerginWebApiFactory<Program> factor
     {
         Guid settings = await DefaultSettingsIdAsync();
         using IServiceScope scope = factory.Services.CreateScope();
-        var profile = MeterProfile.Open(new DeviceReference(deviceId ?? Guid.CreateVersion7()), new ConnectionSettingsId(settings), name);
+        var profile = MeterProfile.Open(new DeviceReference(deviceId ?? Guid.CreateVersion7()), new ConnectionProfileId(settings), name);
         scope.ServiceProvider.GetRequiredService<IMeterProfileRepository>().Insert(profile);
         await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
 
@@ -337,7 +337,7 @@ public sealed class MeterProfileCommandTests(SerginWebApiFactory<Program> factor
     private async Task<Guid> DefaultSettingsIdAsync()
     {
         using IServiceScope scope = factory.Services.CreateScope();
-        ConnectionSettings? defaults = await scope.ServiceProvider.GetRequiredService<IConnectionSettingsRepository>().GetDefaultAsync();
+        ConnectionProfile? defaults = await scope.ServiceProvider.GetRequiredService<IConnectionProfileRepository>().GetDefaultAsync();
 
         return defaults?.Id.Value ?? await CreateSettingsAsync(scope.ServiceProvider.GetRequiredService<ISerginDispatcher>(), isDefault: true);
     }
@@ -385,10 +385,10 @@ public sealed class MeterProfileCommandTests(SerginWebApiFactory<Program> factor
     private static async Task<ErrorOr<Versioned<AddModelDefaultCommandResponse>>> AddModelDefaultAsync(
         ISerginDispatcher dispatcher, Guid settings, DeviceModelReference model)
     {
-        ErrorOr<Versioned<ConnectionSettingsQueryResponse>> loaded =
-            await dispatcher.SendVersionedAsync(new GetConnectionSettingsByIdQueryCommand(new ConnectionSettingsId(settings)));
+        ErrorOr<Versioned<ConnectionProfileQueryResponse>> loaded =
+            await dispatcher.SendVersionedAsync(new GetConnectionProfileByIdQueryCommand(new ConnectionProfileId(settings)));
 
-        return await dispatcher.SendVersionedAsync(new AddModelDefaultCommand(new ConnectionSettingsId(settings), model), loaded.Value.Version);
+        return await dispatcher.SendVersionedAsync(new AddModelDefaultCommand(new ConnectionProfileId(settings), model), loaded.Value.Version);
     }
 
     /// <summary>A device row as one created before DeviceManagement raised events: no outbox row, so no profile opens.</summary>
@@ -470,8 +470,8 @@ public sealed class MeterProfileCommandTests(SerginWebApiFactory<Program> factor
 
     private static async Task<Guid> CreateSettingsAsync(ISerginDispatcher dispatcher, bool isDefault)
     {
-        ErrorOr<CreateConnectionSettingsCommandResponse> created = await dispatcher.SendAsync(new CreateConnectionSettingsCommand(
-            new ConnectionSettingsName($"settings-{Guid.CreateVersion7()}"), new ClientSap(1), new ClientSystemTitle("SRG00001"),
+        ErrorOr<CreateConnectionProfileCommandResponse> created = await dispatcher.SendAsync(new CreateConnectionProfileCommand(
+            new ConnectionProfileName($"profile-{Guid.CreateVersion7()}"), new ClientSap(1), new ClientSystemTitle("SRG00001"),
             new SecurityPolicy(3), new TimeoutSeconds(30), new MaxPduSize(1024), isDefault));
 
         Assert.False(created.IsError, created.IsError ? created.FirstError.Description : string.Empty);
@@ -502,11 +502,11 @@ public sealed class MeterProfileCommandTests(SerginWebApiFactory<Program> factor
     }
 
     /// <summary>Runs <c>race</c> once, the first time the handler asks for a model's settings, then answers as the real one.</summary>
-    private sealed class RacingSettingsRepository(IConnectionSettingsRepository inner, Func<Task> race) : IConnectionSettingsRepository
+    private sealed class RacingSettingsRepository(IConnectionProfileRepository inner, Func<Task> race) : IConnectionProfileRepository
     {
         private Func<Task>? pending = race;
 
-        public async Task<ConnectionSettings?> GetForModelAsync(Guid deviceModelId, CancellationToken cancellationToken = default)
+        public async Task<ConnectionProfile?> GetForModelAsync(Guid deviceModelId, CancellationToken cancellationToken = default)
         {
             if (Interlocked.Exchange(ref pending, null) is { } run)
             {
@@ -516,19 +516,19 @@ public sealed class MeterProfileCommandTests(SerginWebApiFactory<Program> factor
             return await inner.GetForModelAsync(deviceModelId, cancellationToken);
         }
 
-        public Task<ConnectionSettings?> GetDefaultAsync(CancellationToken cancellationToken = default) => inner.GetDefaultAsync(cancellationToken);
+        public Task<ConnectionProfile?> GetDefaultAsync(CancellationToken cancellationToken = default) => inner.GetDefaultAsync(cancellationToken);
 
-        public Task<bool> IsTakenByOtherAsync(ConnectionSettingsName key, ConnectionSettingsId exceptId, CancellationToken cancellationToken = default)
+        public Task<bool> IsTakenByOtherAsync(ConnectionProfileName key, ConnectionProfileId exceptId, CancellationToken cancellationToken = default)
             => inner.IsTakenByOtherAsync(key, exceptId, cancellationToken);
 
-        public ValueTask<ConnectionSettings?> GetAsync(ConnectionSettingsId id, CancellationToken cancellationToken = default) => inner.GetAsync(id, cancellationToken);
+        public ValueTask<ConnectionProfile?> GetAsync(ConnectionProfileId id, CancellationToken cancellationToken = default) => inner.GetAsync(id, cancellationToken);
 
-        public Task<bool> ExistsAsync(ConnectionSettingsId id, CancellationToken cancellationToken = default) => inner.ExistsAsync(id, cancellationToken);
+        public Task<bool> ExistsAsync(ConnectionProfileId id, CancellationToken cancellationToken = default) => inner.ExistsAsync(id, cancellationToken);
 
-        public void Insert(ConnectionSettings aggregate) => inner.Insert(aggregate);
+        public void Insert(ConnectionProfile aggregate) => inner.Insert(aggregate);
 
-        public void Remove(ConnectionSettings aggregate) => inner.Remove(aggregate);
+        public void Remove(ConnectionProfile aggregate) => inner.Remove(aggregate);
 
-        public Task<bool> IsTakenAsync(ConnectionSettingsName key, CancellationToken cancellationToken = default) => inner.IsTakenAsync(key, cancellationToken);
+        public Task<bool> IsTakenAsync(ConnectionProfileName key, CancellationToken cancellationToken = default) => inner.IsTakenAsync(key, cancellationToken);
     }
 }

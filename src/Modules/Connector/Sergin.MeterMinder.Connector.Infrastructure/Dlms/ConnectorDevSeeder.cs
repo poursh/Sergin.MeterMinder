@@ -3,7 +3,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Sergin.MeterMinder.Connector.Application;
-using Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate;
+using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.MeterProfiles;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
@@ -30,17 +30,17 @@ internal sealed partial class ConnectorDevSeeder(
         }
 
         using IServiceScope scope = scopes.CreateScope();
-        IConnectionSettingsRepository settingsRepository = scope.ServiceProvider.GetRequiredService<IConnectionSettingsRepository>();
+        IConnectionProfileRepository settingsRepository = scope.ServiceProvider.GetRequiredService<IConnectionProfileRepository>();
         IMeterProfileRepository profiles = scope.ServiceProvider.GetRequiredService<IMeterProfileRepository>();
         IConnectorUnitOfWork unitOfWork = scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>();
 
-        ConnectionSettings? settings = await settingsRepository.GetDefaultAsync(cancellationToken);
+        ConnectionProfile? settings = await settingsRepository.GetDefaultAsync(cancellationToken);
         if (settings is null)
         {
             // A live record already named "FID2 development" that is not the default makes this insert fail on the name's
             // unique index and stops start: make that record the default, or rename it.
-            settings = ConnectionSettings.Create(
-                new ConnectionSettingsName(ConnectorDevSeedOptions.SettingsName),
+            settings = ConnectionProfile.Create(
+                new ConnectionProfileName(ConnectorDevSeedOptions.SettingsName),
                 new ClientSap(1),
                 new ClientSystemTitle(seed.ClientSystemTitle),
                 new SecurityPolicy(SecurityPolicy.Max),
@@ -81,7 +81,7 @@ internal sealed partial class ConnectorDevSeeder(
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Development seed: created the default connection settings \"{Name}\".")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Development seed: created the default connection profile \"{Name}\".")]
     private static partial void LogSettingsCreated(ILogger logger, string name);
 
     [LoggerMessage(Level = LogLevel.Information,

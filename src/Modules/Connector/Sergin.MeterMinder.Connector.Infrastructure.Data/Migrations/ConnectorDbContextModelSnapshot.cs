@@ -46,7 +46,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                     b.ToTable("data_protection_keys", "cn");
                 });
 
-            modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate.ConnectionSettings", b =>
+            modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.ConnectionProfiles.ConnectionProfile", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
@@ -114,16 +114,16 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasColumnName("security_policy");
 
                     b.HasKey("Id")
-                        .HasName("pk_connection_settings");
+                        .HasName("pk_connection_profile");
 
                     b.HasIndex("Name")
                         .IsUnique()
-                        .HasDatabaseName("ix_connection_settings_name")
+                        .HasDatabaseName("ix_connection_profile_name")
                         .HasFilter("deleted_at_utc IS NULL");
 
-                    b.ToTable("connection_settings", "cn", t =>
+                    b.ToTable("connection_profile", "cn", t =>
                         {
-                            t.HasCheckConstraint("ck_connection_settings_soft_delete", "(deleted_at_utc IS NULL) = (deleted_by IS NULL)");
+                            t.HasCheckConstraint("ck_connection_profile_soft_delete", "(deleted_at_utc IS NULL) = (deleted_by IS NULL)");
                         });
 
                     b
@@ -142,9 +142,9 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasColumnType("bytea")
                         .HasColumnName("authentication_key");
 
-                    b.Property<Guid>("ConnectionSettingsId")
+                    b.Property<Guid>("ConnectionProfileId")
                         .HasColumnType("uuid")
-                        .HasColumnName("connection_settings_id");
+                        .HasColumnName("connection_profile_id");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone")
@@ -207,8 +207,8 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_meter_profile");
 
-                    b.HasIndex("ConnectionSettingsId")
-                        .HasDatabaseName("ix_meter_profile_connection_settings_id");
+                    b.HasIndex("ConnectionProfileId")
+                        .HasDatabaseName("ix_meter_profile_connection_profile_id");
 
                     b.HasIndex("DeviceId")
                         .IsUnique()
@@ -325,13 +325,13 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                     b.ToTable("outbox_messages", "cn");
                 });
 
-            modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate.ConnectionSettings", b =>
+            modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.ConnectionProfiles.ConnectionProfile", b =>
                 {
-                    b.OwnsMany("Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate.DeviceModelReference", "DeviceModelIds", b1 =>
+                    b.OwnsMany("Sergin.MeterMinder.Connector.Domain.ConnectionProfiles.DeviceModelReference", "DeviceModelIds", b1 =>
                         {
-                            b1.Property<Guid>("connection_settings_id")
+                            b1.Property<Guid>("connection_profile_id")
                                 .HasColumnType("uuid")
-                                .HasColumnName("connection_settings_id");
+                                .HasColumnName("connection_profile_id");
 
                             b1.Property<Guid>("Value")
                                 .HasColumnType("uuid")
@@ -353,22 +353,22 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                                 .HasColumnType("uuid")
                                 .HasColumnName("modified_by");
 
-                            b1.HasKey("connection_settings_id", "Value")
-                                .HasName("pk_connection_settings_model");
+                            b1.HasKey("connection_profile_id", "Value")
+                                .HasName("pk_connection_profile_model");
 
                             b1.HasIndex("Value")
                                 .IsUnique()
-                                .HasDatabaseName("ix_connection_settings_model_device_model_id");
+                                .HasDatabaseName("ix_connection_profile_model_device_model_id");
 
-                            b1.ToTable("connection_settings_model", "cn");
+                            b1.ToTable("connection_profile_model", "cn");
 
                             b1
                                 .HasAnnotation("Sergin:Audited", true)
-                                .HasAnnotation("Sergin:VersionRoot", "Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate.ConnectionSettings");
+                                .HasAnnotation("Sergin:VersionRoot", "Sergin.MeterMinder.Connector.Domain.ConnectionProfiles.ConnectionProfile");
 
                             b1.WithOwner()
-                                .HasForeignKey("connection_settings_id")
-                                .HasConstraintName("fk_connection_settings_model_connection_settings_connection_se");
+                                .HasForeignKey("connection_profile_id")
+                                .HasConstraintName("fk_connection_profile_model_connection_profile_connection_prof");
                         });
 
                     b.Navigation("DeviceModelIds");
@@ -376,12 +376,12 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.MeterProfiles.MeterProfile", b =>
                 {
-                    b.HasOne("Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate.ConnectionSettings", null)
+                    b.HasOne("Sergin.MeterMinder.Connector.Domain.ConnectionProfiles.ConnectionProfile", null)
                         .WithMany()
-                        .HasForeignKey("ConnectionSettingsId")
+                        .HasForeignKey("ConnectionProfileId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
-                        .HasConstraintName("fk_meter_profile_connection_settings_connection_settings_id");
+                        .HasConstraintName("fk_meter_profile_connection_profile_connection_profile_id");
                 });
 #pragma warning restore 612, 618
         }

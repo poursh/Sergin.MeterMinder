@@ -4,7 +4,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
 /// <summary>
 /// The listener meters dial into, bound from <c>Sergin:Connector</c>. The keys and the client system title are a meter
-/// profile's and its connection settings', read per connection; only what applies before a meter is known stays here.
+/// profile's and its connection profile's, read per connection; only what applies before a meter is known stays here.
 /// </summary>
 public sealed class ConnectorListenerOptions
 {

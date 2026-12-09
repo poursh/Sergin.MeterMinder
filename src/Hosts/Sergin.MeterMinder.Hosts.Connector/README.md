@@ -12,7 +12,7 @@ the listener with `AddConnectorListener()`. For each meter that connects it:
 2. verifies the push's AES-GCM tag with that profile's keys, checks the title against the name, and accepts the push
    counter only if the profile's `HighestPushCounter` is none yet or below it, saving the new value before going on
    (one conditional `UPDATE`, so a replay is refused even across restarts and between connections);
-3. logs in as the management client with the profile's connection settings (client SAP, client system title, security
+3. logs in as the management client with the profile's connection profile (client SAP, client system title, security
    policy, response timeout, max PDU size), reads the clock (`0-0:1.0.0.255`), device ID 1 (`0-0:96.1.0.255`) and
    active energy import (`1-0:1.8.0.255`), and records the read on the profile, which writes `cn.meter.read.v1` to the
    outbox in the same save;
@@ -45,12 +45,12 @@ policy applies.
 | `ReceiveTimeoutSeconds` | 30 | How long to wait for a meter's reply. An idle connection is never closed for inactivity. |
 
 A bad value stops start and names the key. Keys and the client system title are no longer configuration: they are a
-meter profile's and its connection settings'.
+meter profile's and its connection profile's.
 
 ### Development seed (`Sergin:Connector:DevSeed`)
 
 In Development only, and only with `Count` above 0, the host makes sure before the listener opens that a live default
-connection settings record exists (it creates **FID2 development**: client SAP 1, policy 3, title `ClientSystemTitle`,
+connection profile exists (it creates **FID2 development**: client SAP 1, policy 3, title `ClientSystemTitle`,
 when no record is the default) and that each name `NamePrefix` + serial `FirstSerial` .. `FirstSerial + Count - 1`
 (eight digits) has a Ready profile with the three keys below. It is idempotent by name: a name a live profile already
 uses is left alone, keys included. Each seeded profile names the device id derived from its name (the first 16 bytes of SHA-256 over the name). `docker-compose/.files/seed/dev-seed.sql` gives the simulator's 100 DeviceManagement devices the same id, spread over the 4 regions and 12 areas, so after both seeds have run every simulated meter is a device in a scope, whichever ran first.
@@ -104,7 +104,7 @@ exposes port 4056 and sends telemetry to the Aspire dashboard at http://localhos
 ### Development seed, 2026-12-06
 
 `dotnet run` (Development) on one Windows 11 machine, Postgres from Compose: Hosts.All once (migrated `cn`), then the
-Connector (log: `created the default connection settings "FID2 development"`, `added 100 of 100 Ready meter profiles,
+Connector (log: `created the default connection profile "FID2 development"`, `added 100 of 100 Ready meter profiles,
 SRG0010710000001 to SRG0010710000100`), then the simulator with 100 meters. **Passed:** 100 `read:` log lines,
 `Meters online: 100`, `cn.meter_profile.highest_push_counter` = 1 and `last_read_at_utc` set on all 100, 100
 `cn.meter.read.v1` outbox rows, every profile's `created_by` and `modified_by` = `SystemActor.Id`. A second simulator run

@@ -1,4 +1,4 @@
-using Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate;
+using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.SharedKernel.Domain.Repositories;
 
 namespace Sergin.MeterMinder.Connector.Domain.MeterProfiles;
@@ -9,7 +9,7 @@ public interface IMeterProfileRepository : IRepository<MeterProfile, MeterProfil
     Task<MeterProfile?> GetByDeviceAsync(DeviceReference deviceId, CancellationToken cancellationToken = default);
 
     /// <summary>Whether a live profile uses the settings record: one that does cannot be deleted.</summary>
-    Task<bool> AnyUsingSettingsAsync(ConnectionSettingsId settingsId, CancellationToken cancellationToken = default);
+    Task<bool> AnyUsingSettingsAsync(ConnectionProfileId settingsId, CancellationToken cancellationToken = default);
 
     /// <summary>Whether DeviceManagement deleted the device (a <see cref="RetiredDevice"/> tombstone exists).</summary>
     Task<bool> IsRetiredAsync(DeviceReference deviceId, CancellationToken cancellationToken = default);

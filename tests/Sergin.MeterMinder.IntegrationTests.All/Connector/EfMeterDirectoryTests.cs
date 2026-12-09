@@ -9,8 +9,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Sergin.MeterMinder.Connector;
 using Sergin.MeterMinder.Connector.Application;
-using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionSettingsAggregate.Commands.Create;
-using Sergin.MeterMinder.Connector.Domain.ConnectionSettingsAggregate;
+using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Create;
+using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.MeterProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
@@ -191,13 +191,13 @@ public sealed class EfMeterDirectoryTests(SerginWebApiFactory<Program> factory)
     {
         using IServiceScope scope = factory.Services.CreateScope();
         ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
-        ErrorOr<CreateConnectionSettingsCommandResponse> settings = await dispatcher.SendAsync(new CreateConnectionSettingsCommand(
-            new ConnectionSettingsName($"settings-{Guid.CreateVersion7()}"), new ClientSap(7), new ClientSystemTitle("SRGHES01"),
+        ErrorOr<CreateConnectionProfileCommandResponse> settings = await dispatcher.SendAsync(new CreateConnectionProfileCommand(
+            new ConnectionProfileName($"profile-{Guid.CreateVersion7()}"), new ClientSap(7), new ClientSystemTitle("SRGHES01"),
             new SecurityPolicy(3), new TimeoutSeconds(45), new MaxPduSize(1024), IsDefault: false));
         Assert.False(settings.IsError, settings.IsError ? settings.FirstError.Description : string.Empty);
 
         var profile = MeterProfile.Open(
-            new DeviceReference(Guid.CreateVersion7()), new ConnectionSettingsId(settings.Value.Id), new LogicalDeviceName(name));
+            new DeviceReference(Guid.CreateVersion7()), new ConnectionProfileId(settings.Value.Id), new LogicalDeviceName(name));
         profile.SetKeys(encryption, authentication, master);
 
         scope.ServiceProvider.GetRequiredService<IMeterProfileRepository>().Insert(profile);

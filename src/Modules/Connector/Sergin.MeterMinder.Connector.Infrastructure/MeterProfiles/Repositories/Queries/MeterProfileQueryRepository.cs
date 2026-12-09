@@ -30,7 +30,7 @@ internal sealed class MeterProfileQueryRepository(IDbConnectionFactory connectio
     private const string Columns =
         $"""
         p.id, p.logical_device_name AS logicalDeviceName, upper(encode(p.system_title, 'hex')) AS systemTitleHex,
-        s.name AS connectionSettingsName, {StatusSql} AS status,
+        s.name AS connectionProfileName, {StatusSql} AS status,
         p.encryption_key IS NOT NULL AS encryptionKeySet, p.authentication_key IS NOT NULL AS authenticationKeySet,
         p.master_key IS NOT NULL AS masterKeySet
         """;
@@ -52,13 +52,13 @@ internal sealed class MeterProfileQueryRepository(IDbConnectionFactory connectio
         const string query =
             $"""
             SELECT p.id, p.device_id AS deviceId, p.logical_device_name AS logicalDeviceName,
-                   upper(encode(p.system_title, 'hex')) AS systemTitleHex, p.connection_settings_id AS connectionSettingsId,
-                   s.name AS connectionSettingsName, {StatusSql} AS status,
+                   upper(encode(p.system_title, 'hex')) AS systemTitleHex, p.connection_profile_id AS connectionProfileId,
+                   s.name AS connectionProfileName, {StatusSql} AS status,
                    p.encryption_key IS NOT NULL AS encryptionKeySet, p.authentication_key IS NOT NULL AS authenticationKeySet,
                    p.master_key IS NOT NULL AS masterKeySet, p.highest_push_counter AS highestPushCounter,
                    p.last_read_at_utc AS lastReadAtUtc, p.row_version AS rowVersion
             FROM cn.meter_profile p
-            JOIN cn.connection_settings s ON s.id = p.connection_settings_id
+            JOIN cn.connection_profile s ON s.id = p.connection_profile_id
             WHERE p.id = @Id AND p.deleted_at_utc IS NULL;
             """;
 
@@ -83,12 +83,12 @@ internal sealed class MeterProfileQueryRepository(IDbConnectionFactory connectio
             $"""
             SELECT count(*)
             FROM cn.meter_profile p
-            JOIN cn.connection_settings s ON s.id = p.connection_settings_id
+            JOIN cn.connection_profile s ON s.id = p.connection_profile_id
             WHERE p.deleted_at_utc IS NULL{criteria.Where};
 
             SELECT {Columns}
             FROM cn.meter_profile p
-            JOIN cn.connection_settings s ON s.id = p.connection_settings_id
+            JOIN cn.connection_profile s ON s.id = p.connection_profile_id
             WHERE p.deleted_at_utc IS NULL{criteria.Where}
             {criteria.OrderBy}
             LIMIT @PageSize OFFSET @Offset;

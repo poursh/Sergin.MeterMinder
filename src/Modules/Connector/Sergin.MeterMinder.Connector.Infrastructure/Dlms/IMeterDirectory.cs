@@ -9,7 +9,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 public interface IMeterDirectory
 {
     /// <summary>
-    /// The Ready profile with this system title and its connection settings, or null: no such profile, a Pending or retired
+    /// The Ready profile with this system title and its connection profile, or null: no such profile, a Pending or retired
     /// one, or keys that cannot be unprotected.
     /// </summary>
     Task<MeterEndpoint?> FindReadyAsync(byte[] systemTitle, CancellationToken cancellationToken);
@@ -23,7 +23,7 @@ public interface IMeterDirectory
 
 /// <summary>
 /// Everything the listener needs to verify a meter's push and talk to it: the profile's name and keys in clear, and its
-/// connection settings. Held in memory for the connection only; its keys are never logged.
+/// connection profile. Held in memory for the connection only; its keys are never logged.
 /// </summary>
 public sealed record MeterEndpoint(
     Guid ProfileId,

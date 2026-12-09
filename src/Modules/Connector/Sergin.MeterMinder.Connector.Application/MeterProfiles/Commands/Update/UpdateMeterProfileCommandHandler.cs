@@ -20,7 +20,7 @@ internal sealed class UpdateMeterProfileCommandHandler(
             profile.Rename(name);
         }
 
-        profile.UseSettings(request.ConnectionSettingsId);
+        profile.UseSettings(request.ConnectionProfileId);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 

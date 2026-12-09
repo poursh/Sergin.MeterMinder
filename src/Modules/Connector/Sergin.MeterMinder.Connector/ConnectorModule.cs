@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Application.Configurations;
 using Sergin.MeterMinder.Connector.Application.Contracts;
-using Sergin.MeterMinder.Connector.ConnectionSettingsAggregate;
+using Sergin.MeterMinder.Connector.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
 using Sergin.MeterMinder.Connector.MeterProfiles;
 using Sergin.MeterMinder.Connector.Presentation.Blazor;
@@ -36,7 +36,7 @@ public sealed class ConnectorModule : ISerginWebApiModule, ISerginWebUiModule
     {
         services.AddModuleDbContext<ConnectorDbContext, IConnectorDbContext, IConnectorUnitOfWork>(configuration, ConnectorDbContext.Schema);
 
-        services.AddConnectionSettingsDependencies();
+        services.AddConnectionProfileDependencies();
         services.AddMeterProfileDependencies();
     }
 
@@ -44,7 +44,7 @@ public sealed class ConnectorModule : ISerginWebApiModule, ISerginWebUiModule
 
     public void MapEndpoints(RouteGroupBuilder group)
     {
-        group.MapConnectionSettingsEndpoints();
+        group.MapConnectionProfileEndpoints();
         group.MapMeterProfileEndpoints();
     }
 }
