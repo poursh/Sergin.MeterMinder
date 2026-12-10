@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Data.Common;
 using System.Security.Cryptography;
 using ErrorOr;
@@ -5,6 +6,7 @@ using MediatR;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Sergin.MeterMinder.Connector.Application;
@@ -169,6 +171,25 @@ public sealed class DeviceModelProfileCommandTests(SerginWebApiFactory<Program> 
         Assert.False(sent.IsError, sent.IsError ? sent.FirstError.Description : string.Empty);
         Assert.Null((await devices.LoadAsync(inheriting)).HighestPushCounter);
         Assert.NotNull((await LoadModelAsync(model)).EncryptionKey);
+    }
+
+    // The device the fan-out leaves out is named in a warning, so an operator can find it: it misses this change's counter
+    // reset and judging until its keys can be read again.
+    [Fact]
+    public async Task SetDefaultKeys_ADeviceWithUnreadableKeys_IsNamedInAWarning()
+    {
+        (Guid profile, _, _, Guid own) = await ModelWithTwoCountedDevicesAsync();
+        await OverwriteEncryptionKeyAsync(own, RandomNumberGenerator.GetBytes(64));
+        ConcurrentQueue<string> warnings = new();
+        using WebApplicationFactory<Program> host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.AddSingleton<ILoggerProvider>(new WarningCollector(warnings))));
+
+        ErrorOr<Versioned<SetDefaultKeysCommandResponse>> sent =
+            await SendAsync(new SetDefaultKeysCommand(new DeviceModelProfileId(profile), RandomKeyHex(), null, null), host);
+
+        Assert.False(sent.IsError, sent.IsError ? sent.FirstError.Description : string.Empty);
+        Assert.Contains(warnings, message => message.Contains("connector.keys.unreadable", StringComparison.Ordinal)
+            && message.Contains(own.ToString(), StringComparison.Ordinal));
     }
 
     [Fact]
@@ -446,6 +467,32 @@ public sealed class DeviceModelProfileCommandTests(SerginWebApiFactory<Program> 
     private static string RandomKeyHex() => Convert.ToHexString(RandomNumberGenerator.GetBytes(DeviceKey.Length));
 
     private static SystemTitle RandomTitle() => new(RandomNumberGenerator.GetBytes(SystemTitle.Length));
+
+    private sealed class WarningCollector(ConcurrentQueue<string> messages) : ILoggerProvider
+    {
+        public ILogger CreateLogger(string categoryName) => new Collecting(messages);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Collecting(ConcurrentQueue<string> messages) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state)
+                where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+
+            public void Log<TState>(
+                LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                if (logLevel >= LogLevel.Warning)
+                {
+                    messages.Enqueue(formatter(state, exception));
+                }
+            }
+        }
+    }
 
     /// <summary>Which device profile the racing handler moves on, and whether it has.</summary>
     private sealed class BumpVersionOnce(Guid profile)
