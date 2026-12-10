@@ -1,4 +1,6 @@
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.SharedKernel.Application.Localizations;
 
 namespace Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
@@ -37,11 +39,27 @@ public static class DeviceProfileTexts
     public static readonly FieldText PendingReason = Category.Field("PendingReason", "Pending because");
 
     public static readonly EnumTexts<DeviceProfilePendingReason> PendingReasonValues = Category.Values(
-        (DeviceProfilePendingReason.NoName, "No logical device name", null),
-        (DeviceProfilePendingReason.NameInvalidForStandard, "The name is not valid for the device standard", null),
+        (DeviceProfilePendingReason.NoName, "No name", null),
+        (DeviceProfilePendingReason.NameInvalidForStandard, "Name not valid for the device standard", null),
         (DeviceProfilePendingReason.NoSystemTitle, "No system title", null),
-        (DeviceProfilePendingReason.SystemTitleInUse, "Another device profile holds the system title", null),
+        (DeviceProfilePendingReason.SystemTitleInUse, "System title used by another device", null),
         (DeviceProfilePendingReason.KeyMissing, "A key is missing", null));
+
+    public static readonly FieldText Standard = Category.Field("Standard", "Device standard");
+
+    /// <summary>The standard's names on the device profile pages; the same words as the model profile's.</summary>
+    public static readonly EnumTexts<DeviceStandardCode> StandardValues = Category.Values(
+        (DeviceStandardCode.Generic, "Generic", null),
+        (DeviceStandardCode.Fid2, "FID2", null));
+
+    public static readonly FieldText ConnectionProfileSource = Category.Field("ConnectionProfileSource", "Connection profile from");
+
+    /// <summary>Where a value the detail shows comes from; <c>Default</c> is the connection profile's only.</summary>
+    public static readonly EnumTexts<ValueSource> ValueSourceValues = Category.Values(
+        (ValueSource.Own, "Own", null),
+        (ValueSource.FromModel, "From model", null),
+        (ValueSource.Default, "Default", null),
+        (ValueSource.NotSet, "Not set", null));
 
     public static readonly FieldText EncryptionKeySet = Category.Field("EncryptionKeySet", "Encryption key");
 

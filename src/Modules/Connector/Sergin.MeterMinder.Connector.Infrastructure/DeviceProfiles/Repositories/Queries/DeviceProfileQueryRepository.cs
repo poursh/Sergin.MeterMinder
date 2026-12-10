@@ -17,7 +17,8 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.DeviceProfiles.Repositorie
 // The key columns are never selected: each read says only whether a key is set (encryption_key IS NOT NULL). Every read
 // filters deleted_at_utc IS NULL (raw SQL is not reached by EF's soft-delete filter); the connection profile is a LEFT JOIN
 // (a profile naming none inherits its model's) and reads the record's name whether or not it is deleted, since a profile may
-// still point at one. Status and pending reason are the stored columns DeviceProfileReadiness wrote: no rule here. The device, model and manufacturer come from
+// still point at one. The detail reads the effective connection profile (own, else the live model profile's, else the default
+// record) and where each value comes from. Status and pending reason are the stored columns DeviceProfileReadiness wrote: no rule here. The device, model and manufacturer come from
 // the copy of DeviceManagement's names by LEFT JOINs: a profile whose device or model the copy lacks is still read, with
 // DM's id as the device text and no model; a removed model keeps its row, so its name still shows.
 internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connectionFactory) : IDeviceProfileAllQueryRepository
@@ -28,6 +29,15 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
     private const string ConnectionProfileJoin = "LEFT JOIN cn.connection_profile s ON s.id = p.connection_profile_id";
 
     private const string DeviceIdTextSql = "coalesce(d.device_id_text, p.device_id::text)";
+
+    private const string EncryptionKeySourceSql =
+        "CASE WHEN p.encryption_key IS NOT NULL THEN 'Own' WHEN mp.encryption_key IS NOT NULL THEN 'FromModel' ELSE 'NotSet' END";
+
+    private const string AuthenticationKeySourceSql =
+        "CASE WHEN p.authentication_key IS NOT NULL THEN 'Own' WHEN mp.authentication_key IS NOT NULL THEN 'FromModel' ELSE 'NotSet' END";
+
+    private const string MasterKeySourceSql =
+        "CASE WHEN p.master_key IS NOT NULL THEN 'Own' WHEN mp.master_key IS NOT NULL THEN 'FromModel' ELSE 'NotSet' END";
 
     private const string CopyJoins =
         """
@@ -61,17 +71,31 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
     {
         using DbConnection connection = await connectionFactory.CreateConnectionAsync();
 
+        // The detail shows where each value comes from: the device's own, its live model profile's, or (for the connection
+        // profile only) the record marked default. Display only: readiness is DeviceProfileReadiness's, stored in status.
         const string query =
             $"""
             SELECT p.id, p.device_id AS deviceId, {DeviceIdTextSql} AS deviceIdText, m.name AS modelName,
-                   f.name AS manufacturerName, p.logical_device_name AS logicalDeviceName,
-                   upper(encode(p.system_title, 'hex')) AS systemTitleHex, p.connection_profile_id AS connectionProfileId,
-                   s.name AS connectionProfileName, {StatusSql} AS status, p.pending_reason AS pendingReason,
+                   f.name AS manufacturerName, coalesce(mp.standard, 'generic') AS standard,
+                   p.logical_device_name AS logicalDeviceName, upper(encode(p.system_title, 'hex')) AS systemTitleHex,
+                   p.connection_profile_id AS connectionProfileId, s.id AS effectiveConnectionProfileId,
+                   s.name AS connectionProfileName,
+                   CASE WHEN p.connection_profile_id IS NOT NULL THEN 'Own'
+                        WHEN mp.connection_profile_id IS NOT NULL THEN 'FromModel'
+                        WHEN dp.id IS NOT NULL THEN 'Default'
+                        ELSE 'NotSet' END AS connectionProfileSource,
+                   {StatusSql} AS status, p.pending_reason AS pendingReason,
                    p.encryption_key IS NOT NULL AS encryptionKeySet, p.authentication_key IS NOT NULL AS authenticationKeySet,
-                   p.master_key IS NOT NULL AS masterKeySet, p.highest_push_counter AS highestPushCounter,
+                   p.master_key IS NOT NULL AS masterKeySet,
+                   {EncryptionKeySourceSql} AS encryptionKeySource,
+                   {AuthenticationKeySourceSql} AS authenticationKeySource,
+                   {MasterKeySourceSql} AS masterKeySource,
+                   p.highest_push_counter AS highestPushCounter,
                    p.last_read_at_utc AS lastReadAtUtc, p.row_version AS rowVersion
             FROM cn.device_profile p
-            {ConnectionProfileJoin}
+            LEFT JOIN cn.device_model_profile mp ON mp.device_model_id = p.device_model_id AND mp.deleted_at_utc IS NULL
+            LEFT JOIN cn.connection_profile dp ON dp.is_default AND dp.deleted_at_utc IS NULL
+            LEFT JOIN cn.connection_profile s ON s.id = coalesce(p.connection_profile_id, mp.connection_profile_id, dp.id)
             {CopyJoins}
             WHERE p.id = @Id AND p.deleted_at_utc IS NULL;
             """;

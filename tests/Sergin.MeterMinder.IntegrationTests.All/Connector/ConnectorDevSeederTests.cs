@@ -3,7 +3,10 @@ using System.Security.Cryptography;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.SharedKernel.Infrastracture.Data;
 using Sergin.SharedKernel.IntegrationTests;
@@ -11,8 +14,10 @@ using Sergin.SharedKernel.IntegrationTests;
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 
 /// <summary>
-/// The Development seed the Connector host runs before the listener: Ready profiles for the simulator's range of names, on the
-/// live default connection profile (created as "FID2 development" when there is none), and nothing more on a second run.
+/// The Development seed the Connector host runs before the listener: FID2 model profiles holding the test keys as defaults
+/// for the simulator's models (found in the copy of DeviceManagement's names), Ready profiles for the simulator's range of
+/// names that inherit those keys (or, for a device the copy does not know, hold them), the live default connection profile
+/// (created as "FID2 development" when there is none), and nothing more on a second run.
 /// </summary>
 [Collection(nameof(IntegrationTestCollection))]
 public sealed class ConnectorDevSeederTests(SerginWebApiFactory<Program> factory)
@@ -102,6 +107,104 @@ public sealed class ConnectorDevSeederTests(SerginWebApiFactory<Program> factory
         Assert.Equal(3L, reader.GetInt64(0));
     }
 
+    // dev-seed.sql writes the copy rows of the simulator's models and devices; the seed opens the models' FID2 profiles with the
+    // test keys as defaults, and the devices' profiles on them, inheriting the keys and deriving their titles.
+    [Fact]
+    public async Task Seed_OpensFid2ModelProfilesWithKeys_DevicesHaveNoOwnKeys_AndAreReady()
+    {
+        ConnectorDevSeedOptions options = Options(UniquePrefix(), count: 2);
+        IReadOnlyList<Guid> models = await ArrangeCopyAsync(options);
+
+        await Seeder(options).StartAsync(CancellationToken.None);
+
+        using IServiceScope scope = factory.Services.CreateScope();
+        IDeviceModelProfileRepository modelProfiles = scope.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>();
+        foreach (Guid model in models)
+        {
+            DeviceModelProfile? modelProfile = await modelProfiles.GetByModelAsync(new DeviceModelReference(model));
+            Assert.NotNull(modelProfile);
+            Assert.Equal(DeviceStandardCode.Fid2, modelProfile.Standard);
+            Assert.Equal(Convert.FromHexString(EncryptionKeyHex), modelProfile.EncryptionKey!.Value);
+            Assert.Equal(Convert.FromHexString(AuthenticationKeyHex), modelProfile.AuthenticationKey!.Value);
+            Assert.Equal(Convert.FromHexString(MasterKeyHex), modelProfile.MasterKey!.Value);
+        }
+
+        IDeviceProfileRepository profiles = scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>();
+        for (int index = 0; index < options.Count; index++)
+        {
+            var name = new LogicalDeviceName(NameOf(options, index));
+            DeviceProfile? profile = await profiles.GetByDeviceAsync(new DeviceReference(ConnectorDevSeedOptions.DeviceIdOf(name.Value)));
+            Assert.NotNull(profile);
+            Assert.Equal(name, profile.LogicalDeviceName);
+            Assert.Equal(models[index % models.Count], profile.DeviceModelId?.Value);
+            Assert.Null(profile.EncryptionKey);
+            Assert.Null(profile.AuthenticationKey);
+            Assert.Null(profile.MasterKey);
+            Assert.Null(profile.ConnectionProfileId);
+            Assert.Equal(Fid2Standard.Derive(name), profile.SystemTitle);
+            Assert.Equal(DeviceProfileStatus.Ready, profile.Status);
+        }
+
+        // The simulator's first meter, whose title the brief names.
+        Assert.Equal(
+            Convert.FromHexString("5352470170989681"),
+            Fid2Standard.Derive(new LogicalDeviceName("SRG0010710000001")).Value);
+    }
+
+    [Fact]
+    public async Task Seed_IsIdempotent()
+    {
+        ConnectorDevSeedOptions options = Options(UniquePrefix(), count: 2);
+        IReadOnlyList<Guid> models = await ArrangeCopyAsync(options);
+
+        await Seeder(options).StartAsync(CancellationToken.None);
+        IReadOnlyList<(Guid Id, string Name)> first = await ProfilesNamedAsync(options.NamePrefix);
+        long firstModelProfiles = await ModelProfileCountAsync(models);
+        await ExecuteAsync(
+            "UPDATE cn.device_profile SET highest_push_counter = 7 WHERE starts_with(logical_device_name, @prefix);",
+            ("prefix", options.NamePrefix));
+
+        await Seeder(options).StartAsync(CancellationToken.None);
+
+        IReadOnlyList<(Guid Id, string Name)> second = await ProfilesNamedAsync(options.NamePrefix);
+        Assert.Equal(2, first.Count);
+        Assert.Equal(first.Select(r => r.Id).Order(), second.Select(r => r.Id).Order());
+        Assert.Equal(2L, firstModelProfiles);
+        Assert.Equal(2L, await ModelProfileCountAsync(models));
+        using IServiceScope scope = factory.Services.CreateScope();
+        IDeviceProfileRepository profiles = scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>();
+        foreach ((Guid id, _) in second)
+        {
+            DeviceProfile profile = (await profiles.GetAsync(new DeviceProfileId(id)))!;
+            Assert.Equal(DeviceProfileStatus.Ready, profile.Status);
+            Assert.Null(profile.EncryptionKey);
+            Assert.Equal(7u, profile.HighestPushCounter);
+        }
+    }
+
+    // A database seeded before the model profiles has the simulator's profiles holding the test keys themselves, with no
+    // model: the seed attaches each to its model and clears its own keys, which equal the model's defaults, so the counter stays.
+    [Fact]
+    public async Task Seed_AProfileSeededBeforeTheModelProfiles_InheritsAndKeepsItsCounter()
+    {
+        ConnectorDevSeedOptions options = Options(UniquePrefix(), count: 1);
+        await Seeder(options).StartAsync(CancellationToken.None);
+        (Guid id, _) = Assert.Single(await ProfilesNamedAsync(options.NamePrefix));
+        await ExecuteAsync("UPDATE cn.device_profile SET highest_push_counter = 9 WHERE id = @id;", ("id", id));
+        IReadOnlyList<Guid> models = await ArrangeCopyAsync(options);
+
+        await Seeder(options).StartAsync(CancellationToken.None);
+
+        using IServiceScope scope = factory.Services.CreateScope();
+        DeviceProfile profile = (await scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>().GetAsync(new DeviceProfileId(id)))!;
+        Assert.Equal(models[0], profile.DeviceModelId?.Value);
+        Assert.Null(profile.EncryptionKey);
+        Assert.Null(profile.AuthenticationKey);
+        Assert.Null(profile.MasterKey);
+        Assert.Equal(9u, profile.HighestPushCounter);
+        Assert.Equal(DeviceProfileStatus.Ready, profile.Status);
+    }
+
     private ConnectorDevSeeder Seeder(ConnectorDevSeedOptions options) => new(
         factory.Services.GetRequiredService<IServiceScopeFactory>(),
         Microsoft.Extensions.Options.Options.Create(options),
@@ -116,7 +219,76 @@ public sealed class ConnectorDevSeederTests(SerginWebApiFactory<Program> factory
         EncryptionKeyHex = EncryptionKeyHex,
         AuthenticationKeyHex = AuthenticationKeyHex,
         MasterKeyHex = MasterKeyHex,
+        ModelNames = [],
     };
+
+    private static string NameOf(ConnectorDevSeedOptions options, int index) => $"{options.NamePrefix}{options.FirstSerial + (uint)index:D8}";
+
+    /// <summary>
+    /// The copy rows dev-seed.sql writes, for this test only: a manufacturer, two models with names of their own (set as the
+    /// options' <see cref="ConnectorDevSeedOptions.ModelNames"/>) and a device per seeded name, round-robin over the models.
+    /// </summary>
+    private async Task<IReadOnlyList<Guid>> ArrangeCopyAsync(ConnectorDevSeedOptions options)
+    {
+        var manufacturer = Guid.CreateVersion7();
+        Guid[] models = [Guid.CreateVersion7(), Guid.CreateVersion7()];
+        string[] names = [$"{options.NamePrefix}-1P", $"{options.NamePrefix}-3P"];
+        options.ModelNames = names;
+
+        await ExecuteAsync(
+            "INSERT INTO cn.manufacturer(manufacturer_id, name, source_occurred_at_utc) VALUES (@id, 'Seed test', now());",
+            ("id", manufacturer));
+        for (int index = 0; index < models.Length; index++)
+        {
+            await ExecuteAsync(
+                "INSERT INTO cn.device_model(device_model_id, name, manufacturer_id, source_occurred_at_utc) VALUES (@id, @name, @manufacturer, now());",
+                ("id", models[index]), ("name", names[index]), ("manufacturer", manufacturer));
+        }
+
+        for (int index = 0; index < options.Count; index++)
+        {
+            string name = NameOf(options, index);
+            await ExecuteAsync(
+                "INSERT INTO cn.device(device_id, device_id_text, device_model_id, source_occurred_at_utc) VALUES (@id, @name, @model, now());",
+                ("id", ConnectorDevSeedOptions.DeviceIdOf(name)), ("name", name), ("model", models[index % models.Length]));
+        }
+
+        return models;
+    }
+
+    private async Task<long> ModelProfileCountAsync(IReadOnlyList<Guid> models)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+        await using DbCommand command = connection.CreateCommand();
+        command.CommandText = "SELECT count(*) FROM cn.device_model_profile WHERE deleted_at_utc IS NULL AND device_model_id = ANY(@models);";
+        DbParameter parameter = command.CreateParameter();
+        parameter.ParameterName = "models";
+        parameter.Value = models.ToArray();
+        command.Parameters.Add(parameter);
+        return Convert.ToInt64(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private async Task ExecuteAsync(string sql, params (string Name, object Value)[] parameters)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+        await using DbCommand command = connection.CreateCommand();
+
+        // Every statement is a literal in this class; the values go in as parameters.
+#pragma warning disable CA2100
+        command.CommandText = sql;
+#pragma warning restore CA2100
+        foreach ((string name, object value) in parameters)
+        {
+            DbParameter parameter = command.CreateParameter();
+            parameter.ParameterName = name;
+            parameter.Value = value;
+            command.Parameters.Add(parameter);
+        }
+
+        await command.ExecuteNonQueryAsync();
+    }
 
     // A manufacturer flag no other test uses, so the names this test seeds are its own.
     private static string UniquePrefix()

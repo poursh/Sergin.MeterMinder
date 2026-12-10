@@ -51,9 +51,20 @@ device profile's and its connection profile's.
 
 In Development only, and only with `Count` above 0, the host makes sure before the listener opens that a live default
 connection profile exists (it creates **FID2 development**: client SAP 1, policy 3, title `ClientSystemTitle`,
-when no record is the default) and that each name `NamePrefix` + serial `FirstSerial` .. `FirstSerial + Count - 1`
-(eight digits) has a Ready profile with the three keys below. It is idempotent by name: a name a live profile already
-uses is left alone, keys included. Each seeded profile names the device id derived from its name (the first 16 bytes of SHA-256 over the name). `docker-compose/.files/seed/dev-seed.sql` gives the simulator's 100 DeviceManagement devices the same id, spread over the 4 regions and 12 areas, so after both seeds have run every simulated meter is a device in a scope, whichever ran first.
+when no record is the default); that each copied DeviceManagement model (`cn.device_model`) named in `ModelNames`
+(default `ITF-1P-100`, `ITF-3P-200`, the simulator's Iran Transfo models) has a live model profile, FID2, holding the
+three keys below as its defaults when it holds none; and that each name `NamePrefix` + serial `FirstSerial` ..
+`FirstSerial + Count - 1` (eight digits) has a profile. Each seeded profile names the device id derived from its name
+(the first 16 bytes of SHA-256 over the name). A device the copy knows (`cn.device`) is opened on its model and holds no
+key or connection profile of its own: it inherits the keys, takes the default connection profile, and its title is
+derived from its name, so it is Ready. A profile seeded earlier with its own keys is attached to its model and its keys
+are cleared (the same keys, so its push counter stays). A device the copy does not know is opened with no model, holding
+the keys and the connection profile itself, with its FID2 title entered. It is idempotent.
+
+`docker-compose/.files/seed/dev-seed.sql` gives the simulator's 100 DeviceManagement devices the same id, spread over
+the 4 regions and 12 areas, and, once the `cn` migrations have run, writes the copy rows of the Iran Transfo
+manufacturer, its models and those devices. SQL cannot write protected keys, so the model profiles are this seed's: run
+`dev-seed.sql`, then (re)start the Connector (or run Sync from Device Management in the UI).
 
 `appsettings.Development.json` matches the simulator's defaults and the FID2 interoperability test keys (Package 1
 §17.2):
@@ -65,6 +76,7 @@ uses is left alone, keys included. Each seeded profile names the device id deriv
 | `FirstSerial` | 10000001 |
 | `ClientSystemTitle` | `SRGHES01` |
 | `EncryptionKeyHex`, `AuthenticationKeyHex`, `MasterKeyHex` | the test keys |
+| `ModelNames` | unset: `ITF-1P-100`, `ITF-3P-200` (an empty list opens no model profile) |
 
 A malformed value stops start and names the key. Never point a seeded host at a real environment.
 

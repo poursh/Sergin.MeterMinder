@@ -1,14 +1,19 @@
 using System.Net;
+using System.Security.Cryptography;
 using Microsoft.Extensions.DependencyInjection;
+using Sergin.MeterMinder.Connector.Application;
+using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.SharedKernel.IntegrationTests;
 using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 
 /// <summary>
-/// The device profile pages prerender: the list, the detail (whose key fields read "Set" or "Not set", never a key), the
-/// edit form and the Sync from Device Management page.
+/// The device profile pages prerender: the list, the detail (whose keys read "Own", "From model" or "Not set", never a key,
+/// and whose Pending status names its reason), the edit form and the Sync from Device Management page.
 /// </summary>
 [Collection(nameof(IntegrationTestCollection))]
 public sealed class DeviceProfilePageTests(SerginWebApiFactory<Program> factory)
@@ -27,7 +32,7 @@ public sealed class DeviceProfilePageTests(SerginWebApiFactory<Program> factory)
     }
 
     [Fact]
-    public async Task Detail_ShowsSetAndNotSet_AndNoKey()
+    public async Task Detail_ShowsOwnAndNotSet_AndNoKey()
     {
         DeviceProfileCommandTests commands = new(factory);
         string name = DeviceProfileCommandTests.UniqueFid2Name();
@@ -39,11 +44,43 @@ public sealed class DeviceProfilePageTests(SerginWebApiFactory<Program> factory)
         string html = await client.GetStringAsync($"/cn/device-profiles/{profile}");
 
         Assert.Contains(name, html, StringComparison.Ordinal);
-        Assert.Contains(">Set<", html, StringComparison.Ordinal);
+        Assert.Contains(">Own<", html, StringComparison.Ordinal);
         Assert.Contains(">Not set<", html, StringComparison.Ordinal);
         Assert.Contains("Highest push counter", html, StringComparison.Ordinal);
         Assert.Contains("Last read", html, StringComparison.Ordinal);
         Assert.DoesNotContain(key, html, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Detail_ShowsKeySourcesAndPendingReason()
+    {
+        // A Generic model holding only a default encryption key; the device holds its own authentication key and a title,
+        // and no master key anywhere, so it is Pending for a missing key.
+        string name = DeviceProfileCommandTests.UniqueFid2Name();
+        Guid profile;
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            var modelId = new DeviceModelReference(Guid.CreateVersion7());
+            var model = DeviceModelProfile.Open(modelId, DeviceStandardCode.Generic);
+            model.SetDefaultKeys(NewKey(), null, null);
+            scope.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>().Insert(model);
+            var opened = DeviceProfile.Open(new DeviceReference(Guid.CreateVersion7()), modelId, new LogicalDeviceName(name));
+            opened.EnterSystemTitle(new SystemTitle(RandomNumberGenerator.GetBytes(SystemTitle.Length)));
+            opened.SetKeys(null, NewKey(), null, model);
+            scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>().Insert(opened);
+            await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
+            profile = opened.Id.Value;
+        }
+
+        HttpClient client = factory.CreateClient();
+
+        string html = await client.GetStringAsync($"/cn/device-profiles/{profile}");
+
+        Assert.Contains(">From model<", html, StringComparison.Ordinal);
+        Assert.Contains(">Own<", html, StringComparison.Ordinal);
+        Assert.Contains(">Not set<", html, StringComparison.Ordinal);
+        Assert.Contains("A key is missing", html, StringComparison.Ordinal);
+        Assert.Contains(">Generic<", html, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -80,4 +117,6 @@ public sealed class DeviceProfilePageTests(SerginWebApiFactory<Program> factory)
         Assert.Equal(HttpStatusCode.OK, sync.StatusCode);
         Assert.Contains("Sync from Device Management", await sync.Content.ReadAsStringAsync(), StringComparison.Ordinal);
     }
+
+    private static DeviceKey NewKey() => new(RandomNumberGenerator.GetBytes(DeviceKey.Length));
 }

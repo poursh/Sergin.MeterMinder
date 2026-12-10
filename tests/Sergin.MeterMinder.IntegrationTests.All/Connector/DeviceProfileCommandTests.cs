@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Create;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.ClearKey;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Sync;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.SetKeys;
@@ -21,6 +22,7 @@ using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels;
 using Sergin.MeterMinder.IntegrationTests.All.Authorization;
 using Sergin.MeterMinder.IntegrationTests.All.Concurrency;
 using Sergin.SharedKernel.Application.Concurrency;
+using Sergin.SharedKernel.Application.Securities.Users;
 using Sergin.SharedKernel.Domain;
 using Sergin.SharedKernel.Domain.Securities;
 using Sergin.SharedKernel.Infrastracture.Data;
@@ -64,6 +66,31 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         Assert.Equal(ErrorType.Forbidden, sent.FirstError.Type);
         DeviceProfile stored = await LoadAsync(profile);
         Assert.Null(stored.EncryptionKey);
+    }
+
+    // The keys section's Clear sends ClearDeviceKeyCommand, which needs the keys permission; the section hides Clear from a
+    // reader, and shows it, beside the key, to a holder of the permission.
+    [Fact]
+    public async Task ClearKey_FromKeysSlot_RequiresKeysPermission()
+    {
+        Guid profile = await OpenProfileAsync();
+        await SetKeysAsync(profile, KeyA, KeyB, KeyC);
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        TestCaller reader = await tree.CreateGrantedCallerAsync(
+            AuthorizationScope.RootId, DeviceProfilePermissions.Read.Permission, DeviceProfilePermissions.Update.Permission);
+
+        ErrorOr<ClearDeviceKeyCommandResponse> sent =
+            await tree.TrySendAsync(new ClearDeviceKeyCommand(new DeviceProfileId(profile), DeviceKeyKind.Encryption), reader);
+        string asReader = await GetDetailAsync(profile, reader);
+        string asHolder = await factory.CreateClient().GetStringAsync($"/cn/device-profiles/{profile}");
+
+        Assert.True(sent.IsError);
+        Assert.Equal(ErrorType.Forbidden, sent.FirstError.Type);
+        Assert.Equal(Convert.FromHexString(KeyA), (await LoadAsync(profile)).EncryptionKey!.Value);
+        Assert.DoesNotContain("Clear encryption key", asReader, StringComparison.Ordinal);
+        Assert.Contains("Clear encryption key", asHolder, StringComparison.Ordinal);
+        Assert.Contains("Clear authentication key", asHolder, StringComparison.Ordinal);
+        Assert.Contains("Clear master key", asHolder, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -451,6 +478,17 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         return loaded.Value.Version;
     }
 
+    /// <summary>The profile's detail page, rendered for <paramref name="caller"/>.</summary>
+    private async Task<string> GetDetailAsync(Guid profile, IUserContext caller)
+    {
+        await using WebApplicationFactory<Program> host = factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services => services.AddSingleton<IUserContextFactory>(new FixedUserContextFactory(caller))));
+
+        using HttpClient client = host.CreateClient();
+
+        return await client.GetStringAsync(new Uri($"/cn/device-profiles/{profile}", UriKind.Relative));
+    }
+
     internal async Task<DeviceProfile> LoadAsync(Guid profile)
     {
         using IServiceScope scope = factory.Services.CreateScope();
@@ -669,5 +707,10 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         public void Remove(DeviceProfile aggregate) => inner.Remove(aggregate);
 
         public Task<bool> IsTakenAsync(LogicalDeviceName key, CancellationToken cancellationToken = default) => inner.IsTakenAsync(key, cancellationToken);
+    }
+
+    private sealed class FixedUserContextFactory(IUserContext caller) : IUserContextFactory
+    {
+        public IUserContext CreateUserContext() => caller;
     }
 }

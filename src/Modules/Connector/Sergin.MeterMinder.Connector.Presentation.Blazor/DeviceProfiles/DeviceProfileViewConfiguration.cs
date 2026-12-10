@@ -15,8 +15,9 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles;
 /// <summary>
 /// The device profiles' generated views. A profile is opened by its device, never created by hand, so the create route is
 /// the Sync from Device Management page (a hand-written page sending <see cref="SyncFromDeviceManagementCommand"/>, the root's
-/// one creation command). The keys show as Set or Not set; Set keys is hidden from the generated actions and sent by the
-/// detail's keys section, whose dialog draws the three write-only fields.
+/// one creation command). The detail shows the device standard and where the connection profile comes from (value texts);
+/// the keys show in the detail's keys section as Own, From model or Not set, which sends Set keys (its dialog draws the three
+/// write-only fields) and Clear, both hidden from the generated actions. The list shows each own key as Set or Not set.
 /// </summary>
 internal sealed class DeviceProfileViewConfiguration : IAggregateViewConfiguration<DeviceProfile>
 {
@@ -35,19 +36,24 @@ internal sealed class DeviceProfileViewConfiguration : IAggregateViewConfigurati
         view.Command<ClearDeviceConnectionProfileCommand>()
             .Label(DeviceProfileUiTexts.ClearConnectionProfile)
             .Icon(MudBlazor.Icons.Material.Outlined.LinkOff)
-            .AppliesWhen<DeviceProfileQueryResponse>(profile => profile.ConnectionProfileId is not null);
+            .AppliesWhen<DeviceProfileQueryResponse>(profile => profile.ConnectionProfileSource == ValueSource.Own);
 
         view.Detail<DeviceProfileQueryResponse>(detail =>
         {
             detail.Title(x => x.DeviceIdText);
             detail.Field(x => x.DeviceIdText).Link(profile => $"/dm/devices/{profile.DeviceId}");
-            detail.Field(x => x.ConnectionProfileName).Link(profile => profile.ConnectionProfileId is { } id
+            detail.Field(x => x.ConnectionProfileName).Link(profile => profile.EffectiveConnectionProfileId is { } id
                 ? $"/cn/connection-profiles/{id}"
                 : "/cn/connection-profiles");
+
+            // Status shows the pending reason beside it (its value text), so the reason shows only while Pending.
             detail.Field(x => x.Status).Component<DeviceProfileStatusValue>();
-            detail.Field(x => x.EncryptionKeySet).BoolTexts(DeviceProfileUiTexts.KeySet, DeviceProfileUiTexts.KeyNotSet);
-            detail.Field(x => x.AuthenticationKeySet).BoolTexts(DeviceProfileUiTexts.KeySet, DeviceProfileUiTexts.KeyNotSet);
-            detail.Field(x => x.MasterKeySet).BoolTexts(DeviceProfileUiTexts.KeySet, DeviceProfileUiTexts.KeyNotSet);
+            detail.Field(x => x.PendingReason).Hidden();
+
+            // The keys and where each comes from are the keys section's, beside its Clear buttons.
+            detail.Field(x => x.EncryptionKeySet).Hidden();
+            detail.Field(x => x.AuthenticationKeySet).Hidden();
+            detail.Field(x => x.MasterKeySet).Hidden();
         });
         view.List<GetDeviceProfileListItem>(list =>
         {
