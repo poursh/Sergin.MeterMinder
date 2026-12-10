@@ -1,6 +1,14 @@
+using System.Security.Cryptography;
 using ErrorOr;
 using Microsoft.Extensions.DependencyInjection;
+using Sergin.MeterMinder.Connector.Application;
+using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetList;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
+using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.SharedKernel.Application;
 using Sergin.SharedKernel.Application.Commands.Queries;
 using Sergin.SharedKernel.IntegrationTests;
@@ -71,6 +79,64 @@ public sealed class DeviceProfileListTests(SerginWebApiFactory<Program> factory)
 
         Assert.Null(item.ModelName);
         Assert.Null(item.ManufacturerName);
+    }
+
+    // The list shows what the device uses, as the detail does: the effective connection profile (own, else the model's, else
+    // the default) with where it comes from, and where each key comes from.
+    [Fact]
+    public async Task List_ShowsTheEffectiveConnectionProfileAndKeySources()
+    {
+        Fleet fromModel = await FleetAsync(1);
+        (Guid connectionProfile, string connectionProfileName) = await CreateConnectionProfileAsync();
+        await ChangeModelProfileAsync(fromModel.Model, model =>
+        {
+            model.Update(DeviceStandardCode.Generic, new ConnectionProfileId(connectionProfile));
+            model.SetDefaultKeys(new DeviceKey(RandomNumberGenerator.GetBytes(DeviceKey.Length)), null, null);
+        });
+        Fleet fromDefault = await FleetAsync(1);
+        string defaultName = await DefaultConnectionProfileNameAsync();
+
+        GetDeviceProfileListItem inherits = Assert.Single(await ListAsync(fromModel.ModelName));
+        GetDeviceProfileListItem defaulted = Assert.Single(await ListAsync(fromDefault.ModelName));
+
+        Assert.Equal(connectionProfileName, inherits.ConnectionProfileName);
+        Assert.Equal(ValueSource.FromModel, inherits.ConnectionProfileSource);
+        Assert.Equal(ValueSource.FromModel, inherits.EncryptionKeySource);
+        Assert.Equal(ValueSource.NotSet, inherits.AuthenticationKeySource);
+        Assert.Equal(ValueSource.NotSet, inherits.MasterKeySource);
+        Assert.Equal(defaultName, defaulted.ConnectionProfileName);
+        Assert.Equal(ValueSource.Default, defaulted.ConnectionProfileSource);
+        Assert.Equal(ValueSource.NotSet, defaulted.EncryptionKeySource);
+    }
+
+    private async Task<(Guid Id, string Name)> CreateConnectionProfileAsync()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        Guid id = await DeviceProfileCommandTests.CreateSettingsAsync(dispatcher, isDefault: false);
+        ErrorOr<ConnectionProfileQueryResponse> loaded = await dispatcher.SendAsync(new GetConnectionProfileByIdQueryCommand(new ConnectionProfileId(id)));
+        Assert.False(loaded.IsError, loaded.IsError ? loaded.FirstError.Description : string.Empty);
+
+        return (id, loaded.Value.Name);
+    }
+
+    private async Task<string> DefaultConnectionProfileNameAsync()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ConnectionProfile found = await scope.ServiceProvider.GetRequiredService<IConnectionProfileRepository>().GetDefaultAsync()
+            ?? throw new InvalidOperationException("No default connection profile.");
+
+        return found.Name.Value;
+    }
+
+    private async Task ChangeModelProfileAsync(Guid model, Action<DeviceModelProfile> change)
+    {
+        await DeviceModelProfileCommandTests.WaitForModelProfileAsync(factory, model);
+        using IServiceScope scope = factory.Services.CreateScope();
+        DeviceModelProfile profile = (await scope.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>()
+            .GetByModelAsync(new DeviceModelReference(model)))!;
+        change(profile);
+        await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
     }
 
     private DeviceProfileCommandTests Commands => new(factory);

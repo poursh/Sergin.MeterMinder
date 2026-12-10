@@ -1,3 +1,4 @@
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 
 namespace Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetList;
@@ -6,8 +7,13 @@ namespace Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Comm
 /// when the copy has no row for the device yet.</param>
 /// <param name="ModelName">The device's model, from the copy; null while the copy has no row for it.</param>
 /// <param name="ManufacturerName">The model's manufacturer, from the copy; null while the copy has no row for it.</param>
-/// <param name="ConnectionProfileName">The connection profile the device names itself; null when it inherits its model's.</param>
+/// <param name="ConnectionProfileName">The effective connection profile's name (own, else the model profile's, else the
+/// default record); null when there is none.</param>
+/// <param name="ConnectionProfileSource">Where the effective connection profile comes from, as on the detail.</param>
 /// <param name="PendingReason">Why a Pending profile is not Ready; null when Ready.</param>
+/// <param name="EncryptionKeySource">Where the effective encryption key comes from (own, the model's default, or nowhere).</param>
+/// <param name="AuthenticationKeySource">As <paramref name="EncryptionKeySource"/>, for the authentication key.</param>
+/// <param name="MasterKeySource">As <paramref name="EncryptionKeySource"/>, for the master key.</param>
 public sealed record GetDeviceProfileListItem(
     Guid Id,
     string DeviceIdText,
@@ -16,8 +22,9 @@ public sealed record GetDeviceProfileListItem(
     string? LogicalDeviceName,
     string? SystemTitleHex,
     string? ConnectionProfileName,
+    ValueSource ConnectionProfileSource,
     string Status,
     DeviceProfilePendingReason? PendingReason,
-    bool EncryptionKeySet,
-    bool AuthenticationKeySet,
-    bool MasterKeySet);
+    ValueSource EncryptionKeySource,
+    ValueSource AuthenticationKeySource,
+    ValueSource MasterKeySource);

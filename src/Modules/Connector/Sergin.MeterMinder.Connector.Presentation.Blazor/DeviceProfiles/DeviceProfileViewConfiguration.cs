@@ -1,3 +1,4 @@
+using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.ClearConnectionProfile;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.ClearKey;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetList;
@@ -17,7 +18,8 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles;
 /// the Sync from Device Management page (a hand-written page sending <see cref="SyncFromDeviceManagementCommand"/>, the root's
 /// one creation command). The detail shows the device standard and where the connection profile comes from (value texts);
 /// the keys show in the detail's keys section as Own, From model or Not set, which sends Set keys (its dialog draws the three
-/// write-only fields) and Clear, both hidden from the generated actions. The list shows each own key as Set or Not set.
+/// write-only fields) and Clear, both hidden from the generated actions. The list shows what the device uses, as the detail
+/// does: the effective connection profile and where it comes from, and each key as Own, From model or Not set.
 /// </summary>
 internal sealed class DeviceProfileViewConfiguration : IAggregateViewConfiguration<DeviceProfile>
 {
@@ -59,9 +61,9 @@ internal sealed class DeviceProfileViewConfiguration : IAggregateViewConfigurati
         {
             list.Title(x => x.DeviceIdText).SearchPlaceholder(DeviceProfileUiTexts.SearchPlaceholder);
             list.Field(x => x.Status).Component<DeviceProfileStatusValue>();
-            list.Field(x => x.EncryptionKeySet).BoolTexts(DeviceProfileUiTexts.KeySet, DeviceProfileUiTexts.KeyNotSet);
-            list.Field(x => x.AuthenticationKeySet).BoolTexts(DeviceProfileUiTexts.KeySet, DeviceProfileUiTexts.KeyNotSet);
-            list.Field(x => x.MasterKeySet).BoolTexts(DeviceProfileUiTexts.KeySet, DeviceProfileUiTexts.KeyNotSet);
+            list.Field(x => x.EncryptionKeySource).Label(DeviceProfileTexts.EncryptionKeySet.Label);
+            list.Field(x => x.AuthenticationKeySource).Label(DeviceProfileTexts.AuthenticationKeySet.Label);
+            list.Field(x => x.MasterKeySource).Label(DeviceProfileTexts.MasterKeySet.Label);
         });
         view.Form<UpdateDeviceProfileCommand>(form => form.Title(DeviceProfileUiTexts.EditTitle));
 
