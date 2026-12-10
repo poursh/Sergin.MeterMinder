@@ -62,13 +62,13 @@ the simulator: `src/Hosts/Sergin.MeterMinder.Hosts.Connector/README.md`.
   reason and the title. Every save that changes a profile raises `DeviceProfileChanged`, and
   `ReassessOnDeviceProfileChanged` (`DeviceProfileReassessor`) re-runs the rule in that same save. The reassessment raises
   nothing itself, so it cannot loop. Names are never rewritten by a standard change, and nothing reassesses a profile that
-  was `SystemTitleInUse` when the title's holder lets go of it (it is reassessed on its own next change or by Sync).
+  was `SystemTitleInUse` when the title's holder lets go of it (it is reassessed on its own next change, on a change to its model profile through the fan-out, when its model is removed, or by Sync).
 - **The fan-out.** A model profile's standard, connection profile or default key change raises `DeviceModelProfileChanged`;
   the handler runs the counter rule and `DeviceProfileReassessor` for every live device profile on that model, all in the
   save. A device on an unreadable key (the Data Protection ring cannot decrypt it) is left out and logged
   (`connector.keys.unreadable`) instead of failing the save.
 - **The push counter rule.** `HighestPushCounter` becomes null when the **effective** encryption or authentication key
-  changes: an own key set to a value different from the effective one, an own key cleared, a model default changed while
+  changes: an own key set to a value different from the effective one, an own encryption or authentication key cleared whose value differs from the model's default (clearing one equal to it changes nothing effective, and the dev seeder relies on that), a model default changed while
   the device inherits it, or a move to a model with other defaults while the device inherits. (`ForgetPushCounterIfInheriting`
   and `SetKeys`/`ClearKey`/`MoveToModel`.)
 - **Update validation.** Under a standard that derives the title (FID2) an entered `SystemTitleHex` is refused
