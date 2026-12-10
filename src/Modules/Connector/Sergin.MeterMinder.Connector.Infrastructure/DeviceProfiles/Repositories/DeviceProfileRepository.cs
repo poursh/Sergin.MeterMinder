@@ -47,9 +47,11 @@ internal partial class DeviceProfileRepository(IConnectorDbContext dbContext, IL
     {
         // Local first: a profile added or attached earlier in this unit of work is not (as it now is) in the database.
         List<DeviceProfile> found = [.. Set.Local.Where(p => p.DeviceModelId == modelId && Live(p))];
-        List<DeviceProfile> stored = await Set.Where(p => p.DeviceModelId == modelId).ToListAsync(cancellationToken);
+        // The database half goes through ReadableAsync, so a profile whose keys cannot be read is left out rather than
+        // failing a model profile's save.
+        IReadOnlyCollection<DeviceProfile> stored = await ReadableAsync(p => p.DeviceModelId == modelId, cancellationToken);
 
-        found.AddRange(stored.Where(p => Live(p) && !found.Contains(p)));
+        found.AddRange(stored.Where(p => !found.Contains(p)));
 
         return found;
     }
@@ -115,6 +117,6 @@ internal partial class DeviceProfileRepository(IConnectorDbContext dbContext, IL
     private bool Live(DeviceProfile profile) => LiveTracked.IsLive(Set, profile);
 
     [LoggerMessage(EventName = "connector.keys.unreadable", Level = LogLevel.Warning,
-        Message = "connector.keys.unreadable: the keys of device profile {ProfileId} cannot be unprotected with this host's key ring; Sync leaves it out.")]
+        Message = "connector.keys.unreadable: the keys of device profile {ProfileId} cannot be unprotected with this host's key ring; it is left out.")]
     private static partial void LogKeysUnreadable(ILogger logger, Guid profileId);
 }

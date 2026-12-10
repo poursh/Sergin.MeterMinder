@@ -21,12 +21,11 @@ internal sealed class SetDeviceKeysCommandHandler(
 
         DeviceModelProfile? model = profile.DeviceModelId is { } modelId ? await modelProfiles.GetByModelAsync(modelId, cancellationToken) : null;
 
-        profile.SetKeys(KeyOf(request.EncryptionKeyHex), KeyOf(request.AuthenticationKeyHex), KeyOf(request.MasterKeyHex), model);
+        profile.SetKeys(
+            DeviceKeyHex.KeyOf(request.EncryptionKeyHex), DeviceKeyHex.KeyOf(request.AuthenticationKeyHex), DeviceKeyHex.KeyOf(request.MasterKeyHex), model);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return new SetDeviceKeysCommandResponse(profile.Id.Value);
     }
-
-    private static DeviceKey? KeyOf(string? hex) => string.IsNullOrWhiteSpace(hex) ? null : new DeviceKey(Convert.FromHexString(hex.Trim()));
 }

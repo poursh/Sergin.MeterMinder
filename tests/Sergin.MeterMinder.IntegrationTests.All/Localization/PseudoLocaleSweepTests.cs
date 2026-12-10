@@ -66,6 +66,7 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
         "/",
         "/cn/connection-profiles",
         "/cn/connection-profiles/new",
+        "/cn/device-model-profiles",
         "/cn/device-profiles",
         "/cn/device-profiles/sync",
         "/dm/devices",
@@ -108,6 +109,7 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
         Guid message = await SendMessageAsync(dispatcher, $"msg-{marker}");
         Guid settings = await CreateConnectionProfileAsync(dispatcher, $"conn-{marker}");
         Guid profile = await new DeviceProfileCommandTests(factory).OpenProfileAsync(new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name()));
+        Guid modelProfile = await DeviceModelProfileCommandTests.WaitForModelProfileAsync(factory, model.Value);
 
         try
         {
@@ -118,6 +120,8 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
                 $"/cn/connection-profiles/{settings}/edit",
                 $"/cn/device-profiles/{profile}",
                 $"/cn/device-profiles/{profile}/edit",
+                $"/cn/device-model-profiles/{modelProfile}",
+                $"/cn/device-model-profiles/{modelProfile}/edit",
                 $"/dm/devices/{device}",
                 $"/dm/devices/{device}/edit",
                 $"/dm/manufacturers/{manufacturer.Value}",
@@ -294,6 +298,19 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
             values.AddRange(await NamesAsync("""
                 SELECT v FROM cn.device_profile p JOIN cn.connection_profile s ON s.id = p.connection_profile_id,
                     LATERAL (VALUES (p.logical_device_name), (upper(encode(p.system_title, 'hex'))), (s.name), (p.device_id::text)) AS t(v)
+                WHERE p.deleted_at_utc IS NULL AND v IS NOT NULL;
+                """));
+        }
+
+        // The device model profile pages show the models', manufacturers' and connection profiles' names: stored data.
+        if (route.StartsWith("/cn/device-model-profiles", StringComparison.Ordinal))
+        {
+            values.AddRange(await NamesAsync("""
+                SELECT v FROM cn.device_model_profile p
+                    LEFT JOIN cn.device_model m ON m.device_model_id = p.device_model_id
+                    LEFT JOIN cn.manufacturer f ON f.manufacturer_id = m.manufacturer_id
+                    LEFT JOIN cn.connection_profile c ON c.id = p.connection_profile_id,
+                    LATERAL (VALUES (m.name), (f.name), (c.name)) AS t(v)
                 WHERE p.deleted_at_utc IS NULL AND v IS NOT NULL;
                 """));
         }

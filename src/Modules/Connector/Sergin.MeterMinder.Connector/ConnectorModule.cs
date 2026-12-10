@@ -6,6 +6,7 @@ using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Application.Configurations;
 using Sergin.MeterMinder.Connector.Application.Contracts;
 using Sergin.MeterMinder.Connector.ConnectionProfiles;
+using Sergin.MeterMinder.Connector.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
 using Sergin.MeterMinder.Connector.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Presentation.Blazor;
@@ -37,6 +38,7 @@ public sealed class ConnectorModule : ISerginWebApiModule, ISerginWebUiModule
         services.AddModuleDbContext<ConnectorDbContext, IConnectorDbContext, IConnectorUnitOfWork>(configuration, ConnectorDbContext.Schema);
 
         services.AddConnectionProfileDependencies();
+        services.AddDeviceModelProfileDependencies();
         services.AddDeviceProfileDependencies();
     }
 
@@ -45,6 +47,7 @@ public sealed class ConnectorModule : ISerginWebApiModule, ISerginWebUiModule
     public void MapEndpoints(RouteGroupBuilder group)
     {
         group.MapConnectionProfileEndpoints();
+        group.MapDeviceModelProfileEndpoints();
         group.MapDeviceProfileEndpoints();
     }
 }
