@@ -16,7 +16,12 @@ the simulator: `src/Hosts/Sergin.MeterMinder.Hosts.Connector/README.md`.
   folder convention without its namespace colliding with the type): name, client SAP, client system title (8 ASCII),
   security policy, response timeout, max PDU size and `IsDefault`. `Audited().SoftDeletable().Versioned()`,
   unscoped. No `IdentificationTimeout`: before the push names the meter there is no profile to read, so it is the listener option `Sergin:Connector:IdentificationTimeoutSeconds`.
-  A delete is refused while a live device profile or device model profile uses the record.
+  A delete is refused while a live device profile or device model profile uses the record. The **default** record is also
+  used implicitly, by every live device profile that names no connection profile on a model whose profile names none (or
+  with no model profile): while one does, deleting the default and clearing its `IsDefault` are both refused
+  (`ConnectionProfileTexts.DefaultInherited`, `IDeviceProfileRepository.AnyInheritingTheDefaultConnectionProfileAsync`), so
+  the listener never meets a Ready device with no connection profile. Making another record the default is the way to move
+  it.
 - **`DeviceModelProfile`** (`DeviceModelProfiles/`, table `cn.device_model_profile`; permissions
   `permission.cn.device-model-profiles.{read,update,keys}`): per DeviceManagement device model, the device standard
   (`generic` or `fid2`), the connection profile its devices take and default keys they inherit. One live record per model;
@@ -37,7 +42,8 @@ the simulator: `src/Hosts/Sergin.MeterMinder.Hosts.Connector/README.md`.
   Named `MeterProfile` (table `cn.meter_profile`, permissions `permission.cn.meters.*`, event `cn.meter.read.v1`) until
   migration `RenameMeterProfileToDeviceProfile`; the Data Protection purpose kept its name, `Sergin.Connector.MeterKeys`,
   so stored keys stay readable (`DeviceKeyProtectionTests.Purpose_KeepsItsOriginalName_SoStoredKeysStayReadable`).
-  The list and detail show the device's id text, model and manufacturer from the copy below: both reads `LEFT JOIN`
+  The list and detail show the device's id text, model and manufacturer from the copy below, and both show what the device
+  uses: the effective connection profile with where it comes from, and each key as Own, From model or Not set: both reads `LEFT JOIN`
   `cn.device`, `cn.device_model` and `cn.manufacturer`, so a profile whose device or model the copy lacks is still read,
   with DM's id (`p.device_id::text`) as the text and no model. The list searches the id text, the name, the model and the
   system title, and sorts by id text, model or name; the id text is the list's link column and the detail's title.
@@ -61,12 +67,28 @@ the simulator: `src/Hosts/Sergin.MeterMinder.Hosts.Connector/README.md`.
   `NameInvalidForStandard`, `NoSystemTitle`, `SystemTitleInUse`, `KeyMissing`). `ApplyReadiness` stores the status, the
   reason and the title. Every save that changes a profile raises `DeviceProfileChanged`, and
   `ReassessOnDeviceProfileChanged` (`DeviceProfileReassessor`) re-runs the rule in that same save. The reassessment raises
-  nothing itself, so it cannot loop. Names are never rewritten by a standard change, and nothing reassesses a profile that
-  was `SystemTitleInUse` when the title's holder lets go of it (it is reassessed on its own next change, on a change to its model profile through the fan-out, when its model is removed, or by Sync).
+  nothing itself, so it cannot loop. Names are never rewritten by a standard change.
+- **A released title frees whoever waits for it, in the same save.** When a profile lets go of a system title (its entered
+  title changes, its standard or name gives it another or none, or it is retired by `dm.device.deleted.v1`), every live
+  profile Pending `SystemTitleInUse` whose derived title that is gets judged again in the save
+  (`DeviceProfileReassessor.ReleaseAsync`; the handler compares the title stored before the save,
+  `IDeviceProfileRepository.StoredSystemTitleOf`, with the one the profile now holds). A retired profile's title is cleared
+  as it is retired (`DeviceProfile.ReleaseSystemTitle`): the title's unique index covers live rows only, and only a changed
+  title makes EF write the retirement before the waiting profile takes the title; without it the save fails with 23505
+  when the waiting row is the older one (`DeviceProfileTitleReleaseTests`).
+- **Title holders are asked for once per batch.** `DeviceProfileReassessor.ReassessAllAsync` judges many profiles (the
+  fan-out, Sync, a model removed) with one `SystemTitleHoldersAsync` query, which answers as the unit of work holds the
+  profiles (a tracked profile by its in-memory title, a removed one not at all), and keeps that answer current while it
+  settles each profile, so two profiles of one batch never take one title. The single-profile path is a batch of one.
+- **Unnamed devices are named when their model derives titles.** The fan-out and Sync give a live profile with no name, on
+  a model whose standard derives the title (FID2), the name the standard reads from its device id text in the copy
+  (`DeviceProfileNameFiller`, as `DeviceCreatedConsumer` pre-fills a new device), when that name is free; a set name is never
+  rewritten (`DeviceProfile.PrefillName` raises nothing, and the batch is judged next).
 - **The fan-out.** A model profile's standard, connection profile or default key change raises `DeviceModelProfileChanged`;
   the handler runs the counter rule and `DeviceProfileReassessor` for every live device profile on that model, all in the
   save. A device on an unreadable key (the Data Protection ring cannot decrypt it) is left out and logged
-  (`connector.keys.unreadable`) instead of failing the save.
+  (`connector.keys.unreadable`, naming the profile id) instead of failing the save; it misses that change's counter reset
+  and judging until its keys can be read and the next Sync judges it.
 - **The push counter rule.** `HighestPushCounter` becomes null when the **effective** encryption or authentication key
   changes: an own key set to a value different from the effective one, an own encryption or authentication key cleared whose value differs from the model's default (clearing one equal to it changes nothing effective, and the dev seeder relies on that), a model default changed while
   the device inherits it, or a move to a model with other defaults while the device inherits. (`ForgetPushCounterIfInheriting`
