@@ -37,6 +37,14 @@ public sealed class SerginStringKeyTests
         Assert.Throws<ArgumentException>(() => SerginStringKey.ToSegment("2fid"));
     }
 
+    // A digit ends a word as a lower-case letter does, so the capital after it starts the next one.
+    [Fact]
+    public void ToSegment_BreaksTheWordAfterADigit()
+    {
+        Assert.Equal("fid2-standard", SerginStringKey.ToSegment("Fid2Standard"));
+        Assert.Equal("test.fid2-standard", TestKey.Create("test.Fid2Standard").Value);
+    }
+
     [Fact]
     public void Create_RefusesTheWrongFirstSegment() =>
         Assert.Throws<ArgumentException>(() => TestKey.Create("other.devices"));
