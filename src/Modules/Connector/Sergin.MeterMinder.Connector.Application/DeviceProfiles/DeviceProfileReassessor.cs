@@ -3,27 +3,154 @@ using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles;
 
 /// <summary>
-/// Re-runs <see cref="DeviceProfileReadiness"/> for one profile against its model profile (none: the Generic standard and no
-/// defaults), asking the repository whether another live profile holds the title a deriving standard gives it. It stores the
-/// result on the profile and raises nothing, so it may run inside a save.
+/// Re-runs <see cref="DeviceProfileReadiness"/> for profiles against their model profiles (none: the Generic standard and no
+/// defaults) and stores each result on its profile. It raises nothing, so it may run inside a save.
+/// <para>
+/// Under a deriving standard the rule needs to know whether another live profile holds the derived title: a batch asks the
+/// repository once for the holders of every title it derives (<see cref="IDeviceProfileRepository.SystemTitleHoldersAsync"/>,
+/// which answers with what this unit of work holds), and keeps that answer current as it settles each profile, so two
+/// profiles of one batch never both take a title.
+/// </para>
+/// <para>
+/// A title a profile let go of (its title changed, or it is retired) is <em>released</em>: every live profile Pending
+/// <see cref="DeviceProfilePendingReason.SystemTitleInUse"/> whose derived title it is gets judged again in the same save,
+/// so it does not wait for a change of its own. Those profiles held no title, so judging them releases nothing further.
+/// </para>
 /// </summary>
-internal sealed class DeviceProfileReassessor(IDeviceProfileRepository profiles)
+internal sealed class DeviceProfileReassessor(IDeviceProfileRepository profiles, IDeviceModelProfileRepository modelProfiles)
 {
-    public async Task ReassessAsync(DeviceProfile profile, DeviceModelProfile? model, CancellationToken cancellationToken)
+    /// <summary>Judges one profile, and then the profiles waiting for a title it let go of.</summary>
+    public Task ReassessAsync(DeviceProfile profile, DeviceModelProfile? model, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(profile);
 
-        IDeviceStandard standard = DeviceStandards.Get(model?.Standard ?? DeviceStandardCode.Generic);
-        bool heldByOther = false;
+        return ReassessAllAsync([new DeviceProfileToJudge(profile, model)], cancellationToken);
+    }
 
-        if (standard.DerivesSystemTitle
-            && profile.LogicalDeviceName is { } name
-            && !standard.ValidateName(name.Value).IsError
-            && standard.SystemTitleFor(name, null) is { IsError: false } derived)
+    /// <summary>Judges a batch with one title lookup, and then the profiles waiting for a title the batch let go of.</summary>
+    public async Task ReassessAllAsync(IReadOnlyCollection<DeviceProfileToJudge> batch, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(batch);
+
+        IReadOnlySet<SystemTitle> released = await JudgeAsync(batch, cancellationToken);
+
+        await ReleaseAsync(released, cancellationToken);
+    }
+
+    /// <summary>Judges again the live profiles Pending <c>SystemTitleInUse</c> whose derived title is one of <paramref name="released"/>.</summary>
+    public async Task ReleaseAsync(IReadOnlyCollection<SystemTitle> released, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(released);
+
+        if (released.Count == 0)
         {
-            heldByOther = await profiles.IsSystemTitleTakenByOtherAsync(derived.Value, profile.Id, cancellationToken);
+            return;
         }
 
-        profile.ApplyReadiness(DeviceProfileReadiness.Evaluate(profile, model, standard, heldByOther), standard.DerivesSystemTitle);
+        IReadOnlyCollection<DeviceProfile> waiting = await profiles.GetWaitingForSystemTitleAsync(cancellationToken);
+
+        if (waiting.Count == 0)
+        {
+            return;
+        }
+
+        IReadOnlyDictionary<DeviceModelReference, DeviceModelProfile> models = await modelProfiles.GetByModelsAsync(
+            [.. waiting.Select(profile => profile.DeviceModelId).OfType<DeviceModelReference>().Distinct()], cancellationToken);
+
+        List<DeviceProfileToJudge> freed = [];
+
+        foreach (DeviceProfile profile in waiting)
+        {
+            DeviceModelProfile? model = profile.DeviceModelId is { } modelId ? models.GetValueOrDefault(modelId) : null;
+
+            if (DerivedTitle(profile, StandardOf(model)) is { } title && released.Contains(title))
+            {
+                freed.Add(new DeviceProfileToJudge(profile, model));
+            }
+        }
+
+        if (freed.Count > 0)
+        {
+            await JudgeAsync(freed, cancellationToken);
+        }
+    }
+
+    private async Task<IReadOnlySet<SystemTitle>> JudgeAsync(IReadOnlyCollection<DeviceProfileToJudge> batch, CancellationToken cancellationToken)
+    {
+        List<(DeviceProfileToJudge Item, IDeviceStandard Standard, SystemTitle? Derived)> judged =
+            [.. batch.Select(item => (item, StandardOf(item.Model), DerivedTitle(item.Profile, StandardOf(item.Model))))];
+
+        List<SystemTitle> titles = [.. judged.Select(entry => entry.Derived).OfType<SystemTitle>().Distinct()];
+        IReadOnlyCollection<SystemTitleHolder> holders = titles.Count == 0
+            ? []
+            : await profiles.SystemTitleHoldersAsync(titles, cancellationToken);
+
+        Dictionary<SystemTitle, HashSet<DeviceProfileId>> held = [];
+        foreach (SystemTitleHolder holder in holders)
+        {
+            Hold(held, holder.SystemTitle, holder.ProfileId);
+        }
+
+        HashSet<SystemTitle> released = [];
+
+        foreach ((DeviceProfileToJudge item, IDeviceStandard standard, SystemTitle? derived) in judged)
+        {
+            DeviceProfile profile = item.Profile;
+            SystemTitle? before = profile.SystemTitle;
+            bool heldByOther = derived is not null
+                && held.TryGetValue(derived, out HashSet<DeviceProfileId>? ids)
+                && ids.Any(id => id != profile.Id);
+
+            profile.ApplyReadiness(DeviceProfileReadiness.Evaluate(profile, item.Model, standard, heldByOther), standard.DerivesSystemTitle);
+
+            if (before == profile.SystemTitle)
+            {
+                continue;
+            }
+
+            if (before is not null)
+            {
+                if (held.TryGetValue(before, out HashSet<DeviceProfileId>? previous))
+                {
+                    previous.Remove(profile.Id);
+                }
+
+                released.Add(before);
+            }
+
+            if (profile.SystemTitle is { } now)
+            {
+                Hold(held, now, profile.Id);
+            }
+        }
+
+        // A title let go of and taken again in the same batch is not free.
+        released.RemoveWhere(title => held.TryGetValue(title, out HashSet<DeviceProfileId>? ids) && ids.Count > 0);
+
+        return released;
+    }
+
+    private static IDeviceStandard StandardOf(DeviceModelProfile? model) => DeviceStandards.Get(model?.Standard ?? DeviceStandardCode.Generic);
+
+    private static SystemTitle? DerivedTitle(DeviceProfile profile, IDeviceStandard standard)
+        => standard.DerivesSystemTitle
+            && profile.LogicalDeviceName is { } name
+            && !standard.ValidateName(name.Value).IsError
+            && standard.SystemTitleFor(name, null) is { IsError: false } derived
+                ? derived.Value
+                : null;
+
+    private static void Hold(Dictionary<SystemTitle, HashSet<DeviceProfileId>> held, SystemTitle title, DeviceProfileId id)
+    {
+        if (!held.TryGetValue(title, out HashSet<DeviceProfileId>? ids))
+        {
+            ids = [];
+            held[title] = ids;
+        }
+
+        ids.Add(id);
     }
 }
+
+/// <summary>A device profile and the profile of the model it is on (none: Generic, no defaults), judged together.</summary>
+internal sealed record DeviceProfileToJudge(DeviceProfile Profile, DeviceModelProfile? Model);

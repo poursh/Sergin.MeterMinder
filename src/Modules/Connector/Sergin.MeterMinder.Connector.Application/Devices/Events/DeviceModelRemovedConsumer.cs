@@ -43,10 +43,14 @@ internal sealed class DeviceModelRemovedConsumer(
         bool encryptionChanged = retired?.DefaultKey(DeviceKeyKind.Encryption) is not null;
         bool authenticationChanged = retired?.DefaultKey(DeviceKeyKind.Authentication) is not null;
 
-        foreach (DeviceProfile deviceProfile in await profiles.GetByModelAsync(modelId, cancellationToken))
+        List<DeviceProfileToJudge> batch =
+            [.. (await profiles.GetByModelAsync(modelId, cancellationToken)).Select(deviceProfile => new DeviceProfileToJudge(deviceProfile, Model: null))];
+
+        foreach (DeviceProfileToJudge item in batch)
         {
-            deviceProfile.ForgetPushCounterIfInheriting(encryptionChanged, authenticationChanged);
-            await reassessor.ReassessAsync(deviceProfile, model: null, cancellationToken);
+            item.Profile.ForgetPushCounterIfInheriting(encryptionChanged, authenticationChanged);
         }
+
+        await reassessor.ReassessAllAsync(batch, cancellationToken);
     }
 }

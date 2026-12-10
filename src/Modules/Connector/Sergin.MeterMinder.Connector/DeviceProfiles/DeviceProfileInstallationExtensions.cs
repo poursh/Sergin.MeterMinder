@@ -39,6 +39,7 @@ internal static class DeviceProfileInstallationExtensions
         services.AddSingleton<DeviceKeyProtector>();
         services.AddTransient<IDeviceProfileRepository, DeviceProfileRepository>();
         services.AddScoped<DeviceProfileReassessor>();
+        services.AddScoped<DeviceProfileNameFiller>();
         services.AddTransient<IDeviceRepository, DeviceRepository>();
         services.AddTransient<IDeviceProfileAllQueryRepository, DeviceProfileQueryRepository>();
         services.AddTransient<IGetDeviceProfileQueryRepository, DeviceProfileQueryRepository>();

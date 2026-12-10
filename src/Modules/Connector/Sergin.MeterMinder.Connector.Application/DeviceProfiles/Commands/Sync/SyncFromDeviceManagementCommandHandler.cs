@@ -35,7 +35,8 @@ internal sealed class SyncFromDeviceManagementCommandHandler(
     IDeviceProfileRepository profiles,
     IDeviceRepository copy,
     IDeviceModelProfileRepository modelProfiles,
-    DeviceProfileReassessor reassessor)
+    DeviceProfileReassessor reassessor,
+    DeviceProfileNameFiller names)
     : ICommandHandler<SyncFromDeviceManagementCommand, SyncFromDeviceManagementCommandResponse>
 {
     private const int PageSize = 500;
@@ -55,7 +56,7 @@ internal sealed class SyncFromDeviceManagementCommandHandler(
             return models.Errors;
         }
 
-        ErrorOr<(int Copied, List<GetDeviceListItem> Missing, Dictionary<DeviceReference, DeviceModelReference> ModelOf)> devices =
+        ErrorOr<(int Copied, List<GetDeviceListItem> Missing, Dictionary<DeviceReference, DeviceModelReference> ModelOf, Dictionary<DeviceReference, string> TextOf)> devices =
             await CopyDevicesAsync(writer, syncedAtUtc, cancellationToken);
 
         if (devices.IsError)
@@ -67,7 +68,7 @@ internal sealed class SyncFromDeviceManagementCommandHandler(
 
         int opened = await OpenProfilesAsync(devices.Value.Missing, cancellationToken);
 
-        await ReassessLiveProfilesAsync(cancellationToken);
+        await ReassessLiveProfilesAsync(devices.Value.TextOf, cancellationToken);
 
         // The checks above are advisory: a DeviceCreated delivery may open a profile, take a pre-filled name or insert a
         // copied row before this save, and a unique index or primary key refuses it. Then the run saves nothing and asks to
@@ -144,12 +145,13 @@ internal sealed class SyncFromDeviceManagementCommandHandler(
         return (copied, profilesOpened);
     }
 
-    private async Task<ErrorOr<(int Copied, List<GetDeviceListItem> Missing, Dictionary<DeviceReference, DeviceModelReference> ModelOf)>> CopyDevicesAsync(
+    private async Task<ErrorOr<(int Copied, List<GetDeviceListItem> Missing, Dictionary<DeviceReference, DeviceModelReference> ModelOf, Dictionary<DeviceReference, string> TextOf)>> CopyDevicesAsync(
         DeviceCopyWriter writer, DateTime syncedAtUtc, CancellationToken cancellationToken)
     {
         int copied = 0;
         List<GetDeviceListItem> missing = [];
         Dictionary<DeviceReference, DeviceModelReference> modelOf = [];
+        Dictionary<DeviceReference, string> textOf = [];
         int page = 1;
         bool more = true;
 
@@ -172,6 +174,7 @@ internal sealed class SyncFromDeviceManagementCommandHandler(
             {
                 var id = new DeviceReference(device.Id);
                 modelOf[id] = new DeviceModelReference(device.DeviceModelId);
+                textOf[id] = device.DeviceId;
 
                 if (writer.WriteDevice(
                     existing.GetValueOrDefault(id), id, device.DeviceId, new DeviceModelReference(device.DeviceModelId), syncedAtUtc))
@@ -189,7 +192,7 @@ internal sealed class SyncFromDeviceManagementCommandHandler(
             page++;
         }
 
-        return (copied, missing, modelOf);
+        return (copied, missing, modelOf, textOf);
     }
 
     // A profile opened before the model was recorded gets it from the copy of its device, else (a device the run inserted
@@ -257,17 +260,22 @@ internal sealed class SyncFromDeviceManagementCommandHandler(
     }
 
     // The profiles opened above are judged in the save, by the handler of the event Open raises; these are the ones already
-    // stored, whatever rule last judged them.
-    private async Task ReassessLiveProfilesAsync(CancellationToken cancellationToken)
+    // stored, whatever rule last judged them. An unnamed one on a model whose standard derives the title is named from its
+    // device id text first, when that is a free name of the standard (the names the run's new profiles took are not free).
+    // One batch: the holders of the titles are asked for once.
+    private async Task ReassessLiveProfilesAsync(Dictionary<DeviceReference, string> textOf, CancellationToken cancellationToken)
     {
         IReadOnlyCollection<DeviceProfile> live = await profiles.GetLiveAsync(cancellationToken);
         IReadOnlyDictionary<DeviceModelReference, DeviceModelProfile> models = await modelProfiles.GetByModelsAsync(
             [.. live.Select(profile => profile.DeviceModelId).OfType<DeviceModelReference>().Distinct()], cancellationToken);
 
-        foreach (DeviceProfile profile in live)
-        {
-            DeviceModelProfile? model = profile.DeviceModelId is { } modelId ? models.GetValueOrDefault(modelId) : null;
-            await reassessor.ReassessAsync(profile, model, cancellationToken);
-        }
+        List<DeviceProfileToJudge> batch =
+        [
+            .. live.Select(profile => new DeviceProfileToJudge(
+                profile, profile.DeviceModelId is { } modelId ? models.GetValueOrDefault(modelId) : null)),
+        ];
+
+        await names.FillAsync(batch, textOf, cancellationToken);
+        await reassessor.ReassessAllAsync(batch, cancellationToken);
     }
 }

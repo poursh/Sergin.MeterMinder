@@ -701,6 +701,19 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         public Task<bool> IsSystemTitleTakenByOtherAsync(SystemTitle title, DeviceProfileId exceptId, CancellationToken cancellationToken = default)
             => inner.IsSystemTitleTakenByOtherAsync(title, exceptId, cancellationToken);
 
+        public Task<IReadOnlyCollection<SystemTitleHolder>> SystemTitleHoldersAsync(
+            IReadOnlyCollection<SystemTitle> titles, CancellationToken cancellationToken = default)
+            => inner.SystemTitleHoldersAsync(titles, cancellationToken);
+
+        public Task<IReadOnlyCollection<DeviceProfile>> GetWaitingForSystemTitleAsync(CancellationToken cancellationToken = default)
+            => inner.GetWaitingForSystemTitleAsync(cancellationToken);
+
+        public SystemTitle? StoredSystemTitleOf(DeviceProfile profile) => inner.StoredSystemTitleOf(profile);
+
+        public Task<IReadOnlySet<LogicalDeviceName>> NamesTakenAsync(
+            IReadOnlyCollection<LogicalDeviceName> names, CancellationToken cancellationToken = default)
+            => inner.NamesTakenAsync(names, cancellationToken);
+
         public ValueTask<DeviceProfile?> GetAsync(DeviceProfileId id, CancellationToken cancellationToken = default) => inner.GetAsync(id, cancellationToken);
 
         public Task<bool> ExistsAsync(DeviceProfileId id, CancellationToken cancellationToken = default) => inner.ExistsAsync(id, cancellationToken);

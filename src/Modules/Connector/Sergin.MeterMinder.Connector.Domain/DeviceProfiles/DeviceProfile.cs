@@ -96,6 +96,17 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
         RaiseChanged();
     }
 
+    /// <summary>
+    /// Names a profile that has no name with the one its standard reads from the device id; a named profile keeps its name.
+    /// Raises nothing: it is called while a save reconsiders the model's devices, which judges them next.
+    /// </summary>
+    public void PrefillName(LogicalDeviceName name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        LogicalDeviceName ??= name;
+    }
+
     /// <summary>Enters the system title; under a deriving standard readiness replaces it with the derived one.</summary>
     public void EnterSystemTitle(SystemTitle? title)
     {
@@ -220,6 +231,13 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
             SystemTitle = result.SystemTitle;
         }
     }
+
+    /// <summary>
+    /// Lets go of the system title before the profile is retired (removed, a soft delete), so a profile waiting for the
+    /// title can take it in the same save: the title's unique index covers live rows only, and a save writes the retirement
+    /// before the taking only when the retired row's title changes too. Raises nothing.
+    /// </summary>
+    public void ReleaseSystemTitle() => SystemTitle = null;
 
     /// <summary>The listener read the meter: records when, and raises <see cref="DeviceReadDomainEvent"/> with what it read.</summary>
     /// <exception cref="InvalidOperationException">The profile has no name, so no meter could have been read under it.</exception>

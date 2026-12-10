@@ -1,4 +1,5 @@
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
+using Sergin.SharedKernel.Domain;
 using Sergin.SharedKernel.Domain.Repositories;
 
 namespace Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
@@ -50,4 +51,25 @@ public interface IDeviceProfileRepository : IRepository<DeviceProfile, DevicePro
     /// <c>ix_device_profile_system_title</c> is the guarantee).
     /// </summary>
     Task<bool> IsSystemTitleTakenByOtherAsync(SystemTitle title, DeviceProfileId exceptId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The live profiles holding any of <paramref name="titles"/>, as this unit of work holds them: a tracked profile answers
+    /// with its title in memory (and not at all when it is removed or retired), any other with its stored one. One query for
+    /// the batch, so a reassessment of many profiles asks once.
+    /// </summary>
+    Task<IReadOnlyCollection<SystemTitleHolder>> SystemTitleHoldersAsync(
+        IReadOnlyCollection<SystemTitle> titles, CancellationToken cancellationToken = default);
+
+    /// <summary>The live profiles Pending <see cref="DeviceProfilePendingReason.SystemTitleInUse"/>, tracked (as <see cref="GetByModelAsync"/>).</summary>
+    Task<IReadOnlyCollection<DeviceProfile>> GetWaitingForSystemTitleAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>The system title the profile has in the database (null for one added in this unit of work).</summary>
+    SystemTitle? StoredSystemTitleOf(DeviceProfile profile);
+
+    /// <summary>Those of <paramref name="names"/> a live profile holds, as this unit of work holds them (as <see cref="SystemTitleHoldersAsync"/>).</summary>
+    Task<IReadOnlySet<LogicalDeviceName>> NamesTakenAsync(
+        IReadOnlyCollection<LogicalDeviceName> names, CancellationToken cancellationToken = default);
 }
+
+/// <summary>A live profile holding a system title.</summary>
+public sealed record SystemTitleHolder(DeviceProfileId ProfileId, SystemTitle SystemTitle) : IValueObject;

@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.Extensions.Logging;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
@@ -76,6 +77,85 @@ internal partial class DeviceProfileRepository(IConnectorDbContext dbContext, IL
     // The soft-delete filter keeps the query to live rows.
     public Task<bool> IsSystemTitleTakenByOtherAsync(SystemTitle title, DeviceProfileId exceptId, CancellationToken cancellationToken = default)
         => AnyAsync(p => p.SystemTitle == title && p.Id != exceptId, cancellationToken);
+
+    public async Task<IReadOnlyCollection<SystemTitleHolder>> SystemTitleHoldersAsync(
+        IReadOnlyCollection<SystemTitle> titles, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(titles);
+
+        if (titles.Count == 0)
+        {
+            return [];
+        }
+
+        HashSet<SystemTitle> wanted = [.. titles];
+        List<SystemTitle> parameter = [.. wanted];
+        List<EntityEntry<DeviceProfile>> tracked = [.. LiveTracked.Entries(Set)];
+        HashSet<DeviceProfileId> trackedIds = [.. tracked.Select(entry => entry.Entity.Id)];
+
+        // A projection: no key column is read, so a profile whose keys cannot be read takes part like any other.
+        var stored = await Set.AsNoTracking()
+            .Where(p => p.SystemTitle != null && parameter.Contains(p.SystemTitle))
+            .Select(p => new { p.Id, p.SystemTitle })
+            .ToListAsync(cancellationToken);
+
+        return
+        [
+            .. stored.Where(row => !trackedIds.Contains(row.Id)).Select(row => new SystemTitleHolder(row.Id, row.SystemTitle!)),
+            .. tracked
+                .Where(entry => entry.Entity.SystemTitle is { } title && wanted.Contains(title) && LiveTracked.IsLive(entry))
+                .Select(entry => new SystemTitleHolder(entry.Entity.Id, entry.Entity.SystemTitle!)),
+        ];
+    }
+
+    public async Task<IReadOnlyCollection<DeviceProfile>> GetWaitingForSystemTitleAsync(CancellationToken cancellationToken = default)
+    {
+        List<DeviceProfile> found = [.. Set.Local.Where(p => p.PendingReason == DeviceProfilePendingReason.SystemTitleInUse && Live(p))];
+        IReadOnlyCollection<DeviceProfile> stored =
+            await ReadableAsync(p => p.PendingReason == DeviceProfilePendingReason.SystemTitleInUse, cancellationToken);
+
+        found.AddRange(stored.Where(p => p.PendingReason == DeviceProfilePendingReason.SystemTitleInUse && !found.Contains(p)));
+
+        return found;
+    }
+
+    public SystemTitle? StoredSystemTitleOf(DeviceProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+
+        EntityEntry<DeviceProfile> entry = LiveTracked.EntryOf(Set, profile);
+
+        return entry.State is EntityState.Added or EntityState.Detached ? null : entry.Property(p => p.SystemTitle).OriginalValue;
+    }
+
+    public async Task<IReadOnlySet<LogicalDeviceName>> NamesTakenAsync(
+        IReadOnlyCollection<LogicalDeviceName> names, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+
+        if (names.Count == 0)
+        {
+            return new HashSet<LogicalDeviceName>();
+        }
+
+        HashSet<LogicalDeviceName> wanted = [.. names];
+        List<LogicalDeviceName> parameter = [.. wanted];
+        List<EntityEntry<DeviceProfile>> tracked = [.. LiveTracked.Entries(Set)];
+        HashSet<DeviceProfileId> trackedIds = [.. tracked.Select(entry => entry.Entity.Id)];
+
+        var stored = await Set.AsNoTracking()
+            .Where(p => p.LogicalDeviceName != null && parameter.Contains(p.LogicalDeviceName))
+            .Select(p => new { p.Id, p.LogicalDeviceName })
+            .ToListAsync(cancellationToken);
+
+        return new HashSet<LogicalDeviceName>(
+        [
+            .. stored.Where(row => !trackedIds.Contains(row.Id)).Select(row => row.LogicalDeviceName!),
+            .. tracked
+                .Where(entry => entry.Entity.LogicalDeviceName is { } name && wanted.Contains(name) && LiveTracked.IsLive(entry))
+                .Select(entry => entry.Entity.LogicalDeviceName!),
+        ]);
+    }
 
     public async Task<IReadOnlySet<DeviceReference>> WithProfileOrRetiredAsync(
         IReadOnlyCollection<DeviceReference> deviceIds, CancellationToken cancellationToken = default)
