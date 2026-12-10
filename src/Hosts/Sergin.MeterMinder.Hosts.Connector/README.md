@@ -9,10 +9,10 @@ the listener with `AddConnectorListener()`. For each meter that connects it:
    clear; no such profile (unknown, Pending, retired, or keys this host's key ring cannot read) refuses the connection
    (`connector.identification.unknown-title`, `connector.keys.unreadable`). An installation push sent before it is
    logged and skipped;
-2. verifies the push's AES-GCM tag with that profile's keys, checks the title against the name, and accepts the push
+2. verifies the push's AES-GCM tag with the profile's effective keys (its own, else its device model profile's), checks the title against the name, and accepts the push
    counter only if the profile's `HighestPushCounter` is none yet or below it, saving the new value before going on
    (one conditional `UPDATE`, so a replay is refused even across restarts and between connections);
-3. logs in as the management client with the profile's connection profile (client SAP, client system title, security
+3. logs in as the management client with the profile's effective connection profile (its own, else its device model profile's, else the default one; client SAP, client system title, security
    policy, response timeout, max PDU size), reads the clock (`0-0:1.0.0.255`), device ID 1 (`0-0:96.1.0.255`) and
    active energy import (`1-0:1.8.0.255`), and records the read on the profile, which writes `cn.device.read.v1` to the
    outbox in the same save;
@@ -45,7 +45,7 @@ policy applies.
 | `ReceiveTimeoutSeconds` | 30 | How long to wait for a meter's reply. An idle connection is never closed for inactivity. |
 
 A bad value stops start and names the key. Keys and the client system title are no longer configuration: they are a
-device profile's and its connection profile's.
+device profile's (or its model profile's) and its connection profile's.
 
 ### Development seed (`Sergin:Connector:DevSeed`)
 
@@ -90,7 +90,7 @@ docker compose -f docker-compose/docker-compose.yml up -d sergin.database
 export Sergin__ConnectionStrings__Database="Host=localhost;Port=5432;Database=Sergin_DB;Username=postgres;Password=<pwd>"
 dotnet run --project src/Hosts/Sergin.MeterMinder.Hosts.All
 
-# Terminal 1: the Connector (seeds 100 Ready profiles)
+# Terminal 1: the Connector (seeds FID2 model profiles and 100 Ready profiles)
 dotnet run --project src/Hosts/Sergin.MeterMinder.Hosts.Connector
 
 # Terminal 2: 100 simulated meters (tools/Sergin.MeterMinder.DeviceSimulator, section "Simulator")
