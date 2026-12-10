@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Sergin.MeterMinder.Connector.Application;
+using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.ClearConnectionProfile;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.ClearKey;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
@@ -20,6 +21,7 @@ using Sergin.SharedKernel.Application.Concurrency;
 using Sergin.SharedKernel.Infrastracture.Data;
 using Sergin.SharedKernel.Infrastructure.Data.EFCore.Outbox;
 using Sergin.SharedKernel.IntegrationTests;
+using Sergin.SharedKernel.Presentation.Blazor.Aggregates.Runtime;
 using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
@@ -119,6 +121,8 @@ public sealed class DeviceProfileInheritanceTests(SerginWebApiFactory<Program> f
             new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name()), DeviceStandardCode.Fid2, NewKey(), NewKey(), NewKey());
         DeviceProfile before = await commands.LoadAsync(profile);
 
+        Assert.NotEqual(new SystemTitle(Convert.FromHexString("0102030405060708")), before.SystemTitle);
+
         ErrorOr<Versioned<UpdateDeviceProfileCommandResponse>> sent = await SendAsync(
             new UpdateDeviceProfileCommand(new DeviceProfileId(profile), null, "0102030405060708", null), profile);
 
@@ -126,6 +130,7 @@ public sealed class DeviceProfileInheritanceTests(SerginWebApiFactory<Program> f
         Error error = Assert.Single(sent.Errors);
         Assert.Equal(ErrorType.Validation, error.Type);
         Assert.Equal(nameof(UpdateDeviceProfileCommand.SystemTitleHex), error.Code);
+        Assert.Equal(DeviceProfileTexts.SystemTitleDerived.Default, error.Description);
         DeviceProfile after = await commands.LoadAsync(profile);
         Assert.Equal(before.SystemTitle, after.SystemTitle);
         Assert.Equal(DeviceProfileStatus.Ready, after.Status);
@@ -135,6 +140,60 @@ public sealed class DeviceProfileInheritanceTests(SerginWebApiFactory<Program> f
             new UpdateDeviceProfileCommand(new DeviceProfileId(profile), null, " ", null), profile);
         Assert.False(blank.IsError, blank.IsError ? blank.FirstError.Description : string.Empty);
         Assert.Equal(before.SystemTitle, (await commands.LoadAsync(profile)).SystemTitle);
+    }
+
+    // The generated edit form fills every field from the record, so a FID2 profile's form sends its stored, derived title
+    // back unchanged; with a new name and a connection profile chosen, that save must pass and apply both.
+    [Fact]
+    public async Task Update_Fid2AsTheEditFormSendsIt_IsAccepted()
+    {
+        Guid profile = await OpenOnNewModelAsync(
+            new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name()), DeviceStandardCode.Fid2, NewKey(), NewKey(), NewKey());
+        DeviceProfile before = await commands.LoadAsync(profile);
+        Assert.NotNull(before.SystemTitle);
+        using IServiceScope scope = factory.Services.CreateScope();
+        Guid named = await DeviceProfileCommandTests.CreateSettingsAsync(scope.ServiceProvider.GetRequiredService<ISerginDispatcher>(), isDefault: false);
+        var renamed = new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name());
+
+        ErrorOr<Versioned<UpdateDeviceProfileCommandResponse>> sent = await SendAsync(
+            new UpdateDeviceProfileCommand(
+                new DeviceProfileId(profile), renamed, Convert.ToHexString(before.SystemTitle.Value), new ConnectionProfileId(named)),
+            profile);
+
+        Assert.False(sent.IsError, sent.IsError ? sent.FirstError.Description : string.Empty);
+        DeviceProfile after = await commands.LoadAsync(profile);
+        Assert.Equal(renamed, after.LogicalDeviceName);
+        Assert.Equal(named, after.ConnectionProfileId?.Value);
+        Assert.Equal(Fid2Standard.Derive(renamed), after.SystemTitle);
+        Assert.Equal(DeviceProfileStatus.Ready, after.Status);
+
+        // The same form saved again, name unchanged, in lower case as a person might type it: still accepted.
+        ErrorOr<Versioned<UpdateDeviceProfileCommandResponse>> again = await SendAsync(
+            new UpdateDeviceProfileCommand(
+                new DeviceProfileId(profile), renamed, Convert.ToHexString(after.SystemTitle!.Value).ToLowerInvariant(), new ConnectionProfileId(named)),
+            profile);
+        Assert.False(again.IsError, again.IsError ? again.FirstError.Description : string.Empty);
+    }
+
+    // An inheriting profile's record carries no connection profile, so the edit form's untouched picker holds null (the
+    // picker writes a value only when a person picks an option, and every option is a real record): the request built from
+    // it keeps the nullable parameter null, never ConnectionProfileId(Guid.Empty), which MustExistIn would refuse.
+    [Fact]
+    public void EditFormRequest_WithThePickerUntouched_NamesNoConnectionProfile()
+    {
+        var id = Guid.CreateVersion7();
+        Func<Guid, IReadOnlyDictionary<string, object?>, object> build = RequestFactory.ForForm(typeof(UpdateDeviceProfileCommand));
+
+        var command = (UpdateDeviceProfileCommand)build(id, new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            [nameof(UpdateDeviceProfileCommand.LogicalDeviceName)] = "SRG0010710000001",
+            [nameof(UpdateDeviceProfileCommand.SystemTitleHex)] = null,
+            [nameof(UpdateDeviceProfileCommand.ConnectionProfileId)] = null,
+        });
+
+        Assert.Equal(id, command.Id.Value);
+        Assert.Null(command.ConnectionProfileId);
+        Assert.Null(command.SystemTitleHex);
     }
 
     [Fact]

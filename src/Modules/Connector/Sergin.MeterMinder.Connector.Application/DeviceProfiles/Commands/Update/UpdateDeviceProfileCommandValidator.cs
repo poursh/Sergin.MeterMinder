@@ -9,8 +9,9 @@ using Sergin.SharedKernel.Application.Validations;
 namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Update;
 
 // Judged by the standard of the device's model profile (Generic when it has none): the name must be valid for it and free
-// among the other live profiles; a title given must be 16 hex digits, is refused where the standard derives it from the name,
-// and must be free otherwise (both "free" rules advisory: the live-row unique indexes are the guarantee); a connection profile
+// among the other live profiles; a title given must be 16 hex digits, is refused where the standard derives it from the name
+// unless it is the title the profile already holds (the edit form sends the stored title back as it was read), and must be
+// free otherwise (both "free" rules advisory: the live-row unique indexes are the guarantee); a connection profile
 // chosen must exist. Not-found of the profile is the handler's.
 internal sealed class UpdateDeviceProfileCommandValidator : AbstractValidator<UpdateDeviceProfileCommand>
 {
@@ -43,7 +44,7 @@ internal sealed class UpdateDeviceProfileCommandValidator : AbstractValidator<Up
             .When(x => !string.IsNullOrWhiteSpace(x.SystemTitleHex));
 
         RuleFor(x => x.SystemTitleHex)
-            .MustAsync(async (command, _, cancellationToken) => !(await StandardOfAsync(command.Id, cancellationToken)).DerivesSystemTitle)
+            .MustAsync(async (command, hex, cancellationToken) => await IsNotDerivedOrUnchangedAsync(command.Id, hex!, cancellationToken))
             .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.SystemTitleDerived))
             .When(x => IsTitle(x.SystemTitleHex) && x.Id.Value != Guid.Empty);
 
@@ -63,9 +64,20 @@ internal sealed class UpdateDeviceProfileCommandValidator : AbstractValidator<Up
     private static bool IsTitle(string? hex)
         => hex is not null && hex.Trim() is { Length: SystemTitle.Length * 2 } trimmed && trimmed.All(char.IsAsciiHexDigit);
 
-    private async Task<IDeviceStandard> StandardOfAsync(DeviceProfileId id, CancellationToken cancellationToken)
+    // Under a deriving standard only the title the profile already holds passes: the handler leaves an unchanged title alone.
+    private async Task<bool> IsNotDerivedOrUnchangedAsync(DeviceProfileId id, string hex, CancellationToken cancellationToken)
     {
         DeviceProfile? profile = await profiles.GetAsync(id, cancellationToken);
+
+        return !(await StandardOfAsync(profile, cancellationToken)).DerivesSystemTitle
+            || profile?.SystemTitle == new SystemTitle(Convert.FromHexString(hex.Trim()));
+    }
+
+    private async Task<IDeviceStandard> StandardOfAsync(DeviceProfileId id, CancellationToken cancellationToken)
+        => await StandardOfAsync(await profiles.GetAsync(id, cancellationToken), cancellationToken);
+
+    private async Task<IDeviceStandard> StandardOfAsync(DeviceProfile? profile, CancellationToken cancellationToken)
+    {
         DeviceModelProfile? model = profile?.DeviceModelId is { } modelId ? await modelProfiles.GetByModelAsync(modelId, cancellationToken) : null;
 
         return DeviceStandards.Get(model?.Standard ?? DeviceStandardCode.Generic);
