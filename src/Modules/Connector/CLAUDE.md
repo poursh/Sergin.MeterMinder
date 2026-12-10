@@ -42,8 +42,8 @@ the simulator: `src/Hosts/Sergin.MeterMinder.Hosts.Connector/README.md`.
   Named `MeterProfile` (table `cn.meter_profile`, permissions `permission.cn.meters.*`, event `cn.meter.read.v1`) until
   migration `RenameMeterProfileToDeviceProfile`; the Data Protection purpose kept its name, `Sergin.Connector.MeterKeys`,
   so stored keys stay readable (`DeviceKeyProtectionTests.Purpose_KeepsItsOriginalName_SoStoredKeysStayReadable`).
-  The list and detail show the device's id text, model and manufacturer from the copy below, and both show what the device
-  uses: the effective connection profile with where it comes from, and each key as Own, From model or Not set: both reads `LEFT JOIN`
+  The list and detail show what the device uses (the effective connection profile with where it comes from, and each key
+  as Own, From model or Not set) and the device's id text, model and manufacturer from the copy below: both reads `LEFT JOIN`
   `cn.device`, `cn.device_model` and `cn.manufacturer`, so a profile whose device or model the copy lacks is still read,
   with DM's id (`p.device_id::text`) as the text and no model. The list searches the id text, the name, the model and the
   system title, and sorts by id text, model or name; the id text is the list's link column and the detail's title.
