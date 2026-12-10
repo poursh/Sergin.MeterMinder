@@ -37,4 +37,11 @@ public static class ConnectionProfileTexts
     /// <summary><c>DeleteConnectionProfileCommandValidator</c>: a live device profile or device model profile still uses the record.</summary>
     public static readonly TextDefinition InUse =
         errors.Text("InUse", "This connection profile is still used by a device profile; move those device profiles to another connection profile first.");
+
+    /// <summary>
+    /// <c>Delete/UpdateConnectionProfileCommandValidator</c>: the record is the default, and a live device profile takes it
+    /// because neither it nor its model profile names a connection profile.
+    /// </summary>
+    public static readonly TextDefinition DefaultInherited =
+        errors.Text("DefaultInherited", "This is the default connection profile, and device profiles that name none use it; make another connection profile the default first.");
 }

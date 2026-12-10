@@ -11,6 +11,12 @@ public interface IDeviceProfileRepository : IRepository<DeviceProfile, DevicePro
     /// <summary>Whether a live profile uses the settings record: one that does cannot be deleted.</summary>
     Task<bool> AnyUsingSettingsAsync(ConnectionProfileId settingsId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Whether a live profile takes the default connection profile: it names none, and its model has no live profile or one
+    /// that names none either. The default cannot go, nor stop being the default, while one does.
+    /// </summary>
+    Task<bool> AnyInheritingTheDefaultConnectionProfileAsync(CancellationToken cancellationToken = default);
+
     /// <summary>Whether DeviceManagement deleted the device (a <see cref="RetiredDevice"/> tombstone exists).</summary>
     Task<bool> IsRetiredAsync(DeviceReference deviceId, CancellationToken cancellationToken = default);
 

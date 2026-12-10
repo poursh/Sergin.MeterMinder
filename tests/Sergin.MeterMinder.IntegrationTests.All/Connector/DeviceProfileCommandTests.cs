@@ -679,6 +679,9 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         public Task<bool> AnyUsingSettingsAsync(ConnectionProfileId settingsId, CancellationToken cancellationToken = default)
             => inner.AnyUsingSettingsAsync(settingsId, cancellationToken);
 
+        public Task<bool> AnyInheritingTheDefaultConnectionProfileAsync(CancellationToken cancellationToken = default)
+            => inner.AnyInheritingTheDefaultConnectionProfileAsync(cancellationToken);
+
         public Task<bool> IsRetiredAsync(DeviceReference deviceId, CancellationToken cancellationToken = default)
             => inner.IsRetiredAsync(deviceId, cancellationToken);
 

@@ -7,9 +7,10 @@ namespace Sergin.MeterMinder.Connector.Application.ConnectionProfiles.Commands.U
 
 // CreateConnectionProfileCommandValidator's rules, with uniqueness excluding the record itself (IsTakenByOtherAsync), so a
 // save that keeps the record's own name passes; the message is MustBeUniqueIn's declared text. Not-found is the handler's.
+// One more: the default's flag cannot be cleared while devices take the default.
 internal sealed class UpdateConnectionProfileCommandValidator : AbstractValidator<UpdateConnectionProfileCommand>
 {
-    public UpdateConnectionProfileCommandValidator(IConnectionProfileRepository repository)
+    public UpdateConnectionProfileCommandValidator(IConnectionProfileRepository repository, IDeviceProfileRepository profiles)
     {
         RuleFor(x => x.Id.Value).NotEmpty().OverridePropertyName(nameof(UpdateConnectionProfileCommand.Id));
 
@@ -23,6 +24,15 @@ internal sealed class UpdateConnectionProfileCommandValidator : AbstractValidato
                 !await repository.IsTakenByOtherAsync(name, command.Id, cancellationToken))
             .WithMessage(_ => ValidationTexts.Template(CommonValidationTexts.MustBeUniqueIn))
             .When(x => IsNameShaped(x.Name) && x.Id.Value != Guid.Empty);
+
+        // Clearing the flag leaves no default: refused while a device takes the default (see Delete). Making another record
+        // the default clears this one without passing here, and that is the way to move it.
+        RuleFor(x => x.IsDefault)
+            .MustAsync(async (command, _, cancellationToken) =>
+                await repository.GetAsync(command.Id, cancellationToken) is not { IsDefault: true }
+                || !await profiles.AnyInheritingTheDefaultConnectionProfileAsync(cancellationToken))
+            .WithMessage(_ => ValidationTexts.Template(ConnectionProfileTexts.DefaultInherited))
+            .When(x => !x.IsDefault && x.Id.Value != Guid.Empty);
 
         RuleFor(x => x.ClientSystemTitle)
             .Must(title => title.IsEightAscii)

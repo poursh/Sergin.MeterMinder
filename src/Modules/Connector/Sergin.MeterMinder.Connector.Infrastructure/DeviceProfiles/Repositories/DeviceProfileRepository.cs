@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
 using Sergin.SharedKernel.Infrastructure.Data.EFCore.Aggregates;
@@ -18,6 +19,17 @@ internal partial class DeviceProfileRepository(IConnectorDbContext dbContext, IL
 
     public Task<bool> AnyUsingSettingsAsync(ConnectionProfileId settingsId, CancellationToken cancellationToken = default)
         => AnyAsync(p => p.ConnectionProfileId == settingsId, cancellationToken);
+
+    // The soft-delete filter applies to the model profiles in the subquery too, so a retired one names nothing.
+    public Task<bool> AnyInheritingTheDefaultConnectionProfileAsync(CancellationToken cancellationToken = default)
+    {
+        IQueryable<DeviceModelProfile> models = SetOf<DeviceModelProfile>();
+
+        return AnyAsync(
+            p => p.ConnectionProfileId == null
+                && !models.Any(m => m.DeviceModelId == p.DeviceModelId && m.ConnectionProfileId != null),
+            cancellationToken);
+    }
 
     public Task<bool> IsTakenAsync(LogicalDeviceName key, CancellationToken cancellationToken = default)
         => AnyAsync(p => p.LogicalDeviceName == key, cancellationToken);
