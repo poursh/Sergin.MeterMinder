@@ -271,14 +271,29 @@ public sealed class EfDeviceDirectoryTests(SerginWebApiFactory<Program> factory)
         (Guid profile, byte[] title, _) = await OpenInheritingAsync(NewKey(), NewKey(), null, null);
         var logger = new RecordingLogger();
 
-        await ExecuteAsync("UPDATE cn.connection_profile SET deleted_at_utc = now(), deleted_by = created_by WHERE is_default AND deleted_at_utc IS NULL;");
+        // Capture exactly the live default(s) this test removes, so the restore touches nothing else.
+        Guid[] defaults;
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            defaults = [.. await scope.ServiceProvider.GetRequiredService<IConnectorDbContext>().Set<ConnectionProfile>()
+                .Where(s => s.IsDefault).Select(s => s.Id.Value).ToListAsync()];
+        }
+
+        foreach (Guid id in defaults)
+        {
+            await ExecuteAsync("UPDATE cn.connection_profile SET deleted_at_utc = now(), deleted_by = created_by WHERE id = @a;", ("a", id));
+        }
+
         try
         {
             Assert.Null(await Directory(logger).FindReadyAsync(title, CancellationToken.None));
         }
         finally
         {
-            await ExecuteAsync("UPDATE cn.connection_profile SET deleted_at_utc = NULL, deleted_by = NULL WHERE is_default AND deleted_at_utc IS NOT NULL;");
+            foreach (Guid id in defaults)
+            {
+                await ExecuteAsync("UPDATE cn.connection_profile SET deleted_at_utc = NULL, deleted_by = NULL WHERE id = @a;", ("a", id));
+            }
         }
 
         (string eventName, string message) = Assert.Single(logger.Entries);
