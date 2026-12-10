@@ -12,6 +12,9 @@ internal sealed class DeleteConnectionProfileCommandValidator : AbstractValidato
     public DeleteConnectionProfileCommandValidator(
         IConnectionProfileRepository repository, IDeviceProfileRepository profiles, IDeviceModelProfileRepository modelProfiles)
     {
+        // One reason is enough: a record in use is not also reported as the inherited default.
+        ClassLevelCascadeMode = CascadeMode.Stop;
+
         RuleFor(x => x.Id.Value).NotEmpty().OverridePropertyName(nameof(DeleteConnectionProfileCommand.Id));
 
         RuleFor(x => x.Id)
