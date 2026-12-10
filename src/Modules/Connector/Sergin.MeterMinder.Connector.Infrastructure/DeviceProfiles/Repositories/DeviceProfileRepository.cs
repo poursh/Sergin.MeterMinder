@@ -51,7 +51,9 @@ internal partial class DeviceProfileRepository(IConnectorDbContext dbContext, IL
         // failing a model profile's save.
         IReadOnlyCollection<DeviceProfile> stored = await ReadableAsync(p => p.DeviceModelId == modelId, cancellationToken);
 
-        found.AddRange(stored.Where(p => !found.Contains(p)));
+        // The query matched the stored model; a profile tracked here answers with its own, so one moved to another model
+        // earlier in this unit of work is not the model's any more.
+        found.AddRange(stored.Where(p => p.DeviceModelId == modelId && !found.Contains(p)));
 
         return found;
     }

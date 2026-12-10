@@ -363,6 +363,22 @@ public sealed class DeviceProfileInheritanceTests(SerginWebApiFactory<Program> f
         Assert.Null(await ScalarAsync<long?>("SELECT highest_push_counter FROM cn.device_profile WHERE id = @id;", opened.Id.Value));
     }
 
+    // A tracked profile moved to another model earlier in the unit of work is still stored on the old one; the repository
+    // answers with what the unit of work holds, so the old model's devices no longer include it.
+    [Fact]
+    public async Task GetByModel_AProfileMovedAwayInTheUnitOfWork_IsNotReturned()
+    {
+        Guid profile = await OpenOnNewModelAsync(new LogicalDeviceName($"gen-{RandomNumberGenerator.GetHexString(8)}"), DeviceStandardCode.Generic, null, null, null);
+        using IServiceScope scope = factory.Services.CreateScope();
+        IDeviceProfileRepository profiles = scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>();
+        DeviceProfile loaded = (await profiles.GetAsync(new DeviceProfileId(profile)))!;
+        DeviceModelReference from = loaded.DeviceModelId!;
+
+        loaded.MoveToModel(new DeviceModelReference(Guid.CreateVersion7()), null, null);
+
+        Assert.DoesNotContain(await profiles.GetByModelAsync(from), p => p.Id.Value == profile);
+    }
+
     /// <summary>A model profile and a device profile on it, inserted together and saved once.</summary>
     private async Task<Guid> OpenOnNewModelAsync(
         LogicalDeviceName? name, DeviceStandardCode standard, DeviceKey? encryption, DeviceKey? authentication, DeviceKey? master)
