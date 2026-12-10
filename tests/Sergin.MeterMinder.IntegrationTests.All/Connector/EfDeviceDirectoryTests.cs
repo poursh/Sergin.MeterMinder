@@ -5,12 +5,14 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Sergin.MeterMinder.Connector;
 using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Create;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
@@ -179,10 +181,197 @@ public sealed class EfDeviceDirectoryTests(SerginWebApiFactory<Program> factory)
         Assert.NotEqual(SystemActor.Id, createdBy);
     }
 
-    private EfDeviceDirectory Directory() => new(
+    [Fact]
+    public async Task FindReady_InheritedKeys_ReturnsModelKeys()
+    {
+        DeviceKey encryption = NewKey();
+        DeviceKey authentication = NewKey();
+        (Guid profile, byte[] title, _) = await OpenInheritingAsync(encryption, authentication, ownEncryption: null, modelConnectionProfile: null);
+
+        DeviceEndpoint? endpoint = await Directory().FindReadyAsync(title, CancellationToken.None);
+
+        Assert.NotNull(endpoint);
+        Assert.Equal(profile, endpoint.ProfileId);
+        Assert.Equal(encryption.Value, endpoint.EncryptionKey);
+        Assert.Equal(authentication.Value, endpoint.AuthenticationKey);
+    }
+
+    [Fact]
+    public async Task FindReady_OwnKeyOverridesModel()
+    {
+        DeviceKey own = NewKey();
+        DeviceKey modelAuthentication = NewKey();
+        (_, byte[] title, _) = await OpenInheritingAsync(NewKey(), modelAuthentication, own, modelConnectionProfile: null);
+
+        DeviceEndpoint? endpoint = await Directory().FindReadyAsync(title, CancellationToken.None);
+
+        Assert.NotNull(endpoint);
+        Assert.Equal(own.Value, endpoint.EncryptionKey);
+        Assert.Equal(modelAuthentication.Value, endpoint.AuthenticationKey);
+    }
+
+    [Fact]
+    public async Task FindReady_ConnectionProfile_OwnThenModelThenDefault()
+    {
+        Guid modelSettings = await CreateSettingsAsync(21, isDefault: false);
+        Guid ownSettings = await CreateSettingsAsync(22, isDefault: false);
+        (Guid profile, byte[] title, Guid model) = await OpenInheritingAsync(NewKey(), NewKey(), null, modelConnectionProfile: null);
+
+        // Neither names one: the default record's.
+        DeviceEndpoint? endpoint = await Directory().FindReadyAsync(title, CancellationToken.None);
+        Assert.NotNull(endpoint);
+        Assert.NotEqual(21, endpoint.ClientSap);
+        Assert.NotEqual(22, endpoint.ClientSap);
+
+        // The model names one.
+        await ExecuteAsync("UPDATE cn.device_model_profile SET connection_profile_id = @a WHERE device_model_id = @b;", ("a", modelSettings), ("b", model));
+        Assert.Equal(21, (await Directory().FindReadyAsync(title, CancellationToken.None))!.ClientSap);
+
+        // The device names its own.
+        await ExecuteAsync("UPDATE cn.device_profile SET connection_profile_id = @a WHERE id = @b;", ("a", ownSettings), ("b", profile));
+        Assert.Equal(22, (await Directory().FindReadyAsync(title, CancellationToken.None))!.ClientSap);
+    }
+
+    [Fact]
+    public async Task FindReady_StoredPending_ReturnsNull()
+    {
+        (Guid profile, byte[] title, _) = await OpenInheritingAsync(NewKey(), NewKey(), null, null);
+        Assert.NotNull(await Directory().FindReadyAsync(title, CancellationToken.None));
+
+        await ExecuteAsync("UPDATE cn.device_profile SET status = 'Pending' WHERE id = @a;", ("a", profile));
+
+        Assert.Null(await Directory().FindReadyAsync(title, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task FindReady_ModelKeysUnreadable_LogsAndRefuses()
+    {
+        (Guid profile, byte[] title, Guid model) = await OpenInheritingAsync(NewKey(), NewKey(), null, null);
+        await ExecuteAsync("UPDATE cn.device_model_profile SET encryption_key = @a WHERE device_model_id = @b;", ("a", RandomNumberGenerator.GetBytes(64)), ("b", model));
+        var logger = new RecordingLogger();
+
+        try
+        {
+            Assert.Null(await Directory(logger).FindReadyAsync(title, CancellationToken.None));
+        }
+        finally
+        {
+            // The database is shared: a model profile this host cannot read would fail every later test that loads model profiles.
+            await ExecuteAsync("UPDATE cn.device_model_profile SET deleted_at_utc = now(), deleted_by = created_by WHERE device_model_id = @a;", ("a", model));
+        }
+
+        (string eventName, string message) = Assert.Single(logger.Entries);
+        Assert.Equal("connector.keys.unreadable", eventName);
+        Assert.Contains(profile.ToString(), message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task FindReady_NoConnectionProfileAnywhere_LogsAndRefuses()
+    {
+        (Guid profile, byte[] title, _) = await OpenInheritingAsync(NewKey(), NewKey(), null, null);
+        var logger = new RecordingLogger();
+
+        await ExecuteAsync("UPDATE cn.connection_profile SET deleted_at_utc = now(), deleted_by = created_by WHERE is_default AND deleted_at_utc IS NULL;");
+        try
+        {
+            Assert.Null(await Directory(logger).FindReadyAsync(title, CancellationToken.None));
+        }
+        finally
+        {
+            await ExecuteAsync("UPDATE cn.connection_profile SET deleted_at_utc = NULL, deleted_by = NULL WHERE is_default AND deleted_at_utc IS NOT NULL;");
+        }
+
+        (string eventName, string message) = Assert.Single(logger.Entries);
+        Assert.Equal("connector.connection-profile.missing", eventName);
+        Assert.Contains(profile.ToString(), message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task<(Guid Profile, byte[] Title, Guid Model)> OpenInheritingAsync(
+        DeviceKey modelEncryption, DeviceKey modelAuthentication, DeviceKey? ownEncryption, Guid? modelConnectionProfile)
+    {
+        await EnsureDefaultConnectionProfileAsync();
+        using IServiceScope scope = factory.Services.CreateScope();
+        var modelId = new DeviceModelReference(Guid.CreateVersion7());
+        var model = DeviceModelProfile.Open(modelId, DeviceStandardCode.Generic);
+        model.SetDefaultKeys(modelEncryption, modelAuthentication, NewKey());
+        if (modelConnectionProfile is not null)
+        {
+            model.Update(DeviceStandardCode.Generic, new ConnectionProfileId(modelConnectionProfile.Value));
+        }
+
+        scope.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>().Insert(model);
+        var name = new LogicalDeviceName(UniqueName());
+        var profile = DeviceProfile.Open(new DeviceReference(Guid.CreateVersion7()), modelId, name);
+        profile.EnterSystemTitle(Fid2Standard.Derive(name));
+        if (ownEncryption is not null)
+        {
+            profile.SetKeys(ownEncryption, null, null, model);
+        }
+
+        scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>().Insert(profile);
+        await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
+
+        Assert.Equal(DeviceProfileStatus.Ready, (await LoadAsync(profile.Id)).Status);
+        return (profile.Id.Value, profile.SystemTitle!.Value, modelId.Value);
+    }
+
+    // Other tests clear the default and leave it so: a device that names no connection profile needs one to exist.
+    private async Task EnsureDefaultConnectionProfileAsync()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        if (!await scope.ServiceProvider.GetRequiredService<IConnectorDbContext>().Set<ConnectionProfile>().AnyAsync(s => s.IsDefault))
+        {
+            await CreateSettingsAsync(7, isDefault: true);
+        }
+    }
+
+    private async Task<Guid> CreateSettingsAsync(ushort clientSap, bool isDefault)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        ErrorOr<CreateConnectionProfileCommandResponse> settings = await dispatcher.SendAsync(new CreateConnectionProfileCommand(
+            new ConnectionProfileName($"profile-{Guid.CreateVersion7()}"), new ClientSap(clientSap), new ClientSystemTitle("SRGHES01"),
+            new SecurityPolicy(3), new TimeoutSeconds(45), new MaxPduSize(1024), isDefault));
+        Assert.False(settings.IsError, settings.IsError ? settings.FirstError.Description : string.Empty);
+        return settings.Value.Id;
+    }
+
+    private async Task ExecuteAsync(string sql, params (string Name, object Value)[] parameters)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+        await using DbCommand command = connection.CreateCommand();
+#pragma warning disable CA2100, S2077 // test-only SQL written in this file; every value is a parameter
+        command.CommandText = sql;
+#pragma warning restore CA2100, S2077
+        foreach ((string name, object value) in parameters)
+        {
+            DbParameter parameter = command.CreateParameter();
+            parameter.ParameterName = name;
+            parameter.Value = value;
+            command.Parameters.Add(parameter);
+        }
+
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private sealed class RecordingLogger : ILogger<EfDeviceDirectory>
+    {
+        public List<(string EventName, string Message)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            => Entries.Add((eventId.Name ?? string.Empty, formatter(state, exception)));
+    }
+
+    private EfDeviceDirectory Directory(ILogger<EfDeviceDirectory>? logger = null) => new(
         factory.Services.GetRequiredService<IServiceScopeFactory>(),
         Options.Create(new ConnectorListenerOptions()),
-        NullLogger<EfDeviceDirectory>.Instance);
+        logger ?? NullLogger<EfDeviceDirectory>.Instance);
 
     private static DeviceKey NewKey() => new(RandomNumberGenerator.GetBytes(DeviceKey.Length));
 

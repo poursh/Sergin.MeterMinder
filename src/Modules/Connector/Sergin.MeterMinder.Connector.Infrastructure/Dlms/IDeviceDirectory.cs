@@ -9,8 +9,9 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 public interface IDeviceDirectory
 {
     /// <summary>
-    /// The Ready profile with this system title and its connection profile, or null: no such profile, a Pending or retired
-    /// one, or keys that cannot be unprotected.
+    /// The Ready profile with this system title, with its effective keys (its own, else its model's defaults) and connection
+    /// profile (its own, else its model's, else the default record), or null: no such profile, a Pending or retired one, keys
+    /// that cannot be unprotected, or no connection profile anywhere.
     /// </summary>
     Task<DeviceEndpoint?> FindReadyAsync(byte[] systemTitle, CancellationToken cancellationToken);
 
