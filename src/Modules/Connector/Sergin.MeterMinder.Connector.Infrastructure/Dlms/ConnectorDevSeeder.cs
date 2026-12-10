@@ -27,7 +27,8 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 /// A device the copy knows is opened on its model. While that model profile's defaults are the test keys, the device holds no
 /// key or connection profile of its own: it inherits the keys, takes the default connection profile, and readiness derives its
 /// title from its name under FID2. A profile seeded before the model profiles (own keys equal to those defaults, no model) is
-/// attached to its model and its own keys are cleared; the effective keys stay the same, so its push counter stays.
+/// attached to its model and each own key equal to the test key is cleared; the effective keys stay the same, so its push
+/// counter stays. An own key that differs (one someone set since) is kept.
 /// </para>
 /// <para>
 /// A device the copy does not know (dev-seed.sql not run, or run before the cn migrations) is opened as before the model
@@ -63,7 +64,7 @@ internal sealed partial class ConnectorDevSeeder(
         int models = await EnsureModelProfilesAsync(scope, seed, keys, cancellationToken);
 
         // Saved first: the model profiles' new defaults reach their devices (a fan-out in this save) while an earlier seeded
-        // device still holds the same keys itself, so its push counter stays; the next save then drops its own keys, which
+        // device still holds the same keys itself, so its push counter stays; the next save then drops its own keys equal to them, which
         // changes no effective key.
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
@@ -183,9 +184,11 @@ internal sealed partial class ConnectorDevSeeder(
                     profile.AttachToModel(modelId);
                 }
 
+                // Only a key that is the test key itself: the model's default is the same, so no effective key and no
+                // counter changes. A key someone set since is theirs and stays.
                 if (inherits && profile.DeviceModelId == modelId)
                 {
-                    foreach (DeviceKeyKind kind in keyKinds)
+                    foreach (DeviceKeyKind kind in keyKinds.Where(kind => OwnKeyOf(profile, kind) is { } own && own == keys.Of(kind)))
                     {
                         profile.ClearKey(kind, model);
                     }
@@ -226,9 +229,25 @@ internal sealed partial class ConnectorDevSeeder(
         Message = "Development seed: opened or updated {Models} FID2 device model profiles; added {Added} of {Count} device profiles, {First} to {Last}; the rest already existed.")]
     private static partial void LogSeeded(ILogger logger, int models, int added, int count, string first, string last);
 
+    private static DeviceKey? OwnKeyOf(DeviceProfile profile, DeviceKeyKind kind) => kind switch
+    {
+        DeviceKeyKind.Encryption => profile.EncryptionKey,
+        DeviceKeyKind.Authentication => profile.AuthenticationKey,
+        DeviceKeyKind.Master => profile.MasterKey,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+    };
+
     /// <summary>The three test keys of the seed.</summary>
     private sealed record SeedKeys(DeviceKey Encryption, DeviceKey Authentication, DeviceKey Master)
     {
+        public DeviceKey Of(DeviceKeyKind kind) => kind switch
+        {
+            DeviceKeyKind.Encryption => Encryption,
+            DeviceKeyKind.Authentication => Authentication,
+            DeviceKeyKind.Master => Master,
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+        };
+
         /// <summary>Whether <paramref name="model"/>'s defaults are exactly these keys, so a device on it inherits them.</summary>
         public bool AreTheDefaultsOf(DeviceModelProfile model)
             => model.EncryptionKey == Encryption && model.AuthenticationKey == Authentication && model.MasterKey == Master;

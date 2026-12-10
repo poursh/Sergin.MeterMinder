@@ -205,6 +205,36 @@ public sealed class ConnectorDevSeederTests(SerginWebApiFactory<Program> factory
         Assert.Equal(DeviceProfileStatus.Ready, profile.Status);
     }
 
+    // A key someone set on a seeded device after the seed is theirs: a restart's seed leaves it, and the counter, alone.
+    [Fact]
+    public async Task Seed_AnOwnKeyDifferentFromTheTestKeys_IsKeptWithItsCounter()
+    {
+        ConnectorDevSeedOptions options = Options(UniquePrefix(), count: 1);
+        await ArrangeCopyAsync(options);
+        await Seeder(options).StartAsync(CancellationToken.None);
+        (Guid id, _) = Assert.Single(await ProfilesNamedAsync(options.NamePrefix));
+        byte[] own = Convert.FromHexString("303132333435363738393A3B3C3D3E3F");
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            IDeviceProfileRepository repository = scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>();
+            DeviceProfile edited = (await repository.GetAsync(new DeviceProfileId(id)))!;
+            DeviceModelProfile? model = await scope.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>()
+                .GetByModelAsync(edited.DeviceModelId!);
+            edited.SetKeys(new DeviceKey(own), null, null, model);
+            await scope.ServiceProvider.GetRequiredService<Sergin.MeterMinder.Connector.Application.IConnectorUnitOfWork>().SaveChangesAsync();
+        }
+
+        await ExecuteAsync("UPDATE cn.device_profile SET highest_push_counter = 11 WHERE id = @id;", ("id", id));
+
+        await Seeder(options).StartAsync(CancellationToken.None);
+
+        using IServiceScope check = factory.Services.CreateScope();
+        DeviceProfile profile = (await check.ServiceProvider.GetRequiredService<IDeviceProfileRepository>().GetAsync(new DeviceProfileId(id)))!;
+        Assert.Equal(own, profile.EncryptionKey!.Value);
+        Assert.Equal(11u, profile.HighestPushCounter);
+        Assert.Equal(DeviceProfileStatus.Ready, profile.Status);
+    }
+
     private ConnectorDevSeeder Seeder(ConnectorDevSeedOptions options) => new(
         factory.Services.GetRequiredService<IServiceScopeFactory>(),
         Microsoft.Extensions.Options.Options.Create(options),
