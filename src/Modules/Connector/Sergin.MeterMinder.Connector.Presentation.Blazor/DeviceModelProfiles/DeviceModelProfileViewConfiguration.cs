@@ -1,0 +1,54 @@
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.ClearKey;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetList;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetOne;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.SetKeys;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.Update;
+using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
+using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceModelProfiles.Components;
+using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles;
+using Sergin.SharedKernel.Presentation.Blazor.Aggregates.Configuration;
+using Sergin.SharedKernel.Presentation.Blazor.Aggregates.Model;
+
+namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceModelProfiles;
+
+/// <summary>
+/// The device model profiles' generated views. A model profile is opened from DeviceManagement's models (by their events, or
+/// by Sync from Device Management), never created by hand, and it has no creation command, so it declares no create route
+/// (the view registry refuses one with nothing to send). The keys show as Set or Not set; Set default keys and Clear are
+/// hidden from the generated actions and sent by the detail's keys section.
+/// </summary>
+internal sealed class DeviceModelProfileViewConfiguration : IAggregateViewConfiguration<DeviceModelProfile>
+{
+    public void Configure(AggregateViewBuilder<DeviceModelProfile> view)
+    {
+        view.Title(DeviceModelProfileUiTexts.Title)
+            .Routes(
+                "/cn/device-model-profiles",
+                id => $"/cn/device-model-profiles/{id}",
+                edit: id => $"/cn/device-model-profiles/{id}/edit");
+
+        view.Command<SetDefaultKeysCommand>().Hidden();
+        view.Command<ClearDefaultKeyCommand>().Hidden();
+
+        view.Detail<DeviceModelProfileQueryResponse>(detail =>
+        {
+            detail.Title(x => x.ModelName);
+            detail.Field(x => x.ConnectionProfileName).Link(profile => profile.ConnectionProfileId is { } id
+                ? $"/cn/connection-profiles/{id}"
+                : "/cn/connection-profiles");
+            detail.Field(x => x.EncryptionKeySet).BoolTexts(DeviceProfileUiTexts.KeySet, DeviceProfileUiTexts.KeyNotSet);
+            detail.Field(x => x.AuthenticationKeySet).BoolTexts(DeviceProfileUiTexts.KeySet, DeviceProfileUiTexts.KeyNotSet);
+            detail.Field(x => x.MasterKeySet).BoolTexts(DeviceProfileUiTexts.KeySet, DeviceProfileUiTexts.KeyNotSet);
+        });
+        view.List<GetDeviceModelProfileListItem>(list =>
+        {
+            list.Title(x => x.ModelName).SearchPlaceholder(DeviceModelProfileUiTexts.SearchPlaceholder);
+            list.Field(x => x.EncryptionKeySet).BoolTexts(DeviceProfileUiTexts.KeySet, DeviceProfileUiTexts.KeyNotSet);
+            list.Field(x => x.AuthenticationKeySet).BoolTexts(DeviceProfileUiTexts.KeySet, DeviceProfileUiTexts.KeyNotSet);
+            list.Field(x => x.MasterKeySet).BoolTexts(DeviceProfileUiTexts.KeySet, DeviceProfileUiTexts.KeyNotSet);
+        });
+        view.Form<UpdateDeviceModelProfileCommand>(form => form.Title(DeviceModelProfileUiTexts.EditTitle));
+
+        view.Slot<DeviceModelProfileKeysSlot>(SerginViewSlot.DetailEntities);
+    }
+}

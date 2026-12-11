@@ -1,5 +1,10 @@
+using System.Linq.Expressions;
+using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.Extensions.Logging;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
 using Sergin.SharedKernel.Infrastructure.Data.EFCore.Aggregates;
@@ -7,7 +12,7 @@ using Sergin.SharedKernel.Infrastructure.Data.EFCore.Repositories;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.DeviceProfiles.Repositories;
 
-internal class DeviceProfileRepository(IConnectorDbContext dbContext)
+internal partial class DeviceProfileRepository(IConnectorDbContext dbContext, ILogger<DeviceProfileRepository> logger)
     : EfRepository<DeviceProfile, DeviceProfileId>(dbContext), IDeviceProfileRepository
 {
     public Task<DeviceProfile?> GetByDeviceAsync(DeviceReference deviceId, CancellationToken cancellationToken = default)
@@ -15,6 +20,17 @@ internal class DeviceProfileRepository(IConnectorDbContext dbContext)
 
     public Task<bool> AnyUsingSettingsAsync(ConnectionProfileId settingsId, CancellationToken cancellationToken = default)
         => AnyAsync(p => p.ConnectionProfileId == settingsId, cancellationToken);
+
+    // The soft-delete filter applies to the model profiles in the subquery too, so a retired one names nothing.
+    public Task<bool> AnyInheritingTheDefaultConnectionProfileAsync(CancellationToken cancellationToken = default)
+    {
+        IQueryable<DeviceModelProfile> models = SetOf<DeviceModelProfile>();
+
+        return AnyAsync(
+            p => p.ConnectionProfileId == null
+                && !models.Any(m => m.DeviceModelId == p.DeviceModelId && m.ConnectionProfileId != null),
+            cancellationToken);
+    }
 
     public Task<bool> IsTakenAsync(LogicalDeviceName key, CancellationToken cancellationToken = default)
         => AnyAsync(p => p.LogicalDeviceName == key, cancellationToken);
@@ -34,8 +50,112 @@ internal class DeviceProfileRepository(IConnectorDbContext dbContext)
         retired.Add(RetiredDevice.Of(deviceId));
     }
 
+    public Task<IReadOnlyCollection<DeviceProfile>> GetLiveWithoutModelAsync(CancellationToken cancellationToken = default)
+        => ReadableAsync(p => p.DeviceModelId == null, cancellationToken);
+
+    public Task<IReadOnlyCollection<DeviceProfile>> GetLiveAsync(CancellationToken cancellationToken = default)
+        => ReadableAsync(_ => true, cancellationToken);
+
+    public async Task<IReadOnlyCollection<DeviceProfile>> GetByModelAsync(DeviceModelReference modelId, CancellationToken cancellationToken = default)
+    {
+        // Local first: a profile added or attached earlier in this unit of work is not (as it now is) in the database.
+        List<DeviceProfile> found = [.. Set.Local.Where(p => p.DeviceModelId == modelId && Live(p))];
+        // The database half goes through ReadableAsync, so a profile whose keys cannot be read is left out rather than
+        // failing a model profile's save.
+        IReadOnlyCollection<DeviceProfile> stored = await ReadableAsync(p => p.DeviceModelId == modelId, cancellationToken);
+
+        // The query matched the stored model; a profile tracked here answers with its own, so one moved to another model
+        // earlier in this unit of work is not the model's any more.
+        found.AddRange(stored.Where(p => p.DeviceModelId == modelId && !found.Contains(p)));
+
+        return found;
+    }
+
     public Task<bool> IsTakenByOtherAsync(LogicalDeviceName key, DeviceProfileId exceptId, CancellationToken cancellationToken = default)
         => AnyAsync(p => p.LogicalDeviceName == key && p.Id != exceptId, cancellationToken);
+
+    // The soft-delete filter keeps the query to live rows.
+    public Task<bool> IsSystemTitleTakenByOtherAsync(SystemTitle title, DeviceProfileId exceptId, CancellationToken cancellationToken = default)
+        => AnyAsync(p => p.SystemTitle == title && p.Id != exceptId, cancellationToken);
+
+    public async Task<IReadOnlyCollection<SystemTitleHolder>> SystemTitleHoldersAsync(
+        IReadOnlyCollection<SystemTitle> titles, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(titles);
+
+        if (titles.Count == 0)
+        {
+            return [];
+        }
+
+        HashSet<SystemTitle> wanted = [.. titles];
+        List<SystemTitle> parameter = [.. wanted];
+        List<EntityEntry<DeviceProfile>> tracked = [.. LiveTracked.Entries(Set)];
+        HashSet<DeviceProfileId> trackedIds = [.. tracked.Select(entry => entry.Entity.Id)];
+
+        // A projection: no key column is read, so a profile whose keys cannot be read takes part like any other.
+        var stored = await Set.AsNoTracking()
+            .Where(p => p.SystemTitle != null && parameter.Contains(p.SystemTitle))
+            .Select(p => new { p.Id, p.SystemTitle })
+            .ToListAsync(cancellationToken);
+
+        return
+        [
+            .. stored.Where(row => !trackedIds.Contains(row.Id)).Select(row => new SystemTitleHolder(row.Id, row.SystemTitle!)),
+            .. tracked
+                .Where(entry => entry.Entity.SystemTitle is { } title && wanted.Contains(title) && LiveTracked.IsLive(entry))
+                .Select(entry => new SystemTitleHolder(entry.Entity.Id, entry.Entity.SystemTitle!)),
+        ];
+    }
+
+    public async Task<IReadOnlyCollection<DeviceProfile>> GetWaitingForSystemTitleAsync(CancellationToken cancellationToken = default)
+    {
+        List<DeviceProfile> found = [.. Set.Local.Where(p => p.PendingReason == DeviceProfilePendingReason.SystemTitleInUse && Live(p))];
+        IReadOnlyCollection<DeviceProfile> stored =
+            await ReadableAsync(p => p.PendingReason == DeviceProfilePendingReason.SystemTitleInUse, cancellationToken);
+
+        found.AddRange(stored.Where(p => p.PendingReason == DeviceProfilePendingReason.SystemTitleInUse && !found.Contains(p)));
+
+        return found;
+    }
+
+    public SystemTitle? StoredSystemTitleOf(DeviceProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+
+        EntityEntry<DeviceProfile> entry = LiveTracked.EntryOf(Set, profile);
+
+        return entry.State is EntityState.Added or EntityState.Detached ? null : entry.Property(p => p.SystemTitle).OriginalValue;
+    }
+
+    public async Task<IReadOnlySet<LogicalDeviceName>> NamesTakenAsync(
+        IReadOnlyCollection<LogicalDeviceName> names, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+
+        if (names.Count == 0)
+        {
+            return new HashSet<LogicalDeviceName>();
+        }
+
+        HashSet<LogicalDeviceName> wanted = [.. names];
+        List<LogicalDeviceName> parameter = [.. wanted];
+        List<EntityEntry<DeviceProfile>> tracked = [.. LiveTracked.Entries(Set)];
+        HashSet<DeviceProfileId> trackedIds = [.. tracked.Select(entry => entry.Entity.Id)];
+
+        var stored = await Set.AsNoTracking()
+            .Where(p => p.LogicalDeviceName != null && parameter.Contains(p.LogicalDeviceName))
+            .Select(p => new { p.Id, p.LogicalDeviceName })
+            .ToListAsync(cancellationToken);
+
+        return new HashSet<LogicalDeviceName>(
+        [
+            .. stored.Where(row => !trackedIds.Contains(row.Id)).Select(row => row.LogicalDeviceName!),
+            .. tracked
+                .Where(entry => entry.Entity.LogicalDeviceName is { } name && wanted.Contains(name) && LiveTracked.IsLive(entry))
+                .Select(entry => entry.Entity.LogicalDeviceName!),
+        ]);
+    }
 
     public async Task<IReadOnlySet<DeviceReference>> WithProfileOrRetiredAsync(
         IReadOnlyCollection<DeviceReference> deviceIds, CancellationToken cancellationToken = default)
@@ -52,4 +172,45 @@ internal class DeviceProfileRepository(IConnectorDbContext dbContext)
 
         return new HashSet<DeviceReference>([.. profiled, .. tombstoned]);
     }
+
+    private async Task<IReadOnlyCollection<DeviceProfile>> ReadableAsync(
+        Expression<Func<DeviceProfile, bool>> filter, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return [.. (await Set.Where(filter).ToListAsync(cancellationToken)).Where(Live)];
+        }
+        catch (CryptographicException)
+        {
+            // Loading a profile unprotects its keys, and one whose keys cannot be read (a key ring lost, a damaged value)
+            // fails the whole query. That profile alone is left out (and named in the log), so it cannot keep every other one
+            // from Sync. The ids come first and each profile is loaded alone only now, after the batch failed, so the common
+            // case costs one query.
+            List<DeviceProfileId> ids = await Set.Where(filter).Select(p => p.Id).ToListAsync(cancellationToken);
+            List<DeviceProfile> readable = [];
+
+            foreach (DeviceProfileId id in ids)
+            {
+                try
+                {
+                    if (await Set.SingleOrDefaultAsync(p => p.Id == id, cancellationToken) is { } profile && Live(profile))
+                    {
+                        readable.Add(profile);
+                    }
+                }
+                catch (CryptographicException)
+                {
+                    LogKeysUnreadable(logger, id.Value);
+                }
+            }
+
+            return readable;
+        }
+    }
+
+    private bool Live(DeviceProfile profile) => LiveTracked.IsLive(Set, profile);
+
+    [LoggerMessage(EventName = "connector.keys.unreadable", Level = LogLevel.Warning,
+        Message = "connector.keys.unreadable: the keys of device profile {ProfileId} cannot be unprotected with this host's key ring; it is left out.")]
+    private static partial void LogKeysUnreadable(ILogger logger, Guid profileId);
 }

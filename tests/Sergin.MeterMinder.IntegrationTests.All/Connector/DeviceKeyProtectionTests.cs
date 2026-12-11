@@ -69,31 +69,6 @@ public sealed class DeviceKeyProtectionTests(SerginWebApiFactory<Program> factor
     }
 
     [Fact]
-    public void Status_IsReady_OnlyWithNameAndAllThreeKeys()
-    {
-        var name = new LogicalDeviceName("SRG0010710000001");
-        var settings = new ConnectionProfileId(Guid.CreateVersion7());
-
-        var unnamed = DeviceProfile.Open(new DeviceReference(Guid.CreateVersion7()), settings, name: null);
-        unnamed.SetKeys(NewKey(), NewKey(), NewKey());
-        Assert.Equal(DeviceProfileStatus.Pending, unnamed.Status);
-
-        var named = DeviceProfile.Open(new DeviceReference(Guid.CreateVersion7()), settings, name);
-        Assert.Equal(DeviceProfileStatus.Pending, named.Status);
-        named.SetKeys(NewKey(), NewKey(), master: null);
-        Assert.Equal(DeviceProfileStatus.Pending, named.Status);
-
-        DeviceKey encryption = named.EncryptionKey!;
-        named.SetKeys(encryption: null, authentication: null, NewKey());
-        Assert.Equal(encryption, named.EncryptionKey);
-        Assert.Equal(DeviceProfileStatus.Ready, named.Status);
-
-        unnamed.Rename(name);
-        Assert.Equal(DeviceProfileStatus.Ready, unnamed.Status);
-        Assert.Equal(SystemTitle.From(name), unnamed.SystemTitle);
-    }
-
-    [Fact]
     public void AKey_NeverPrintsItsBytes()
     {
         var key = new DeviceKey([0xAB, 0xAB, 0xAB, 0xAB, 0xAB, 0xAB, 0xAB, 0xAB, 0xAB, 0xAB, 0xAB, 0xAB, 0xAB, 0xAB, 0xAB, 0xAB]);
@@ -116,9 +91,9 @@ public sealed class DeviceKeyProtectionTests(SerginWebApiFactory<Program> factor
             new SecurityPolicy(3), new TimeoutSeconds(30), new MaxPduSize(1024), IsDefault: false));
         Assert.False(settings.IsError, settings.IsError ? settings.FirstError.Description : string.Empty);
 
-        var profile = DeviceProfile.Open(
-            new DeviceReference(Guid.CreateVersion7()), new ConnectionProfileId(settings.Value.Id), name: null);
-        profile.SetKeys(encryption, authentication, master);
+        var profile = DeviceProfile.Open(new DeviceReference(Guid.CreateVersion7()), deviceModelId: null, name: null);
+        profile.UseConnectionProfile(new ConnectionProfileId(settings.Value.Id));
+        profile.SetKeys(encryption, authentication, master, model: null);
 
         scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>().Insert(profile);
         await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();

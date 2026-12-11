@@ -132,6 +132,88 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasAnnotation("Sergin:Versioned", true);
                 });
 
+            modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles.DeviceModelProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<byte[]>("AuthenticationKey")
+                        .HasColumnType("bytea")
+                        .HasColumnName("authentication_key");
+
+                    b.Property<Guid?>("ConnectionProfileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("connection_profile_id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTime?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at_utc");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deleted_by");
+
+                    b.Property<Guid>("DeviceModelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_model_id");
+
+                    b.Property<byte[]>("EncryptionKey")
+                        .HasColumnType("bytea")
+                        .HasColumnName("encryption_key");
+
+                    b.Property<byte[]>("MasterKey")
+                        .HasColumnType("bytea")
+                        .HasColumnName("master_key");
+
+                    b.Property<DateTime?>("ModifiedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at_utc");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("modified_by");
+
+                    b.Property<Guid>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid")
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("Standard")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("standard");
+
+                    b.HasKey("Id")
+                        .HasName("pk_device_model_profile");
+
+                    b.HasIndex("ConnectionProfileId")
+                        .HasDatabaseName("ix_device_model_profile_connection_profile_id");
+
+                    b.HasIndex("DeviceModelId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_device_model_profile_device_model_id")
+                        .HasFilter("deleted_at_utc IS NULL");
+
+                    b.ToTable("device_model_profile", "cn", t =>
+                        {
+                            t.HasCheckConstraint("ck_device_model_profile_soft_delete", "(deleted_at_utc IS NULL) = (deleted_by IS NULL)");
+                        });
+
+                    b
+                        .HasAnnotation("Sergin:Audited", true)
+                        .HasAnnotation("Sergin:SoftDeletable", true)
+                        .HasAnnotation("Sergin:Versioned", true);
+                });
+
             modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.DeviceProfiles.DeviceProfile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -142,7 +224,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasColumnType("bytea")
                         .HasColumnName("authentication_key");
 
-                    b.Property<Guid>("ConnectionProfileId")
+                    b.Property<Guid?>("ConnectionProfileId")
                         .HasColumnType("uuid")
                         .HasColumnName("connection_profile_id");
 
@@ -165,6 +247,10 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                     b.Property<Guid>("DeviceId")
                         .HasColumnType("uuid")
                         .HasColumnName("device_id");
+
+                    b.Property<Guid?>("DeviceModelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_model_id");
 
                     b.Property<byte[]>("EncryptionKey")
                         .HasColumnType("bytea")
@@ -195,10 +281,19 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("modified_by");
 
+                    b.Property<string>("PendingReason")
+                        .HasColumnType("text")
+                        .HasColumnName("pending_reason");
+
                     b.Property<Guid>("RowVersion")
                         .IsConcurrencyToken()
                         .HasColumnType("uuid")
                         .HasColumnName("row_version");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
 
                     b.Property<byte[]>("SystemTitle")
                         .HasColumnType("bytea")
@@ -214,6 +309,9 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_device_profile_device_id")
                         .HasFilter("deleted_at_utc IS NULL");
+
+                    b.HasIndex("DeviceModelId")
+                        .HasDatabaseName("ix_device_profile_device_model_id");
 
                     b.HasIndex("LogicalDeviceName")
                         .IsUnique()
@@ -246,6 +344,84 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasName("pk_retired_device");
 
                     b.ToTable("retired_device", "cn");
+                });
+
+            modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.Devices.Device", b =>
+                {
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_id");
+
+                    b.Property<string>("DeviceIdText")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("device_id_text");
+
+                    b.Property<Guid>("DeviceModelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_model_id");
+
+                    b.Property<DateTime>("SourceOccurredAtUtc")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("source_occurred_at_utc");
+
+                    b.HasKey("DeviceId")
+                        .HasName("pk_device");
+
+                    b.ToTable("device", "cn");
+                });
+
+            modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.Devices.DeviceModel", b =>
+                {
+                    b.Property<Guid>("DeviceModelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_model_id");
+
+                    b.Property<Guid>("ManufacturerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("manufacturer_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<DateTime?>("RemovedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("removed_at_utc");
+
+                    b.Property<DateTime>("SourceOccurredAtUtc")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("source_occurred_at_utc");
+
+                    b.HasKey("DeviceModelId")
+                        .HasName("pk_device_model");
+
+                    b.ToTable("device_model", "cn");
+                });
+
+            modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.Devices.Manufacturer", b =>
+                {
+                    b.Property<Guid>("ManufacturerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("manufacturer_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<DateTime>("SourceOccurredAtUtc")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("source_occurred_at_utc");
+
+                    b.HasKey("ManufacturerId")
+                        .HasName("pk_manufacturer");
+
+                    b.ToTable("manufacturer", "cn");
                 });
 
             modelBuilder.Entity("Sergin.SharedKernel.Infrastructure.Data.EFCore.Outbox.InboxMessage", b =>
@@ -325,53 +501,13 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                     b.ToTable("outbox_messages", "cn");
                 });
 
-            modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.ConnectionProfiles.ConnectionProfile", b =>
+            modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles.DeviceModelProfile", b =>
                 {
-                    b.OwnsMany("Sergin.MeterMinder.Connector.Domain.ConnectionProfiles.DeviceModelReference", "DeviceModelIds", b1 =>
-                        {
-                            b1.Property<Guid>("connection_profile_id")
-                                .HasColumnType("uuid")
-                                .HasColumnName("connection_profile_id");
-
-                            b1.Property<Guid>("Value")
-                                .HasColumnType("uuid")
-                                .HasColumnName("device_model_id");
-
-                            b1.Property<DateTime>("CreatedAtUtc")
-                                .HasColumnType("timestamp with time zone")
-                                .HasColumnName("created_at_utc");
-
-                            b1.Property<Guid>("CreatedBy")
-                                .HasColumnType("uuid")
-                                .HasColumnName("created_by");
-
-                            b1.Property<DateTime?>("ModifiedAtUtc")
-                                .HasColumnType("timestamp with time zone")
-                                .HasColumnName("modified_at_utc");
-
-                            b1.Property<Guid?>("ModifiedBy")
-                                .HasColumnType("uuid")
-                                .HasColumnName("modified_by");
-
-                            b1.HasKey("connection_profile_id", "Value")
-                                .HasName("pk_connection_profile_model");
-
-                            b1.HasIndex("Value")
-                                .IsUnique()
-                                .HasDatabaseName("ix_connection_profile_model_device_model_id");
-
-                            b1.ToTable("connection_profile_model", "cn");
-
-                            b1
-                                .HasAnnotation("Sergin:Audited", true)
-                                .HasAnnotation("Sergin:VersionRoot", "Sergin.MeterMinder.Connector.Domain.ConnectionProfiles.ConnectionProfile");
-
-                            b1.WithOwner()
-                                .HasForeignKey("connection_profile_id")
-                                .HasConstraintName("fk_connection_profile_model_connection_profile_connection_prof");
-                        });
-
-                    b.Navigation("DeviceModelIds");
+                    b.HasOne("Sergin.MeterMinder.Connector.Domain.ConnectionProfiles.ConnectionProfile", null)
+                        .WithMany()
+                        .HasForeignKey("ConnectionProfileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_device_model_profile_connection_profile_connection_profile_");
                 });
 
             modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.DeviceProfiles.DeviceProfile", b =>
@@ -380,7 +516,6 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .WithMany()
                         .HasForeignKey("ConnectionProfileId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
                         .HasConstraintName("fk_device_profile_connection_profile_connection_profile_id");
                 });
 #pragma warning restore 612, 618

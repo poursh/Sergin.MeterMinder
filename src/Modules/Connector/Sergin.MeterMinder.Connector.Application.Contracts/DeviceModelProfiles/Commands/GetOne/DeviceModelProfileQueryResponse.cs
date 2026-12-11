@@ -1,0 +1,24 @@
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+
+namespace Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetOne;
+
+/// <summary>
+/// One device model profile as its pages show it. It carries whether each default key is set, never a key: the query reads
+/// <c>encryption_key IS NOT NULL</c> and never selects the key columns.
+/// </summary>
+/// <param name="ModelName">The model, from the copy of DeviceManagement's names; null while the copy has no row for it.</param>
+/// <param name="ManufacturerName">The model's manufacturer, from the copy; null while the copy has no row for it.</param>
+/// <param name="ConnectionProfileId">The connection profile the model names; null when its devices take the default record.</param>
+/// <param name="DeviceCount">The live device profiles on the model.</param>
+public sealed record DeviceModelProfileQueryResponse(
+    Guid Id,
+    Guid DeviceModelId,
+    string? ModelName,
+    string? ManufacturerName,
+    DeviceStandardCode Standard,
+    Guid? ConnectionProfileId,
+    string? ConnectionProfileName,
+    bool EncryptionKeySet,
+    bool AuthenticationKeySet,
+    bool MasterKeySet,
+    int DeviceCount);

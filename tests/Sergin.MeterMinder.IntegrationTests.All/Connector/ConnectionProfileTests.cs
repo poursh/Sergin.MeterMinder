@@ -7,7 +7,12 @@ using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Comm
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.GetList;
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Update;
+using Sergin.MeterMinder.Connector.Application;
+using Sergin.MeterMinder.Connector.Application.Configurations.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.SharedKernel.Application;
 using Sergin.SharedKernel.Application.Commands.Queries;
 using Sergin.SharedKernel.Application.Concurrency;
@@ -41,9 +46,8 @@ public sealed class ConnectionProfileTests(SerginWebApiFactory<Program> factory)
             await dispatcher.SendAsync(new GetConnectionProfileByIdQueryCommand(new ConnectionProfileId(created.Value.Id)));
 
         Assert.False(loaded.IsError, loaded.IsError ? loaded.FirstError.Description : string.Empty);
-        Assert.Empty(loaded.Value.DeviceModelIds);
         Assert.Equal(
-            new ConnectionProfileQueryResponse(created.Value.Id, name, 16, "SRG00001", 3, 45, 1024, IsDefault: false, loaded.Value.DeviceModelIds),
+            new ConnectionProfileQueryResponse(created.Value.Id, name, 16, "SRG00001", 3, 45, 1024, IsDefault: false),
             loaded.Value);
     }
 
@@ -148,6 +152,96 @@ public sealed class ConnectionProfileTests(SerginWebApiFactory<Program> factory)
         Assert.Equal(ErrorType.NotFound, again.FirstError.Type);
     }
 
+    [Fact]
+    public async Task Delete_RefusedWhileAModelProfileUsesIt()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        Guid id = await CreateAsync(dispatcher, UniqueName());
+        var modelProfile = DeviceModelProfile.Open(new DeviceModelReference(Guid.CreateVersion7()));
+        modelProfile.Update(DeviceStandardCode.Generic, new ConnectionProfileId(id));
+        scope.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>().Insert(modelProfile);
+        await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
+
+        ErrorOr<Versioned<ConnectionProfileQueryResponse>> loaded =
+            await dispatcher.SendVersionedAsync(new GetConnectionProfileByIdQueryCommand(new ConnectionProfileId(id)));
+        ErrorOr<Versioned<DeleteConnectionProfileCommandResponse>> deleted =
+            await dispatcher.SendVersionedAsync(new DeleteConnectionProfileCommand(new ConnectionProfileId(id)), loaded.Value.Version);
+
+        Assert.True(deleted.IsError);
+        Error error = Assert.Single(deleted.Errors);
+        Assert.Equal(ErrorType.Validation, error.Type);
+        Assert.Equal(nameof(DeleteConnectionProfileCommand.Id), error.Code);
+        Assert.Contains(ConnectionProfileTexts.InUse.Default, error.Description, StringComparison.Ordinal);
+        Assert.False((await dispatcher.SendAsync(new GetConnectionProfileByIdQueryCommand(new ConnectionProfileId(id)))).IsError);
+    }
+
+    // A device profile that names no connection profile, on a model whose profile names none either (or with no model
+    // profile at all), takes the default record: the default cannot go, nor stop being the default, while one does.
+    [Fact]
+    public async Task Delete_TheDefaultWhileADeviceInheritsIt_IsRefused()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        Guid? previous = await DefaultIdAsync(scope);
+        Guid id = await CreateAsync(dispatcher, UniqueName(), isDefault: true);
+
+        try
+        {
+            await OpenInheritingDeviceAsync();
+
+            ErrorOr<Versioned<ConnectionProfileQueryResponse>> loaded =
+                await dispatcher.SendVersionedAsync(new GetConnectionProfileByIdQueryCommand(new ConnectionProfileId(id)));
+            ErrorOr<Versioned<DeleteConnectionProfileCommandResponse>> deleted =
+                await dispatcher.SendVersionedAsync(new DeleteConnectionProfileCommand(new ConnectionProfileId(id)), loaded.Value.Version);
+
+            Assert.True(deleted.IsError);
+            Error error = Assert.Single(deleted.Errors);
+            Assert.Equal(ErrorType.Validation, error.Type);
+            Assert.Equal(nameof(DeleteConnectionProfileCommand.Id), error.Code);
+            Assert.Contains(ConnectionProfileTexts.DefaultInherited.Default, error.Description, StringComparison.Ordinal);
+            Assert.False((await dispatcher.SendAsync(new GetConnectionProfileByIdQueryCommand(new ConnectionProfileId(id)))).IsError);
+        }
+        finally
+        {
+            await RestoreDefaultAsync(previous, id);
+        }
+    }
+
+    [Fact]
+    public async Task Update_ClearingTheDefaultWhileADeviceInheritsIt_IsRefused()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        Guid? previous = await DefaultIdAsync(scope);
+        string name = UniqueName();
+        Guid id = await CreateAsync(dispatcher, name, isDefault: true);
+
+        try
+        {
+            await OpenInheritingDeviceAsync();
+
+            ErrorOr<Versioned<ConnectionProfileQueryResponse>> loaded =
+                await dispatcher.SendVersionedAsync(new GetConnectionProfileByIdQueryCommand(new ConnectionProfileId(id)));
+            ErrorOr<Versioned<UpdateConnectionProfileCommandResponse>> updated = await dispatcher.SendVersionedAsync(
+                new UpdateConnectionProfileCommand(
+                    new ConnectionProfileId(id), new ConnectionProfileName(name), new ClientSap(1), new ClientSystemTitle("SRG00001"),
+                    new SecurityPolicy(3), new TimeoutSeconds(30), new MaxPduSize(1024), IsDefault: false),
+                loaded.Value.Version);
+
+            Assert.True(updated.IsError);
+            Error error = Assert.Single(updated.Errors);
+            Assert.Equal(ErrorType.Validation, error.Type);
+            Assert.Equal(nameof(UpdateConnectionProfileCommand.IsDefault), error.Code);
+            Assert.Contains(ConnectionProfileTexts.DefaultInherited.Default, error.Description, StringComparison.Ordinal);
+            Assert.Equal(id, Assert.Single(await DefaultsAsync(dispatcher)).Id);
+        }
+        finally
+        {
+            await RestoreDefaultAsync(previous, id);
+        }
+    }
+
     // The one-default rule lives only in InitialCreate's hand-written SQL, outside the EF model, so a regenerated
     // migration would drop it silently: this pins it. Two live defaults in one transaction are accepted statement by
     // statement and refused at commit, which is what makes the constraint deferred.
@@ -180,6 +274,38 @@ public sealed class ConnectionProfileTests(SerginWebApiFactory<Program> factory)
             """;
 
         await command.ExecuteNonQueryAsync();
+    }
+
+    private async Task OpenInheritingDeviceAsync()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        var profile = DeviceProfile.Open(
+            new DeviceReference(Guid.CreateVersion7()), new DeviceModelReference(Guid.CreateVersion7()), name: null);
+        scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>().Insert(profile);
+        await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
+    }
+
+    private static async Task<Guid?> DefaultIdAsync(IServiceScope scope)
+        => (await scope.ServiceProvider.GetRequiredService<IConnectionProfileRepository>().GetDefaultAsync())?.Id.Value;
+
+    // Makes the record that was the default before the test the default again (which clears the test's own), then retires
+    // the test's record, whatever the test left.
+    private async Task RestoreDefaultAsync(Guid? previous, Guid created)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        IConnectionProfileRepository repository = scope.ServiceProvider.GetRequiredService<IConnectionProfileRepository>();
+
+        if (previous is { } id && await repository.GetAsync(new ConnectionProfileId(id)) is { } restored)
+        {
+            restored.MarkDefault();
+            await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
+
+            if (await repository.GetAsync(new ConnectionProfileId(created)) is { } own)
+            {
+                repository.Remove(own);
+                await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
+            }
+        }
     }
 
     private static string UniqueName() => $"profile-{Guid.CreateVersion7()}";

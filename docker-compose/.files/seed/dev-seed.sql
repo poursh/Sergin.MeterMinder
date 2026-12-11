@@ -880,6 +880,30 @@ WHERE d.device_id = p.logical_device_name AND d.deleted_at_utc IS NULL AND p.del
   AND NOT EXISTS (SELECT 1 FROM cn.device_profile o WHERE o.device_id = d.id AND o.deleted_at_utc IS NULL);
 \endif
 
+-- The Connector's copy of DeviceManagement's names for the simulator: the Iran Transfo manufacturer, its models and the
+-- SRG00107... devices, as the dm events (or Sync from Device Management) would have written them, so the Connector's DevSeed
+-- finds the models it opens FID2 model profiles for, and each device's model, without a Sync. The model profiles and their
+-- keys are the DevSeed's (SQL cannot write protected keys): run this script, then (re)start the Connector, or run Sync in
+-- the UI. Rows already copied are left alone. Skipped until the cn migrations have run.
+SELECT to_regclass('cn.device') IS NOT NULL AS have_connector_copy \gset
+\if :have_connector_copy
+BEGIN;
+INSERT INTO cn.manufacturer(manufacturer_id,name,source_occurred_at_utc)
+SELECT mf.id, mf.name, now() FROM dm.manufacturer mf WHERE mf.name = 'Iran Transfo' AND mf.deleted_at_utc IS NULL
+ON CONFLICT DO NOTHING;
+INSERT INTO cn.device_model(device_model_id,name,manufacturer_id,source_occurred_at_utc)
+SELECT dm_.id, dm_.name, dm_.manufacturer_id, now()
+FROM dm.device_model dm_ JOIN dm.manufacturer mf ON mf.id = dm_.manufacturer_id
+WHERE mf.name = 'Iran Transfo' AND mf.deleted_at_utc IS NULL AND dm_.deleted_at_utc IS NULL
+ON CONFLICT DO NOTHING;
+INSERT INTO cn.device(device_id,device_id_text,device_model_id,source_occurred_at_utc)
+SELECT d.id, d.device_id, d.device_model_id, now()
+FROM dm.device d JOIN dm.device_model dm_ ON dm_.id = d.device_model_id JOIN dm.manufacturer mf ON mf.id = dm_.manufacturer_id
+WHERE mf.name = 'Iran Transfo' AND d.device_id LIKE 'SRG00107%' AND d.deleted_at_utc IS NULL
+ON CONFLICT DO NOTHING;
+COMMIT;
+\endif
+
 ANALYZE dm.device;
 SELECT count(*) AS devices FROM dm.device WHERE device_id LIKE 'MTR-%';
 SELECT count(*) AS simulator_devices FROM dm.device WHERE device_id LIKE 'SRG00107%' AND deleted_at_utc IS NULL;

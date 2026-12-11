@@ -1,2 +1,6 @@
-@* A device profile's status in the reader's language. *@
+@* A device profile's status in the reader's language and, on the detail of a Pending profile, why. *@
 @Text
+@if (ReasonText is { } reason)
+{
+    <MudText Typo="Typo.caption" Class="d-block">@reason</MudText>
+}

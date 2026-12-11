@@ -254,7 +254,8 @@ inside the save's transaction), but it must be atomic with the model save.
 `pending_reason`. It leaves each existing profile's connection profile and keys as they are, as the device's own overrides.
 There is no real deployment, so no attempt is made to work out which values were really "the model's". The new columns are
 filled by the next sync, which sets `device_model_id` from the copy and re-runs readiness. Dev databases re-run the seed
-instead. `device_model_id` becomes `NOT NULL` in PR 3 only if every path that opens a profile sets it, which it does.
+instead. `device_model_id` stays nullable as shipped: a profile opened before the copy knows its device (the dev seed's
+fallback, a legacy row before Sync) has no model, and readiness then judges it under Generic with no defaults.
 
 **Listener.** `IDeviceDirectory.FindReadyAsync(systemTitle)` resolves the device profile by stored title, then its model
 profile, and builds `DeviceEndpoint` from the effective connection profile and keys. Ready is checked the same way the query

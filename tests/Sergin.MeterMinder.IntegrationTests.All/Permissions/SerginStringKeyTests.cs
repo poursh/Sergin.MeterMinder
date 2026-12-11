@@ -15,11 +15,35 @@ public sealed class SerginStringKeyTests
     [InlineData("test.read.")]
     [InlineData("test.read-")]
     [InlineData("test.read--all")]
-    [InlineData("test.v1")]
+    [InlineData("test.2fid")]
+    [InlineData("test.9")]
     [InlineData("test.read_all")]
     [InlineData("test.read all")]
     public void Create_RefusesAMalformedKey(string value) =>
         Assert.Throws<ArgumentException>(() => TestKey.Create(value));
+
+    // A segment starts with a letter and may then hold digits, so an enum member such as Fid2 can name a value text.
+    [Theory]
+    [InlineData("test.v1")]
+    [InlineData("test.device-standard-code.fid2")]
+    [InlineData("test.read-2x")]
+    public void Create_AcceptsDigitsAfterASegmentsFirstLetter(string value) =>
+        Assert.Equal(value, TestKey.Create(value).Value);
+
+    [Fact]
+    public void ToSegment_AcceptsADigitAfterTheFirstLetter_AndRefusesOneFirst()
+    {
+        Assert.Equal("fid2", SerginStringKey.ToSegment("Fid2"));
+        Assert.Throws<ArgumentException>(() => SerginStringKey.ToSegment("2fid"));
+    }
+
+    // A digit ends a word as a lower-case letter does, so the capital after it starts the next one.
+    [Fact]
+    public void ToSegment_BreaksTheWordAfterADigit()
+    {
+        Assert.Equal("fid2-standard", SerginStringKey.ToSegment("Fid2Standard"));
+        Assert.Equal("test.fid2-standard", TestKey.Create("test.Fid2Standard").Value);
+    }
 
     [Fact]
     public void Create_RefusesTheWrongFirstSegment() =>

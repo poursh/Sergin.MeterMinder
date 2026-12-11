@@ -7,13 +7,11 @@ using Sergin.MeterMinder.Connector.Application.ConnectionProfiles.Commands.GetOn
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.ConnectionProfiles.Repositories;
 using Sergin.MeterMinder.Connector.Infrastructure.ConnectionProfiles.Repositories.Queries;
-using Sergin.MeterMinder.Connector.Presentation.WebApi.ConnectionProfiles.Endpoints.AddModelDefault;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.ConnectionProfiles.Endpoints.Create;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.ConnectionProfiles.Endpoints.Delete;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.ConnectionProfiles.Endpoints.GetAudit;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.ConnectionProfiles.Endpoints.GetList;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.ConnectionProfiles.Endpoints.GetOne;
-using Sergin.MeterMinder.Connector.Presentation.WebApi.ConnectionProfiles.Endpoints.RemoveModelDefault;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.ConnectionProfiles.Endpoints.Update;
 
 namespace Sergin.MeterMinder.Connector.ConnectionProfiles;
@@ -39,8 +37,6 @@ internal static class ConnectionProfileInstallationExtensions
         new UpdateConnectionProfileEndpoint().MapEndpoint(routeBuilder);
         new DeleteConnectionProfileEndpoint().MapEndpoint(routeBuilder);
         new GetConnectionProfileAuditEndpoint().MapEndpoint(routeBuilder);
-        new AddModelDefaultEndpoint().MapEndpoint(routeBuilder);
-        new RemoveModelDefaultEndpoint().MapEndpoint(routeBuilder);
 
         return routeBuilder;
     }

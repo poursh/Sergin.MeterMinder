@@ -1,7 +1,9 @@
 using MudBlazor;
 using Sergin.MeterMinder.Connector.Application.Configurations.ConnectionProfiles;
+using Sergin.MeterMinder.Connector.Application.Configurations.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.ConnectionProfiles;
+using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles;
 using Sergin.SharedKernel.Modules;
 
@@ -26,5 +28,12 @@ public static class ConnectorNavigation
         Order: 110,
         RequiredPermission: DeviceProfilePermissions.Read);
 
-    public static IReadOnlyCollection<SerginNavItem> Items { get; } = [ConnectionProfile, DeviceProfiles];
+    public static SerginNavItem DeviceModelProfiles { get; } = new(
+        DeviceModelProfileUiTexts.Title,
+        "/cn/device-model-profiles",
+        Icons.Material.Filled.Category,
+        Order: 120,
+        RequiredPermission: DeviceModelProfilePermissions.Read);
+
+    public static IReadOnlyCollection<SerginNavItem> Items { get; } = [ConnectionProfile, DeviceProfiles, DeviceModelProfiles];
 }

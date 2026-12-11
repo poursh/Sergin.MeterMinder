@@ -3,9 +3,11 @@ namespace Sergin.MeterMinder.Connector.Application;
 public interface IConnectorUnitOfWork : IUnitOfWork
 {
     /// <summary>
-    /// Saves, answering <see langword="false"/> instead of throwing when a device profile unique index (<c>ix_device_profile_*</c>:
-    /// the device, the name or the system title) refuses a row, which means another writer opened or named a profile since
-    /// the caller checked. Nothing is saved then, and the change tracker is cleared. Any other failure still throws.
+    /// Saves, answering <see langword="false"/> instead of throwing when another writer got there since the caller checked:
+    /// a device profile unique index (<c>ix_device_profile_*</c>: the device, the name or the system title) or a copy's
+    /// primary key (<c>pk_device</c>, <c>pk_device_model</c>, <c>pk_manufacturer</c>) refuses a row, or a copied row the
+    /// caller loaded was written or dropped meanwhile (each copy's source time is a concurrency token). Nothing is saved
+    /// then, and the change tracker is cleared. Any other failure still throws.
     /// </summary>
-    Task<bool> TrySaveDeviceProfilesAsync(CancellationToken cancellationToken = default);
+    Task<bool> TrySaveSyncAsync(CancellationToken cancellationToken = default);
 }

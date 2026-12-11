@@ -1,0 +1,24 @@
+using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+
+namespace Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+
+/// <summary>
+/// How one device standard names its meters and settles their system titles. The picker's text is not here: the domain
+/// cannot see <c>TextDefinition</c>, so the enum's value texts carry it.
+/// </summary>
+public interface IDeviceStandard
+{
+    DeviceStandardCode Code { get; }
+
+    /// <summary>True when the title follows from the name, so an entered one is ignored.</summary>
+    bool DerivesSystemTitle { get; }
+
+    /// <summary>The name as a value object, or a validation error on <c>LogicalDeviceName</c>.</summary>
+    ErrorOr<LogicalDeviceName> ValidateName(string value);
+
+    /// <summary>The title for <paramref name="name"/>: derived, or the <paramref name="entered"/> one (a validation error on <c>SystemTitle</c> when none).</summary>
+    ErrorOr<SystemTitle> SystemTitleFor(LogicalDeviceName name, SystemTitle? entered);
+
+    /// <summary>The name a device id text suggests, or null when the standard never prefills or the text is not a name of it.</summary>
+    LogicalDeviceName? NameFromDeviceId(string deviceIdText);
+}

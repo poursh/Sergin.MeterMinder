@@ -4,15 +4,12 @@ using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Comm
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Update;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
-using Sergin.MeterMinder.Connector.Presentation.Blazor.ConnectionProfiles.Components;
 using Sergin.SharedKernel.Presentation.Blazor.Aggregates.Configuration;
-using Sergin.SharedKernel.Presentation.Blazor.Aggregates.Model;
 
 namespace Sergin.MeterMinder.Connector.Presentation.Blazor.ConnectionProfiles;
 
 /// <summary>
-/// The connection profile's generated views: routes, titles and the labels the commands cannot imply, and the model
-/// defaults section on the detail page.
+/// The connection profile's generated views: routes, titles and the labels the commands cannot imply.
 /// </summary>
 internal sealed class ConnectionProfileViewConfiguration : IAggregateViewConfiguration<ConnectionProfile>
 {
@@ -30,16 +27,9 @@ internal sealed class ConnectionProfileViewConfiguration : IAggregateViewConfigu
             .ConfirmDelete(ConnectionProfileUiTexts.DeleteTitle, ConnectionProfileUiTexts.DeleteConfirm)
             .ConfirmDeleteMany(ConnectionProfileUiTexts.DeleteManyTitle, ConnectionProfileUiTexts.DeleteManyConfirm);
 
-        view.Detail<ConnectionProfileQueryResponse>(detail =>
-        {
-            detail.Title(x => x.Name);
-            detail.Field(x => x.DeviceModelIds).Hidden();
-        });
+        view.Detail<ConnectionProfileQueryResponse>(detail => detail.Title(x => x.Name));
         view.List<GetConnectionProfileListItem>(list => list.Title(x => x.Name).SearchPlaceholder(ConnectionProfileUiTexts.SearchPlaceholder));
         view.Form<CreateConnectionProfileCommand>(form => form.Title(ConnectionProfileUiTexts.New));
         view.Form<UpdateConnectionProfileCommand>(form => form.Title(ConnectionProfileUiTexts.EditTitle));
-
-        // The model defaults, a value list: its add and remove commands have no generated place, so the slot draws them.
-        view.Slot<ModelDefaultsSlot>(SerginViewSlot.DetailEntities);
     }
 }

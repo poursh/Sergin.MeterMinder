@@ -11,20 +11,8 @@ internal sealed class SetDeviceKeysCommandValidator : AbstractValidator<SetDevic
     {
         RuleFor(x => x.Id.Value).NotEmpty().OverridePropertyName(nameof(SetDeviceKeysCommand.Id));
 
-        RuleFor(x => x.EncryptionKeyHex).Must(IsKeyOrBlank).WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.KeyFormat));
-        RuleFor(x => x.AuthenticationKeyHex).Must(IsKeyOrBlank).WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.KeyFormat));
-        RuleFor(x => x.MasterKeyHex).Must(IsKeyOrBlank).WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.KeyFormat));
-    }
-
-    private static bool IsKeyOrBlank(string? hex)
-    {
-        if (string.IsNullOrWhiteSpace(hex))
-        {
-            return true;
-        }
-
-        string trimmed = hex.Trim();
-
-        return trimmed.Length == DeviceKey.Length * 2 && trimmed.All(char.IsAsciiHexDigit);
+        RuleFor(x => x.EncryptionKeyHex).Must(DeviceKeyHex.IsKeyOrBlank).WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.KeyFormat));
+        RuleFor(x => x.AuthenticationKeyHex).Must(DeviceKeyHex.IsKeyOrBlank).WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.KeyFormat));
+        RuleFor(x => x.MasterKeyHex).Must(DeviceKeyHex.IsKeyOrBlank).WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.KeyFormat));
     }
 }

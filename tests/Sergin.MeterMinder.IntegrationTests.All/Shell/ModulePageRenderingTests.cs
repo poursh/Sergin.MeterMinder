@@ -73,6 +73,7 @@ public sealed partial class ModulePageRenderingTests(SerginWebApiFactory<Program
     [InlineData("/st/languages", "Administration")]
     [InlineData("/nt/messages", "Administration")]
     [InlineData("/cn/connection-profiles", "Connector")]
+    [InlineData("/cn/device-model-profiles", "Connector")]
     public async Task Drawer_GroupsEntriesByModule_AndOpensTheCurrentPagesGroup(string path, string openGroup)
     {
         HttpClient client = factory.CreateClient();

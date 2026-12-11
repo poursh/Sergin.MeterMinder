@@ -1,6 +1,7 @@
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels;
 using Sergin.SharedKernel.Application.Commands;
+using Sergin.SharedKernel.Application.Times;
 
 namespace Sergin.MeterMinder.DeviceManagement.Application.Manufacturers.DeviceModels.Commands.Rename;
 
@@ -8,7 +9,8 @@ namespace Sergin.MeterMinder.DeviceManagement.Application.Manufacturers.DeviceMo
 // the model and the name-uniqueness invariant.
 internal sealed class RenameDeviceModelCommandHandler(
     IDeviceManagementUnitOfWork unitOfWork,
-    IManufacturerRepository repository) : ICommandHandler<RenameDeviceModelCommand, RenameDeviceModelCommandResponse>
+    IManufacturerRepository repository,
+    IDateTimeProvider clock) : ICommandHandler<RenameDeviceModelCommand, RenameDeviceModelCommandResponse>
 {
     public async Task<ErrorOr<RenameDeviceModelCommandResponse>> Handle(
         RenameDeviceModelCommand request, CancellationToken cancellationToken)
@@ -21,7 +23,7 @@ internal sealed class RenameDeviceModelCommandHandler(
             return Error.NotFound();
         }
 
-        ErrorOr<DeviceModel> renamed = manufacturer.RenameModel(request.Id, request.Name);
+        ErrorOr<DeviceModel> renamed = manufacturer.RenameModel(request.Id, request.Name, clock.UtcNow);
 
         if (renamed.IsError)
         {

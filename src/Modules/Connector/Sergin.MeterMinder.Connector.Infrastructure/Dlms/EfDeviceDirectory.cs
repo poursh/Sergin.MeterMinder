@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
 
@@ -60,18 +61,45 @@ internal sealed partial class EfDeviceDirectory(
             return null;
         }
 
-        ConnectionProfile? settings = await context.Set<ConnectionProfile>().AsNoTracking()
-            .SingleOrDefaultAsync(s => s.Id == profile.ConnectionProfileId, cancellationToken);
+        DeviceModelProfile? model = null;
+        if (profile.DeviceModelId is not null)
+        {
+            try
+            {
+                model = await context.Set<DeviceModelProfile>().AsNoTracking()
+                    .SingleOrDefaultAsync(m => m.DeviceModelId == profile.DeviceModelId, cancellationToken);
+            }
+            catch (Exception ex) when (ex is CryptographicException || ex.InnerException is CryptographicException)
+            {
+                // The model's default keys are part of this device's effective keys; the device is the one refused.
+                LogKeysUnreadable(logger, id.Value);
+                return null;
+            }
+        }
+
+        DeviceKey? encryptionKey = profile.EffectiveKey(DeviceKeyKind.Encryption, model);
+        DeviceKey? authenticationKey = profile.EffectiveKey(DeviceKeyKind.Authentication, model);
+        if (encryptionKey is null || authenticationKey is null)
+        {
+            return null;
+        }
+
+        // Own, else the model's, else the record marked default.
+        ConnectionProfileId? settingsId = profile.EffectiveConnectionProfileId(model);
+        ConnectionProfile? settings = settingsId is null
+            ? await context.Set<ConnectionProfile>().AsNoTracking().SingleOrDefaultAsync(s => s.IsDefault, cancellationToken)
+            : await context.Set<ConnectionProfile>().AsNoTracking().SingleOrDefaultAsync(s => s.Id == settingsId, cancellationToken);
         if (settings is null)
         {
+            LogConnectionProfileMissing(logger, id.Value);
             return null;
         }
 
         return new DeviceEndpoint(
             profile.Id.Value,
             profile.LogicalDeviceName!.Value,
-            profile.EncryptionKey!.Value,
-            profile.AuthenticationKey!.Value,
+            encryptionKey.Value,
+            authenticationKey.Value,
             settings.ClientSap.Value,
             settings.ClientSystemTitle.Value,
             settings.SecurityPolicy.Value,
@@ -119,6 +147,10 @@ internal sealed partial class EfDeviceDirectory(
     [LoggerMessage(EventName = "connector.keys.unreadable", Level = LogLevel.Error,
         Message = "connector.keys.unreadable: the keys of device profile {ProfileId} cannot be unprotected with this host's key ring; the device is refused.")]
     private static partial void LogKeysUnreadable(ILogger logger, Guid profileId);
+
+    [LoggerMessage(EventName = "connector.connection-profile.missing", Level = LogLevel.Warning,
+        Message = "connector.connection-profile.missing: device profile {ProfileId} names no connection profile, nor does its model, and none is the default; the device is refused.")]
+    private static partial void LogConnectionProfileMissing(ILogger logger, Guid profileId);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Device profile {ProfileId} was retired before its read was recorded; the read is not published.")]
     private static partial void LogRetiredBeforeRecord(ILogger logger, Guid profileId);

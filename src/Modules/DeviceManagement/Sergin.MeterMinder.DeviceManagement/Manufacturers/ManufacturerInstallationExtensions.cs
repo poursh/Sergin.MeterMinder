@@ -6,6 +6,7 @@ using Sergin.MeterMinder.DeviceManagement.Application.Manufacturers.Commands.Get
 using Sergin.MeterMinder.DeviceManagement.Application.Manufacturers.Commands.GetOne;
 using Sergin.MeterMinder.DeviceManagement.Application.Manufacturers.Commands.GetOverview;
 using Sergin.MeterMinder.DeviceManagement.Application.Manufacturers.DeviceModels;
+using Sergin.MeterMinder.DeviceManagement.Application.Manufacturers.DeviceModels.Commands.GetAll;
 using Sergin.MeterMinder.DeviceManagement.Application.Manufacturers.DeviceModels.Commands.GetList;
 using Sergin.MeterMinder.DeviceManagement.Application.Manufacturers.DeviceModels.Commands.GetOne;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
@@ -13,6 +14,7 @@ using Sergin.MeterMinder.DeviceManagement.Infrastructure.Manufacturers.DeviceMod
 using Sergin.MeterMinder.DeviceManagement.Infrastructure.Manufacturers.Repositories;
 using Sergin.MeterMinder.DeviceManagement.Infrastructure.Manufacturers.Repositories.Queries;
 using Sergin.MeterMinder.DeviceManagement.Presentation.WebApi.Manufacturers.DeviceModels.Endpoints.Add;
+using Sergin.MeterMinder.DeviceManagement.Presentation.WebApi.Manufacturers.DeviceModels.Endpoints.GetAll;
 using Sergin.MeterMinder.DeviceManagement.Presentation.WebApi.Manufacturers.DeviceModels.Endpoints.GetList;
 using Sergin.MeterMinder.DeviceManagement.Presentation.WebApi.Manufacturers.DeviceModels.Endpoints.GetOne;
 using Sergin.MeterMinder.DeviceManagement.Presentation.WebApi.Manufacturers.DeviceModels.Endpoints.Remove;
@@ -42,6 +44,7 @@ internal static class ManufacturerInstallationExtensions
         services.AddTransient<IDeviceModelAllQueryRepository, DeviceModelQueryRepository>();
         services.AddTransient<IGetDeviceModelQueryRepository, DeviceModelQueryRepository>();
         services.AddTransient<IGetDeviceModelListQueryRepository, DeviceModelQueryRepository>();
+        services.AddTransient<IGetAllDeviceModelsQueryRepository, DeviceModelQueryRepository>();
 
         return services;
     }
@@ -58,6 +61,7 @@ internal static class ManufacturerInstallationExtensions
         new AddDeviceModelEndpoint().MapEndpoint(routeBuilder);
         new GetDeviceModelEndpoint().MapEndpoint(routeBuilder);
         new GetDeviceModelListEndpoint().MapEndpoint(routeBuilder);
+        new GetAllDeviceModelsEndpoint().MapEndpoint(routeBuilder);
         new RenameDeviceModelEndpoint().MapEndpoint(routeBuilder);
         new RemoveDeviceModelEndpoint().MapEndpoint(routeBuilder);
 

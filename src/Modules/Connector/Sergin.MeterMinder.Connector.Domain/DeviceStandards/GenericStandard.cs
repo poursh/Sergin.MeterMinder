@@ -1,0 +1,36 @@
+using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.SharedKernel.Domain.Localizations;
+
+namespace Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+
+/// <summary>Any name of 1 to 16 printable ASCII characters, and a system title entered by hand.</summary>
+internal sealed class GenericStandard : IDeviceStandard
+{
+    public DeviceStandardCode Code => DeviceStandardCode.Generic;
+
+    public bool DerivesSystemTitle => false;
+
+    public ErrorOr<LogicalDeviceName> ValidateName(string value)
+    {
+        if (value is { Length: >= LogicalDeviceName.MinLength and <= LogicalDeviceName.MaxLength }
+            && !value.AsSpan().ContainsAnyExceptInRange(' ', '~'))
+        {
+            return new LogicalDeviceName(value);
+        }
+
+        return Error.Validation(
+            "LogicalDeviceName",
+            "The name is not valid for this device standard.",
+            ErrorText.Of(DeviceStandardErrorKeys.NameInvalid));
+    }
+
+    public ErrorOr<SystemTitle> SystemTitleFor(LogicalDeviceName name, SystemTitle? entered)
+        => entered is not null
+            ? entered
+            : Error.Validation(
+                "SystemTitle",
+                "A system title is required for this device standard.",
+                ErrorText.Of(DeviceStandardErrorKeys.SystemTitleRequired));
+
+    public LogicalDeviceName? NameFromDeviceId(string deviceIdText) => null;
+}

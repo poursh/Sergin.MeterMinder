@@ -14,51 +14,99 @@ using Sergin.SharedKernel.Infrastructure.Data.EFCore.Queries;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.DeviceProfiles.Repositories.Queries;
 
-// The key columns are never selected: each read says only whether a key is set (encryption_key IS NOT NULL). Every read
-// filters deleted_at_utc IS NULL (raw SQL is not reached by EF's soft-delete filter); the settings join reads the record's
-// name whether or not it is deleted, since a profile may still point at one.
+// The key columns are never selected: each read says only where a key comes from (own, the model's default, or nowhere).
+// Every read filters deleted_at_utc IS NULL (raw SQL is not reached by EF's soft-delete filter); the connection profile is a
+// LEFT JOIN that reads the record's name whether or not it is deleted, since a profile may still point at one. The list and
+// the detail both read the effective connection profile (own, else the live model profile's, else the default record) and
+// where each value comes from. Status and pending reason are the stored columns DeviceProfileReadiness wrote: no rule here. The device, model and manufacturer come from
+// the copy of DeviceManagement's names by LEFT JOINs: a profile whose device or model the copy lacks is still read, with
+// DM's id as the device text and no model; a removed model keeps its row, so its name still shows.
 internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connectionFactory) : IDeviceProfileAllQueryRepository
 {
-    /// <summary>The status rule of <see cref="DeviceProfile.Status"/>, in SQL: Ready once it has a name and all three keys.</summary>
-    private const string StatusSql =
+    /// <summary>The stored <see cref="DeviceProfile.Status"/>, which <c>DeviceProfileReadiness</c> sets in C#.</summary>
+    private const string StatusSql = "p.status";
+
+    // The effective connection profile: the device's own, else its live model profile's, else the live default record. The
+    // list and the detail read it the same way.
+    private const string EffectiveJoins =
         """
-        CASE WHEN p.logical_device_name IS NOT NULL AND p.encryption_key IS NOT NULL AND p.authentication_key IS NOT NULL
-                  AND p.master_key IS NOT NULL
-             THEN 'Ready' ELSE 'Pending' END
+        LEFT JOIN cn.device_model_profile mp ON mp.device_model_id = p.device_model_id AND mp.deleted_at_utc IS NULL
+        LEFT JOIN cn.connection_profile dp ON dp.is_default AND dp.deleted_at_utc IS NULL
+        LEFT JOIN cn.connection_profile s ON s.id = coalesce(p.connection_profile_id, mp.connection_profile_id, dp.id)
+        """;
+
+    private const string ConnectionProfileSourceSql =
+        """
+        CASE WHEN p.connection_profile_id IS NOT NULL THEN 'Own'
+             WHEN mp.connection_profile_id IS NOT NULL THEN 'FromModel'
+             WHEN dp.id IS NOT NULL THEN 'Default'
+             ELSE 'NotSet' END
+        """;
+
+    private const string DeviceIdTextSql = "coalesce(d.device_id_text, p.device_id::text)";
+
+    private const string EncryptionKeySourceSql =
+        "CASE WHEN p.encryption_key IS NOT NULL THEN 'Own' WHEN mp.encryption_key IS NOT NULL THEN 'FromModel' ELSE 'NotSet' END";
+
+    private const string AuthenticationKeySourceSql =
+        "CASE WHEN p.authentication_key IS NOT NULL THEN 'Own' WHEN mp.authentication_key IS NOT NULL THEN 'FromModel' ELSE 'NotSet' END";
+
+    private const string MasterKeySourceSql =
+        "CASE WHEN p.master_key IS NOT NULL THEN 'Own' WHEN mp.master_key IS NOT NULL THEN 'FromModel' ELSE 'NotSet' END";
+
+    private const string CopyJoins =
+        """
+        LEFT JOIN cn.device d ON d.device_id = p.device_id
+        LEFT JOIN cn.device_model m ON m.device_model_id = d.device_model_id
+        LEFT JOIN cn.manufacturer f ON f.manufacturer_id = m.manufacturer_id
         """;
 
     private const string Columns =
         $"""
-        p.id, p.logical_device_name AS logicalDeviceName, upper(encode(p.system_title, 'hex')) AS systemTitleHex,
-        s.name AS connectionProfileName, {StatusSql} AS status,
-        p.encryption_key IS NOT NULL AS encryptionKeySet, p.authentication_key IS NOT NULL AS authenticationKeySet,
-        p.master_key IS NOT NULL AS masterKeySet
+        p.id, {DeviceIdTextSql} AS deviceIdText, m.name AS modelName, f.name AS manufacturerName,
+        p.logical_device_name AS logicalDeviceName, upper(encode(p.system_title, 'hex')) AS systemTitleHex,
+        s.name AS connectionProfileName, {ConnectionProfileSourceSql} AS connectionProfileSource,
+        {StatusSql} AS status, p.pending_reason AS pendingReason,
+        {EncryptionKeySourceSql} AS encryptionKeySource, {AuthenticationKeySourceSql} AS authenticationKeySource,
+        {MasterKeySourceSql} AS masterKeySource
         """;
 
     private static readonly ListQueryColumns ListColumns = new(
         DeviceProfileListFields.Set,
         new Dictionary<string, string>
         {
+            [DeviceProfileListFields.DeviceIdText] = DeviceIdTextSql,
+            [DeviceProfileListFields.ModelName] = "m.name",
             [DeviceProfileListFields.LogicalDeviceName] = "p.logical_device_name",
             [DeviceProfileListFields.Status] = StatusSql,
         },
-        searchColumns: ["p.logical_device_name", "upper(encode(p.system_title, 'hex'))"],
+        searchColumns: [DeviceIdTextSql, "p.logical_device_name", "m.name", "upper(encode(p.system_title, 'hex'))"],
         tieBreaker: "p.id");
 
     public async Task<Versioned<DeviceProfileQueryResponse>?> GetDeviceProfileById(DeviceProfileId id, CancellationToken cancellationToken = default)
     {
         using DbConnection connection = await connectionFactory.CreateConnectionAsync();
 
+        // The detail shows where each value comes from: the device's own, its live model profile's, or (for the connection
+        // profile only) the record marked default. Display only: readiness is DeviceProfileReadiness's, stored in status.
         const string query =
             $"""
-            SELECT p.id, p.device_id AS deviceId, p.logical_device_name AS logicalDeviceName,
-                   upper(encode(p.system_title, 'hex')) AS systemTitleHex, p.connection_profile_id AS connectionProfileId,
-                   s.name AS connectionProfileName, {StatusSql} AS status,
+            SELECT p.id, p.device_id AS deviceId, {DeviceIdTextSql} AS deviceIdText, m.name AS modelName,
+                   f.name AS manufacturerName, coalesce(mp.standard, 'generic') AS standard,
+                   p.logical_device_name AS logicalDeviceName, upper(encode(p.system_title, 'hex')) AS systemTitleHex,
+                   p.connection_profile_id AS connectionProfileId, s.id AS effectiveConnectionProfileId,
+                   s.name AS connectionProfileName, {ConnectionProfileSourceSql} AS connectionProfileSource,
+                   {StatusSql} AS status, p.pending_reason AS pendingReason,
                    p.encryption_key IS NOT NULL AS encryptionKeySet, p.authentication_key IS NOT NULL AS authenticationKeySet,
-                   p.master_key IS NOT NULL AS masterKeySet, p.highest_push_counter AS highestPushCounter,
+                   p.master_key IS NOT NULL AS masterKeySet,
+                   {EncryptionKeySourceSql} AS encryptionKeySource,
+                   {AuthenticationKeySourceSql} AS authenticationKeySource,
+                   {MasterKeySourceSql} AS masterKeySource,
+                   p.highest_push_counter AS highestPushCounter,
                    p.last_read_at_utc AS lastReadAtUtc, p.row_version AS rowVersion
             FROM cn.device_profile p
-            JOIN cn.connection_profile s ON s.id = p.connection_profile_id
+            {EffectiveJoins}
+            {CopyJoins}
             WHERE p.id = @Id AND p.deleted_at_utc IS NULL;
             """;
 
@@ -83,12 +131,13 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
             $"""
             SELECT count(*)
             FROM cn.device_profile p
-            JOIN cn.connection_profile s ON s.id = p.connection_profile_id
+            {CopyJoins}
             WHERE p.deleted_at_utc IS NULL{criteria.Where};
 
             SELECT {Columns}
             FROM cn.device_profile p
-            JOIN cn.connection_profile s ON s.id = p.connection_profile_id
+            {EffectiveJoins}
+            {CopyJoins}
             WHERE p.deleted_at_utc IS NULL{criteria.Where}
             {criteria.OrderBy}
             LIMIT @PageSize OFFSET @Offset;

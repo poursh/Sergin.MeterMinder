@@ -1,4 +1,13 @@
-@* The device profile detail's keys section: what the keys are, and Set keys for a holder of its permission. *@
+@* The device profile detail's keys section: where each key comes from (own, the model's default, or nowhere), Set keys, and
+   Clear for each key the device holds itself, for a holder of the keys permission. *@
 <SerginEntityListView TitleText="DeviceProfileUiTexts.Keys" Actions="Actions">
-    <MudText Typo="Typo.body2">@Localizer.Text(DeviceProfileUiTexts.KeysHint)</MudText>
+    <MudText Typo="Typo.body2" Class="mb-3">@Localizer.Text(DeviceProfileUiTexts.KeysHint)</MudText>
+    @if (Record is { } record)
+    {
+        <MudGrid Spacing="3">
+            <SerginDetailField LabelText="DeviceProfileTexts.EncryptionKeySet.Label" Value="@SourceText(record.EncryptionKeySource)" />
+            <SerginDetailField LabelText="DeviceProfileTexts.AuthenticationKeySet.Label" Value="@SourceText(record.AuthenticationKeySource)" />
+            <SerginDetailField LabelText="DeviceProfileTexts.MasterKeySet.Label" Value="@SourceText(record.MasterKeySource)" />
+        </MudGrid>
+    }
 </SerginEntityListView>

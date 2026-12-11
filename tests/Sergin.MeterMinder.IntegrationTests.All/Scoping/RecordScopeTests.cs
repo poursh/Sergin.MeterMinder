@@ -150,7 +150,7 @@ public sealed class RecordScopeTests(SerginWebApiFactory<Program> factory)
         public async Task<ErrorOr<Success>> Handle(RenameAnyManufacturerCommand request, CancellationToken cancellationToken)
         {
             Manufacturer manufacturer = (await manufacturers.GetAsync(new ManufacturerId(request.Id), cancellationToken))!;
-            manufacturer.Update(new ManufacturerName(request.Name), manufacturer.Address);
+            manufacturer.Update(new ManufacturerName(request.Name), manufacturer.Address, DateTime.UtcNow);
             await unitOfWork.SaveChangesAsync(cancellationToken);
 
             return Result.Success;

@@ -1,8 +1,10 @@
+using Sergin.SharedKernel.Application.Concurrency;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Application.Configurations;
+using Sergin.MeterMinder.Connector.Infrastructure.Data.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.Data.DeviceProfiles;
 using Sergin.SharedKernel.Application.Aggregates;
 using Sergin.SharedKernel.Infrastructure.Data.EFCore;
@@ -32,16 +34,28 @@ internal sealed class ConnectorDbContext(DbContextOptions<ConnectorDbContext> op
     /// <summary>The model's key converter holds it, so it is part of the model's cache key (<see cref="ConnectorModelCacheKeyFactory"/>).</summary>
     internal DeviceKeyProtector KeyProtector => keyProtector;
 
-    public async Task<bool> TrySaveDeviceProfilesAsync(CancellationToken cancellationToken = default)
+    // By equality, not prefix: pk_device is a prefix of pk_device_model and pk_device_profile.
+    private static readonly HashSet<string> copyPrimaryKeys = new(StringComparer.Ordinal) { "pk_device", "pk_device_model", "pk_manufacturer" };
+
+    public async Task<bool> TrySaveSyncAsync(CancellationToken cancellationToken = default)
     {
         try
         {
             await SaveChangesAsync(cancellationToken);
             return true;
         }
+        catch (ConcurrencyConflictException)
+        {
+            // A copied row changed or went (its source time is the concurrency token) since the caller loaded it; SerginDbContext
+            // rewraps EF's DbUpdateConcurrencyException as this.
+            ChangeTracker.Clear();
+            return false;
+        }
         catch (DbUpdateException exception) when (
             exception.InnerException is Npgsql.PostgresException { SqlState: "23505", ConstraintName: { } constraint }
-            && constraint.StartsWith(DeviceProfileEntityTypeConfiguration.IndexPrefix, StringComparison.Ordinal))
+            && (constraint.StartsWith(DeviceProfileEntityTypeConfiguration.IndexPrefix, StringComparison.Ordinal)
+                || constraint.StartsWith(DeviceModelProfileEntityTypeConfiguration.IndexPrefix, StringComparison.Ordinal)
+                || copyPrimaryKeys.Contains(constraint)))
         {
             ChangeTracker.Clear();
             return false;
@@ -66,6 +80,7 @@ internal sealed class ConnectorDbContext(DbContextOptions<ConnectorDbContext> op
 
         modelBuilder.ApplyConfigurationsFromAssembly(GetType().Assembly);
         modelBuilder.ApplyConfiguration(new DeviceProfileEntityTypeConfiguration(keyProtector));
+        modelBuilder.ApplyConfiguration(new DeviceModelProfileEntityTypeConfiguration(keyProtector));
         modelBuilder.ApplyOutbox();
 
         modelBuilder.Entity<DataProtectionKey>().ToTable("data_protection_keys");

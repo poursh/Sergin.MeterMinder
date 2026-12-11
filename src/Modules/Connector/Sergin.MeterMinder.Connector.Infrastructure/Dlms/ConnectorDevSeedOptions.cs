@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.Extensions.Options;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
@@ -33,6 +34,19 @@ public sealed class ConnectorDevSeedOptions
     public string AuthenticationKeyHex { get; set; } = string.Empty;
 
     public string MasterKeyHex { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The names of the copied DeviceManagement models (<c>cn.device_model</c>) the seed opens FID2 model profiles for, with
+    /// the three keys above as their defaults. Null, as unconfigured, is <see cref="DefaultModelNames"/>, the simulator's
+    /// Iran Transfo models in <c>dev-seed.sql</c>; an empty list opens none. Null rather than the list itself because the
+    /// configuration binder appends a configured list to a default one instead of replacing it.
+    /// </summary>
+    public IReadOnlyCollection<string>? ModelNames { get; set; }
+
+    /// <summary><see cref="ModelNames"/> when unconfigured.</summary>
+    public static IReadOnlyCollection<string> DefaultModelNames { get; } = ["ITF-1P-100", "ITF-3P-200"];
+
+    internal IReadOnlyCollection<string> ModelNamesOrDefault => ModelNames ?? DefaultModelNames;
 
     internal string NameOf(int index)
         => string.Create(CultureInfo.InvariantCulture, $"{NamePrefix}{FirstSerial + (uint)index:D8}");
@@ -70,7 +84,7 @@ internal sealed class ConnectorDevSeedOptionsValidator : IValidateOptions<Connec
         {
             failures.Add($"{section}:FirstSerial + Count - 1 must be at most {MaxSerial}.");
         }
-        else if (options.NamePrefix is not { Length: 8 } || !LogicalDeviceName.IsValid(options.NameOf(0)))
+        else if (options.NamePrefix is not { Length: 8 } || !Fid2Standard.IsFid2Name(options.NameOf(0)))
         {
             failures.Add($"{section}:NamePrefix must be eight characters that start an FID2 logical device name, e.g. SRG00107.");
         }

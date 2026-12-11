@@ -9,10 +9,10 @@ the listener with `AddConnectorListener()`. For each meter that connects it:
    clear; no such profile (unknown, Pending, retired, or keys this host's key ring cannot read) refuses the connection
    (`connector.identification.unknown-title`, `connector.keys.unreadable`). An installation push sent before it is
    logged and skipped;
-2. verifies the push's AES-GCM tag with that profile's keys, checks the title against the name, and accepts the push
+2. verifies the push's AES-GCM tag with the profile's effective keys (its own, else its device model profile's), checks the title against the name, and accepts the push
    counter only if the profile's `HighestPushCounter` is none yet or below it, saving the new value before going on
    (one conditional `UPDATE`, so a replay is refused even across restarts and between connections);
-3. logs in as the management client with the profile's connection profile (client SAP, client system title, security
+3. logs in as the management client with the profile's effective connection profile (its own, else its device model profile's, else the default one; client SAP, client system title, security
    policy, response timeout, max PDU size), reads the clock (`0-0:1.0.0.255`), device ID 1 (`0-0:96.1.0.255`) and
    active energy import (`1-0:1.8.0.255`), and records the read on the profile, which writes `cn.device.read.v1` to the
    outbox in the same save;
@@ -45,15 +45,26 @@ policy applies.
 | `ReceiveTimeoutSeconds` | 30 | How long to wait for a meter's reply. An idle connection is never closed for inactivity. |
 
 A bad value stops start and names the key. Keys and the client system title are no longer configuration: they are a
-device profile's and its connection profile's.
+device profile's (or its model profile's) and its connection profile's.
 
 ### Development seed (`Sergin:Connector:DevSeed`)
 
 In Development only, and only with `Count` above 0, the host makes sure before the listener opens that a live default
 connection profile exists (it creates **FID2 development**: client SAP 1, policy 3, title `ClientSystemTitle`,
-when no record is the default) and that each name `NamePrefix` + serial `FirstSerial` .. `FirstSerial + Count - 1`
-(eight digits) has a Ready profile with the three keys below. It is idempotent by name: a name a live profile already
-uses is left alone, keys included. Each seeded profile names the device id derived from its name (the first 16 bytes of SHA-256 over the name). `docker-compose/.files/seed/dev-seed.sql` gives the simulator's 100 DeviceManagement devices the same id, spread over the 4 regions and 12 areas, so after both seeds have run every simulated meter is a device in a scope, whichever ran first.
+when no record is the default); that each copied DeviceManagement model (`cn.device_model`) named in `ModelNames`
+(default `ITF-1P-100`, `ITF-3P-200`, the simulator's Iran Transfo models) has a live model profile, FID2, holding the
+three keys below as its defaults when it holds none; and that each name `NamePrefix` + serial `FirstSerial` ..
+`FirstSerial + Count - 1` (eight digits) has a profile. Each seeded profile names the device id derived from its name
+(the first 16 bytes of SHA-256 over the name). A device the copy knows (`cn.device`) is opened on its model and holds no
+key or connection profile of its own: it inherits the keys, takes the default connection profile, and its title is
+derived from its name, so it is Ready. A profile seeded earlier with its own keys is attached to its model and its keys
+are cleared (the same keys, so its push counter stays). A device the copy does not know is opened with no model, holding
+the keys and the connection profile itself, with its FID2 title entered. It is idempotent.
+
+`docker-compose/.files/seed/dev-seed.sql` gives the simulator's 100 DeviceManagement devices the same id, spread over
+the 4 regions and 12 areas, and, once the `cn` migrations have run, writes the copy rows of the Iran Transfo
+manufacturer, its models and those devices. SQL cannot write protected keys, so the model profiles are this seed's: run
+`dev-seed.sql`, then (re)start the Connector (or run Sync from Device Management in the UI).
 
 `appsettings.Development.json` matches the simulator's defaults and the FID2 interoperability test keys (Package 1
 §17.2):
@@ -65,6 +76,7 @@ uses is left alone, keys included. Each seeded profile names the device id deriv
 | `FirstSerial` | 10000001 |
 | `ClientSystemTitle` | `SRGHES01` |
 | `EncryptionKeyHex`, `AuthenticationKeyHex`, `MasterKeyHex` | the test keys |
+| `ModelNames` | unset: `ITF-1P-100`, `ITF-3P-200` (an empty list opens no model profile) |
 
 A malformed value stops start and names the key. Never point a seeded host at a real environment.
 
@@ -78,7 +90,7 @@ docker compose -f docker-compose/docker-compose.yml up -d sergin.database
 export Sergin__ConnectionStrings__Database="Host=localhost;Port=5432;Database=Sergin_DB;Username=postgres;Password=<pwd>"
 dotnet run --project src/Hosts/Sergin.MeterMinder.Hosts.All
 
-# Terminal 1: the Connector (seeds 100 Ready profiles)
+# Terminal 1: the Connector (seeds FID2 model profiles and 100 Ready profiles)
 dotnet run --project src/Hosts/Sergin.MeterMinder.Hosts.Connector
 
 # Terminal 2: 100 simulated meters (tools/Sergin.MeterMinder.DeviceSimulator, section "Simulator")

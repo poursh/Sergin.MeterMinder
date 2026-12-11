@@ -1,5 +1,6 @@
 using System.Data.Common;
 using Sergin.MeterMinder.DeviceManagement.Application.Manufacturers.DeviceModels;
+using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.DeviceModels.Commands.GetAll;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.DeviceModels.Commands.GetList;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.DeviceModels.Commands.GetOne;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
@@ -23,6 +24,16 @@ internal sealed class DeviceModelQueryRepository(
         DeviceModelListFields.Set,
         new Dictionary<string, string> { [DeviceModelListFields.Name] = "dm_.name" },
         searchColumns: ["dm_.name"],
+        tieBreaker: "dm_.id");
+
+    private static readonly ListQueryColumns AllColumns = new(
+        AllDeviceModelListFields.Set,
+        new Dictionary<string, string>
+        {
+            [AllDeviceModelListFields.Name] = "dm_.name",
+            [AllDeviceModelListFields.ManufacturerName] = "m.name",
+        },
+        searchColumns: ["dm_.name", "m.name"],
         tieBreaker: "dm_.id");
 
     // Every read filters deleted_at_utc IS NULL (SoftDeleteColumns.NotDeletedSql) on the table it reads: raw
@@ -82,5 +93,40 @@ internal sealed class DeviceModelQueryRepository(
         IReadOnlyCollection<GetDeviceModelListItem> list = [.. await res.ReadAsync<GetDeviceModelListItem>()];
 
         return new ListQueryResponse<GetDeviceModelListItem>(list, count);
+    }
+
+    // Every live model of every live manufacturer: a model is soft-deleted with its manufacturer, but both filters are
+    // kept so a model left live by a race under a deleted manufacturer is not copied as live.
+    public async Task<ListQueryResponse<GetAllDeviceModelsListItem>> GetAllAsync(ListQuery query, CancellationToken cancellationToken = default)
+    {
+        using DbConnection connection = await connectionFactory.CreateConnectionAsync();
+
+        DynamicParameters parameters = new(new { PageSize = query.Paggination.Size.Value, Offset = query.Paggination.Skip });
+        ListQuerySqlParts criteria = ListQuerySql.Apply(query, AllColumns, parameters);
+
+        string queries =
+            $"""
+            SELECT count(*)
+            FROM dm.device_model dm_
+            JOIN dm.manufacturer m ON m.id = dm_.manufacturer_id
+            WHERE dm_.deleted_at_utc IS NULL AND m.deleted_at_utc IS NULL{criteria.Where};
+
+            SELECT dm_.id, dm_.name, m.id AS manufacturerId, m.name AS manufacturerName
+            FROM dm.device_model dm_
+            JOIN dm.manufacturer m ON m.id = dm_.manufacturer_id
+            WHERE dm_.deleted_at_utc IS NULL AND m.deleted_at_utc IS NULL{criteria.Where}
+            {criteria.OrderBy}
+            LIMIT @PageSize OFFSET @Offset;
+            """;
+
+        // The criteria text holds only AllColumns' expressions; every value is a parameter.
+#pragma warning disable S2077
+        GridReader res = await connection.QueryMultipleAsync(queries, parameters);
+#pragma warning restore S2077
+
+        int count = await res.ReadSingleAsync<int>();
+        IReadOnlyCollection<GetAllDeviceModelsListItem> list = [.. await res.ReadAsync<GetAllDeviceModelsListItem>()];
+
+        return new ListQueryResponse<GetAllDeviceModelsListItem>(list, count);
     }
 }

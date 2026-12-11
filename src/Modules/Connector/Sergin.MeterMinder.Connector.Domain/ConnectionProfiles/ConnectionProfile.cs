@@ -9,8 +9,6 @@ namespace Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 /// </summary>
 public class ConnectionProfile : AggregateRoot<ConnectionProfileId>
 {
-    private readonly List<DeviceModelReference> deviceModelIds = [];
-
     private ConnectionProfile() { }
 
     public ConnectionProfileName Name { get; private set; }
@@ -26,12 +24,6 @@ public class ConnectionProfile : AggregateRoot<ConnectionProfileId>
     public MaxPduSize MaxPduSize { get; private set; }
 
     public bool IsDefault { get; private set; }
-
-    /// <summary>
-    /// The DeviceManagement device models this record is the default for: a device of one of them opens its profile here
-    /// rather than on the default record. A model is mapped to at most one live record (<c>ix_connection_profile_model_device_model_id</c>).
-    /// </summary>
-    public IReadOnlyCollection<DeviceModelReference> DeviceModelIds => deviceModelIds;
 
     public static ConnectionProfile Create(
         ConnectionProfileName name,
@@ -100,25 +92,6 @@ public class ConnectionProfile : AggregateRoot<ConnectionProfileId>
     }
 
     public void ClearDefault() => IsDefault = false;
-
-    /// <summary>Makes this record the default for the model; a model it already holds is left as it is.</summary>
-    public void AddModelDefault(DeviceModelReference deviceModelId)
-    {
-        ArgumentNullException.ThrowIfNull(deviceModelId);
-
-        if (!deviceModelIds.Contains(deviceModelId))
-        {
-            deviceModelIds.Add(deviceModelId);
-        }
-    }
-
-    public void RemoveModelDefault(DeviceModelReference deviceModelId) => deviceModelIds.Remove(deviceModelId);
-
-    /// <summary>
-    /// Lets every model go. A delete calls it first: a soft delete keeps the owned rows, and the model's unique index would
-    /// otherwise hold the model for a record no one sees.
-    /// </summary>
-    public void ClearModelDefaults() => deviceModelIds.Clear();
 }
 
 /// <summary>A record became the default; the previous default, if any, is cleared in the same save.</summary>

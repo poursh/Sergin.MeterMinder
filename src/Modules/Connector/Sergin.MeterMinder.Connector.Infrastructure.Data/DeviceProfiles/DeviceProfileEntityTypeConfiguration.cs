@@ -5,6 +5,7 @@ using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.Data.ConnectionProfiles.Converters;
 using Sergin.MeterMinder.Connector.Infrastructure.Data.DeviceProfiles.Converters;
+using Sergin.MeterMinder.Connector.Infrastructure.Data.Devices.Converters;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.Data.DeviceProfiles;
 
@@ -14,7 +15,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.DeviceProfiles;
 /// </summary>
 internal sealed class DeviceProfileEntityTypeConfiguration(DeviceKeyProtector keyProtector) : IEntityTypeConfiguration<DeviceProfile>
 {
-    /// <summary>The name every unique index on <c>cn.device_profile</c> starts with, which <c>TrySaveDeviceProfilesAsync</c> matches.</summary>
+    /// <summary>The name every unique index on <c>cn.device_profile</c> starts with, which <c>TrySaveSyncAsync</c> matches.</summary>
     internal const string IndexPrefix = "ix_device_profile_";
 
     public void Configure(EntityTypeBuilder<DeviceProfile> builder)
@@ -34,21 +35,22 @@ internal sealed class DeviceProfileEntityTypeConfiguration(DeviceKeyProtector ke
         // Backs IUniqueKeyRepository<LogicalDeviceName>; soft deletion makes it partial over live rows.
         builder.Property(p => p.LogicalDeviceName)
             .HasConversion<LogicalDeviceNameConverter>()
-            .HasMaxLength(LogicalDeviceName.Length);
+            .HasMaxLength(LogicalDeviceName.MaxLength);
         builder.HasIndex(p => p.LogicalDeviceName).IsUnique().HasDatabaseName(IndexPrefix + "logical_device_name");
 
         // The lookup key of a ciphered push, which carries the title in clear before its tag is checked.
         builder.Property(p => p.SystemTitle).HasConversion<SystemTitleConverter>().HasColumnType("bytea");
         builder.HasIndex(p => p.SystemTitle).IsUnique().HasDatabaseName(IndexPrefix + "system_title");
 
-        builder.Property(p => p.ConnectionProfileId).HasConversion<ConnectionProfileIdConverter>().IsRequired();
+        // Null takes the model profile's connection profile, then the default record.
+        builder.Property(p => p.ConnectionProfileId).HasConversion<ConnectionProfileIdConverter>();
 
         // Restrict, not the default cascade: a reference across an aggregate boundary must never delete the referrer. A soft
         // delete fires no foreign key, so DeleteConnectionProfileCommandValidator is what refuses a record in use.
         builder.HasOne<ConnectionProfile>()
             .WithMany()
             .HasForeignKey(p => p.ConnectionProfileId)
-            .IsRequired()
+            .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
 
         // Protected bytes, never the keys: see DeviceKeyProtector.
@@ -63,6 +65,11 @@ internal sealed class DeviceProfileEntityTypeConfiguration(DeviceKeyProtector ke
 
         builder.Property(p => p.LastReadAtUtc);
 
-        builder.Ignore(p => p.Status);
+        // The device's model, read from its copy; a reference into DeviceManagement's id space, so no foreign key.
+        builder.Property(p => p.DeviceModelId).HasConversion<DeviceModelReferenceConverter>();
+        builder.HasIndex(p => p.DeviceModelId).HasDatabaseName(IndexPrefix + "device_model_id");
+
+        builder.Property(p => p.Status).HasConversion<string>().IsRequired();
+        builder.Property(p => p.PendingReason).HasConversion<string>();
     }
 }

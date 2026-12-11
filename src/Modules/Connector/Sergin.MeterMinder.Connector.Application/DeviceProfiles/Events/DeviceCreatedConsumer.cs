@@ -1,27 +1,24 @@
-using Microsoft.Extensions.Logging;
+using Sergin.MeterMinder.Connector.Application.Devices;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Events;
 using Sergin.SharedKernel.Application.Events.Integration;
 
 namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Events;
 
 /// <summary>
-/// Opens a Pending device profile for a device DeviceManagement created, on the connection profile that is the default for
-/// the device's model, or else on the default record, with the name
-/// pre-filled when the device's id is an FID2 logical device name no live profile holds. Once per delivery (the inbox); a
-/// device that already has a live profile gets no second one, and a device already deleted (its delete overtook this event,
-/// leaving a <see cref="RetiredDevice"/> tombstone) gets none.
-/// <para>
-/// With neither a record for the model nor a default record there is nothing to open the profile on: the handler logs a
-/// warning and throws, so the inbox row is not saved and the relay delivers the message again later, when a default may
-/// exist. Open missing profiles re-drives such a device too.
-/// </para>
+/// Copies a device DeviceManagement created into the Connector's copy of DM's names, and opens a device profile for it on its
+/// model, with no connection profile and no keys of its own (it inherits its model's), and the name pre-filled when the
+/// model's standard reads one from the device's id (FID2 does; Generic never) and no live profile holds it. Readiness, run in
+/// the same save, settles its status. Once per delivery (the inbox); a device that already has a live profile gets no second
+/// one, and a device already deleted (its delete overtook this event, leaving a <see cref="RetiredDevice"/> tombstone) gets none.
 /// </summary>
-internal sealed partial class DeviceCreatedConsumer(
+internal sealed class DeviceCreatedConsumer(
     IInbox<IConnectorUnitOfWork> inbox,
     IConnectorUnitOfWork unitOfWork,
     IDeviceProfileRepository profiles,
-    IConnectionProfileRepository settings,
-    ILogger<DeviceCreatedConsumer> logger)
+    IDeviceModelProfileRepository modelProfiles,
+    IDeviceRepository copy)
     : InboxIntegrationEventHandler<DeviceCreatedIntegrationEvent, IConnectorUnitOfWork>(inbox, unitOfWork)
 {
     public override async Task Handle(DeviceCreatedIntegrationEvent integrationEvent, CancellationToken cancellationToken)
@@ -30,39 +27,36 @@ internal sealed partial class DeviceCreatedConsumer(
 
         var device = new DeviceReference(integrationEvent.DeviceId);
 
-        if (await profiles.IsRetiredAsync(device, cancellationToken)
-            || await profiles.GetByDeviceAsync(device, cancellationToken) is not null)
+        if (await profiles.IsRetiredAsync(device, cancellationToken))
         {
             return;
         }
 
-        ConnectionProfile? defaults = await settings.GetForModelAsync(integrationEvent.DeviceModelId, cancellationToken)
-            ?? await settings.GetDefaultAsync(cancellationToken);
+        var modelId = new DeviceModelReference(integrationEvent.DeviceModelId);
 
-        if (defaults is null)
+        new DeviceCopyWriter(copy).WriteDevice(
+            await copy.GetDeviceAsync(device, cancellationToken),
+            device,
+            integrationEvent.DeviceIdText,
+            modelId,
+            integrationEvent.OccurredOnUtc);
+
+        if (await profiles.GetByDeviceAsync(device, cancellationToken) is not null)
         {
-            LogNoDefaultSettings(integrationEvent.DeviceId);
-            throw new InvalidOperationException(
-                $"No default connection profile exists to open device {integrationEvent.DeviceId}'s device profile on; the delivery is retried.");
+            return;
         }
 
-        profiles.Insert(DeviceProfile.Open(device, defaults.Id, await NameFromAsync(integrationEvent.DeviceIdText, cancellationToken)));
+        DeviceModelProfile? model = await modelProfiles.GetByModelAsync(modelId, cancellationToken);
+
+        profiles.Insert(DeviceProfile.Open(device, modelId, await NameFromAsync(model, integrationEvent.DeviceIdText, cancellationToken)));
     }
 
     // A name another live profile holds is left out rather than refused: the profile opens Pending either way, and the
     // name can be entered once the other profile lets it go.
-    private async Task<LogicalDeviceName?> NameFromAsync(string deviceIdText, CancellationToken cancellationToken)
+    private async Task<LogicalDeviceName?> NameFromAsync(DeviceModelProfile? model, string deviceIdText, CancellationToken cancellationToken)
     {
-        if (!LogicalDeviceName.IsValid(deviceIdText))
-        {
-            return null;
-        }
+        LogicalDeviceName? name = DeviceStandards.Get(model?.Standard ?? DeviceStandardCode.Generic).NameFromDeviceId(deviceIdText);
 
-        var name = new LogicalDeviceName(deviceIdText);
-
-        return await profiles.IsTakenAsync(name, cancellationToken) ? null : name;
+        return name is not null && !await profiles.IsTakenAsync(name, cancellationToken) ? name : null;
     }
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Device {DeviceId} was created, but no default connection profile exists: its device profile is not opened yet, and the event is retried.")]
-    private partial void LogNoDefaultSettings(Guid deviceId);
 }

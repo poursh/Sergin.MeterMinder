@@ -1,0 +1,122 @@
+using System.Data.Common;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetList;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetOne;
+using Sergin.MeterMinder.Connector.Application.DeviceModelProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
+using Sergin.SharedKernel.Application;
+using Sergin.SharedKernel.Application.Aggregates;
+using Sergin.SharedKernel.Application.Commands.Queries;
+using Sergin.SharedKernel.Application.Concurrency;
+using Sergin.SharedKernel.Domain;
+using Sergin.SharedKernel.Infrastracture.Data;
+using Sergin.SharedKernel.Infrastructure.Data.EFCore.Aggregates;
+using Sergin.SharedKernel.Infrastructure.Data.EFCore.Queries;
+
+namespace Sergin.MeterMinder.Connector.Infrastructure.DeviceModelProfiles.Repositories.Queries;
+
+// The key columns are never selected: each read says only whether a default key is set (encryption_key IS NOT NULL). Every
+// read filters deleted_at_utc IS NULL on cn.device_model_profile (raw SQL is not reached by EF's soft-delete filter); the
+// model and manufacturer come from the copy of DeviceManagement's names, and the connection profile is read whether or not
+// it is deleted, all by LEFT JOINs: a model profile whose model the copy lacks, or that names no connection profile, is still
+// read, with no name. The standard is the stored code (generic, fid2), which Dapper reads into DeviceStandardCode by name.
+internal sealed class DeviceModelProfileQueryRepository(IDbConnectionFactory connectionFactory) : IDeviceModelProfileAllQueryRepository
+{
+    private const string Joins =
+        """
+        LEFT JOIN cn.device_model m ON m.device_model_id = p.device_model_id
+        LEFT JOIN cn.manufacturer f ON f.manufacturer_id = m.manufacturer_id
+        LEFT JOIN cn.connection_profile c ON c.id = p.connection_profile_id
+        """;
+
+    private const string Columns =
+        """
+        p.id, p.device_model_id AS deviceModelId, m.name AS modelName, f.name AS manufacturerName, p.standard AS standard,
+        p.connection_profile_id AS connectionProfileId, c.name AS connectionProfileName,
+        p.encryption_key IS NOT NULL AS encryptionKeySet, p.authentication_key IS NOT NULL AS authenticationKeySet,
+        p.master_key IS NOT NULL AS masterKeySet
+        """;
+
+    private static readonly ListQueryColumns ListColumns = new(
+        DeviceModelProfileListFields.Set,
+        new Dictionary<string, string>
+        {
+            [DeviceModelProfileListFields.ModelName] = "m.name",
+            [DeviceModelProfileListFields.ManufacturerName] = "f.name",
+            [DeviceModelProfileListFields.Standard] = "p.standard",
+        },
+        searchColumns: ["m.name", "f.name"],
+        tieBreaker: "p.id");
+
+    public async Task<Versioned<DeviceModelProfileQueryResponse>?> GetDeviceModelProfileById(
+        DeviceModelProfileId id, CancellationToken cancellationToken = default)
+    {
+        using DbConnection connection = await connectionFactory.CreateConnectionAsync();
+
+        const string query =
+            $"""
+            SELECT {Columns},
+                   (SELECT count(*)::int FROM cn.device_profile d
+                    WHERE d.device_model_id = p.device_model_id AND d.deleted_at_utc IS NULL) AS deviceCount,
+                   p.row_version AS rowVersion
+            FROM cn.device_model_profile p
+            {Joins}
+            WHERE p.id = @Id AND p.deleted_at_utc IS NULL;
+            """;
+
+        IEnumerable<Versioned<DeviceModelProfileQueryResponse>> rows =
+            await connection.QueryAsync<DeviceModelProfileQueryResponse, Guid, Versioned<DeviceModelProfileQueryResponse>>(
+                query,
+                (profile, rowVersion) => new Versioned<DeviceModelProfileQueryResponse>(profile, RowVersion.Create(rowVersion)),
+                new { Id = id.Value },
+                splitOn: "rowVersion");
+
+        return rows.SingleOrDefault();
+    }
+
+    public async Task<ListQueryResponse<GetDeviceModelProfileListItem>> GetListAsync(ListQuery query, CancellationToken cancellationToken = default)
+    {
+        using DbConnection connection = await connectionFactory.CreateConnectionAsync();
+
+        DynamicParameters parameters = new(new { PageSize = query.Paggination.Size.Value, Offset = query.Paggination.Skip });
+        ListQuerySqlParts criteria = ListQuerySql.Apply(query, ListColumns, parameters);
+
+        string queries =
+            $"""
+            SELECT count(*)
+            FROM cn.device_model_profile p
+            {Joins}
+            WHERE p.deleted_at_utc IS NULL{criteria.Where};
+
+            SELECT {Columns}
+            FROM cn.device_model_profile p
+            {Joins}
+            WHERE p.deleted_at_utc IS NULL{criteria.Where}
+            {criteria.OrderBy}
+            LIMIT @PageSize OFFSET @Offset;
+            """;
+
+        // The criteria text holds only ListColumns' expressions; every value is a parameter.
+#pragma warning disable S2077
+        GridReader res = await connection.QueryMultipleAsync(queries, parameters);
+#pragma warning restore S2077
+
+        int count = await res.ReadSingleAsync<int>();
+        IReadOnlyCollection<GetDeviceModelProfileListItem> list = [.. await res.ReadAsync<GetDeviceModelProfileListItem>()];
+
+        return new ListQueryResponse<GetDeviceModelProfileListItem>(list, count);
+    }
+
+    public async Task<AuditInfo?> GetDeviceModelProfileAuditAsync(DeviceModelProfileId id, CancellationToken cancellationToken = default)
+    {
+        using DbConnection connection = await connectionFactory.CreateConnectionAsync();
+
+        const string query =
+            $$"""
+            SELECT {{AuditColumns.SelectSql}}, {{ScopeColumns.UnscopedSelectSql}}
+            FROM cn.device_model_profile
+            WHERE id = @Id AND deleted_at_utc IS NULL;
+            """;
+
+        return await connection.QuerySingleOrDefaultAsync<AuditInfo>(query, new { Id = id.Value });
+    }
+}

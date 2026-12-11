@@ -2,6 +2,8 @@ using Sergin.SharedKernel.Application.Commands;
 
 namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Update;
 
+// The validator has judged the name and the title against the device's standard; readiness, re-run in the save, settles the
+// status and, under a deriving standard, the title.
 internal sealed class UpdateDeviceProfileCommandHandler(
     IConnectorUnitOfWork unitOfWork,
     IDeviceProfileRepository repository) : ICommandHandler<UpdateDeviceProfileCommand, UpdateDeviceProfileCommandResponse>
@@ -20,7 +22,20 @@ internal sealed class UpdateDeviceProfileCommandHandler(
             profile.Rename(name);
         }
 
-        profile.UseSettings(request.ConnectionProfileId);
+        if (!string.IsNullOrWhiteSpace(request.SystemTitleHex))
+        {
+            var title = new SystemTitle(Convert.FromHexString(request.SystemTitleHex.Trim()));
+
+            if (title != profile.SystemTitle)
+            {
+                profile.EnterSystemTitle(title);
+            }
+        }
+
+        if (request.ConnectionProfileId != profile.ConnectionProfileId)
+        {
+            profile.UseConnectionProfile(request.ConnectionProfileId);
+        }
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
