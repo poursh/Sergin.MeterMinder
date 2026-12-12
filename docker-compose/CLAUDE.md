@@ -1,0 +1,65 @@
+# Docker Compose and dev data
+
+```bash
+docker compose -f docker-compose/docker-compose.yml up --build
+```
+
+Runs the UI in `Keycloak` mode, Postgres 17, Keycloak, the Aspire dashboard, the Connector and the simulator.
+
+## Keycloak: three settings that must agree
+
+The browser reaches Keycloak at `http://localhost:8080`. The app container reaches it at `http://sergin.identity:8080`.
+
+1. `Authority` is the public URL. `KC_HOSTNAME` pins the token issuer to it.
+2. `MetadataAddress` is the internal URL.
+3. `KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"` on `sergin.identity`. Without it, Keycloak tells the app to fetch signing keys from `localhost:8080`, which inside the container is the app itself. The error (`IDX20803` around `IDX20807`) names the address that worked, not the one that failed.
+
+Login over plain HTTP works only on `localhost`: browsers exempt it from the `Secure` cookie rule. Another hostname needs real HTTPS on both the app and Keycloak. `curl` gets no exemption and fails with "Restart login cookie not found".
+
+## Dev seed data
+
+Development only. Never run against a real environment. Run after the app has migrated the database.
+
+```bash
+docker exec -i -e PGPASSWORD=<pwd> Sergin.Database psql -U postgres -d Sergin_DB -v ON_ERROR_STOP=1 -v device_count=1000 < docker-compose/.files/seed/dev-seed.sql
+docker exec -i -e PGPASSWORD=<pwd> Sergin.Database psql -U postgres -d Sergin_DB -v ON_ERROR_STOP=1 < docker-compose/.files/seed/dev-seed-users.sql
+```
+
+Both scripts are idempotent. Run `dev-seed.sql` first.
+
+`dev-seed.sql` adds:
+
+- A scope tree: 4 regions, 12 areas.
+- 5 manufacturers, 11 models, `device_count` devices `MTR-<n>` (default 1000).
+- The simulator's 100 meters `SRG0010710000001`..`100` on the Iran Transfo models, with the ids the Connector's dev seed uses.
+- The Connector's copy rows, if the `cn` schema exists. SQL cannot write protected keys, so start the Connector (or run Sync) after this script.
+- Languages: `fa` published (every text except `connector.*`), `de` as a draft. A text declared later needs a new `fa` row in the script.
+
+`dev-seed-users.sql` adds:
+
+- Users matching the Keycloak realm, password = username: `admin.root`, `north.manager`, `tabriz.operator`, `south.viewer`, `multi.auditor`, `expired.user`, `inactive.user`. Each sees a different part of the tree.
+- 40 local demo users `demo.user.001`..`040` and demo roles and assignments.
+- Extra grants and one "Planned maintenance on Friday" banner message for North Region.
+
+The realm's original `dev`/`dev` user still exists.
+
+## Reset the dev database
+
+Postgres data is a bind mount, so `down -v` keeps it.
+
+```bash
+docker compose -f docker-compose/docker-compose.yml down
+# then delete docker-compose/.containers/database
+```
+
+For a `dotnet run` database:
+
+```bash
+psql -U postgres -c 'DROP DATABASE "Sergin_DB";' -c 'CREATE DATABASE "Sergin_DB";'
+```
+
+Reset when start fails with Postgres `42P07` ("relation ... already exists"). That happens on a database older than the 2026-11-06 migration reset.
+
+## TickerQ licence
+
+Put the file in `docker-compose/.files/tickerq/` (gitignored) and its name in `SERGIN_TICKERQ_LICENSE_FILE` in `docker-compose/.env`. Blank keeps the stand-in engine.
