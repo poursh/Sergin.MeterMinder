@@ -69,6 +69,8 @@
   "enabledPlugins": {
     "csharp-lsp@claude-plugins-official": true,
     "compound-engineering@compound-engineering-plugin": false,
-    "dotnet-claude-kit@dotnet-claude-kit": false
+    "dotnet-claude-kit@dotnet-claude-kit": false,
+    "frontend-design@claude-plugins-official": true,
+    "playwright@claude-plugins-official": true
   }
 }
