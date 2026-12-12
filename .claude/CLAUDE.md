@@ -113,7 +113,7 @@ Dev seed data, Keycloak and database reset: see [docker-compose/CLAUDE.md](../do
 | Texts, cultures, translations | [docs/architecture/localization.md](../docs/architecture/localization.md) |
 | Blazor pages, views, forms, lists | [docs/architecture/blazor-ui.md](../docs/architecture/blazor-ui.md) |
 | Integration tests | [tests/Sergin.MeterMinder.IntegrationTests.All/CLAUDE.md](../tests/Sergin.MeterMinder.IntegrationTests.All/CLAUDE.md) |
-| SharedKernel mechanics | `src/SharedKernel/.claude/CLAUDE.md` |
+| SharedKernel mechanics | `src/SharedKernel/.claude/CLAUDE.md` (a map; each project folder has its own CLAUDE.md) |
 | Design decisions | `docs/superpowers/specs/` |
 
 ## Skills

@@ -1,7 +1,7 @@
 # Blazor UI
 
 Applies to every `.Presentation.Blazor` project and to SharedKernel's shared components.
-Generated views in depth: `src/SharedKernel/.claude/CLAUDE.md`, section "Generated aggregate views".
+Generated views in depth: `src/SharedKernel/Sergin.SharedKernel.Presentation.Blazor/CLAUDE.md`, "Generated aggregate views".
 
 ## Dispatcher
 

@@ -3,7 +3,7 @@
 A task is a command that never runs inline. It starts, runs in the background as a tracked run, and runs as the user who started it.
 A task can also run on a schedule (a cron, or once at a time) if it allows it.
 
-Full mechanics: `src/SharedKernel/.claude/CLAUDE.md`, section "Tasks". Read it before you add a task.
+Full mechanics: `src/SharedKernel/Sergin.SharedKernel.Application/CLAUDE.md`, "Tasks" (storage in `Sergin.SharedKernel.Infrastructure.Data.EFCore/CLAUDE.md`, UI in `Sergin.SharedKernel.Presentation.Blazor/CLAUDE.md`). Read it before you add a task.
 Design: `docs/superpowers/specs/2026-11-20-task-commands-design.md`.
 
 ## Writing a task

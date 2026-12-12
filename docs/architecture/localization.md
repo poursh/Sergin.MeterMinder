@@ -3,7 +3,7 @@
 Every text a person sees is declared in code with its English default. The database holds translations only (Settings module, `/st/languages`).
 Look texts up through `IStringLocalizer`.
 
-Full mechanics: `src/SharedKernel/.claude/CLAUDE.md`, section "Localization". Design: `docs/superpowers/specs/2026-11-05-localization-design.md`.
+Full mechanics: `src/SharedKernel/Sergin.SharedKernel.Application/CLAUDE.md`, "Localization". Design: `docs/superpowers/specs/2026-11-05-localization-design.md`.
 
 ## Where to declare a text
 
