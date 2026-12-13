@@ -144,24 +144,29 @@ public sealed class CosemRequestStoreTests(SerginWebApiFactory<Program> factory)
         CosemRequest first = NewRequest(profile, itemId);
         CosemRequest second = NewRequest(profile, itemId);
 
-        // Each attempt gets its own scope and connection, and they start together.
-        async Task<ErrorOr<CosemRequest>> Attempt(CosemRequest request, Task gate)
+        // Each attempt gets its own scope and connection.
+        async Task<ErrorOr<CosemRequest>> Attempt(CosemRequest request)
         {
             using IServiceScope attemptScope = factory.Services.CreateScope();
-            await gate;
 
             return await attemptScope.ServiceProvider.GetRequiredService<ICosemRequestStore>().QueueAsync(request, CancellationToken.None);
         }
 
-        var start = new TaskCompletionSource();
-        Task<ErrorOr<CosemRequest>> a = Attempt(first, start.Task);
-        Task<ErrorOr<CosemRequest>> b = Attempt(second, start.Task);
-        start.SetResult();
-        ErrorOr<CosemRequest>[] results = await Task.WhenAll(a, b);
+        // Hold the item's row lock so both attempts are inside QueueAsync together, blocked on it.
+        await using var holder = new NpgsqlConnection(Environment.GetEnvironmentVariable("Sergin__ConnectionStrings__Database"));
+        await holder.OpenAsync();
+        await using NpgsqlTransaction hold = await holder.BeginTransactionAsync();
+        await Dapper.SqlMapper.ExecuteScalarAsync<Guid>(holder, "SELECT id FROM cn.task_run_items WHERE id = @Id FOR UPDATE;", new { Id = itemId }, hold);
+
+        Task<ErrorOr<CosemRequest>> a = Attempt(first);
+        Task<ErrorOr<CosemRequest>> b = Attempt(second);
+        await Assert.ThrowsAsync<TimeoutException>(() => Task.WhenAny(a, b).WaitAsync(TimeSpan.FromMilliseconds(500)));
+
+        await hold.CommitAsync();
+        ErrorOr<CosemRequest>[] results = await Task.WhenAll(a, b).WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.All(results, r => Assert.False(r.IsError, r.IsError ? r.FirstError.Code : string.Empty));
         Assert.Equal(results[0].Value.Id, results[1].Value.Id);
-
         Assert.Equal("1", await ScalarAsync($"SELECT count(*)::text FROM cn.cosem_request WHERE task_run_item_id = '{itemId}';"));
     }
 
@@ -185,7 +190,7 @@ public sealed class CosemRequestStoreTests(SerginWebApiFactory<Program> factory)
 
         // The duplicate's own id is never sent: it was never inserted.
         await Assert.ThrowsAsync<TimeoutException>(
-            () => HearAsync("cn_cosem_request", first.Id.ToString(), () => QueueAsync(duplicate), TimeSpan.FromMilliseconds(700)));
+            () => HearAsync("cn_cosem_request", duplicate.Id.ToString(), () => QueueAsync(duplicate), TimeSpan.FromMilliseconds(700)));
     }
 
     [Fact]
