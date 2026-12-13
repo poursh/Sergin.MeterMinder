@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 
-namespace Sergin.MeterMinder.Connector.Application.Cosem;
+namespace Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 
 /// <summary>
 /// A COSEM date-time (12 bytes): year (2, big-endian), month, day, day of week (1 Monday to 7 Sunday), hour, minute,

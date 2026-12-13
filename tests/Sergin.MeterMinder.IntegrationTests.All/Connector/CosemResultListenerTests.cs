@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Npgsql;
+using Sergin.MeterMinder.Connector.Application.Contracts.CosemRequests;
 using Sergin.MeterMinder.Connector.Application.CosemRequests;
 using Sergin.MeterMinder.Connector.Domain.CosemRequests;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
@@ -53,6 +54,22 @@ public sealed class CosemResultListenerTests(SerginWebApiFactory<Program> factor
         await Complete(request);
 
         Assert.Equal(request.Id, await seen.Task.WaitAsync(Generous));
+    }
+
+    // Two pages (or one handler subscribed twice) each hold their own subscription: disposing one keeps the other.
+    [Fact]
+    public void Same_handler_subscribed_twice_unsubscribes_independently()
+    {
+        var signal = new CosemResultSignal();
+        int calls = 0;
+        Action<Guid> handler = _ => Interlocked.Increment(ref calls);
+
+        IDisposable first = signal.Subscribe(handler);
+        using IDisposable second = signal.Subscribe(handler);
+        first.Dispose();
+        signal.Raise(Guid.CreateVersion7());
+
+        Assert.Equal(1, Volatile.Read(ref calls));
     }
 
     [Fact]

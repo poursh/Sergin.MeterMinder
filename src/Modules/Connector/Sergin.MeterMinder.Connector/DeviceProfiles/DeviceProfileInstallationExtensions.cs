@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Sergin.MeterMinder.Connector.Application.Contracts.CosemRequests;
 using Sergin.MeterMinder.Connector.Application.CosemRequests;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem;

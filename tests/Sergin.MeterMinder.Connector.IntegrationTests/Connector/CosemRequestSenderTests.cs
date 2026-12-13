@@ -1,6 +1,6 @@
 using Gurux.DLMS;
 using Gurux.DLMS.Enums;
-using Sergin.MeterMinder.Connector.Application.Cosem;
+using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;

@@ -1,5 +1,5 @@
 using System.Xml.Linq;
-using Sergin.MeterMinder.Connector.Application.Cosem;
+using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 
 namespace Sergin.MeterMinder.Connector.IntegrationTests.Cosem;
 

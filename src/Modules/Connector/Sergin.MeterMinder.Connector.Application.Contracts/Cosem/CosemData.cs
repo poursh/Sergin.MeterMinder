@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Xml;
 using System.Xml.Linq;
 
-namespace Sergin.MeterMinder.Connector.Application.Cosem;
+namespace Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 
 /// <summary>What a meter answered: <see cref="ResultCode"/> is null on success, else the access or action result name.</summary>
 /// <param name="ResultCode">For example <c>ReadWriteDenied</c>. Null on success.</param>

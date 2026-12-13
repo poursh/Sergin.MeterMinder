@@ -8,7 +8,7 @@ using Sergin.Dlms.Cosem.Apdu.Requests;
 using Sergin.Dlms.Cosem.Asn;
 using Sergin.Dlms.Cosem.Models;
 using Sergin.Dlms.Server.Hosting.DlmsService.Interfaces;
-using Sergin.MeterMinder.Connector.Application.Cosem;
+using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
 using Sergin.SharedKernel.Application.Times;

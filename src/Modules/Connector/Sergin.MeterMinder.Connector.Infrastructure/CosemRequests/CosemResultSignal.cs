@@ -1,11 +1,15 @@
-using Sergin.MeterMinder.Connector.Application.CosemRequests;
+using Sergin.MeterMinder.Connector.Application.Contracts.CosemRequests;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
 
+/// <summary>
+/// Each <see cref="Subscribe"/> is its own subscription, removed by its own identity: two pages subscribing the same
+/// handler, or one handler subscribed twice, each keep theirs until they dispose it.
+/// </summary>
 internal sealed class CosemResultSignal : ICosemResultSignal
 {
     private readonly Lock gate = new();
-    private Action<Guid>[] subscribers = [];
+    private Subscription[] subscribers = [];
 
     public async Task WaitAsync(Guid id, TimeSpan max, CancellationToken cancellationToken)
     {
@@ -32,28 +36,29 @@ internal sealed class CosemResultSignal : ICosemResultSignal
     {
         ArgumentNullException.ThrowIfNull(onResult);
 
+        var subscription = new Subscription(this, onResult);
         lock (gate)
         {
-            subscribers = [.. subscribers, onResult];
+            subscribers = [.. subscribers, subscription];
         }
 
-        return new Subscription(this, onResult);
+        return subscription;
     }
 
     /// <summary>Called by the listener for each result notification. A failing subscriber does not stop the others.</summary>
     public void Raise(Guid id)
     {
-        Action<Guid>[] current;
+        Subscription[] current;
         lock (gate)
         {
             current = subscribers;
         }
 
-        foreach (Action<Guid> subscriber in current)
+        foreach (Subscription subscriber in current)
         {
             try
             {
-                subscriber(id);
+                subscriber.OnResult(id);
             }
 #pragma warning disable CA1031 // One subscriber's failure must not reach the others or the listener.
             catch (Exception)
@@ -64,16 +69,18 @@ internal sealed class CosemResultSignal : ICosemResultSignal
         }
     }
 
-    private void Remove(Action<Guid> onResult)
+    private void Remove(Subscription subscription)
     {
         lock (gate)
         {
-            subscribers = [.. subscribers.Where(s => s != onResult)];
+            subscribers = [.. subscribers.Where(s => !ReferenceEquals(s, subscription))];
         }
     }
 
     private sealed class Subscription(CosemResultSignal owner, Action<Guid> onResult) : IDisposable
     {
-        public void Dispose() => owner.Remove(onResult);
+        public Action<Guid> OnResult { get; } = onResult;
+
+        public void Dispose() => owner.Remove(this);
     }
 }

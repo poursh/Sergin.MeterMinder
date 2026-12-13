@@ -1,4 +1,4 @@
-namespace Sergin.MeterMinder.Connector.Application.CosemRequests;
+namespace Sergin.MeterMinder.Connector.Application.Contracts.CosemRequests;
 
 /// <summary>
 /// Tells the task handler and the pages that a COSEM request reached a final status. A signal is only a wake-up: callers read

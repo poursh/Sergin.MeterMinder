@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Sergin.MeterMinder.Connector.Application.Cosem;
+namespace Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 
 /// <summary>An OBIS code: six groups of 0..255.</summary>
 public static class Obis
