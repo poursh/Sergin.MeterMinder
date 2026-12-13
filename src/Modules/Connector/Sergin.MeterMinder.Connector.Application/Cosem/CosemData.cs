@@ -1,0 +1,92 @@
+using System.Globalization;
+using System.Xml;
+using System.Xml.Linq;
+
+namespace Sergin.MeterMinder.Connector.Application.Cosem;
+
+/// <summary>What a meter answered: <see cref="ResultCode"/> is null on success, else the access or action result name.</summary>
+/// <param name="ResultCode">For example <c>ReadWriteDenied</c>. Null on success.</param>
+/// <param name="Data">The data element (<c>OctetString</c>, <c>UInt32</c>, ...), when the answer carries one.</param>
+public sealed record CosemValue(string? ResultCode, XElement? Data);
+
+/// <summary>Builds and reads GXDLMS XML data elements, the form Sergin.Dlms sends and returns.</summary>
+public static class CosemData
+{
+    private const string Success = "Success";
+
+    private static readonly HashSet<string> elementNames = new(StringComparer.Ordinal)
+    {
+        "Array", "Structure", "Boolean", "BitString", "OctetString", "String", "Enum", "Integer",
+        "Int16", "Int32", "Int64", "UInt8", "UInt16", "UInt32", "UInt64", "Float32", "Float64", "DateTime",
+    };
+
+    public static string OctetString(byte[] value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return $"""<OctetString Value="{Convert.ToHexString(value)}" />""";
+    }
+
+#pragma warning disable CA1720 // the GXDLMS element is named Integer
+    public static string Integer(sbyte value)
+        => string.Create(CultureInfo.InvariantCulture, $"""<Integer Value="{(byte)value:X2}" />""");
+#pragma warning restore CA1720
+
+    /// <summary>Parses exactly one data element. Empty input, a second root and an unknown element name are refused.</summary>
+    public static ErrorOr<XElement> ParseSingle(string xml)
+    {
+        if (string.IsNullOrWhiteSpace(xml))
+        {
+            return Error.Validation("Cosem.Xml.Empty", "The value is empty.");
+        }
+
+        XElement root;
+        try
+        {
+            root = XElement.Parse(xml);
+        }
+        catch (XmlException)
+        {
+            return Error.Validation("Cosem.Xml.Invalid", "The value is not one XML element.");
+        }
+
+        return elementNames.Contains(root.Name.LocalName)
+            ? root
+            : Error.Validation("Cosem.Xml.UnknownElement", $"'{root.Name.LocalName}' is not a COSEM data element.");
+    }
+
+    /// <summary>Reads a Get, Set or Action response: its result name (null on success) and the data it carries.</summary>
+    public static ErrorOr<CosemValue> Read(string responseXml)
+    {
+        if (string.IsNullOrWhiteSpace(responseXml))
+        {
+            return Error.Validation("Cosem.Xml.Empty", "The response is empty.");
+        }
+
+        XElement root;
+        try
+        {
+            root = XElement.Parse(responseXml);
+        }
+        catch (XmlException)
+        {
+            return Error.Validation("Cosem.Xml.Invalid", "The response is not XML.");
+        }
+
+        XElement? data = root.Descendants("Data").FirstOrDefault()?.Elements().FirstOrDefault();
+        string? error = root.Descendants("DataAccessError").FirstOrDefault()?.Attribute("Value")?.Value;
+        if (error is not null)
+        {
+            return new CosemValue(error, null);
+        }
+
+        string? result = root.Descendants("Result").Select(r => r.Attribute("Value")?.Value).FirstOrDefault(v => v is not null);
+        if (result is not null)
+        {
+            return new CosemValue(result == Success ? null : result, data);
+        }
+
+        return data is not null
+            ? new CosemValue(null, data)
+            : Error.Validation("Cosem.Xml.NoResult", "The response carries neither data nor a result.");
+    }
+}
