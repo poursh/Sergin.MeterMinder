@@ -214,8 +214,10 @@ Channels: `cn_cosem_request` (payload: the request id) and `cn_cosem_result` (pa
 
 1. One dedicated `NpgsqlConnection` with `Keepalive` runs `LISTEN cn_cosem_request` and loops on `WaitAsync`. It also
    polls every 5 s and on start.
-2. Claim: `UPDATE … SET status = 'claimed', claimed_by, claimed_at_utc WHERE id IN (SELECT id … WHERE status = 'pending'
-   AND logical_device_name = ANY(@names) ORDER BY requested_at_utc FOR UPDATE SKIP LOCKED)`. `@names` is the meters
+2. Claim: `WITH picked AS MATERIALIZED (SELECT id … WHERE status = 'pending' AND logical_device_name = ANY(@names)
+   ORDER BY requested_at_utc LIMIT @max FOR UPDATE SKIP LOCKED) UPDATE … SET status = 'claimed', claimed_by,
+   claimed_at_utc = now() FROM picked WHERE id = picked.id AND status = 'pending'`. Not `WHERE id IN (SELECT … LIMIT …
+   SKIP LOCKED)`: Postgres may run that subquery again per row, and it then claimed more rows than the limit. `@names` is the meters
    whose connection on this instance is **connected now**. Today `IdentifiedDevices` never drops an entry and
    `OnlineDevices` keeps closed connections. This feature adds removal on disconnect (or an `IsConnected` filter), so a
    dropped meter's request expires as "not connected" instead of being claimed and failing. Several Connectors stay
@@ -228,7 +230,9 @@ Channels: `cn_cosem_request` (payload: the request id) and `cn_cosem_result` (pa
    open an association on the meter's connection with its `DeviceConfiguration`, and call `SendRequestAsync`.
 5. Write `succeeded` or `failed` with `result_code`, `result_xml` and `error`, conditional on `claimed`, and
    `pg_notify('cn_cosem_result', id)` in the same transaction.
-6. A meter that disconnects mid-request: `failed` with the error. The Connector never retries a request itself.
+6. A meter that disconnects mid-request: `failed` with the error. The Connector never retries a request itself. On
+   shutdown, a request whose send has not started goes back to `pending`; one whose send has started is `failed` with
+   "Connector stopped while the request was in flight; the meter may have carried it out."
 
 ### The page
 

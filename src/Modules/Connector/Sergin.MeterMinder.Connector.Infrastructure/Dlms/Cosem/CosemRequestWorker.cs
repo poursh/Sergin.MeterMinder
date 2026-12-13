@@ -17,19 +17,25 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 /// (<see cref="ICosemRequestQueue.ReleaseAsync"/>), to be claimed where the meter is connected, or to expire.</item>
 /// <item>Otherwise the request is sent and its outcome written. A meter's refusal is a result code. Any exception fails the
 /// request with its message. A request is never retried here.</item>
-/// <item>On shutdown, a request not yet answered is handed back to pending; nothing is logged as an error.</item>
+/// <item>On shutdown, a request whose send has not started (it waits for the meter's lock, or for its turn) is handed back
+/// to pending. One whose send has started, of any operation, is failed with <see cref="StoppedInFlight"/>: the meter may
+/// have carried it out, and the Connector never sends a request twice. Shutdown itself is not logged as an error.</item>
 /// </list>
 /// </summary>
 internal sealed partial class CosemRequestWorker(
     ICosemRequestQueue queue,
     OnlineDevices online,
     MeterSessions sessions,
-    CosemRequestSender sender,
+    ICosemRequestSender sender,
     ILogger<CosemRequestWorker> logger) : BackgroundService
 {
     internal const int MaxClaim = 32;
 
+    /// <summary>The error of a request the Connector stopped in the middle of sending.</summary>
+    internal const string StoppedInFlight = "Connector stopped while the request was in flight; the meter may have carried it out.";
+
     private static readonly TimeSpan Poll = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan ShutdownWrite = TimeSpan.FromSeconds(5);
 
     private readonly string claimedBy = string.Create(CultureInfo.InvariantCulture, $"{Environment.MachineName}:{Environment.ProcessId}");
     private readonly HashSet<string> busy = new(StringComparer.Ordinal);
@@ -161,55 +167,64 @@ internal sealed partial class CosemRequestWorker(
         }
     }
 
+    /// <summary>
+    /// One request under the meter's lock. Shutdown before the send starts hands it back; shutdown after the send started fails
+    /// it with <see cref="StoppedInFlight"/>, since the meter may have carried it out and a write must never be sent twice.
+    /// </summary>
     private async Task RunAsync(CosemWork work, CancellationToken stoppingToken)
     {
+        bool sendStarted = false;
         try
         {
             await using IAsyncDisposable session = await sessions.EnterAsync(work.LogicalDeviceName, stoppingToken);
-            await SendAsync(work, stoppingToken);
+
+            // The meter may have hung up while the request waited for its lock: hand it back rather than fail it.
+            if (!online.TryGetConnected(work.LogicalDeviceName, out DeviceConnection? connection))
+            {
+                if (await ReleaseAsync(work))
+                {
+                    LogReleased(logger, work.Id, work.LogicalDeviceName);
+                }
+
+                return;
+            }
+
+            CosemSendResult result;
+            try
+            {
+                sendStarted = true;
+                result = await sender.SendAsync(connection, work, stoppingToken);
+            }
+#pragma warning disable CA1031 // any failure to send fails this request only; the meter and every other request carry on
+            catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+#pragma warning restore CA1031
+            {
+                result = new CosemSendResult(false, null, null, ex.Message);
+            }
+
+            await CompleteAsync(work, result, CancellationToken.None);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
-            // Shutting down before the meter answered: hand the request back.
-            await ReleaseAsync(work);
-        }
-    }
-
-    /// <summary>Under the meter's lock. Shutdown's cancellation goes to the caller; any other failure fails the request.</summary>
-    private async Task SendAsync(CosemWork work, CancellationToken stoppingToken)
-    {
-        // The meter may have hung up while the request waited for its lock: hand it back rather than fail it.
-        if (!online.TryGetConnected(work.LogicalDeviceName, out DeviceConnection? connection))
-        {
-            if (await ReleaseAsync(work))
+            if (sendStarted)
             {
-                LogReleased(logger, work.Id, work.LogicalDeviceName);
+                // Not the stopping token, which is already cancelled; capped, so a database that is away cannot hold shutdown.
+                using var cap = new CancellationTokenSource(ShutdownWrite);
+                await CompleteAsync(work, new CosemSendResult(false, null, null, StoppedInFlight), cap.Token);
             }
-
-            return;
+            else
+            {
+                await ReleaseAsync(work);
+            }
         }
-
-        CosemSendResult result;
-        try
-        {
-            result = await sender.SendAsync(connection, work, stoppingToken);
-        }
-#pragma warning disable CA1031 // any failure to send fails this request only; the meter and every other request carry on
-        catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
-#pragma warning restore CA1031
-        {
-            result = new CosemSendResult(false, null, null, ex.Message);
-        }
-
-        await CompleteAsync(work, result);
     }
 
-    // Not with the stopping token: the outcome must still be written on shutdown.
-    private async Task CompleteAsync(CosemWork work, CosemSendResult result)
+    // Never with the stopping token: the outcome must still be written on shutdown.
+    private async Task CompleteAsync(CosemWork work, CosemSendResult result, CancellationToken cancellationToken)
     {
         try
         {
-            bool written = await queue.CompleteAsync(work.Id, result.Succeeded, result.ResultCode, result.ResultXml, result.Error, CancellationToken.None);
+            bool written = await queue.CompleteAsync(work.Id, result.Succeeded, result.ResultCode, result.ResultXml, result.Error, cancellationToken);
             if (!written)
             {
                 LogLate(logger, work.Id, work.LogicalDeviceName);

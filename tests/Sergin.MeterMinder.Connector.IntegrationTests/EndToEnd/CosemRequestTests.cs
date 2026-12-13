@@ -1,6 +1,11 @@
 using System.Text;
 using System.Xml.Linq;
+using Microsoft.Extensions.DependencyInjection;
+using Sergin.Dlms.Connections;
+using Sergin.MeterMinder.Connector.Application.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
+using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.MeterMinder.Connector.IntegrationTests.Support;
 using static Sergin.MeterMinder.Connector.IntegrationTests.Support.InMemoryCosemRequestQueue;
 
@@ -109,6 +114,45 @@ public class CosemRequestTests
         Assert.Equal(2, row.Claims);
     }
 
+    // Shutdown while the request waits for the meter's lock: nothing was sent, so it goes back to pending.
+    [Fact]
+    public async Task Shutdown_during_the_lock_wait_leaves_the_request_pending()
+    {
+        await using ConnectorAndFleet system = await StartWithOneMeterAsync();
+        IAsyncDisposable session = await system.MeterSessions.EnterAsync(Meter, CancellationToken.None);
+        Guid id = system.Requests.Add(Meter, CosemOperation.Get, 8, "0-0:1.0.0.255", 2);
+        await system.Requests.WaitForAsync(id, s => s == Status.Claimed, Wait);
+
+        await system.StopConnectorAsync();
+        await session.DisposeAsync();
+
+        RowState row = system.Requests.Get(id);
+        Assert.Equal(Status.Pending, row.Status);
+        Assert.Equal(1, system.Requests.Releases);
+    }
+
+    // Shutdown while a Set is on its way to the meter: the meter may have carried it out, so it is failed, never handed
+    // back to be sent again.
+    [Fact]
+    public async Task Shutdown_during_a_send_fails_the_request_and_never_releases_it()
+    {
+        var sender = new HangingSender();
+        await using ConnectorAndFleet system = await ConnectorAndFleet.StartConnectorAsync(
+            configure: services => services.AddSingleton<ICosemRequestSender>(sender));
+        await system.AddFleetAsync(1);
+        await system.WaitForAsync(online => online.LastReadings.Count == 1, Wait);
+        Guid id = system.Requests.Add(Meter, CosemOperation.Set, 8, "0-0:1.0.0.255", 2, CosemData.HesTimeNowMarker);
+        await sender.Started.Task.WaitAsync(Wait);
+
+        await system.StopConnectorAsync();
+
+        RowState row = system.Requests.Get(id);
+        Assert.Equal(Status.Failed, row.Status);
+        Assert.Null(row.ResultCode);
+        Assert.Equal(CosemRequestWorker.StoppedInFlight, row.Error);
+        Assert.Equal(0, system.Requests.Releases);
+    }
+
     // Review Focus 4: the meter refuses the object. That is the meter's answer (a result code), not a failure to send.
     [Fact]
     public async Task Unknown_object_returns_result_code_not_exception()
@@ -129,6 +173,19 @@ public class CosemRequestTests
         await system.AddFleetAsync(1);
         await system.WaitForAsync(online => online.LastReadings.Count == 1, Wait);
         return system;
+    }
+
+    /// <summary>A sender whose request never comes back: it waits until the Connector stops.</summary>
+    private sealed class HangingSender : ICosemRequestSender
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<CosemSendResult> SendAsync(DeviceConnection connection, CosemWork work, CancellationToken cancellationToken)
+        {
+            Started.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return new CosemSendResult(true, null, null, null);
+        }
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan timeout)

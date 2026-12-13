@@ -124,8 +124,9 @@ internal sealed class FakeConnectorWorker : IAsyncDisposable
                 {
                     Id = id,
                     Status = outcome == Outcome.Succeed ? "succeeded" : "failed",
-                    ResultCode = outcome == Outcome.Succeed ? "Success" : resultCode,
-                    ResultXml = outcome == Outcome.Succeed ? "<Data><OctetString Value=\"00\" /></Data>" : null,
+                    // As the real worker writes it: no result code on success, and the bare data element.
+                    ResultCode = outcome == Outcome.Succeed ? null : resultCode,
+                    ResultXml = outcome == Outcome.Succeed ? "<OctetString Value=\"00\" />" : null,
                 },
                 transaction,
                 cancellationToken: cancellationToken));

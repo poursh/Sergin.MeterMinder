@@ -64,7 +64,7 @@ public static class ConnectorListenerExtensions
             services.GetRequiredService<IConfiguration>().GetSection("Sergin").GetConnectionString("Database")
                 ?? throw new InvalidOperationException("Connection string 'Sergin:ConnectionStrings:Database' is not configured."),
             services.GetRequiredService<ILogger<CosemRequestQueue>>()));
-        builder.Services.AddSingleton<CosemRequestSender>();
+        builder.Services.TryAddSingleton<ICosemRequestSender, CosemRequestSender>();
         builder.Services.AddHostedService<CosemRequestWorker>();
 
         return builder;

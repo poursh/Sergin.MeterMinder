@@ -27,6 +27,7 @@ public sealed record CosemSendResult(bool Succeeded, string? ResultCode, string?
 /// The caller holds the meter's <see cref="MeterSessions"/> lock. A meter's refusal is a result code, not an error.
 /// </summary>
 internal sealed class CosemRequestSender(IDeviceConfigurationProvider configurations, IDateTimeProvider clock, ILogger<CosemRequestSender> logger)
+    : ICosemRequestSender
 {
     private const string InvokeIdAndPriority = "C1";
 
@@ -45,7 +46,12 @@ internal sealed class CosemRequestSender(IDeviceConfigurationProvider configurat
             return new CosemSendResult(false, null, null, sent.ErrorReason.ErrorMessage);
         }
 
-        string[] responses = sent.Data[0].Responses;
+        string[] responses = sent.Data is [{ } response] ? response.Responses : [];
+        if (responses.Length == 0)
+        {
+            return new CosemSendResult(false, null, null, "The meter sent no answer.");
+        }
+
         if (responses.Length != 1)
         {
             return new CosemSendResult(false, null, null, $"The meter answered in {responses.Length} blocks; block answers are not read.");

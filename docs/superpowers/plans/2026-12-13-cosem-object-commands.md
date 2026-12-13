@@ -75,7 +75,7 @@
     - `static CosemDateTime UtcNow(DateTime utc)` gives deviation 0 and status `0x00`.
   - `public static class CosemData`
     - `string OctetString(byte[])` returns `<OctetString Value="HEX" />`.
-    - `string Integer(sbyte)` returns `<Integer Value="00" />`.
+    - `string Integer(sbyte)` returns `<Int8 Value="00" />` (GXDLMS and Sergin.Dlms name a COSEM integer `Int8`).
     - `ErrorOr<XElement> ParseSingle(string xml)` refuses empty input, more than one root and unknown element names.
     - `ErrorOr<CosemValue> Read(string responseXml)` reads the GXDLMS response's data element, or its `data-access-result` / `action-result`.
   - `public sealed record CosemValue(string? ResultCode, XElement? Data)`. `ResultCode` is null on success.

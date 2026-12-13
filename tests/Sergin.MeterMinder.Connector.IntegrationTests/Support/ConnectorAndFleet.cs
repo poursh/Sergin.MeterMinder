@@ -19,15 +19,21 @@ namespace Sergin.MeterMinder.Connector.IntegrationTests.Support;
 internal sealed class ConnectorAndFleet : IAsyncDisposable
 {
     private readonly Dictionary<string, string?> connectorSettings;
+    private readonly Action<IServiceCollection>? configure;
     private readonly List<IHost> fleets = [];
     private readonly List<Dictionary<string, string?>> fleetSettings = [];
     private readonly string stateDirectory = Directory.CreateTempSubdirectory("connector-").FullName;
     private IHost connector;
 
     private ConnectorAndFleet(
-        Dictionary<string, string?> connectorSettings, IHost connector, InMemoryDeviceDirectory directory, InMemoryCosemRequestQueue requests)
+        Dictionary<string, string?> connectorSettings,
+        IHost connector,
+        InMemoryDeviceDirectory directory,
+        InMemoryCosemRequestQueue requests,
+        Action<IServiceCollection>? configure)
     {
         this.connectorSettings = connectorSettings;
+        this.configure = configure;
         this.connector = connector;
         Profiles = directory;
         Requests = requests;
@@ -43,7 +49,9 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
 
     public MeterSessions MeterSessions => connector.Services.GetRequiredService<MeterSessions>();
 
-    public static async Task<ConnectorAndFleet> StartConnectorAsync(Dictionary<string, string?>? overrides = null)
+    /// <summary>Starts a Connector; <paramref name="configure"/> registers services before the listener (a fake sender, say), on every restart too.</summary>
+    public static async Task<ConnectorAndFleet> StartConnectorAsync(
+        Dictionary<string, string?>? overrides = null, Action<IServiceCollection>? configure = null)
     {
         int port = FreePort();
         var settings = new Dictionary<string, string?>
@@ -59,10 +67,10 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
 
         var directory = new InMemoryDeviceDirectory();
         var requests = new InMemoryCosemRequestQueue();
-        IHost connector = BuildConnector(settings, directory, requests);
+        IHost connector = BuildConnector(settings, directory, requests, configure);
         await connector.StartAsync();
 
-        return new ConnectorAndFleet(settings, connector, directory, requests) { Port = port };
+        return new ConnectorAndFleet(settings, connector, directory, requests, configure) { Port = port };
     }
 
     /// <summary>The logical device name the simulator gives the meter with <paramref name="serial"/>.</summary>
@@ -126,11 +134,14 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         }
     }
 
+    /// <summary>Stops the Connector for good; dispose still works.</summary>
+    public Task StopConnectorAsync() => connector.StopAsync();
+
     public async Task RestartConnectorAsync()
     {
         await connector.StopAsync();
         connector.Dispose();
-        connector = BuildConnector(connectorSettings, Profiles, Requests);
+        connector = BuildConnector(connectorSettings, Profiles, Requests, configure);
         await connector.StartAsync();
     }
 
@@ -157,12 +168,14 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         }
     }
 
-    private static IHost BuildConnector(Dictionary<string, string?> settings, InMemoryDeviceDirectory directory, InMemoryCosemRequestQueue requests)
+    private static IHost BuildConnector(
+        Dictionary<string, string?> settings, InMemoryDeviceDirectory directory, InMemoryCosemRequestQueue requests, Action<IServiceCollection>? configure)
     {
         HostApplicationBuilder builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
         builder.Configuration.AddInMemoryCollection(settings);
         builder.Services.AddSingleton<IDeviceDirectory>(directory);
         builder.Services.AddSingleton<ICosemRequestQueue>(requests);
+        configure?.Invoke(builder.Services);
         builder.AddConnectorListener();
         return builder.Build();
     }
