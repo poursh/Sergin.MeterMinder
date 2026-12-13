@@ -12,11 +12,17 @@ public sealed record CosemValue(string? ResultCode, XElement? Data);
 /// <summary>Builds and reads GXDLMS XML data elements, the form Sergin.Dlms sends and returns.</summary>
 public static class CosemData
 {
+    /// <summary>
+    /// The value a request stores to set a clock to the HES's time: the Connector replaces it with its own UTC time, as a
+    /// COSEM date-time, when it sends the request.
+    /// </summary>
+    public const string HesTimeNowMarker = "hes-time-now";
+
     private const string Success = "Success";
 
     private static readonly HashSet<string> elementNames = new(StringComparer.Ordinal)
     {
-        "Array", "Structure", "Boolean", "BitString", "OctetString", "String", "Enum", "Integer",
+        "Array", "Structure", "Boolean", "BitString", "OctetString", "String", "Enum", "Int8",
         "Int16", "Int32", "Int64", "UInt8", "UInt16", "UInt32", "UInt64", "Float32", "Float64", "DateTime",
     };
 
@@ -26,9 +32,10 @@ public static class CosemData
         return $"""<OctetString Value="{Convert.ToHexString(value)}" />""";
     }
 
-#pragma warning disable CA1720 // the GXDLMS element is named Integer
+    /// <summary>A COSEM <c>integer</c> (signed 8 bits). GXDLMS, and so Sergin.Dlms and the meters' translator, name it <c>Int8</c>.</summary>
+#pragma warning disable CA1720 // named after the COSEM type integer
     public static string Integer(sbyte value)
-        => string.Create(CultureInfo.InvariantCulture, $"""<Integer Value="{(byte)value:X2}" />""");
+        => string.Create(CultureInfo.InvariantCulture, $"""<Int8 Value="{(byte)value:X2}" />""");
 #pragma warning restore CA1720
 
     /// <summary>Parses exactly one data element. Empty input, a second root and an unknown element name are refused.</summary>

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
+using Sergin.MeterMinder.Connector.Application.Cosem;
 using Sergin.MeterMinder.Connector.Application.CosemRequests;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.CosemRequests;
@@ -52,7 +53,7 @@ internal sealed class CosemRequestRunner(
     IOptions<CosemOptions> options)
 {
     /// <summary>What <see cref="CosemValueKind.HesTimeNow"/> stores as the value: the Connector puts its own UTC time there when it sends.</summary>
-    public const string HesTimeNowMarker = "hes-time-now";
+    public const string HesTimeNowMarker = CosemData.HesTimeNowMarker;
 
     /// <summary>
     /// Takes over the row of the current run item if an earlier attempt wrote one; otherwise drafts the request with

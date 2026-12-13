@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.MeterMinder.Connector.IntegrationTests.Support;
 
@@ -18,6 +19,7 @@ public class ConnectorOptionsTests
         HostApplicationBuilder builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(settings);
         builder.Services.AddSingleton<IDeviceDirectory>(new InMemoryDeviceDirectory());
+        builder.Services.AddSingleton<ICosemRequestQueue, InMemoryCosemRequestQueue>();
         builder.AddConnectorListener();
         return builder.Build();
     }

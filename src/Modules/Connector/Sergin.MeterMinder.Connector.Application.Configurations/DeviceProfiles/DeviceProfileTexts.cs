@@ -98,7 +98,7 @@ public static class DeviceProfileTexts
     public static readonly FieldText Index = Category.Field("Index", "Attribute or method index");
 
     public static readonly FieldText ValueXml = Category.Field(
-        "ValueXml", "Value (XML)", hint: "One data element, such as <Integer Value=\"0\" />.");
+        "ValueXml", "Value (XML)", hint: "One data element, such as <Int8 Value=\"00\" />.");
 
     public static readonly TextDefinition Singular = Category.Text("Singular", "Device profile");
 
@@ -199,7 +199,7 @@ public static class DeviceProfileTexts
 
     /// <summary><c>SendCosemRequestCommandValidator</c>: the value is not one GXDLMS data element.</summary>
     public static readonly TextDefinition CosemValueXmlFormat = errors.Text(
-        "CosemValueXmlFormat", "The value must be one GXDLMS data element, such as <Integer Value=\"0\" />.");
+        "CosemValueXmlFormat", "The value must be one GXDLMS data element, such as <Int8 Value=\"00\" />.");
 
     // An error's title and detail, under errors.<code>.title|detail.
     private static ErrorTextPair Pair(string code, string title, string detail)

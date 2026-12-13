@@ -2,11 +2,13 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Sergin.Dlms.Server;
 using Sergin.Dlms.Server.Hosting.DependencyInjection;
 using Sergin.Dlms.Server.Hosting.DlmsService.DependencyInjection;
 using Sergin.Dlms.Server.Hosting.DlmsService.Interfaces;
+using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
 using Sergin.SharedKernel.Application.Times;
 using Sergin.SharedKernel.Infrastructure.Times;
 
@@ -17,7 +19,9 @@ public static class ConnectorListenerExtensions
     /// <summary>
     /// The listener meters dial into, with push identification against the device profiles in <c>cn</c>. Configured from
     /// <c>Sergin:Connector</c>. The profiles are read through <see cref="IDeviceDirectory"/>; one registered before this call
-    /// (an in-memory one in a test) is kept, otherwise the module's database is.
+    /// (an in-memory one in a test) is kept, otherwise the module's database is. The operator's COSEM requests are claimed and
+    /// sent by <see cref="CosemRequestWorker"/>, from the <see cref="ICosemRequestQueue"/> registered before this call, else from
+    /// <c>cn.cosem_request</c> over <c>Sergin:ConnectionStrings:Database</c>.
     /// </summary>
     public static IHostApplicationBuilder AddConnectorListener(this IHostApplicationBuilder builder)
     {
@@ -55,6 +59,13 @@ public static class ConnectorListenerExtensions
         builder.Services.AddSingleton<OnlineDevices>();
         builder.Services.AddSingleton<MeterSessions>();
         builder.Services.AddSingleton<IDeviceConnectedHandler, FirstContactReader>();
+
+        builder.Services.TryAddSingleton<ICosemRequestQueue>(services => new CosemRequestQueue(
+            services.GetRequiredService<IConfiguration>().GetSection("Sergin").GetConnectionString("Database")
+                ?? throw new InvalidOperationException("Connection string 'Sergin:ConnectionStrings:Database' is not configured."),
+            services.GetRequiredService<ILogger<CosemRequestQueue>>()));
+        builder.Services.AddSingleton<CosemRequestSender>();
+        builder.Services.AddHostedService<CosemRequestWorker>();
 
         return builder;
     }

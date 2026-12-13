@@ -112,7 +112,7 @@ public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> fac
         (Guid profile, _) = await ReadyProfileAsync();
 
         ErrorOr<TaskRunStartedResponse> started = await StartAsync(
-            FreeForm(CosemOperation.Get, "0-0:1.0.0.255", "<Integer Value=\"0\" />"), profile);
+            FreeForm(CosemOperation.Get, "0-0:1.0.0.255", "<Int8 Value=\"00\" />"), profile);
 
         AssertRefused(started, nameof(SendCosemRequestCommand.ValueXml));
     }
@@ -143,7 +143,7 @@ public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> fac
         (Guid profile, _) = await ReadyProfileAsync();
 
         ErrorOr<TaskRunStartedResponse> started = await StartAsync(
-            FreeForm(CosemOperation.Action, "0-0:96.3.10.255", "<Integer Value=\"0\" /><Integer Value=\"1\" />"), profile);
+            FreeForm(CosemOperation.Action, "0-0:96.3.10.255", "<Int8 Value=\"00\" /><Int8 Value=\"01\" />"), profile);
 
         AssertRefused(started, nameof(SendCosemRequestCommand.ValueXml));
     }

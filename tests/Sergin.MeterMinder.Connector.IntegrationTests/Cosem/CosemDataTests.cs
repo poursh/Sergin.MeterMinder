@@ -47,8 +47,8 @@ public sealed class CosemDataTests
     public void Octet_string_and_integer_render_the_gxdlms_elements()
     {
         Assert.Equal("""<OctetString Value="0A0B" />""", CosemData.OctetString([0x0A, 0x0B]));
-        Assert.Equal("""<Integer Value="00" />""", CosemData.Integer(0));
-        Assert.Equal("""<Integer Value="FF" />""", CosemData.Integer(-1));
+        Assert.Equal("""<Int8 Value="00" />""", CosemData.Integer(0));
+        Assert.Equal("""<Int8 Value="FF" />""", CosemData.Integer(-1));
     }
 
     [Fact]
@@ -62,7 +62,7 @@ public sealed class CosemDataTests
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    [InlineData("""<OctetString Value="0A" /><Integer Value="00" />""")]
+    [InlineData("""<OctetString Value="0A" /><Int8 Value="00" />""")]
     [InlineData("not xml")]
     [InlineData("<Unknown />")]
     [InlineData("""<!DOCTYPE OctetString [<!ENTITY x "y">]><OctetString Value="0A" />""")]
@@ -113,12 +113,12 @@ public sealed class CosemDataTests
     public void Read_returns_the_result_and_return_data_of_an_action_response()
     {
         // Synthetic: Gurux element naming, not captured from a device.
-        const string ok = """<ActionResponse><ActionResponseNormal><InvokeIdAndPriority Value="C1" /><SingleResponse><Result Value="Success" /><ReturnParameters><Data><Integer Value="00" /></Data></ReturnParameters></SingleResponse></ActionResponseNormal></ActionResponse>""";
+        const string ok = """<ActionResponse><ActionResponseNormal><InvokeIdAndPriority Value="C1" /><SingleResponse><Result Value="Success" /><ReturnParameters><Data><Int8 Value="00" /></Data></ReturnParameters></SingleResponse></ActionResponseNormal></ActionResponse>""";
         const string failed = """<ActionResponse><ActionResponseNormal><InvokeIdAndPriority Value="C1" /><SingleResponse><Result Value="ObjectUnavailable" /></SingleResponse></ActionResponseNormal></ActionResponse>""";
 
         CosemValue success = CosemData.Read(ok).Value;
         Assert.Null(success.ResultCode);
-        Assert.Equal("Integer", success.Data!.Name.LocalName);
+        Assert.Equal("Int8", success.Data!.Name.LocalName);
         Assert.Equal("ObjectUnavailable", CosemData.Read(failed).Value.ResultCode);
     }
 

@@ -1,0 +1,282 @@
+using System.Globalization;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Sergin.Dlms.Connections;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
+
+namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
+
+/// <summary>
+/// Sends the operator's COSEM requests to the meters connected to this Connector. It claims up to <see cref="MaxClaim"/>
+/// pending requests for the meters connected here and not already busy here, on start, on <c>cn_cosem_request</c>, when a
+/// meter it worked on is free again, and at the latest every <see cref="Poll"/>. Different meters run in parallel; one
+/// meter's requests run one at a time, in the order they were queued, each under the meter's <see cref="MeterSessions"/> lock.
+/// <list type="number">
+/// <item>A meter that hung up between the claim and the send: the request goes back to pending
+/// (<see cref="ICosemRequestQueue.ReleaseAsync"/>), to be claimed where the meter is connected, or to expire.</item>
+/// <item>Otherwise the request is sent and its outcome written. A meter's refusal is a result code. Any exception fails the
+/// request with its message. A request is never retried here.</item>
+/// <item>On shutdown, a request not yet answered is handed back to pending; nothing is logged as an error.</item>
+/// </list>
+/// </summary>
+internal sealed partial class CosemRequestWorker(
+    ICosemRequestQueue queue,
+    OnlineDevices online,
+    MeterSessions sessions,
+    CosemRequestSender sender,
+    ILogger<CosemRequestWorker> logger) : BackgroundService
+{
+    internal const int MaxClaim = 32;
+
+    private static readonly TimeSpan Poll = TimeSpan.FromSeconds(5);
+
+    private readonly string claimedBy = string.Create(CultureInfo.InvariantCulture, $"{Environment.MachineName}:{Environment.ProcessId}");
+    private readonly HashSet<string> busy = new(StringComparer.Ordinal);
+    private readonly Lock gate = new();
+    private readonly List<Task> running = [];
+    private readonly SemaphoreSlim freed = new(0, 1);
+
+    public override void Dispose()
+    {
+        freed.Dispose();
+        base.Dispose();
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                running.RemoveAll(task => task.IsCompleted);
+
+                if (await ClaimAndStartAsync(stoppingToken) < MaxClaim)
+                {
+                    await WaitAsync(stoppingToken);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // Shutting down.
+        }
+        finally
+        {
+            // Each meter's run hands back what it did not finish; none of them throws.
+            await Task.WhenAll(running);
+        }
+    }
+
+    /// <summary>Claims for the connected meters not busy here, starts one run per meter, and answers how many it claimed.</summary>
+    private async Task<int> ClaimAndStartAsync(CancellationToken stoppingToken)
+    {
+        string[] names;
+        lock (gate)
+        {
+            names = [.. online.ConnectedNames.Where(name => !busy.Contains(name))];
+        }
+
+        if (names.Length == 0)
+        {
+            return 0;
+        }
+
+        IReadOnlyList<CosemWork> claimed;
+        try
+        {
+            claimed = await queue.ClaimAsync(names, claimedBy, MaxClaim, stoppingToken);
+        }
+#pragma warning disable CA1031 // the database may be away for a while: log it and try again at the next wake
+        catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            LogClaimFailed(logger, ex);
+            return 0;
+        }
+
+        foreach (IGrouping<string, CosemWork> meter in claimed.GroupBy(work => work.LogicalDeviceName, StringComparer.Ordinal))
+        {
+            CosemWork[] items = [.. meter];
+            lock (gate)
+            {
+                busy.Add(meter.Key);
+            }
+
+            running.Add(Task.Run(() => RunMeterAsync(meter.Key, items, stoppingToken), CancellationToken.None));
+        }
+
+        return claimed.Count;
+    }
+
+    /// <summary>Until a request may be waiting, a meter here is free again, or the poll interval passes.</summary>
+    private async Task WaitAsync(CancellationToken stoppingToken)
+    {
+        using var wake = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+        Task request = queue.WaitForWorkAsync(Poll, wake.Token);
+        Task free = freed.WaitAsync(wake.Token);
+
+        await Task.WhenAny(request, free);
+        await wake.CancelAsync();
+
+        try
+        {
+            await Task.WhenAll(request, free);
+        }
+        catch (OperationCanceledException)
+        {
+            // The other wait, cut short.
+        }
+
+        stoppingToken.ThrowIfCancellationRequested();
+    }
+
+    private async Task RunMeterAsync(string name, CosemWork[] items, CancellationToken stoppingToken)
+    {
+        try
+        {
+            for (int i = 0; i < items.Length; i++)
+            {
+                if (stoppingToken.IsCancellationRequested)
+                {
+                    foreach (CosemWork unsent in items[i..])
+                    {
+                        await ReleaseAsync(unsent);
+                    }
+
+                    return;
+                }
+
+                await RunAsync(items[i], stoppingToken);
+            }
+        }
+        finally
+        {
+            lock (gate)
+            {
+                busy.Remove(name);
+            }
+
+            Free();
+        }
+    }
+
+    private async Task RunAsync(CosemWork work, CancellationToken stoppingToken)
+    {
+        try
+        {
+            await using IAsyncDisposable session = await sessions.EnterAsync(work.LogicalDeviceName, stoppingToken);
+            await SendAsync(work, stoppingToken);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // Shutting down before the meter answered: hand the request back.
+            await ReleaseAsync(work);
+        }
+    }
+
+    /// <summary>Under the meter's lock. Shutdown's cancellation goes to the caller; any other failure fails the request.</summary>
+    private async Task SendAsync(CosemWork work, CancellationToken stoppingToken)
+    {
+        // The meter may have hung up while the request waited for its lock: hand it back rather than fail it.
+        if (!online.TryGetConnected(work.LogicalDeviceName, out DeviceConnection? connection))
+        {
+            if (await ReleaseAsync(work))
+            {
+                LogReleased(logger, work.Id, work.LogicalDeviceName);
+            }
+
+            return;
+        }
+
+        CosemSendResult result;
+        try
+        {
+            result = await sender.SendAsync(connection, work, stoppingToken);
+        }
+#pragma warning disable CA1031 // any failure to send fails this request only; the meter and every other request carry on
+        catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+#pragma warning restore CA1031
+        {
+            result = new CosemSendResult(false, null, null, ex.Message);
+        }
+
+        await CompleteAsync(work, result);
+    }
+
+    // Not with the stopping token: the outcome must still be written on shutdown.
+    private async Task CompleteAsync(CosemWork work, CosemSendResult result)
+    {
+        try
+        {
+            bool written = await queue.CompleteAsync(work.Id, result.Succeeded, result.ResultCode, result.ResultXml, result.Error, CancellationToken.None);
+            if (!written)
+            {
+                LogLate(logger, work.Id, work.LogicalDeviceName);
+            }
+            else if (result.Error is not null)
+            {
+                LogFailed(logger, work.Id, work.LogicalDeviceName, result.Error);
+            }
+            else
+            {
+                LogCompleted(logger, work.Id, work.LogicalDeviceName, work.Operation);
+            }
+        }
+#pragma warning disable CA1031 // an outcome that cannot be written is logged; the task side fails the silent claim in time
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            LogWriteFailed(logger, ex, work.Id, work.LogicalDeviceName);
+        }
+    }
+
+    private async Task<bool> ReleaseAsync(CosemWork work)
+    {
+        try
+        {
+            return await queue.ReleaseAsync(work.Id, CancellationToken.None);
+        }
+#pragma warning disable CA1031 // a claim that cannot be handed back is logged; the task side fails the silent claim in time
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            LogWriteFailed(logger, ex, work.Id, work.LogicalDeviceName);
+            return false;
+        }
+    }
+
+    private void Free()
+    {
+        try
+        {
+            freed.Release();
+        }
+        catch (SemaphoreFullException)
+        {
+            // A wake is already pending.
+        }
+        catch (ObjectDisposedException)
+        {
+            // Stopped.
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Claiming COSEM requests failed; trying again shortly.")]
+    private static partial void LogClaimFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "COSEM request {RequestId} for meter {LogicalDeviceName} handed back: the meter is not connected.")]
+    private static partial void LogReleased(ILogger logger, Guid requestId, string logicalDeviceName);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "COSEM request {RequestId} ({Operation}) to meter {LogicalDeviceName} answered.")]
+    private static partial void LogCompleted(ILogger logger, Guid requestId, string logicalDeviceName, CosemOperation operation);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "COSEM request {RequestId} to meter {LogicalDeviceName} failed: {Error}")]
+    private static partial void LogFailed(ILogger logger, Guid requestId, string logicalDeviceName, string error);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "COSEM request {RequestId} to meter {LogicalDeviceName} was no longer claimed when it finished; its outcome is dropped.")]
+    private static partial void LogLate(ILogger logger, Guid requestId, string logicalDeviceName);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The outcome of COSEM request {RequestId} to meter {LogicalDeviceName} could not be written.")]
+    private static partial void LogWriteFailed(ILogger logger, Exception exception, Guid requestId, string logicalDeviceName);
+}

@@ -255,7 +255,7 @@ public sealed class CosemTaskTests(SerginWebApiFactory<Program> factory)
         Row row = Assert.Single(await RowsAsync(profile));
         Assert.Equal("action", row.Operation);
         Assert.Equal(1, row.Index);
-        Assert.Equal("<Integer Value=\"00\" />", row.ValueXml);
+        Assert.Equal("<Int8 Value=\"00\" />", row.ValueXml);
     }
 
     [Fact]

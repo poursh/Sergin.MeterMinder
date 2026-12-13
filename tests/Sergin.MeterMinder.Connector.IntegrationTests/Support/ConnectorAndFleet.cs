@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.MeterMinder.DeviceSimulator;
 using Sergin.MeterMinder.DeviceSimulator.Meters;
@@ -12,7 +13,8 @@ namespace Sergin.MeterMinder.Connector.IntegrationTests.Support;
 
 /// <summary>
 /// A Connector and one or more simulator fleets in this process, on a free loopback port. The listener reads its meter
-/// profiles from an <see cref="InMemoryDeviceDirectory"/> that outlives a Connector restart, so no database is needed.
+/// profiles from an <see cref="InMemoryDeviceDirectory"/> and its COSEM requests from an <see cref="InMemoryCosemRequestQueue"/>,
+/// both outliving a Connector restart, so no database is needed.
 /// </summary>
 internal sealed class ConnectorAndFleet : IAsyncDisposable
 {
@@ -22,16 +24,20 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
     private readonly string stateDirectory = Directory.CreateTempSubdirectory("connector-").FullName;
     private IHost connector;
 
-    private ConnectorAndFleet(Dictionary<string, string?> connectorSettings, IHost connector, InMemoryDeviceDirectory directory)
+    private ConnectorAndFleet(
+        Dictionary<string, string?> connectorSettings, IHost connector, InMemoryDeviceDirectory directory, InMemoryCosemRequestQueue requests)
     {
         this.connectorSettings = connectorSettings;
         this.connector = connector;
         Profiles = directory;
+        Requests = requests;
     }
 
     public int Port { get; private init; }
 
     public InMemoryDeviceDirectory Profiles { get; }
+
+    public InMemoryCosemRequestQueue Requests { get; }
 
     public OnlineDevices OnlineDevices => connector.Services.GetRequiredService<OnlineDevices>();
 
@@ -52,10 +58,11 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         }
 
         var directory = new InMemoryDeviceDirectory();
-        IHost connector = BuildConnector(settings, directory);
+        var requests = new InMemoryCosemRequestQueue();
+        IHost connector = BuildConnector(settings, directory, requests);
         await connector.StartAsync();
 
-        return new ConnectorAndFleet(settings, connector, directory) { Port = port };
+        return new ConnectorAndFleet(settings, connector, directory, requests) { Port = port };
     }
 
     /// <summary>The logical device name the simulator gives the meter with <paramref name="serial"/>.</summary>
@@ -123,7 +130,7 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
     {
         await connector.StopAsync();
         connector.Dispose();
-        connector = BuildConnector(connectorSettings, Profiles);
+        connector = BuildConnector(connectorSettings, Profiles, Requests);
         await connector.StartAsync();
     }
 
@@ -150,11 +157,12 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         }
     }
 
-    private static IHost BuildConnector(Dictionary<string, string?> settings, InMemoryDeviceDirectory directory)
+    private static IHost BuildConnector(Dictionary<string, string?> settings, InMemoryDeviceDirectory directory, InMemoryCosemRequestQueue requests)
     {
         HostApplicationBuilder builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
         builder.Configuration.AddInMemoryCollection(settings);
         builder.Services.AddSingleton<IDeviceDirectory>(directory);
+        builder.Services.AddSingleton<ICosemRequestQueue>(requests);
         builder.AddConnectorListener();
         return builder.Build();
     }
@@ -176,6 +184,7 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
 
         await connector.StopAsync();
         connector.Dispose();
+        Requests.Dispose();
         Directory.Delete(stateDirectory, recursive: true);
     }
 }

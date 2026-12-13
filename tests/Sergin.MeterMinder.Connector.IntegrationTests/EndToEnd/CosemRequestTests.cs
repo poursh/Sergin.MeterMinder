@@ -1,0 +1,147 @@
+using System.Text;
+using System.Xml.Linq;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.MeterMinder.Connector.IntegrationTests.Support;
+using static Sergin.MeterMinder.Connector.IntegrationTests.Support.InMemoryCosemRequestQueue;
+
+namespace Sergin.MeterMinder.Connector.IntegrationTests.EndToEnd;
+
+/// <summary>
+/// The COSEM request worker against simulated meters: it claims a connected meter's requests, sends each in its own
+/// association under the meter's lock, and writes back what the meter answered.
+/// </summary>
+public class CosemRequestTests
+{
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
+    private static readonly string Meter = ConnectorAndFleet.NameOf(10_000_001);
+
+    [Fact]
+    public async Task Clock_get_returns_date_time()
+    {
+        await using ConnectorAndFleet system = await StartWithOneMeterAsync();
+
+        Guid id = system.Requests.Add(Meter, CosemOperation.Get, 8, "0-0:1.0.0.255", 2);
+        RowState row = await system.Requests.WaitForFinalAsync(id, Wait);
+
+        Assert.Equal(Status.Succeeded, row.Status);
+        Assert.Null(row.ResultCode);
+        Assert.Null(row.Error);
+        var data = XElement.Parse(row.ResultXml!);
+        Assert.Equal("OctetString", data.Name.LocalName);
+        byte[] dateTime = Convert.FromHexString(data.Attribute("Value")!.Value);
+        Assert.Equal(12, dateTime.Length);
+        Assert.InRange((dateTime[0] << 8) | dateTime[1], DateTime.UtcNow.Year - 1, DateTime.UtcNow.Year + 1);
+    }
+
+    [Fact]
+    public async Task Free_form_get_serial_number()
+    {
+        await using ConnectorAndFleet system = await StartWithOneMeterAsync();
+
+        Guid id = system.Requests.Add(Meter, CosemOperation.Get, 1, "0-0:96.1.0.255", 2);
+        RowState row = await system.Requests.WaitForFinalAsync(id, Wait);
+
+        Assert.Equal(Status.Succeeded, row.Status);
+        var data = XElement.Parse(row.ResultXml!);
+        Assert.Equal("OctetString", data.Name.LocalName);
+        Assert.Equal(Convert.ToHexString(Encoding.ASCII.GetBytes("10000001")), data.Attribute("Value")!.Value);
+    }
+
+    // Both are queued before the meter dials in, so both are claimed together and wait behind the first-contact read: each
+    // runs in an association of its own, one after the other, and neither breaks the other's session.
+    [Fact]
+    public async Task Two_requests_to_one_meter_run_in_order_without_second_association()
+    {
+        await using ConnectorAndFleet system = await ConnectorAndFleet.StartConnectorAsync();
+        Guid first = system.Requests.Add(Meter, CosemOperation.Get, 8, "0-0:1.0.0.255", 2);
+        Guid second = system.Requests.Add(Meter, CosemOperation.Get, 1, "0-0:96.1.0.255", 2);
+
+        await system.AddFleetAsync(1);
+        RowState one = await system.Requests.WaitForFinalAsync(first, Wait);
+        RowState two = await system.Requests.WaitForFinalAsync(second, Wait);
+
+        Assert.Equal(Status.Succeeded, one.Status);
+        Assert.Equal(Status.Succeeded, two.Status);
+        Assert.Equal([first, second], system.Requests.Completions);
+        await system.WaitForAsync(online => online.LastReadings.Count == 1, Wait);
+        Assert.Empty(system.OnlineDevices.Failures);
+    }
+
+    // Review Focus 1: the meter hangs up after its request is claimed and before it is sent. The row goes back to pending,
+    // and is not claimed again while the meter is away.
+    [Fact]
+    public async Task Disconnected_meter_row_is_released()
+    {
+        await using ConnectorAndFleet system = await StartWithOneMeterAsync();
+
+        // Holding the meter's lock keeps the worker between its claim and its send.
+        IAsyncDisposable session = await system.MeterSessions.EnterAsync(Meter, CancellationToken.None);
+        Guid id = system.Requests.Add(Meter, CosemOperation.Get, 8, "0-0:1.0.0.255", 2);
+        await system.Requests.WaitForAsync(id, s => s == Status.Claimed, Wait);
+
+        await system.StopFleetsAsync();
+        await system.WaitForAsync(online => online.OnlineCount == 0, Wait);
+        await session.DisposeAsync();
+
+        await WaitUntilAsync(() => system.Requests.Releases == 1, Wait);
+        await Task.Delay(TimeSpan.FromSeconds(1));
+        RowState row = system.Requests.Get(id);
+        Assert.Equal(Status.Pending, row.Status);
+        Assert.Equal(1, row.Claims);
+        Assert.Null(row.Error);
+    }
+
+    // A request claimed but not yet sent when the Connector stops goes back to pending, and the next Connector sends it.
+    [Fact]
+    public async Task Shutdown_hands_back_an_unsent_request()
+    {
+        await using ConnectorAndFleet system = await StartWithOneMeterAsync();
+        IAsyncDisposable session = await system.MeterSessions.EnterAsync(Meter, CancellationToken.None);
+        Guid id = system.Requests.Add(Meter, CosemOperation.Get, 8, "0-0:1.0.0.255", 2);
+        await system.Requests.WaitForAsync(id, s => s == Status.Claimed, Wait);
+
+        await system.RestartConnectorAsync();
+        await session.DisposeAsync();
+
+        Assert.Equal(1, system.Requests.Releases);
+        RowState row = await system.Requests.WaitForFinalAsync(id, Wait);
+        Assert.Equal(Status.Succeeded, row.Status);
+        Assert.Equal(2, row.Claims);
+    }
+
+    // Review Focus 4: the meter refuses the object. That is the meter's answer (a result code), not a failure to send.
+    [Fact]
+    public async Task Unknown_object_returns_result_code_not_exception()
+    {
+        await using ConnectorAndFleet system = await StartWithOneMeterAsync();
+
+        Guid id = system.Requests.Add(Meter, CosemOperation.Get, 1, "0-0:99.99.99.255", 2);
+        RowState row = await system.Requests.WaitForFinalAsync(id, Wait);
+
+        Assert.Equal(Status.Failed, row.Status);
+        Assert.Equal("UndefinedObject", row.ResultCode);
+        Assert.Null(row.Error);
+    }
+
+    private static async Task<ConnectorAndFleet> StartWithOneMeterAsync()
+    {
+        ConnectorAndFleet system = await ConnectorAndFleet.StartConnectorAsync();
+        await system.AddFleetAsync(1);
+        await system.WaitForAsync(online => online.LastReadings.Count == 1, Wait);
+        return system;
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan timeout)
+    {
+        DateTimeOffset deadline = DateTimeOffset.UtcNow + timeout;
+        while (!condition())
+        {
+            if (DateTimeOffset.UtcNow > deadline)
+            {
+                Assert.Fail($"Condition not met within {timeout}.");
+            }
+
+            await Task.Delay(50);
+        }
+    }
+}
