@@ -26,6 +26,14 @@ public interface ICosemRequestStore
     Task<bool> TryTransitionAsync(
         Guid id, CosemRequestStatus from, CosemRequestStatus to, string? error, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Moves a claimed request to failed with <paramref name="error"/> when its claim is older than <paramref name="limit"/>,
+    /// measured in SQL on the database's clock only, so no host clock is compared with a claim stamp. A claimed row with no
+    /// <c>claimed_at_utc</c> is stamped <c>now()</c> on first sight and measured from there. Notifies <c>cn_cosem_result</c>
+    /// only when the request failed; true then.
+    /// </summary>
+    Task<bool> TryFailSilentAsync(Guid id, TimeSpan limit, string error, CancellationToken cancellationToken);
+
     /// <summary>Whether the profile has a pending or claimed request.</summary>
     Task<bool> AnyUnfinishedAsync(DeviceProfileId profile, CancellationToken cancellationToken);
 }

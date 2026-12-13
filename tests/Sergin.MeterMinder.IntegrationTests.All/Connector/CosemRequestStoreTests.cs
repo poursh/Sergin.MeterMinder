@@ -209,7 +209,75 @@ public sealed class CosemRequestStoreTests(SerginWebApiFactory<Program> factory)
                 TimeSpan.FromMilliseconds(700)));
     }
 
+    // Measured on the database's clock only: a claim 10 s old (by the database's now()) is silent after a 5 s limit and
+    // not after a 60 s one; the failure notifies.
+    [Fact]
+    public async Task Fail_silent_compares_the_claim_with_the_database_clock()
+    {
+        (_, Guid itemId) = await CosemTestRuns.CreateItemAsync(factory.Services);
+        CosemRequest request = NewRequest(new DeviceProfileId(Guid.CreateVersion7()), itemId);
+        await QueueAsync(request);
+        await ExecuteAsync($"UPDATE cn.cosem_request SET status = 'claimed', claimed_at_utc = now() - interval '10 seconds' WHERE id = '{request.Id}';");
+
+        bool early = await Store().TryFailSilentAsync(request.Id, TimeSpan.FromSeconds(60), "silent", CancellationToken.None);
+        Assert.False(early);
+        Assert.Equal("claimed", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{request.Id}';"));
+
+        string heard = await HearAsync(
+            "cn_cosem_result",
+            request.Id.ToString(),
+            async () => Assert.True(await Store().TryFailSilentAsync(request.Id, TimeSpan.FromSeconds(5), "silent", CancellationToken.None)));
+
+        Assert.Equal(request.Id.ToString(), heard);
+        Assert.Equal("failed", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{request.Id}';"));
+        Assert.Equal("silent", await ScalarAsync($"SELECT error FROM cn.cosem_request WHERE id = '{request.Id}';"));
+        Assert.NotNull(await ScalarAsync($"SELECT completed_at_utc::text FROM cn.cosem_request WHERE id = '{request.Id}';"));
+    }
+
+    // A claim with no stamp is stamped on first sight (not failed then, whatever the limit) and measured from that stamp.
+    [Fact]
+    public async Task Fail_silent_stamps_a_claim_without_one_on_first_sight()
+    {
+        (_, Guid itemId) = await CosemTestRuns.CreateItemAsync(factory.Services);
+        CosemRequest request = NewRequest(new DeviceProfileId(Guid.CreateVersion7()), itemId);
+        await QueueAsync(request);
+        await ExecuteAsync($"UPDATE cn.cosem_request SET status = 'claimed', claimed_at_utc = NULL WHERE id = '{request.Id}';");
+
+        bool first = await Store().TryFailSilentAsync(request.Id, TimeSpan.Zero, "silent", CancellationToken.None);
+
+        Assert.False(first);
+        Assert.Equal("claimed", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{request.Id}';"));
+        Assert.NotNull(await ScalarAsync($"SELECT claimed_at_utc::text FROM cn.cosem_request WHERE id = '{request.Id}';"));
+
+        Assert.True(await Store().TryFailSilentAsync(request.Id, TimeSpan.Zero, "silent", CancellationToken.None));
+        Assert.Equal("failed", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{request.Id}';"));
+    }
+
+    // Only a claimed row: a pending one is the unclaimed expiry's business.
+    [Fact]
+    public async Task Fail_silent_leaves_a_pending_request_alone()
+    {
+        (_, Guid itemId) = await CosemTestRuns.CreateItemAsync(factory.Services);
+        CosemRequest request = NewRequest(new DeviceProfileId(Guid.CreateVersion7()), itemId);
+        await QueueAsync(request);
+
+        Assert.False(await Store().TryFailSilentAsync(request.Id, TimeSpan.Zero, "silent", CancellationToken.None));
+        Assert.Equal("pending", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{request.Id}';"));
+        Assert.Null(await ScalarAsync($"SELECT claimed_at_utc::text FROM cn.cosem_request WHERE id = '{request.Id}';"));
+    }
+
     public void Dispose() => scope.Dispose();
+
+    private static async Task ExecuteAsync(string sql)
+    {
+        await using var connection = new NpgsqlConnection(Environment.GetEnvironmentVariable("Sergin__ConnectionStrings__Database"));
+        await connection.OpenAsync();
+        await using NpgsqlCommand command = connection.CreateCommand();
+#pragma warning disable CA2100, S2077 // Test SQL built from a request id this class created.
+        command.CommandText = sql;
+#pragma warning restore CA2100, S2077
+        await command.ExecuteNonQueryAsync();
+    }
 
     private ICosemRequestStore Store() => scope.ServiceProvider.GetRequiredService<ICosemRequestStore>();
 

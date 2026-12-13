@@ -35,6 +35,7 @@ internal sealed class CosemRequestCheck(
 {
     private readonly Dictionary<DeviceProfileId, DeviceProfile?> loaded = [];
     private bool? retry;
+    private bool deviceManagementUnavailable;
 
     /// <summary>
     /// Adds the shared rules to <paramref name="validator"/>, with <paramref name="shape"/> (rules on the command alone) and
@@ -55,6 +56,11 @@ internal sealed class CosemRequestCheck(
             shape();
 
             validator.RuleFor(x => x.Id).MustExistIn(IsInReachAsync, DeviceProfileTexts.Singular);
+
+            // Set by IsInReachAsync at the start only (no run item): DeviceManagement did not answer, so reach is unknown.
+            validator.RuleFor(x => x.Id)
+                .Must(_ => !deviceManagementUnavailable)
+                .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.CosemDeviceManagementUnavailable));
 
             validator.RuleFor(x => x.Id)
                 .MustAsync(IsReadyAsync)
@@ -102,18 +108,30 @@ internal sealed class CosemRequestCheck(
 
         // In process, through the whole pipeline: DM checks its read permission on the caller's current scope and answers
         // NotFound for a device outside the caller's reach. Either refusal hides the profile. Any other error (DM failing
-        // for a moment) is not an answer about reach: it is thrown, so a run item retries it rather than failing for good
-        // on a validation error.
+        // for a moment) is not an answer about reach. Inside a run item it is thrown, so the item retries rather than
+        // failing for good on a validation error. At the start (a page's circuit, where a throw would end the circuit)
+        // it refuses on Id with its own message: try again.
         ErrorOr<DeviceQueryResponse> device =
             await sender.Send(new GetDeviceByIdQueryCommand(new DeviceIntenralId(profile.DeviceId.Value)), cancellationToken);
 
-        return device switch
+        if (!device.IsError)
         {
-            { IsError: false } => true,
-            { FirstError.Type: ErrorType.NotFound or ErrorType.Forbidden } => false,
-            _ => throw new InvalidOperationException(
-                $"DeviceManagement could not say whether device {profile.DeviceId.Value} is in reach: {device.FirstError.Code} {device.FirstError.Description}"),
-        };
+            return true;
+        }
+
+        if (device.FirstError.Type is ErrorType.NotFound or ErrorType.Forbidden)
+        {
+            return false;
+        }
+
+        if (runItem.RunItemId is null)
+        {
+            deviceManagementUnavailable = true;
+            return true;
+        }
+
+        throw new InvalidOperationException(
+            $"DeviceManagement could not say whether device {profile.DeviceId.Value} is in reach: {device.FirstError.Code} {device.FirstError.Description}");
     }
 
     private async Task<bool> IsReadyAsync(DeviceProfileId id, CancellationToken cancellationToken)

@@ -17,16 +17,21 @@ internal sealed class FakeConnectorWorker : IAsyncDisposable
     private readonly Outcome outcome;
     private readonly string? resultCode;
     private readonly bool notify;
+    private readonly TimeSpan answerAfter;
+    private readonly bool stampClaim;
     private readonly CancellationTokenSource stop = new();
     private readonly Task loop;
     private int claims;
 
-    private FakeConnectorWorker(Guid profile, Outcome outcome, string? resultCode, bool notify)
+    private FakeConnectorWorker(
+        Guid profile, Outcome outcome, string? resultCode, bool notify, TimeSpan answerAfter = default, bool stampClaim = true)
     {
         this.profile = profile;
         this.outcome = outcome;
         this.resultCode = resultCode;
         this.notify = notify;
+        this.answerAfter = answerAfter;
+        this.stampClaim = stampClaim;
         loop = Task.Run(RunAsync, stop.Token);
     }
 
@@ -46,8 +51,12 @@ internal sealed class FakeConnectorWorker : IAsyncDisposable
     /// <summary>Answers every request with the meter's error <paramref name="resultCode"/>.</summary>
     public static FakeConnectorWorker Refusing(Guid profile, string resultCode) => new(profile, Outcome.DeviceError, resultCode, notify: true);
 
-    /// <summary>Claims every request and never answers.</summary>
-    public static FakeConnectorWorker Silent(Guid profile) => new(profile, Outcome.NeverAnswer, null, notify: true);
+    /// <summary>Claims every request and answers it with a success <paramref name="answerAfter"/> later.</summary>
+    public static FakeConnectorWorker Slow(Guid profile, TimeSpan answerAfter) => new(profile, Outcome.Succeed, null, notify: true, answerAfter);
+
+    /// <summary>Claims every request and never answers; <paramref name="stampClaim"/> false leaves <c>claimed_at_utc</c> null.</summary>
+    public static FakeConnectorWorker Silent(Guid profile, bool stampClaim = true)
+        => new(profile, Outcome.NeverAnswer, null, notify: true, stampClaim: stampClaim);
 
     public async ValueTask DisposeAsync()
     {
@@ -81,11 +90,12 @@ internal sealed class FakeConnectorWorker : IAsyncDisposable
 
         IEnumerable<Guid> claimed = await connection.QueryAsync<Guid>(new CommandDefinition(
             """
-            UPDATE cn.cosem_request SET status = 'claimed', claimed_at_utc = now(), claimed_by = 'fake'
+            UPDATE cn.cosem_request
+            SET status = 'claimed', claimed_at_utc = CASE WHEN @Stamp THEN now() END, claimed_by = 'fake'
             WHERE device_profile_id = @Profile AND status = 'pending'
             RETURNING id;
             """,
-            new { Profile = profile },
+            new { Profile = profile, Stamp = stampClaim },
             cancellationToken: cancellationToken));
 
         foreach (Guid id in claimed)
@@ -95,6 +105,11 @@ internal sealed class FakeConnectorWorker : IAsyncDisposable
             if (outcome == Outcome.NeverAnswer)
             {
                 continue;
+            }
+
+            if (answerAfter > TimeSpan.Zero)
+            {
+                await Task.Delay(answerAfter, cancellationToken);
             }
 
             await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);

@@ -3,6 +3,7 @@ using ErrorOr;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Npgsql;
 using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Create;
@@ -15,6 +16,7 @@ using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.IntegrationTests.All.Tasks;
 using Sergin.SharedKernel.Application.Commands.Types;
 using Sergin.SharedKernel.Application.Tasks.Commands;
+using Sergin.SharedKernel.Application.Times;
 using Sergin.SharedKernel.IntegrationTests;
 using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
 
@@ -96,9 +98,63 @@ public sealed class CosemTaskTests(SerginWebApiFactory<Program> factory)
         Assert.Equal("failed", row.Status);
         Assert.Equal("The Connector stopped answering.", row.Error);
 
-        // Response timeout 1 s plus the grace of 3 s, counted from the claim. Both stamps are the database's clock and the
-        // deadline is the host's, so half a second is left for the two clocks drifting apart (Docker's VM).
-        Assert.True(row.CompletedAtUtc - row.ClaimedAtUtc >= TimeSpan.FromSeconds(3.5), $"Failed after {row.CompletedAtUtc - row.ClaimedAtUtc}.");
+        // Response timeout 1 s plus the grace of 3 s, counted from the claim, all on the database's clock.
+        Assert.True(row.CompletedAtUtc - row.ClaimedAtUtc >= TimeSpan.FromSeconds(4), $"Failed after {row.CompletedAtUtc - row.ClaimedAtUtc}.");
+    }
+
+    // A claim the Connector wrote without a stamp is measured from when the task first sees it, not ignored forever.
+    [Fact]
+    public async Task Claim_without_stamp_is_measured_from_first_sight()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+        await UseOneSecondResponseTimeoutAsync(profile);
+        await using var connector = FakeConnectorWorker.Silent(profile, stampClaim: false);
+
+        Ended ended = await RunAsync(new ReadCosemObjectCommand(Target, ClockGet), profile);
+
+        Assert.Equal("Failed", ended.ItemStatus);
+        Assert.Equal(CosemErrorCodes.ConnectorSilent, ended.ErrorCode);
+        Row row = Assert.Single(await RowsAsync(profile));
+        Assert.Equal("failed", row.Status);
+        Assert.NotNull(row.ClaimedAtUtc);
+        Assert.True(row.CompletedAtUtc - row.ClaimedAtUtc >= TimeSpan.FromSeconds(4), $"Failed after {row.CompletedAtUtc - row.ClaimedAtUtc}.");
+    }
+
+    // The silence limit is measured on the database's clock only: a host whose clock runs an hour ahead still waits for
+    // a Connector that answers after 1.5 s, instead of failing the request it is carrying out.
+    [Fact]
+    public async Task Host_clock_ahead_does_not_fail_a_claimed_request()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+        await UseOneSecondResponseTimeoutAsync(profile);
+        await using WebApplicationFactory<Program> host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<IDateTimeProvider>(new AheadClock(TimeSpan.FromHours(1)));
+
+            // Under an hour-ahead clock these would take other tests' runs for stale or old; the shared host runs them.
+            foreach (ServiceDescriptor hosted in services
+                .Where(d => d.ServiceType == typeof(IHostedService)
+                    && d.ImplementationType?.Name is "TaskRunItemRecoveryService" or "TaskPurgeService" or "TaskTriggerRebuildService")
+                .ToList())
+            {
+                services.Remove(hosted);
+            }
+        }));
+        await using var connector = FakeConnectorWorker.Slow(profile, TimeSpan.FromSeconds(1.5));
+
+        TaskRunRef run;
+        using (IServiceScope circuit = host.Services.CreateScope())
+        {
+            ErrorOr<TaskRunStartedResponse> started = await circuit.ServiceProvider.GetRequiredService<ISerginDispatcher>()
+                .StartTaskAsync(new ReadCosemObjectCommand(Target, ClockGet), [new TaskTarget(profile)]);
+            Assert.False(started.IsError, started.IsError ? started.FirstError.Description : string.Empty);
+            run = started.Value.Run;
+        }
+
+        Ended ended = await WaitAsync(run);
+
+        Assert.Equal("Succeeded", ended.ItemStatus);
+        Assert.Equal("succeeded", Assert.Single(await RowsAsync(profile)).Status);
     }
 
     [Fact]
@@ -328,6 +384,11 @@ public sealed class CosemTaskTests(SerginWebApiFactory<Program> factory)
         DateTime? ClaimedAtUtc,
         DateTime? CompletedAtUtc);
 
+    private sealed class AheadClock(TimeSpan ahead) : IDateTimeProvider
+    {
+        public DateTime UtcNow => DateTime.UtcNow + ahead;
+    }
+
     private sealed class ThrowOnce
     {
         private int thrown;
@@ -355,6 +416,9 @@ public sealed class CosemTaskTests(SerginWebApiFactory<Program> factory)
         public Task<bool> TryTransitionAsync(
             Guid id, CosemRequestStatus from, CosemRequestStatus to, string? error, CancellationToken cancellationToken)
             => inner.TryTransitionAsync(id, from, to, error, cancellationToken);
+
+        public Task<bool> TryFailSilentAsync(Guid id, TimeSpan limit, string error, CancellationToken cancellationToken)
+            => inner.TryFailSilentAsync(id, limit, error, cancellationToken);
 
         public Task<bool> AnyUnfinishedAsync(DeviceProfileId profile, CancellationToken cancellationToken)
             => inner.AnyUnfinishedAsync(profile, cancellationToken);

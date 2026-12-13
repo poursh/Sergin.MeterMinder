@@ -527,6 +527,7 @@ connector.device-profiles.errors.connector-silent.detail
 connector.device-profiles.errors.connector-silent.title
 connector.device-profiles.errors.cosem-clock-required
 connector.device-profiles.errors.cosem-deviation-range
+connector.device-profiles.errors.cosem-device-management-unavailable
 connector.device-profiles.errors.cosem-obis-format
 connector.device-profiles.errors.cosem-value-not-expected
 connector.device-profiles.errors.cosem-value-refused-for-get

@@ -24,13 +24,15 @@ internal sealed record CosemTarget(CosemOperation Operation, ushort ClassId, str
 /// <item>Queue: the row is written with <c>pg_notify('cn_cosem_request')</c>. A retried run item finds the row its first
 /// attempt wrote and waits for it; nothing is queued or sent again.</item>
 /// <item>Wait: on the result signal or every <see cref="CosemOptions.PollSeconds"/>, whichever comes first, keep the task
-/// alive and re-read the row. The signal is only a wake-up and misses one raised before the wait began; the re-read and the
-/// poll cover that.</item>
+/// alive and re-read the row. The signal is subscribed once, before the first read, so a result between a read and the
+/// next wait is not missed; the poll covers a notification lost on the wire.</item>
 /// <item>Pending past <see cref="CosemOptions.UnclaimedSeconds"/> since it was queued: <c>pending → expired</c>, "not
 /// connected". If a Connector claimed it meanwhile, the update changes nothing and the wait goes on.</item>
 /// <item>Claimed past the connection profile's response timeout plus <see cref="CosemOptions.ClaimedGraceSeconds"/> since the
-/// claim: <c>claimed → failed</c>, "the Connector stopped answering". A late Connector write expects <c>claimed</c> and is
-/// ignored.</item>
+/// claim, measured in SQL on the database's clock (<see cref="ICosemRequestStore.TryFailSilentAsync"/>; a claim with no stamp
+/// is measured from when the runner first sees it): <c>claimed → failed</c>, "the Connector stopped answering". A late
+/// Connector write expects <c>claimed</c> and is ignored. A retry that finds the row already failed this way answers
+/// <c>Cosem.RequestFailed</c>.</item>
 /// <item>Final: succeeded is a success; failed or expired is a final <see cref="ErrorType.Failure"/> (never Unexpected, which the
 /// engine retries) whose metadata names the translated text.</item>
 /// <item>Cancelled: <c>pending → cancelled</c>, and the cancellation goes on to the engine. A claimed request cannot be
@@ -140,30 +142,42 @@ internal sealed class CosemRequestRunner(
         var poll = TimeSpan.FromSeconds(settings.PollSeconds);
         var unclaimed = TimeSpan.FromSeconds(settings.UnclaimedSeconds);
         TimeSpan? claimedLimit = null;
-        CosemRequest row = request;
+        Guid id = request.Id;
+
+        // Subscribed once, before the first read: a result that lands between a read and the next wait still wakes the
+        // wait (the semaphore keeps the count), so only a notification lost on the wire is left to the poll.
+        using var woken = new SemaphoreSlim(0);
+        using IDisposable subscription = signal.Subscribe(result =>
+        {
+            if (result == id)
+            {
+                woken.Release();
+            }
+        });
 
         try
         {
+            CosemRequest row = await ReloadAsync(id, cancellationToken);
+
             while (true)
             {
                 if (row.Status is CosemRequestStatus.Pending && clock.UtcNow - row.RequestedAtUtc > unclaimed)
                 {
+                    // Both stamps are the host's own clock. Changes nothing if a Connector claimed it meanwhile.
                     await store.TryTransitionAsync(
-                        row.Id, CosemRequestStatus.Pending, CosemRequestStatus.Expired, DeviceProfileTexts.NotConnected.Detail.Default, cancellationToken);
-                    row = await ReloadAsync(row.Id, cancellationToken);
+                        id, CosemRequestStatus.Pending, CosemRequestStatus.Expired, DeviceProfileTexts.NotConnected.Detail.Default, cancellationToken);
+                    row = await ReloadAsync(id, cancellationToken);
                     continue;
                 }
 
-                if (row is { Status: CosemRequestStatus.Claimed, ClaimedAtUtc: { } claimedAt })
+                if (row.Status is CosemRequestStatus.Claimed)
                 {
+                    // The claim is measured in SQL on the database's clock: the host's clock is never compared with it.
                     claimedLimit ??= await ResponseTimeoutAsync(row, cancellationToken) + TimeSpan.FromSeconds(settings.ClaimedGraceSeconds);
 
-                    if (clock.UtcNow - claimedAt > claimedLimit)
+                    if (await store.TryFailSilentAsync(id, claimedLimit.Value, DeviceProfileTexts.ConnectorSilent.Detail.Default, cancellationToken))
                     {
-                        await store.TryTransitionAsync(
-                            row.Id, CosemRequestStatus.Claimed, CosemRequestStatus.Failed, DeviceProfileTexts.ConnectorSilent.Detail.Default, cancellationToken);
-                        row = await ReloadAsync(row.Id, cancellationToken);
-                        continue;
+                        return Failure(CosemErrorCodes.ConnectorSilent, DeviceProfileTexts.ConnectorSilent);
                     }
                 }
 
@@ -172,15 +186,15 @@ internal sealed class CosemRequestRunner(
                     return Outcome(row);
                 }
 
-                await signal.WaitAsync(row.Id, poll, cancellationToken);
+                await woken.WaitAsync(poll, cancellationToken);
                 await progress.KeepAliveAsync(cancellationToken);
-                row = await ReloadAsync(row.Id, cancellationToken);
+                row = await ReloadAsync(id, cancellationToken);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             // Not with the cancelled token: the update must still run. Changes nothing once a Connector claimed the row.
-            await store.TryTransitionAsync(row.Id, CosemRequestStatus.Pending, CosemRequestStatus.Cancelled, error: null, CancellationToken.None);
+            await store.TryTransitionAsync(id, CosemRequestStatus.Pending, CosemRequestStatus.Cancelled, error: null, CancellationToken.None);
             throw;
         }
     }
@@ -211,8 +225,6 @@ internal sealed class CosemRequestRunner(
             CosemErrorCodes.DeviceAnswered,
             resultCode,
             ErrorText.Of(DeviceProfileTexts.DeviceAnswered.Detail.Key.Value, Arguments("ResultCode", resultCode))),
-        CosemRequestStatus.Failed when row.Error == DeviceProfileTexts.ConnectorSilent.Detail.Default =>
-            Failure(CosemErrorCodes.ConnectorSilent, DeviceProfileTexts.ConnectorSilent),
         CosemRequestStatus.Expired => Failure(CosemErrorCodes.NotConnected, DeviceProfileTexts.NotConnected),
         _ => Error.Failure(
             CosemErrorCodes.RequestFailed,

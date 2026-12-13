@@ -240,11 +240,11 @@ public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> fac
         AssertRefused(freeForm, CosemErrorCodes.RequestInProgress);
     }
 
-    // DeviceManagement failing for a moment is not a refusal: the check throws, so a run item retries (an exception is
-    // retried) instead of failing for good with a validation error on Id. NotFound and Forbidden still refuse
+    // Inside a run item, DeviceManagement failing for a moment is not a refusal: the check throws, so the item retries (an
+    // exception is retried) instead of failing for good with a validation error on Id. NotFound and Forbidden still refuse
     // (Device_out_of_scope_is_refused).
     [Fact]
-    public async Task Transient_DeviceManagement_error_is_not_a_refusal()
+    public async Task Transient_DeviceManagement_error_in_a_run_item_throws_for_a_retry()
     {
         (Guid profile, _) = await ReadyProfileAsync();
         await using WebApplicationFactory<Program> host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
@@ -257,6 +257,26 @@ public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> fac
 
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => validator.ValidateAsync(new ReadCosemObjectCommand(new DeviceProfileId(profile), ClockGet)));
+    }
+
+    // At the start (a page's circuit, no run item) a throw would end the circuit: the same DM failure refuses on Id with
+    // its own message instead, and nothing is written.
+    [Fact]
+    public async Task Transient_DeviceManagement_error_at_start_is_refused_on_Id()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+        await using WebApplicationFactory<Program> host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.AddTransient<IRequestHandler<GetDeviceByIdQueryCommand, ErrorOr<DeviceQueryResponse>>, UnavailableDeviceManagement>()));
+        using IServiceScope circuit = host.Services.CreateScope();
+
+        ErrorOr<TaskRunStartedResponse> started = await circuit.ServiceProvider.GetRequiredService<ISerginDispatcher>()
+            .StartTaskAsync(new ReadCosemObjectCommand(Target, ClockGet), [new TaskTarget(profile)]);
+
+        Assert.True(started.IsError);
+        Error error = Assert.Single(started.Errors);
+        Assert.Equal(ErrorType.Validation, error.Type);
+        Assert.Equal(nameof(ReadCosemObjectCommand.Id), error.Code);
+        Assert.Equal(DeviceProfileTexts.CosemDeviceManagementUnavailable.Default, error.Description);
     }
 
     // A retried item finds the row its first attempt wrote: it must reach the handler, which takes the row over, even

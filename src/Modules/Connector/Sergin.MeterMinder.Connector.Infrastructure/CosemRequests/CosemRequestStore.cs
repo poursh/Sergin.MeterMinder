@@ -193,6 +193,46 @@ internal sealed class CosemRequestStore(IDbConnectionFactory connectionFactory) 
         return changed > 0;
     }
 
+    public async Task<bool> TryFailSilentAsync(Guid id, TimeSpan limit, string error, CancellationToken cancellationToken)
+    {
+        await using DbConnection connection = await connectionFactory.CreateConnectionAsync();
+        await using DbTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+        // A claim with no stamp starts being measured now. now() is the transaction's start, the same in both statements,
+        // so a row stamped here is never failed by the second one.
+        await connection.ExecuteAsync(
+            new CommandDefinition(
+                "UPDATE cn.cosem_request SET claimed_at_utc = now() WHERE id = @Id AND status = 'claimed' AND claimed_at_utc IS NULL;",
+                new { Id = id },
+                transaction,
+                cancellationToken: cancellationToken));
+
+        int changed = await connection.ExecuteAsync(
+            new CommandDefinition(
+                """
+                UPDATE cn.cosem_request
+                SET status = 'failed', error = @Error, completed_at_utc = now()
+                WHERE id = @Id AND status = 'claimed' AND claimed_at_utc < now() - make_interval(secs => @Seconds);
+                """,
+                new { Id = id, Error = error, Seconds = limit.TotalSeconds },
+                transaction,
+                cancellationToken: cancellationToken));
+
+        if (changed > 0)
+        {
+            await connection.ExecuteAsync(
+                new CommandDefinition(
+                    "SELECT pg_notify(@Channel, @Payload);",
+                    new { Channel = ResultChannel, Payload = id.ToString() },
+                    transaction,
+                    cancellationToken: cancellationToken));
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+
+        return changed > 0;
+    }
+
     public async Task<bool> AnyUnfinishedAsync(DeviceProfileId profile, CancellationToken cancellationToken)
     {
         Guard.Against.Null(profile);

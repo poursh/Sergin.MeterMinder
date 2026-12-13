@@ -169,6 +169,10 @@ public static class DeviceProfileTexts
     public static readonly ErrorTextPair RunItemNotFound = Pair(
         "RunItemNotFound", "Task run not found", "The task run this request belongs to does not exist.");
 
+    /// <summary>The COSEM request validators, at the start: DeviceManagement did not answer whether the device is in reach.</summary>
+    public static readonly TextDefinition CosemDeviceManagementUnavailable = errors.Text(
+        "CosemDeviceManagementUnavailable", "Device Management did not answer. Try again.");
+
     /// <summary>The COSEM request validators: a value the command carries does not fit the catalog entry it names.</summary>
     public static readonly TextDefinition CosemValueNotExpected = errors.Text(
         "CosemValueNotExpected", "This object takes no entered value.");
