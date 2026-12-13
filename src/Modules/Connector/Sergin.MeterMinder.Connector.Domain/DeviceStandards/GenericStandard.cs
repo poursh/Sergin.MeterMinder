@@ -1,4 +1,5 @@
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.SharedKernel.Domain.Localizations;
 
 namespace Sergin.MeterMinder.Connector.Domain.DeviceStandards;
@@ -7,6 +8,8 @@ namespace Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 internal sealed class GenericStandard : IDeviceStandard
 {
     public DeviceStandardCode Code => DeviceStandardCode.Generic;
+
+    public CosemCatalog Catalog => CosemCatalog.Empty;
 
     public bool DerivesSystemTitle => false;
 

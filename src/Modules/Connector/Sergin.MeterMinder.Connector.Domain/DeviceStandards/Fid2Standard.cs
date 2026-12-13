@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.SharedKernel.Domain.Localizations;
 
 namespace Sergin.MeterMinder.Connector.Domain.DeviceStandards;
@@ -16,6 +17,8 @@ public sealed class Fid2Standard : IDeviceStandard
     private const int NameLength = 16;
 
     public DeviceStandardCode Code => DeviceStandardCode.Fid2;
+
+    public CosemCatalog Catalog => Fid2CosemCatalog.Instance;
 
     public bool DerivesSystemTitle => true;
 

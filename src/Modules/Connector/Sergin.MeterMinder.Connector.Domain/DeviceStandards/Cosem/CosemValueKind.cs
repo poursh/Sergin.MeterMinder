@@ -1,0 +1,17 @@
+namespace Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+
+/// <summary>Where the value a catalog entry sends comes from.</summary>
+public enum CosemValueKind
+{
+    /// <summary>The entry sends no value.</summary>
+    None,
+
+    /// <summary>The Connector's UTC time when it sends, with deviation 0.</summary>
+    HesTimeNow,
+
+    /// <summary>A clock date-time and deviation entered by the operator.</summary>
+    ClockValue,
+
+    /// <summary>The method parameter <c>integer 0</c>.</summary>
+    ActionZero,
+}

@@ -1,4 +1,5 @@
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 
 namespace Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 
@@ -9,6 +10,9 @@ namespace Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 public interface IDeviceStandard
 {
     DeviceStandardCode Code { get; }
+
+    /// <summary>The COSEM requests this standard offers; empty when it offers none.</summary>
+    CosemCatalog Catalog { get; }
 
     /// <summary>True when the title follows from the name, so an entered one is ignored.</summary>
     bool DerivesSystemTitle { get; }
