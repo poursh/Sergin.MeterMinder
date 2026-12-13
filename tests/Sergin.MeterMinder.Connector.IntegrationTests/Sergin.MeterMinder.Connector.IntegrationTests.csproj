@@ -27,6 +27,8 @@
     <!-- The listener, built here with an in-memory meter directory: the module's EF directory needs Postgres. -->
     <ProjectReference Include="..\..\src\Modules\Connector\Sergin.MeterMinder.Connector.Infrastructure\Sergin.MeterMinder.Connector.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\SharedKernel\Sergin.SharedKernel.Hosts.Worker\Sergin.SharedKernel.Hosts.Worker.csproj" />
+    <!-- The worker's own composition (AddConnectorWorker), as Program.cs runs it. -->
+    <ProjectReference Include="..\..\src\Hosts\Sergin.MeterMinder.Hosts.Connector\Sergin.MeterMinder.Hosts.Connector.csproj" />
     <ProjectReference Include="..\..\src\Libraries\Dlms\Sergin.Dlms.Server\Sergin.Dlms.Server.csproj" />
     <ProjectReference Include="..\..\src\Modules\Connector\Sergin.MeterMinder.Connector.Domain\Sergin.MeterMinder.Connector.Domain.csproj" />
   </ItemGroup>
