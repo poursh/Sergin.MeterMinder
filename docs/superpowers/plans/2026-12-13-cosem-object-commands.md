@@ -21,7 +21,7 @@
 - Page routes start with `/cn/`.
 - A new migration: convert the generated `<Timestamp>_<Name>.cs` to a file-scoped namespace. Leave `.Designer.cs` and the snapshot alone.
 - Commits: under the user's git identity, **no `Co-Authored-By` trailer**.
-- Permission names (exact): `permission.cn.devices.cosem.read`, `permission.cn.devices.cosem.write`, `permission.cn.devices.cosem.free-form`.
+- Permission names (exact): `permission.cn.devices.cosem-read`, `permission.cn.devices.cosem-write`, `permission.cn.devices.cosem-free-form`.
 - Task names (exact): `cn.device-profile.read-cosem-object`, `cn.device-profile.write-cosem-object`, `cn.device-profile.send-cosem-request`.
 - Channels (exact): `cn_cosem_request`, `cn_cosem_result`. Payload: the request id as text.
 - Timings: unclaimed expiry 30 s; claimed limit = connection profile response timeout + 30 s; handler and worker poll 5 s; page re-read 2 s.

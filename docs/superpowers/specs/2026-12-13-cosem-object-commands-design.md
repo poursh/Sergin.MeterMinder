@@ -87,9 +87,9 @@ with `OnePerRecord()`. They are not schedulable and not selectable.
 
 | Command | Arguments | Permission | Task name |
 |---|---|---|---|
-| `ReadCosemObjectCommand` | `CatalogEntry` (key) | `permission.cn.devices.cosem.read` | `cn.device-profile.read-cosem-object` |
-| `WriteCosemObjectCommand` | `CatalogEntry` (key), `Value` (typed by the entry, may be empty) | `permission.cn.devices.cosem.write` | `cn.device-profile.write-cosem-object` |
-| `SendCosemRequestCommand` | `Operation` (Get, Set, Action), `ClassId`, `Obis`, `Index`, `ValueXml` (Set, Action) | `permission.cn.devices.cosem.free-form` | `cn.device-profile.send-cosem-request` |
+| `ReadCosemObjectCommand` | `CatalogEntry` (key) | `permission.cn.devices.cosem-read` | `cn.device-profile.read-cosem-object` |
+| `WriteCosemObjectCommand` | `CatalogEntry` (key), `Value` (typed by the entry, may be empty) | `permission.cn.devices.cosem-write` | `cn.device-profile.write-cosem-object` |
+| `SendCosemRequestCommand` | `Operation` (Get, Set, Action), `ClassId`, `Obis`, `Index`, `ValueXml` (Set, Action) | `permission.cn.devices.cosem-free-form` | `cn.device-profile.send-cosem-request` |
 
 - The free-form permission alone allows GET, SET and ACTION on any object. It is meant for engineers.
 - **One unfinished request per meter, across all three commands.** `OnePerRecord()` covers only one task, so the guard
@@ -118,7 +118,7 @@ device id. That query applies the person's scope. `NotFound` refuses the request
 check on load. *(My call: the Connector already calls DM in process for Sync.)*
 
 That query needs `permission.dm.devices.read` in the device's scope. Every person who sends a request therefore needs
-DM read as well as a `cn.devices.cosem.*` permission. They already need it to open the DM device page that links here.
+DM read as well as a `cn.devices.cosem-*` permission. They already need it to open the DM device page that links here.
 The dev seed grants the cosem permissions only to roles that hold DM read.
 
 ### The catalog (Connector Domain, beside `DeviceStandards/`)
