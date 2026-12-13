@@ -11,9 +11,11 @@ public interface ICosemRequestStore
 {
     /// <summary>
     /// Inserts <paramref name="request"/> and notifies <c>cn_cosem_request</c>, unless a row already exists for its run item:
-    /// that row is returned unchanged. A second unfinished request for the profile is <c>Cosem.RequestInProgress</c>.
+    /// that row is returned unchanged. <c>requested_at_utc</c> is the database's <c>now()</c>, not the request's own stamp.
+    /// First, in the same transaction, the profile's stale rows are swept (see <see cref="AnyUnfinishedAsync"/>). A second
+    /// unfinished request for the profile is <c>Cosem.RequestInProgress</c>.
     /// </summary>
-    Task<ErrorOr<CosemRequest>> QueueAsync(CosemRequest request, CancellationToken cancellationToken);
+    Task<ErrorOr<CosemRequest>> QueueAsync(CosemRequest request, CosemLimits limits, CancellationToken cancellationToken);
 
     Task<CosemRequest?> FindByRunItemAsync(Guid runItemId, CancellationToken cancellationToken);
 
@@ -34,6 +36,18 @@ public interface ICosemRequestStore
     /// </summary>
     Task<bool> TryFailSilentAsync(Guid id, TimeSpan limit, string error, CancellationToken cancellationToken);
 
-    /// <summary>Whether the profile has a pending or claimed request.</summary>
-    Task<bool> AnyUnfinishedAsync(DeviceProfileId profile, CancellationToken cancellationToken);
+    /// <summary>
+    /// Moves a pending request to expired with <paramref name="error"/> when it was queued more than <paramref name="limit"/>
+    /// ago, measured in SQL on the database's clock. Notifies <c>cn_cosem_result</c> only when the request expired; true then.
+    /// </summary>
+    Task<bool> TryExpireUnclaimedAsync(Guid id, TimeSpan limit, string error, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Whether the profile has a pending or claimed request, after sweeping the ones nobody finishes any more: a runner that
+    /// waits for a row is the only other thing that ends it, and a run cancelled or recovered without its handler leaves it.
+    /// Pending past <see cref="CosemLimits.Unclaimed"/> becomes expired ("not connected"); claimed past
+    /// <see cref="CosemLimits.Silent"/> becomes failed ("the Connector stopped answering"). Both on the database's clock,
+    /// each notifying <c>cn_cosem_result</c>.
+    /// </summary>
+    Task<bool> AnyUnfinishedAsync(DeviceProfileId profile, CosemLimits limits, CancellationToken cancellationToken);
 }

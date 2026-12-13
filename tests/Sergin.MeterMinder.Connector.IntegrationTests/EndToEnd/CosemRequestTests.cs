@@ -153,6 +153,31 @@ public class CosemRequestTests
         Assert.Equal(0, system.Requests.Releases);
     }
 
+    // M-1: while the request waited for the meter's lock, the task side failed it as silent. Once the lock is taken the
+    // worker finds the row no longer claimed and never sends it: the meter must not act on a request the operator sees failed.
+    [Fact]
+    public async Task Request_failed_by_the_task_side_while_waiting_for_the_lock_is_never_sent()
+    {
+        var sender = new CountingSender();
+        await using ConnectorAndFleet system = await ConnectorAndFleet.StartConnectorAsync(
+            configure: services => services.AddSingleton<ICosemRequestSender>(sender));
+        await system.AddFleetAsync(1);
+        await system.WaitForAsync(online => online.LastReadings.Count == 1, Wait);
+        IAsyncDisposable session = await system.MeterSessions.EnterAsync(Meter, CancellationToken.None);
+        Guid id = system.Requests.Add(Meter, CosemOperation.Action, 70, "0-0:96.3.10.255", 1, "<Int8 Value=\"00\" />");
+        await system.Requests.WaitForAsync(id, s => s == Status.Claimed, Wait);
+
+        system.Requests.FailAsSilent(id, "silent");
+        await session.DisposeAsync();
+        await Task.Delay(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(0, sender.Sent);
+        RowState row = system.Requests.Get(id);
+        Assert.Equal(Status.Failed, row.Status);
+        Assert.Equal("silent", row.Error);
+        Assert.Empty(system.Requests.Completions);
+    }
+
     // Review Focus 4: the meter refuses the object. That is the meter's answer (a result code), not a failure to send.
     [Fact]
     public async Task Unknown_object_returns_result_code_not_exception()
@@ -238,6 +263,20 @@ public class CosemRequestTests
             Started.TrySetResult();
             await Task.Delay(Timeout.Infinite, cancellationToken);
             return new CosemSendResult(true, null, null, null);
+        }
+    }
+
+    /// <summary>A sender that only counts what it was asked to send.</summary>
+    private sealed class CountingSender : ICosemRequestSender
+    {
+        private int sent;
+
+        public int Sent => Volatile.Read(ref sent);
+
+        public Task<CosemSendResult> SendAsync(DeviceConnection connection, CosemWork work, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref sent);
+            return Task.FromResult(new CosemSendResult(true, null, null, null));
         }
     }
 

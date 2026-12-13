@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using Sergin.MeterMinder.Connector.Application.CosemRequests;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 
@@ -15,6 +16,9 @@ internal static class CosemTestTimings
     public const int UnclaimedSeconds = 3;
     public const int PollSeconds = 1;
     public const int ClaimedGraceSeconds = 3;
+
+    /// <summary>The windows a request is measured against here, with no connection profile's response timeout added.</summary>
+    public static CosemLimits Limits { get; } = new(TimeSpan.FromSeconds(UnclaimedSeconds), TimeSpan.FromSeconds(ClaimedGraceSeconds));
 
     [ModuleInitializer]
     [SuppressMessage("Usage", "CA2255:The 'ModuleInitializer' attribute should not be used in libraries", Justification = "A test assembly: the settings must exist before xUnit builds the shared host.")]

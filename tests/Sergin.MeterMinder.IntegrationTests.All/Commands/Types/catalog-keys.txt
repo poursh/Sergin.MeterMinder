@@ -610,6 +610,8 @@ connector.device-profiles.errors.key-format
 connector.device-profiles.errors.name-invalid-for-standard
 connector.device-profiles.errors.not-connected.detail
 connector.device-profiles.errors.not-connected.title
+connector.device-profiles.errors.not-permitted-on-scope.detail
+connector.device-profiles.errors.not-permitted-on-scope.title
 connector.device-profiles.errors.profile-not-ready.detail
 connector.device-profiles.errors.profile-not-ready.title
 connector.device-profiles.errors.request-failed.detail

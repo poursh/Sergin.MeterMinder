@@ -8,12 +8,19 @@ using Sergin.SharedKernel.Application.Localizations.Validation;
 namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem;
 
 // The shared COSEM rules (CosemRequestCheck), with a well-formed request: class id 1-65535, an OBIS code of six groups, an
-// index of at least 1, and a value that is one GXDLMS data element, required for Set, optional for Action, refused for Get.
-// No catalog: free-form reaches any object, so any standard takes it.
+// index of at least 1, and a value that is one GXDLMS data element of at most MaxValueXmlLength characters, required for Set,
+// optional for Action, refused for Get. No catalog: free-form reaches any object, so any standard takes it.
 internal sealed class SendCosemRequestCommandValidator : AbstractValidator<SendCosemRequestCommand>
 {
+    /// <summary>
+    /// 4096 characters: an octet string of about 2000 bytes in Gurux XML, far above any single-block value a meter takes, and
+    /// small enough that the stored value and the parse stay cheap.
+    /// </summary>
+    internal const int MaxValueXmlLength = 4096;
+
     public SendCosemRequestCommandValidator(CosemRequestCheck check) => check.Apply(
         this,
+        DeviceProfilePermissions.CosemFreeForm,
         shape: () =>
         {
             RuleFor(x => x.Operation).IsInEnum();
@@ -35,6 +42,8 @@ internal sealed class SendCosemRequestCommandValidator : AbstractValidator<SendC
                 .NotEmpty()
                 .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.CosemValueRequiredForSet))
                 .When(x => x.Operation == CosemOperation.Set);
+
+            RuleFor(x => x.ValueXml).MaximumLength(MaxValueXmlLength);
 
             RuleFor(x => x.ValueXml)
                 .Must(xml => xml is not null && !CosemData.ParseSingle(xml).IsError)

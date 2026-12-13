@@ -128,7 +128,7 @@ public sealed class CosemResultListenerTests(SerginWebApiFactory<Program> factor
             new DeviceProfileId(Guid.CreateVersion7()), Guid.CreateVersion7(), "LDN-1", Guid.CreateVersion7(), itemId,
             CosemOperation.Get, 3, "1.0.1.8.0.255", 2, "energy", null, Guid.CreateVersion7(), DateTime.UtcNow);
         ICosemRequestStore store = scope.ServiceProvider.GetRequiredService<ICosemRequestStore>();
-        Assert.False((await store.QueueAsync(request, CancellationToken.None)).IsError);
+        Assert.False((await store.QueueAsync(request, CosemTestTimings.Limits, CancellationToken.None)).IsError);
         Assert.True(await store.TryTransitionAsync(request.Id, CosemRequestStatus.Pending, CosemRequestStatus.Claimed, null, CancellationToken.None));
 
         return request;

@@ -47,6 +47,7 @@ internal static class DeviceProfileInstallationExtensions
         services.AddScoped<DeviceProfileReassessor>();
         services.AddScoped<DeviceProfileNameFiller>();
         services.AddScoped<CosemRequestCheck>();
+        services.AddScoped<CosemLimitsReader>();
         services.AddScoped<CosemRequestRunner>();
         services.AddOptions<CosemOptions>().BindConfiguration(CosemOptions.SectionName).ValidateOnStart();
         services.AddSingleton<IValidateOptions<CosemOptions>, CosemOptionsValidator>();

@@ -1,7 +1,7 @@
-using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using System.Xml.Linq;
+using ErrorOr;
 using Microsoft.Extensions.Logging;
 using Sergin.Dlms;
 using Sergin.Dlms.Connections;
@@ -10,6 +10,7 @@ using Sergin.Dlms.Cosem.Apdu.Requests;
 using Sergin.Dlms.Cosem.Asn;
 using Sergin.Dlms.Cosem.Models;
 using Sergin.Dlms.Server.Hosting.DlmsService.Interfaces;
+using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.SharedKernel.Application.Times;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
@@ -61,9 +62,15 @@ internal sealed partial class FirstContactReader(
                 return;
             }
 
+            (DateTimeOffset meterClock, bool deviationKnown) = ParseClock(DataOf(result.Data[0]).Hex);
+            if (!deviationKnown)
+            {
+                LogDeviationNotSpecified(logger, id, meterClock.DateTime);
+            }
+
             var reading = new DeviceReading(
                 id,
-                ParseClock(DataOf(result.Data[0]).Hex),
+                meterClock,
                 Encoding.ASCII.GetString(Convert.FromHexString(DataOf(result.Data[1]).Hex)),
                 long.Parse(DataOf(result.Data[2]).Hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture),
                 new DateTimeOffset(DateTime.SpecifyKind(clock.UtcNow, DateTimeKind.Utc)));
@@ -125,21 +132,31 @@ internal sealed partial class FirstContactReader(
     }
 
     /// <summary>
-    /// A DLMS date-time (12 bytes): year (2), month, day, day of week, hour, minute, second, hundredths,
-    /// deviation (2, minutes, UTC minus local; 0x8000 when not specified), clock status.
+    /// The meter's clock, read as <see cref="CosemDateTime"/> reads it (Blue Book: UTC = local + deviation). A deviation of
+    /// <c>0x8000</c> is "not specified": the local time has no known offset, so it is not UTC. The read event still needs an
+    /// instant, so the clock is then the meter's wall time at offset zero, and <c>DeviationKnown</c> is false for the caller
+    /// to say so. A date-time <see cref="CosemDateTime"/> refuses (an unspecified date, say) fails the read.
     /// </summary>
-    private static DateTimeOffset ParseClock(string hex)
+    internal static (DateTimeOffset Clock, bool DeviationKnown) ParseClock(string hex)
     {
-        byte[] b = Convert.FromHexString(hex);
-        short deviation = BinaryPrimitives.ReadInt16BigEndian(b.AsSpan(9));
-        TimeSpan offset = deviation == short.MinValue ? TimeSpan.Zero : TimeSpan.FromMinutes(-deviation);
-        int hundredths = b[8] == 0xFF ? 0 : b[8];
+        ErrorOr<CosemDateTime> parsed = CosemDateTime.FromBytes(Convert.FromHexString(hex));
+        if (parsed.IsError)
+        {
+            throw new InvalidDataException(parsed.FirstError.Description);
+        }
 
-        return new DateTimeOffset((b[0] << 8) | b[1], b[2], b[3], b[5], b[6], b[7], hundredths * 10, offset);
+        CosemDateTime clock = parsed.Value;
+
+        return clock.DeviationMinutes is { } deviation
+            ? (new DateTimeOffset(clock.DateTime, TimeSpan.FromMinutes(-deviation)), true)
+            : (new DateTimeOffset(clock.DateTime, TimeSpan.Zero), false);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Meter {LogicalDeviceName} read: clock {Clock:O}, serial {SerialNumber}, active energy import {EnergyWh} Wh.")]
     private static partial void LogRead(ILogger logger, string logicalDeviceName, DateTimeOffset clock, string serialNumber, long energyWh);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Meter {LogicalDeviceName} reports its clock {LocalTime:s} with no deviation (0x8000, not specified); it is recorded as that wall time at UTC, which may be off by the meter's offset.")]
+    private static partial void LogDeviationNotSpecified(ILogger logger, string logicalDeviceName, DateTime localTime);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Meter {LogicalDeviceName} could not be read at step {Step}: {Error}")]
     private static partial void LogFailed(ILogger logger, string logicalDeviceName, string step, string error);

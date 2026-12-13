@@ -8,6 +8,7 @@ using Sergin.Dlms.Server;
 using Sergin.Dlms.Server.Hosting.DependencyInjection;
 using Sergin.Dlms.Server.Hosting.DlmsService.DependencyInjection;
 using Sergin.Dlms.Server.Hosting.DlmsService.Interfaces;
+using Sergin.MeterMinder.Connector.Application.CosemRequests;
 using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
 using Sergin.SharedKernel.Application.Times;
 using Sergin.SharedKernel.Infrastructure.Times;
@@ -60,9 +61,13 @@ public static class ConnectorListenerExtensions
         builder.Services.AddSingleton<MeterSessions>();
         builder.Services.AddSingleton<IDeviceConnectedHandler, FirstContactReader>();
 
+        // The unclaimed window is the task side's own setting (Sergin:Connector:Cosem): a row past it is never claimed.
         builder.Services.TryAddSingleton<ICosemRequestQueue>(services => new CosemRequestQueue(
             services.GetRequiredService<IConfiguration>().GetSection("Sergin").GetConnectionString("Database")
                 ?? throw new InvalidOperationException("Connection string 'Sergin:ConnectionStrings:Database' is not configured."),
+            TimeSpan.FromSeconds(
+                (services.GetRequiredService<IConfiguration>().GetSection(CosemOptions.SectionName).Get<CosemOptions>() ?? new CosemOptions())
+                    .UnclaimedSeconds),
             services.GetRequiredService<ILogger<CosemRequestQueue>>()));
         builder.Services.TryAddSingleton<ICosemRequestSender, CosemRequestSender>();
         builder.Services.AddHostedService<CosemRequestWorker>();

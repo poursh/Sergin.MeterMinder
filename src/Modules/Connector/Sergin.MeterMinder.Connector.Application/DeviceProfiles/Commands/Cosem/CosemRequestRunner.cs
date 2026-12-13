@@ -4,7 +4,6 @@ using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Application.CosemRequests;
-using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.CosemRequests;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
@@ -28,8 +27,9 @@ internal sealed record CosemTarget(CosemOperation Operation, ushort ClassId, str
 /// <item>Wait: on the result signal or every <see cref="CosemOptions.PollSeconds"/>, whichever comes first, keep the task
 /// alive and re-read the row. The signal is subscribed once, before the first read, so a result between a read and the
 /// next wait is not missed; the poll covers a notification lost on the wire.</item>
-/// <item>Pending past <see cref="CosemOptions.UnclaimedSeconds"/> since it was queued: <c>pending → expired</c>, "not
-/// connected". If a Connector claimed it meanwhile, the update changes nothing and the wait goes on.</item>
+/// <item>Pending past <see cref="CosemOptions.UnclaimedSeconds"/> since it was queued, measured in SQL on the database's
+/// clock (<see cref="ICosemRequestStore.TryExpireUnclaimedAsync"/>): <c>pending → expired</c>, "not connected". If a
+/// Connector claimed it meanwhile, the update changes nothing and the wait goes on.</item>
 /// <item>Claimed past the connection profile's response timeout plus <see cref="CosemOptions.ClaimedGraceSeconds"/> since the
 /// claim, measured in SQL on the database's clock (<see cref="ICosemRequestStore.TryFailSilentAsync"/>; a claim with no stamp
 /// is measured from when the runner first sees it): <c>claimed → failed</c>, "the Connector stopped answering". A late
@@ -50,7 +50,7 @@ internal sealed class CosemRequestRunner(
     IDateTimeProvider clock,
     IDeviceProfileRepository profiles,
     IDeviceModelProfileRepository modelProfiles,
-    IConnectionProfileRepository connectionProfiles,
+    CosemLimitsReader limitsReader,
     IOptions<CosemOptions> options)
 {
     /// <summary>What <see cref="CosemValueKind.HesTimeNow"/> stores as the value: the Connector puts its own UTC time there when it sends.</summary>
@@ -69,7 +69,7 @@ internal sealed class CosemRequestRunner(
         // Before the profile is read: a retry waits for the request already sent, whatever the profile became since.
         if (await store.FindByRunItemAsync(RunItemId, cancellationToken) is { } existing)
         {
-            return await WaitAsync(existing, cancellationToken);
+            return await WaitAsync(existing, await limitsReader.ReadAsync(existing.DeviceProfileId, cancellationToken), cancellationToken);
         }
 
         ErrorOr<CosemRequest> draft = await DraftAsync(id, target, cancellationToken);
@@ -82,7 +82,8 @@ internal sealed class CosemRequestRunner(
     {
         ArgumentNullException.ThrowIfNull(draft);
 
-        ErrorOr<CosemRequest> queued = await store.QueueAsync(draft, cancellationToken);
+        CosemLimits limits = await limitsReader.ReadAsync(draft.DeviceProfileId, cancellationToken);
+        ErrorOr<CosemRequest> queued = await store.QueueAsync(draft, limits, cancellationToken);
 
         if (queued.IsError)
         {
@@ -94,7 +95,7 @@ internal sealed class CosemRequestRunner(
             };
         }
 
-        return await WaitAsync(queued.Value, cancellationToken);
+        return await WaitAsync(queued.Value, limits, cancellationToken);
     }
 
     private Guid RunItemId => runItem.RunItemId
@@ -121,7 +122,8 @@ internal sealed class CosemRequestRunner(
 
         CosemTarget t = target.Value;
 
-        // The run comes from the item when the row is written; the draft carries none.
+        // The run comes from the item when the row is written; the draft carries none. The store stamps the request time
+        // with the database's now(), so the host's clock here is only the draft's.
         return CosemRequest.Queue(
             profile.Id,
             profile.DeviceId.Value,
@@ -138,12 +140,9 @@ internal sealed class CosemRequestRunner(
             clock.UtcNow);
     }
 
-    private async Task<ErrorOr<Success>> WaitAsync(CosemRequest request, CancellationToken cancellationToken)
+    private async Task<ErrorOr<Success>> WaitAsync(CosemRequest request, CosemLimits limits, CancellationToken cancellationToken)
     {
-        CosemOptions settings = options.Value;
-        var poll = TimeSpan.FromSeconds(settings.PollSeconds);
-        var unclaimed = TimeSpan.FromSeconds(settings.UnclaimedSeconds);
-        TimeSpan? claimedLimit = null;
+        var poll = TimeSpan.FromSeconds(options.Value.PollSeconds);
         Guid id = request.Id;
 
         // Subscribed once, before the first read: a result that lands between a read and the next wait still wakes the
@@ -163,24 +162,19 @@ internal sealed class CosemRequestRunner(
 
             while (true)
             {
-                if (row.Status is CosemRequestStatus.Pending && clock.UtcNow - row.RequestedAtUtc > unclaimed)
+                // Both windows are measured in SQL on the database's clock: the host's clock is never compared with a stamp.
+                if (row.Status is CosemRequestStatus.Pending
+                    && await store.TryExpireUnclaimedAsync(id, limits.Unclaimed, DeviceProfileTexts.NotConnected.Detail.Default, cancellationToken))
                 {
-                    // Both stamps are the host's own clock. Changes nothing if a Connector claimed it meanwhile.
-                    await store.TryTransitionAsync(
-                        id, CosemRequestStatus.Pending, CosemRequestStatus.Expired, DeviceProfileTexts.NotConnected.Detail.Default, cancellationToken);
+                    // Expired now; the update changes nothing if a Connector claimed it meanwhile.
                     row = await ReloadAsync(id, cancellationToken);
                     continue;
                 }
 
-                if (row.Status is CosemRequestStatus.Claimed)
+                if (row.Status is CosemRequestStatus.Claimed
+                    && await store.TryFailSilentAsync(id, limits.Silent, DeviceProfileTexts.ConnectorSilent.Detail.Default, cancellationToken))
                 {
-                    // The claim is measured in SQL on the database's clock: the host's clock is never compared with it.
-                    claimedLimit ??= await ResponseTimeoutAsync(row, cancellationToken) + TimeSpan.FromSeconds(settings.ClaimedGraceSeconds);
-
-                    if (await store.TryFailSilentAsync(id, claimedLimit.Value, DeviceProfileTexts.ConnectorSilent.Detail.Default, cancellationToken))
-                    {
-                        return Failure(CosemErrorCodes.ConnectorSilent, DeviceProfileTexts.ConnectorSilent);
-                    }
+                    return Failure(CosemErrorCodes.ConnectorSilent, DeviceProfileTexts.ConnectorSilent);
                 }
 
                 if (row.Status is not (CosemRequestStatus.Pending or CosemRequestStatus.Claimed))
@@ -204,21 +198,6 @@ internal sealed class CosemRequestRunner(
     private async Task<CosemRequest> ReloadAsync(Guid id, CancellationToken cancellationToken)
         => await store.GetAsync(id, cancellationToken)
             ?? throw new InvalidOperationException($"The COSEM request {id} is gone.");
-
-    /// <summary>The response timeout of the profile's connection profile: its own, else its model's, else the default; zero when none is found.</summary>
-    private async Task<TimeSpan> ResponseTimeoutAsync(CosemRequest row, CancellationToken cancellationToken)
-    {
-        DeviceProfile? profile = await profiles.GetAsync(row.DeviceProfileId, cancellationToken);
-        DeviceModelProfile? model = profile?.DeviceModelId is { } modelId
-            ? await modelProfiles.GetByModelAsync(modelId, cancellationToken)
-            : null;
-
-        ConnectionProfile? settings = profile?.EffectiveConnectionProfileId(model) is { } settingsId
-            ? await connectionProfiles.GetAsync(settingsId, cancellationToken)
-            : await connectionProfiles.GetDefaultAsync(cancellationToken);
-
-        return settings is null ? TimeSpan.Zero : TimeSpan.FromSeconds(settings.ResponseTimeout.Value);
-    }
 
     private static ErrorOr<Success> Outcome(CosemRequest row) => row.Status switch
     {

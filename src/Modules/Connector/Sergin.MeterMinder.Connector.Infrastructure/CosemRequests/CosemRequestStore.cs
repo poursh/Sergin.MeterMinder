@@ -3,6 +3,7 @@ using System.Data.Common;
 using Ardalis.GuardClauses;
 using ErrorOr;
 using Npgsql;
+using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Application.CosemRequests;
 using Sergin.MeterMinder.Connector.Domain.CosemRequests;
@@ -29,11 +30,29 @@ internal sealed class CosemRequestStore(IDbConnectionFactory connectionFactory) 
         claimed_by AS claimedBy, completed_at_utc AS completedAtUtc
         """;
 
+    // The rows of one profile that nothing finishes any more, ended on the database's clock: pending past the unclaimed window
+    // (no Connector will take it: the claim skips it too) and claimed past the silent window (from the claim, or from the
+    // queueing for a claim with no stamp). Each changed row notifies cn_cosem_result, like any other status change.
+    private const string Sweep =
+        """
+        WITH swept AS (
+            UPDATE cn.cosem_request
+            SET status = CASE WHEN status = 'pending' THEN 'expired' ELSE 'failed' END,
+                error = CASE WHEN status = 'pending' THEN @NotConnected ELSE @ConnectorSilent END,
+                completed_at_utc = now()
+            WHERE device_profile_id = @Profile
+              AND ((status = 'pending' AND requested_at_utc < now() - make_interval(secs => @UnclaimedSeconds))
+                OR (status = 'claimed' AND COALESCE(claimed_at_utc, requested_at_utc) < now() - make_interval(secs => @SilentSeconds)))
+            RETURNING id)
+        SELECT pg_notify(@Channel, id::text) FROM swept;
+        """;
+
     static CosemRequestStore() => AddTypeHandler(new DeviceProfileIdHandler());
 
-    public async Task<ErrorOr<CosemRequest>> QueueAsync(CosemRequest request, CancellationToken cancellationToken)
+    public async Task<ErrorOr<CosemRequest>> QueueAsync(CosemRequest request, CosemLimits limits, CancellationToken cancellationToken)
     {
         Guard.Against.Null(request);
+        Guard.Against.Null(limits);
 
         await using DbConnection connection = await connectionFactory.CreateConnectionAsync();
         await using DbTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
@@ -55,6 +74,9 @@ internal sealed class CosemRequestStore(IDbConnectionFactory connectionFactory) 
                 return Error.NotFound(CosemErrorCodes.RunItemNotFound, "The task run item does not exist.");
             }
 
+            // A retry whose own row went stale finds it ended below, and answers with that.
+            await SweepAsync(connection, transaction, request.DeviceProfileId, limits, cancellationToken);
+
             CosemRequest? existing = await connection.QuerySingleOrDefaultAsync<CosemRequest>(
                 new CommandDefinition(
                     $"SELECT {SelectColumns} FROM cn.cosem_request WHERE task_run_item_id = @Id;",
@@ -67,14 +89,15 @@ internal sealed class CosemRequestStore(IDbConnectionFactory connectionFactory) 
                 return existing;
             }
 
-            // The run comes from the item; the lock above guarantees no row exists for it yet.
+            // The run comes from the item; the lock above guarantees no row exists for it yet. The request time is the
+            // database's: the Connector's claim and the sweep measure it against now(), never against a host's clock.
             const string insert =
                 """
                 INSERT INTO cn.cosem_request
                     (id, device_profile_id, dm_device_id, logical_device_name, task_run_id, task_run_item_id, operation, class_id,
                      obis, "index", catalog_entry, value_xml, status, requested_by_user_id, requested_at_utc)
                 SELECT @Id, @DeviceProfileId, @DmDeviceId, @LogicalDeviceName, i.run_id, @TaskRunItemId, @Operation, @ClassId,
-                       @Obis, @Index, @CatalogEntry, @ValueXml, 'pending', @RequestedByUserId, @RequestedAtUtc
+                       @Obis, @Index, @CatalogEntry, @ValueXml, 'pending', @RequestedByUserId, now()
                 FROM cn.task_run_items i
                 WHERE i.id = @TaskRunItemId
                 RETURNING id;
@@ -97,7 +120,6 @@ internal sealed class CosemRequestStore(IDbConnectionFactory connectionFactory) 
                         request.CatalogEntry,
                         request.ValueXml,
                         request.RequestedByUserId,
-                        request.RequestedAtUtc,
                     },
                     transaction,
                     cancellationToken: cancellationToken));
@@ -233,18 +255,75 @@ internal sealed class CosemRequestStore(IDbConnectionFactory connectionFactory) 
         return changed > 0;
     }
 
-    public async Task<bool> AnyUnfinishedAsync(DeviceProfileId profile, CancellationToken cancellationToken)
+    public async Task<bool> TryExpireUnclaimedAsync(Guid id, TimeSpan limit, string error, CancellationToken cancellationToken)
+    {
+        await using DbConnection connection = await connectionFactory.CreateConnectionAsync();
+        await using DbTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+        int changed = await connection.ExecuteAsync(
+            new CommandDefinition(
+                """
+                UPDATE cn.cosem_request
+                SET status = 'expired', error = @Error, completed_at_utc = now()
+                WHERE id = @Id AND status = 'pending' AND requested_at_utc < now() - make_interval(secs => @Seconds);
+                """,
+                new { Id = id, Error = error, Seconds = limit.TotalSeconds },
+                transaction,
+                cancellationToken: cancellationToken));
+
+        if (changed > 0)
+        {
+            await connection.ExecuteAsync(
+                new CommandDefinition(
+                    "SELECT pg_notify(@Channel, @Payload);",
+                    new { Channel = ResultChannel, Payload = id.ToString() },
+                    transaction,
+                    cancellationToken: cancellationToken));
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+
+        return changed > 0;
+    }
+
+    public async Task<bool> AnyUnfinishedAsync(DeviceProfileId profile, CosemLimits limits, CancellationToken cancellationToken)
     {
         Guard.Against.Null(profile);
+        Guard.Against.Null(limits);
 
         await using DbConnection connection = await connectionFactory.CreateConnectionAsync();
+        await using DbTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
 
-        return await connection.ExecuteScalarAsync<bool>(
+        await SweepAsync(connection, transaction, profile, limits, cancellationToken);
+
+        bool any = await connection.ExecuteScalarAsync<bool>(
             new CommandDefinition(
                 "SELECT EXISTS (SELECT 1 FROM cn.cosem_request WHERE device_profile_id = @Profile AND status IN ('pending','claimed'));",
                 new { Profile = profile.Value },
+                transaction,
                 cancellationToken: cancellationToken));
+
+        await transaction.CommitAsync(cancellationToken);
+
+        return any;
     }
+
+    private static Task<int> SweepAsync(
+        DbConnection connection, DbTransaction transaction, DeviceProfileId profile, CosemLimits limits, CancellationToken cancellationToken)
+        => connection.ExecuteAsync(
+            new CommandDefinition(
+                Sweep,
+                new
+                {
+                    Profile = profile.Value,
+                    UnclaimedSeconds = limits.Unclaimed.TotalSeconds,
+                    SilentSeconds = limits.Silent.TotalSeconds,
+                    NotConnected = DeviceProfileTexts.NotConnected.Detail.Default,
+                    ConnectorSilent = DeviceProfileTexts.ConnectorSilent.Detail.Default,
+                    Channel = ResultChannel,
+                },
+                transaction,
+                cancellationToken: cancellationToken));
 
     private static string Text(CosemRequestStatus status) => status.ToString().ToLowerInvariant();
 

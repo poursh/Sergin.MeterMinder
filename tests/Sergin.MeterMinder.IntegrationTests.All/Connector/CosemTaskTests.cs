@@ -401,9 +401,9 @@ public sealed class CosemTaskTests(SerginWebApiFactory<Program> factory)
     /// <summary>The real store, whose first <see cref="QueueAsync"/> in the host throws after the row is written.</summary>
     private sealed class ThrowingAfterQueueStore(ICosemRequestStore inner, ThrowOnce once) : ICosemRequestStore
     {
-        public async Task<ErrorOr<CosemRequest>> QueueAsync(CosemRequest request, CancellationToken cancellationToken)
+        public async Task<ErrorOr<CosemRequest>> QueueAsync(CosemRequest request, CosemLimits limits, CancellationToken cancellationToken)
         {
-            ErrorOr<CosemRequest> queued = await inner.QueueAsync(request, cancellationToken);
+            ErrorOr<CosemRequest> queued = await inner.QueueAsync(request, limits, cancellationToken);
 
             return once.TryTake() ? throw new InvalidOperationException("The first attempt fails after queueing.") : queued;
         }
@@ -420,7 +420,10 @@ public sealed class CosemTaskTests(SerginWebApiFactory<Program> factory)
         public Task<bool> TryFailSilentAsync(Guid id, TimeSpan limit, string error, CancellationToken cancellationToken)
             => inner.TryFailSilentAsync(id, limit, error, cancellationToken);
 
-        public Task<bool> AnyUnfinishedAsync(DeviceProfileId profile, CancellationToken cancellationToken)
-            => inner.AnyUnfinishedAsync(profile, cancellationToken);
+        public Task<bool> TryExpireUnclaimedAsync(Guid id, TimeSpan limit, string error, CancellationToken cancellationToken)
+            => inner.TryExpireUnclaimedAsync(id, limit, error, cancellationToken);
+
+        public Task<bool> AnyUnfinishedAsync(DeviceProfileId profile, CosemLimits limits, CancellationToken cancellationToken)
+            => inner.AnyUnfinishedAsync(profile, limits, cancellationToken);
     }
 }

@@ -9,6 +9,9 @@ public static class CosemErrorCodes
     /// <summary>The profile already has a pending or claimed request.</summary>
     public const string RequestInProgress = "Cosem.RequestInProgress";
 
+    /// <summary>The caller holds the command's COSEM right, but not on the current scope, the one the device is reached through.</summary>
+    public const string NotPermittedOnScope = "Cosem.NotPermittedOnScope";
+
     /// <summary>The catalog entry is not in the device standard's catalog.</summary>
     public const string UnknownEntry = "Cosem.UnknownEntry";
 

@@ -15,6 +15,9 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 /// <list type="number">
 /// <item>A meter that hung up between the claim and the send: the request goes back to pending
 /// (<see cref="ICosemRequestQueue.ReleaseAsync"/>), to be claimed where the meter is connected, or to expire.</item>
+/// <item>Once the lock is held, a request the task side failed or expired meanwhile (its claim waited too long behind the
+/// first-contact read, say) is not sent: <see cref="ICosemRequestQueue.StartAsync"/> finds it no longer claimed here. Starting
+/// restamps the claim, so the task side's silence window counts from the start of the send.</item>
 /// <item>Otherwise the request is sent and its outcome written. A meter's refusal is a result code. Any exception fails the
 /// request with its message. A request is never retried here.</item>
 /// <item>On shutdown, a request whose send has not started (it waits for the meter's lock, or for its turn) is handed back
@@ -189,6 +192,12 @@ internal sealed partial class CosemRequestWorker(
                 return;
             }
 
+            // The task side may have given up on it while it waited for the lock: then the meter must not act on it.
+            if (!await StartAsync(work, stoppingToken))
+            {
+                return;
+            }
+
             CosemSendResult result;
             try
             {
@@ -224,7 +233,7 @@ internal sealed partial class CosemRequestWorker(
     {
         try
         {
-            bool written = await queue.CompleteAsync(work.Id, result.Succeeded, result.ResultCode, result.ResultXml, result.Error, cancellationToken);
+            bool written = await queue.CompleteAsync(work.Id, claimedBy, result.Succeeded, result.ResultCode, result.ResultXml, result.Error, cancellationToken);
             if (!written)
             {
                 LogLate(logger, work.Id, work.LogicalDeviceName);
@@ -246,11 +255,36 @@ internal sealed partial class CosemRequestWorker(
         }
     }
 
+    /// <summary>
+    /// Whether the request may be sent. A database that does not answer also means no: the row stays claimed, and the task
+    /// side fails it when it goes silent, or the next request for the meter sweeps it.
+    /// </summary>
+    private async Task<bool> StartAsync(CosemWork work, CancellationToken stoppingToken)
+    {
+        try
+        {
+            if (await queue.StartAsync(work.Id, claimedBy, stoppingToken))
+            {
+                return true;
+            }
+
+            LogNotStarted(logger, work.Id, work.LogicalDeviceName);
+            return false;
+        }
+#pragma warning disable CA1031 // a start that cannot be confirmed is not sent; the meter and every other request carry on
+        catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+#pragma warning restore CA1031
+        {
+            LogWriteFailed(logger, ex, work.Id, work.LogicalDeviceName);
+            return false;
+        }
+    }
+
     private async Task<bool> ReleaseAsync(CosemWork work)
     {
         try
         {
-            return await queue.ReleaseAsync(work.Id, CancellationToken.None);
+            return await queue.ReleaseAsync(work.Id, claimedBy, CancellationToken.None);
         }
 #pragma warning disable CA1031 // a claim that cannot be handed back is logged; the task side fails the silent claim in time
         catch (Exception ex)
@@ -282,6 +316,9 @@ internal sealed partial class CosemRequestWorker(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "COSEM request {RequestId} for meter {LogicalDeviceName} handed back: the meter is not connected.")]
     private static partial void LogReleased(ILogger logger, Guid requestId, string logicalDeviceName);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "COSEM request {RequestId} for meter {LogicalDeviceName} was no longer claimed here when its turn came; it is not sent.")]
+    private static partial void LogNotStarted(ILogger logger, Guid requestId, string logicalDeviceName);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "COSEM request {RequestId} ({Operation}) to meter {LogicalDeviceName} answered.")]
     private static partial void LogCompleted(ILogger logger, Guid requestId, string logicalDeviceName, CosemOperation operation);

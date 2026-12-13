@@ -11,6 +11,7 @@ internal sealed class ReadCosemObjectCommandValidator : AbstractValidator<ReadCo
 {
     public ReadCosemObjectCommandValidator(CosemRequestCheck check) => check.Apply(
         this,
+        DeviceProfilePermissions.CosemRead,
         shape: () => RuleFor(x => x.CatalogEntry).NotEmpty(),
         catalog: () =>
         {

@@ -8,7 +8,9 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
 /// <summary>
 /// <see cref="ICosemRequestQueue"/> over <c>cn.cosem_request</c>. Status and operation are stored as lower-case text. The
 /// claim is stamped with the database's <c>now()</c>, never this host's clock: the task runner measures a silent claim on the
-/// database's clock. <see cref="WaitForWorkAsync"/> wakes on <c>cn_cosem_request</c>, over a listener started on first use.
+/// database's clock. A pending row queued longer ago than the unclaimed window (<c>CosemOptions.UnclaimedSeconds</c>, on the
+/// database's clock) is never claimed: its task expired it or is gone, so it must not be sent late.
+/// <see cref="WaitForWorkAsync"/> wakes on <c>cn_cosem_request</c>, over a listener started on first use.
 /// </summary>
 internal sealed class CosemRequestQueue : ICosemRequestQueue, IAsyncDisposable
 {
@@ -19,6 +21,7 @@ internal sealed class CosemRequestQueue : ICosemRequestQueue, IAsyncDisposable
         WITH picked AS MATERIALIZED (
             SELECT p.id FROM cn.cosem_request p
             WHERE p.status = 'pending' AND p.logical_device_name = ANY(@Names)
+              AND p.requested_at_utc > now() - make_interval(secs => @UnclaimedSeconds)
             ORDER BY p.requested_at_utc
             LIMIT @Max
             FOR UPDATE SKIP LOCKED)
@@ -31,17 +34,20 @@ internal sealed class CosemRequestQueue : ICosemRequestQueue, IAsyncDisposable
         """;
 
     private readonly string connectionString;
+    private readonly TimeSpan unclaimed;
     private readonly PgChannelListener listener;
     private readonly SemaphoreSlim work = new(0, 1);
     private readonly CancellationTokenSource stop = new();
     private readonly Lock gate = new();
     private Task? listening;
 
-    public CosemRequestQueue(string connectionString, ILogger<CosemRequestQueue> logger)
+    public CosemRequestQueue(string connectionString, TimeSpan unclaimed, ILogger<CosemRequestQueue> logger)
     {
         ArgumentException.ThrowIfNullOrEmpty(connectionString);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(unclaimed, TimeSpan.Zero);
 
         this.connectionString = connectionString;
+        this.unclaimed = unclaimed;
         listener = new PgChannelListener(
             connectionString,
             CosemRequestStore.RequestChannel,
@@ -71,14 +77,28 @@ internal sealed class CosemRequestQueue : ICosemRequestQueue, IAsyncDisposable
         IEnumerable<ClaimedRow> rows = await connection.QueryAsync<ClaimedRow>(
             new CommandDefinition(
                 Claim,
-                new { Names = names.ToArray(), ClaimedBy = claimedBy, Max = max },
+                new { Names = names.ToArray(), ClaimedBy = claimedBy, Max = max, UnclaimedSeconds = unclaimed.TotalSeconds },
                 cancellationToken: cancellationToken));
 
         return [.. rows.OrderBy(r => r.RequestedAtUtc).ThenBy(r => r.Id).Select(r => r.ToWork())];
     }
 
+    public async Task<bool> StartAsync(Guid id, string claimedBy, CancellationToken cancellationToken)
+    {
+        await using NpgsqlConnection connection = await OpenAsync(cancellationToken);
+
+        // Restamped: the silence window counts from the real start of the send, not from a claim that waited for the lock.
+        int changed = await connection.ExecuteAsync(
+            new CommandDefinition(
+                "UPDATE cn.cosem_request SET claimed_at_utc = now() WHERE id = @Id AND status = 'claimed' AND claimed_by = @ClaimedBy;",
+                new { Id = id, ClaimedBy = claimedBy },
+                cancellationToken: cancellationToken));
+
+        return changed > 0;
+    }
+
     public async Task<bool> CompleteAsync(
-        Guid id, bool succeeded, string? resultCode, string? resultXml, string? error, CancellationToken cancellationToken)
+        Guid id, string claimedBy, bool succeeded, string? resultCode, string? resultXml, string? error, CancellationToken cancellationToken)
     {
         await using NpgsqlConnection connection = await OpenAsync(cancellationToken);
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
@@ -88,9 +108,17 @@ internal sealed class CosemRequestQueue : ICosemRequestQueue, IAsyncDisposable
                 """
                 UPDATE cn.cosem_request
                 SET status = @Status, result_code = @ResultCode, result_xml = @ResultXml, error = @Error, completed_at_utc = now()
-                WHERE id = @Id AND status = 'claimed';
+                WHERE id = @Id AND status = 'claimed' AND claimed_by = @ClaimedBy;
                 """,
-                new { Id = id, Status = succeeded ? "succeeded" : "failed", ResultCode = resultCode, ResultXml = resultXml, Error = error },
+                new
+                {
+                    Id = id,
+                    ClaimedBy = claimedBy,
+                    Status = succeeded ? "succeeded" : "failed",
+                    ResultCode = resultCode,
+                    ResultXml = resultXml,
+                    Error = error,
+                },
                 transaction,
                 cancellationToken: cancellationToken));
 
@@ -103,15 +131,18 @@ internal sealed class CosemRequestQueue : ICosemRequestQueue, IAsyncDisposable
         return changed > 0;
     }
 
-    public async Task<bool> ReleaseAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<bool> ReleaseAsync(Guid id, string claimedBy, CancellationToken cancellationToken)
     {
         await using NpgsqlConnection connection = await OpenAsync(cancellationToken);
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
 
         int changed = await connection.ExecuteAsync(
             new CommandDefinition(
-                "UPDATE cn.cosem_request SET status = 'pending', claimed_by = NULL, claimed_at_utc = NULL WHERE id = @Id AND status = 'claimed';",
-                new { Id = id },
+                """
+                UPDATE cn.cosem_request SET status = 'pending', claimed_by = NULL, claimed_at_utc = NULL
+                WHERE id = @Id AND status = 'claimed' AND claimed_by = @ClaimedBy;
+                """,
+                new { Id = id, ClaimedBy = claimedBy },
                 transaction,
                 cancellationToken: cancellationToken));
 

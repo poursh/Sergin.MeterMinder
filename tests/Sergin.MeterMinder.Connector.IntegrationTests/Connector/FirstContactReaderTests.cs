@@ -63,4 +63,24 @@ public sealed class FirstContactReaderTests : IDisposable
         Assert.False(ConnectorFrames.IsPush(WrapperFrame.Build(1, 1, [0xC4])));
         Assert.False(ConnectorFrames.IsPush([0x00, 0x01]));
     }
+    // Blue Book sign, pinned (final review, decision 3): local 01:30 with deviation -210 is 22:00 UTC the day before.
+    [Fact]
+    public void ParseClock_AddsTheDeviationToTheLocalTime()
+    {
+        (DateTimeOffset clock, bool deviationKnown) = FirstContactReader.ParseClock("07EA0C0E07011E0000FF2E00");
+
+        Assert.True(deviationKnown);
+        Assert.Equal(new DateTimeOffset(2026, 12, 13, 22, 0, 0, TimeSpan.Zero), clock.ToUniversalTime());
+    }
+
+    // M-3: deviation 0x8000 is "not specified", as CosemDateTime reads it, not UTC. The clock keeps the meter's wall time
+    // (the read event needs an instant) and says the deviation is unknown, so the reader can log it.
+    [Fact]
+    public void ParseClock_DeviationNotSpecifiedIsReportedUnknown()
+    {
+        (DateTimeOffset clock, bool deviationKnown) = FirstContactReader.ParseClock("07EA0C0E07011E0000800000");
+
+        Assert.False(deviationKnown);
+        Assert.Equal(new DateTime(2026, 12, 14, 1, 30, 0, DateTimeKind.Unspecified), clock.DateTime);
+    }
 }

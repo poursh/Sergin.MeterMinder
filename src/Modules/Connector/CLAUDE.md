@@ -136,6 +136,9 @@ Design: `docs/superpowers/specs/2026-12-13-cosem-object-commands-design.md`.
   ACTION), `permission.cn.devices.cosem-free-form` (free-form, any operation). Four segments on purpose: the permission
   catalog keys labels on the last segment, so `cosem.read` would collide with `devices.read`. The dev seed grants read and
   write to the roles that hold `permission.dm.devices.update`; free-form is not seeded.
+  The pipeline checks them on the unscoped profile (any scope passes), so `CosemRequestCheck` checks the command's right
+  again on the **current scope**, the one DM's device read reaches the device through: a right held only in another scope
+  is refused with `Cosem.NotPermittedOnScope`.
 - **Catalog**: a device standard's `Catalog` (`Domain/DeviceStandards/Cosem/`). FID2 offers the clock (read, set to HES
   time, set to a value) and disconnect control (read output and control state, remote disconnect, remote reconnect).
   Generic offers none. Clock writes send a COSEM `date-time` with clock status `0x00` and the day of week from the date; HES
@@ -146,12 +149,18 @@ Design: `docs/superpowers/specs/2026-12-13-cosem-object-commands-design.md`.
 
 One row per request, written by the task handler for its run item (`task_run_id`, `task_run_item_id`). A retried run item
 finds its row and waits for it again: a request is queued and sent once. At most one pending or claimed request per profile
-(`Cosem.RequestInProgress`).
+(`Cosem.RequestInProgress`). `requested_at_utc` is the database's `now()` at insert, never a host's clock.
 
+- **Stale rows are swept** (`ICosemRequestStore.QueueAsync` and `AnyUnfinishedAsync`, so the start's check too): before
+  looking for an unfinished request, the profile's pending rows older than `UnclaimedSeconds` become `expired` ("The meter
+  is not connected.") and its claimed rows older than the response timeout + `ClaimedGraceSeconds` since the claim become
+  `failed` ("The Connector stopped answering."), on the database clock, each notifying `cn_cosem_result`. Without it a row
+  whose runner is gone (run cancelled or settled by recovery, Connector killed, the 5 s shutdown write failed) would block
+  the meter for good. The windows come from `CosemLimitsReader` (`CosemLimits`).
 - `status` and `operation` are stored **lower case** (`pending`, `claimed`, `succeeded`, `failed`, `expired`, `cancelled`;
   `get`, `set`, `action`). Raw SQL compares lower-case text.
-- `value_xml` holds the value as Gurux XML; a "set to HES time" request stores the marker `hes-time-now` and the Connector
-  stamps the time as it sends.
+- `value_xml` holds the value as Gurux XML (free-form: at most 4096 characters); a "set to HES time" request stores the
+  marker `hes-time-now` and the Connector stamps the time as it sends.
 - **Result shape**: on success `result_code` is NULL and `result_xml` is the bare Gurux XML data element the meter returned
   (none for a SET or an ACTION with no return value), not a response wrapper.
   A meter's refusal is `failed` with `result_code` named (e.g. `ReadWriteDenied`). Any other failure is `failed` with
@@ -171,8 +180,8 @@ finds its row and waits for it again: a request is queued and sent once. At most
 
 1. Queue the row and notify `cn_cosem_request`.
 2. Wait on the result signal or `PollSeconds`, keeping the task alive.
-3. Pending longer than `UnclaimedSeconds` since queued: `pending → expired`, `Cosem.NotConnected`, "The meter is not
-   connected." Nothing waits for the meter's next dial-in.
+3. Pending longer than `UnclaimedSeconds` since queued, measured in SQL on the database clock: `pending → expired`,
+   `Cosem.NotConnected`, "The meter is not connected." Nothing waits for the meter's next dial-in.
 4. Claimed longer than the connection profile's response timeout + `ClaimedGraceSeconds` since `claimed_at_utc`, measured
    in SQL on the database clock: `claimed → failed`, `Cosem.ConnectorSilent`, "The Connector stopped answering." A late
    Connector write expects `claimed` and changes nothing.
@@ -193,6 +202,12 @@ finds its row and waits for it again: a request is queued and sent once. At most
   `cn_cosem_request`, when a meter here is free again, and every 5 s. The pick is a `MATERIALIZED` CTE with
   `FOR UPDATE SKIP LOCKED` (as `IN (subquery)` the planner may re-run it and claim more than the limit). The update sets
   `claimed_at_utc = now()`: the database clock, never the host's, since the task measures silence on it.
+- **Never a stale row**: the claim skips a pending row queued more than `UnclaimedSeconds` ago (database clock). The
+  Connector reads `Sergin:Connector:Cosem:UnclaimedSeconds` itself: set it the same in both hosts.
+- **Start**: once the meter's lock is held, `StartAsync` restamps `claimed_at_utc = now()` only while the row is still
+  `claimed` by this worker. If the task side failed or expired it meanwhile, it is not sent. The silence window then counts
+  from the start of the send.
+- `CompleteAsync` and `ReleaseAsync` also require `claimed_by` to be this worker.
 - **One association per meter at a time**: `MeterSessions` holds one lock per meter. The first-contact read and every
   request take it for the whole association. It is not re-entrant: take it once per request. Different meters run in
   parallel; one meter's requests run in queue order.
@@ -200,8 +215,11 @@ finds its row and waits for it again: a request is queued and sent once. At most
 - Never retried here. Any exception fails the row with its message.
 - **Shutdown**: a request whose send has not started (waiting for the lock or its turn) goes back to `pending`. One whose
   send has started, of any operation, is `failed` with "Connector stopped while the request was in flight; the meter may
-  have carried it out." (`StoppedInFlight`, written within 5 s). A write is never sent twice.
+  have carried it out." (`StoppedInFlight`, written within 5 s). A write is never sent twice. If that write fails, the row
+  stays `claimed` until the task side fails it as silent or the next request for the meter sweeps it.
 - A multi-block answer, or a Data array of more than one element, fails the request.
+- **First-contact clock**: read as `CosemDateTime` (UTC = local + deviation). Deviation `0x8000` (not specified) is not
+  UTC: the read event still needs an instant, so the meter's wall time is recorded at offset zero and a warning is logged.
 
 ### The page
 

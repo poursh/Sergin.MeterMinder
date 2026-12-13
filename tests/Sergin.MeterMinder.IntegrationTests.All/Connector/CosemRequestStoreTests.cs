@@ -2,6 +2,7 @@ using System.Data.Common;
 using ErrorOr;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.CosemRequests;
 using Sergin.MeterMinder.Connector.Domain.CosemRequests;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
@@ -71,7 +72,7 @@ public sealed class CosemRequestStoreTests(SerginWebApiFactory<Program> factory)
         Assert.True(second.IsError);
         Assert.Equal("Cosem.RequestInProgress", second.FirstError.Code);
         Assert.Equal(ErrorType.Conflict, second.FirstError.Type);
-        Assert.True(await Store().AnyUnfinishedAsync(profile, CancellationToken.None));
+        Assert.True(await AnyUnfinishedAsync(profile));
     }
 
     [Fact]
@@ -106,7 +107,7 @@ public sealed class CosemRequestStoreTests(SerginWebApiFactory<Program> factory)
         Assert.Equal(CosemRequestStatus.Expired, read!.Status);
         Assert.Equal("No Connector took it.", read.Error);
         Assert.NotNull(read.CompletedAtUtc);
-        Assert.False(await Store().AnyUnfinishedAsync(profile, CancellationToken.None));
+        Assert.False(await AnyUnfinishedAsync(profile));
     }
 
     [Fact]
@@ -149,7 +150,7 @@ public sealed class CosemRequestStoreTests(SerginWebApiFactory<Program> factory)
         {
             using IServiceScope attemptScope = factory.Services.CreateScope();
 
-            return await attemptScope.ServiceProvider.GetRequiredService<ICosemRequestStore>().QueueAsync(request, CancellationToken.None);
+            return await attemptScope.ServiceProvider.GetRequiredService<ICosemRequestStore>().QueueAsync(request, CosemTestTimings.Limits, CancellationToken.None);
         }
 
         // Hold the item's row lock so both attempts are inside QueueAsync together, blocked on it.
@@ -266,7 +267,119 @@ public sealed class CosemRequestStoreTests(SerginWebApiFactory<Program> factory)
         Assert.Null(await ScalarAsync($"SELECT claimed_at_utc::text FROM cn.cosem_request WHERE id = '{request.Id}';"));
     }
 
+    // The host's clock never reaches the row: the Connector's claim measures a request's age against the database's now().
+    [Fact]
+    public async Task Queue_stamps_requested_at_with_the_database_clock()
+    {
+        (_, Guid itemId) = await CosemTestRuns.CreateItemAsync(factory.Services);
+        var request = CosemRequest.Queue(
+            new DeviceProfileId(Guid.CreateVersion7()), Guid.CreateVersion7(), "LDN-1", Guid.CreateVersion7(), itemId,
+            CosemOperation.Get, 3, "1.0.1.8.0.255", 2, "energy", null, Guid.CreateVersion7(), new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+
+        ErrorOr<CosemRequest> queued = await QueueAsync(request);
+
+        Assert.InRange(queued.Value.RequestedAtUtc, DateTime.UtcNow.AddMinutes(-5), DateTime.UtcNow.AddMinutes(5));
+        Assert.Equal(
+            "true",
+            await ScalarAsync($"SELECT (requested_at_utc BETWEEN now() - interval '1 minute' AND now())::text FROM cn.cosem_request WHERE id = '{request.Id}';"));
+    }
+
+    // I-1: a pending row nobody waits for (its run was cancelled or recovered while Hosts.All was down) expires on the next
+    // request for the meter, as "not connected", instead of blocking the meter for good.
+    [Fact]
+    public async Task Queue_expires_a_stale_pending_request_of_the_profile_and_queues()
+    {
+        var profile = new DeviceProfileId(Guid.CreateVersion7());
+        CosemRequest stale = await QueueNewAsync(profile);
+        await ExecuteAsync($"UPDATE cn.cosem_request SET requested_at_utc = now() - interval '1 hour' WHERE id = '{stale.Id}';");
+
+        ErrorOr<CosemRequest> next = await QueueNewOrErrorAsync(profile);
+
+        Assert.False(next.IsError, next.IsError ? next.FirstError.Code : string.Empty);
+        Assert.Equal("expired", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{stale.Id}';"));
+        Assert.Equal(DeviceProfileTexts.NotConnected.Detail.Default, await ScalarAsync($"SELECT error FROM cn.cosem_request WHERE id = '{stale.Id}';"));
+        Assert.NotNull(await ScalarAsync($"SELECT completed_at_utc::text FROM cn.cosem_request WHERE id = '{stale.Id}';"));
+    }
+
+    // I-1 and T9: a claimed row whose Connector died, or whose 5 s shutdown write failed, fails as "Connector stopped
+    // answering" on the next request for the meter.
+    [Fact]
+    public async Task Queue_fails_a_stale_claimed_request_left_by_a_failed_shutdown_write_and_queues()
+    {
+        var profile = new DeviceProfileId(Guid.CreateVersion7());
+        CosemRequest stale = await QueueNewAsync(profile);
+        await ExecuteAsync(
+            $"UPDATE cn.cosem_request SET status = 'claimed', claimed_by = 'gone:1', claimed_at_utc = now() - interval '1 hour' WHERE id = '{stale.Id}';");
+
+        ErrorOr<CosemRequest> next = await QueueNewOrErrorAsync(profile);
+
+        Assert.False(next.IsError, next.IsError ? next.FirstError.Code : string.Empty);
+        Assert.Equal("failed", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{stale.Id}';"));
+        Assert.Equal(DeviceProfileTexts.ConnectorSilent.Detail.Default, await ScalarAsync($"SELECT error FROM cn.cosem_request WHERE id = '{stale.Id}';"));
+    }
+
+    // A request still inside its windows is someone's: the meter stays busy.
+    [Fact]
+    public async Task Queue_keeps_a_fresh_claimed_request()
+    {
+        var profile = new DeviceProfileId(Guid.CreateVersion7());
+        CosemRequest fresh = await QueueNewAsync(profile);
+        await ExecuteAsync($"UPDATE cn.cosem_request SET status = 'claimed', claimed_by = 'here:1', claimed_at_utc = now() WHERE id = '{fresh.Id}';");
+
+        ErrorOr<CosemRequest> next = await QueueNewOrErrorAsync(profile);
+
+        Assert.True(next.IsError);
+        Assert.Equal("Cosem.RequestInProgress", next.FirstError.Code);
+        Assert.Equal("claimed", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{fresh.Id}';"));
+    }
+
+    // The start's check sweeps the same way, so the operator is not refused for a request nobody waits for.
+    [Fact]
+    public async Task AnyUnfinished_sweeps_stale_rows_first_and_notifies()
+    {
+        var profile = new DeviceProfileId(Guid.CreateVersion7());
+        CosemRequest stale = await QueueNewAsync(profile);
+        await ExecuteAsync($"UPDATE cn.cosem_request SET requested_at_utc = now() - interval '1 hour' WHERE id = '{stale.Id}';");
+        bool unfinished = true;
+
+        string heard = await HearAsync(
+            "cn_cosem_result",
+            stale.Id.ToString(),
+            async () => unfinished = await AnyUnfinishedAsync(profile));
+
+        Assert.Equal(stale.Id.ToString(), heard);
+        Assert.False(unfinished);
+        Assert.Equal("expired", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{stale.Id}';"));
+    }
+
+    // Only the profile asked about is swept.
+    [Fact]
+    public async Task Sweep_leaves_other_profiles_alone()
+    {
+        CosemRequest other = await QueueNewAsync(new DeviceProfileId(Guid.CreateVersion7()));
+        await ExecuteAsync($"UPDATE cn.cosem_request SET requested_at_utc = now() - interval '1 hour' WHERE id = '{other.Id}';");
+
+        Assert.False(await AnyUnfinishedAsync(new DeviceProfileId(Guid.CreateVersion7())));
+
+        Assert.Equal("pending", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{other.Id}';"));
+    }
+
     public void Dispose() => scope.Dispose();
+
+    private async Task<CosemRequest> QueueNewAsync(DeviceProfileId profile)
+    {
+        ErrorOr<CosemRequest> queued = await QueueNewOrErrorAsync(profile);
+        Assert.False(queued.IsError, queued.IsError ? queued.FirstError.Code : string.Empty);
+        return queued.Value;
+    }
+
+    private async Task<ErrorOr<CosemRequest>> QueueNewOrErrorAsync(DeviceProfileId profile)
+    {
+        (_, Guid itemId) = await CosemTestRuns.CreateItemAsync(factory.Services);
+        return await QueueAsync(NewRequest(profile, itemId));
+    }
+
+    private Task<bool> AnyUnfinishedAsync(DeviceProfileId profile) => Store().AnyUnfinishedAsync(profile, CosemTestTimings.Limits, CancellationToken.None);
 
     private static async Task ExecuteAsync(string sql)
     {
@@ -281,7 +394,7 @@ public sealed class CosemRequestStoreTests(SerginWebApiFactory<Program> factory)
 
     private ICosemRequestStore Store() => scope.ServiceProvider.GetRequiredService<ICosemRequestStore>();
 
-    private async Task<ErrorOr<CosemRequest>> QueueAsync(CosemRequest request) => await Store().QueueAsync(request, CancellationToken.None);
+    private async Task<ErrorOr<CosemRequest>> QueueAsync(CosemRequest request) => await Store().QueueAsync(request, CosemTestTimings.Limits, CancellationToken.None);
 
     private static CosemRequest NewRequest(DeviceProfileId profile, Guid runItemId) =>
         CosemRequest.Queue(

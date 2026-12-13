@@ -23,7 +23,7 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
     private static readonly TimeSpan NotifyTimeout = TimeSpan.FromSeconds(5);
 
     private readonly CosemRequestQueue queue = new(
-        Environment.GetEnvironmentVariable("Sergin__ConnectionStrings__Database")!, NullLogger<CosemRequestQueue>.Instance);
+        Environment.GetEnvironmentVariable("Sergin__ConnectionStrings__Database")!, CosemTestTimings.Limits.Unclaimed, NullLogger<CosemRequestQueue>.Instance);
 
     [Fact]
     public async Task Claims_only_listed_names()
@@ -90,7 +90,7 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
         }
 
         await using var other = new CosemRequestQueue(
-            Environment.GetEnvironmentVariable("Sergin__ConnectionStrings__Database")!, NullLogger<CosemRequestQueue>.Instance);
+            Environment.GetEnvironmentVariable("Sergin__ConnectionStrings__Database")!, CosemTestTimings.Limits.Unclaimed, NullLogger<CosemRequestQueue>.Instance);
 
         IReadOnlyList<CosemWork>[] claims = await Task.WhenAll(
             Task.Run(() => queue.ClaimAsync(names, "claimer-a", 32, CancellationToken.None)),
@@ -107,13 +107,13 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
         CosemRequest request = await QueueAsync(name);
         await queue.ClaimAsync([name], "test-claimer", 32, CancellationToken.None);
 
-        bool released = await queue.ReleaseAsync(request.Id, CancellationToken.None);
+        bool released = await queue.ReleaseAsync(request.Id, "test-claimer", CancellationToken.None);
 
         Assert.True(released);
         Assert.Equal("pending", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{request.Id}';"));
         Assert.Null(await ScalarAsync($"SELECT claimed_by FROM cn.cosem_request WHERE id = '{request.Id}';"));
         Assert.Null(await ScalarAsync($"SELECT claimed_at_utc::text FROM cn.cosem_request WHERE id = '{request.Id}';"));
-        Assert.False(await queue.ReleaseAsync(request.Id, CancellationToken.None));
+        Assert.False(await queue.ReleaseAsync(request.Id, "test-claimer", CancellationToken.None));
 
         CosemWork again = Assert.Single(await queue.ClaimAsync([name], "test-claimer", 32, CancellationToken.None));
         Assert.Equal(request.Id, again.Id);
@@ -130,7 +130,7 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
             "cn_cosem_result",
             request.Id.ToString(),
             async () => Assert.True(await queue.CompleteAsync(
-                request.Id, succeeded: false, "UndefinedObject", resultXml: null, error: null, CancellationToken.None)));
+                request.Id, "test-claimer", succeeded: false, "UndefinedObject", resultXml: null, error: null, CancellationToken.None)));
 
         Assert.Equal(request.Id.ToString(), heard);
         Assert.Equal("failed", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{request.Id}';"));
@@ -148,12 +148,12 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
         await ExecuteAsync($"UPDATE cn.cosem_request SET status = 'expired', error = 'expired' WHERE id = '{request.Id}';");
 
         bool completed = await queue.CompleteAsync(
-            request.Id, succeeded: true, resultCode: null, "<OctetString Value=\"00\" />", error: null, CancellationToken.None);
+            request.Id, "test-claimer", succeeded: true, resultCode: null, "<OctetString Value=\"00\" />", error: null, CancellationToken.None);
 
         Assert.False(completed);
         Assert.Equal("expired", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{request.Id}';"));
         Assert.Null(await ScalarAsync($"SELECT result_xml FROM cn.cosem_request WHERE id = '{request.Id}';"));
-        Assert.False(await queue.ReleaseAsync(request.Id, CancellationToken.None));
+        Assert.False(await queue.ReleaseAsync(request.Id, "test-claimer", CancellationToken.None));
     }
 
     // A request queued by the task side wakes the waiting worker before its poll interval.
@@ -169,6 +169,80 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
         await wait.WaitAsync(NotifyTimeout);
     }
 
+    // I-1: a pending row older than the unclaimed window is never sent, measured on the database's clock: its task gave up
+    // on it (or is gone), so a meter dialling in hours later must not carry out a stale SET or ACTION.
+    [Fact]
+    public async Task Claim_skips_a_pending_request_older_than_the_unclaimed_window()
+    {
+        string name = NewName();
+        CosemRequest stale = await QueueAsync(name);
+        await ExecuteAsync($"UPDATE cn.cosem_request SET requested_at_utc = now() - interval '1 hour' WHERE id = '{stale.Id}';");
+
+        IReadOnlyList<CosemWork> claimed = await queue.ClaimAsync([name], "test-claimer", 32, CancellationToken.None);
+
+        Assert.Empty(claimed);
+        Assert.Equal("pending", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{stale.Id}';"));
+    }
+
+    // A run cancelled while its request was pending: the cancelled row, and a pending row its runner never got to cancel
+    // (Hosts.All stopped first), are never claimed afterwards.
+    [Fact]
+    public async Task Cancelled_pending_request_is_never_claimed_afterwards()
+    {
+        string cancelledName = NewName();
+        string orphanName = NewName();
+        CosemRequest cancelled = await QueueAsync(cancelledName);
+        CosemRequest orphan = await QueueAsync(orphanName);
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            Assert.True(await scope.ServiceProvider.GetRequiredService<ICosemRequestStore>().TryTransitionAsync(
+                cancelled.Id, CosemRequestStatus.Pending, CosemRequestStatus.Cancelled, null, CancellationToken.None));
+        }
+
+        await ExecuteAsync($"UPDATE cn.cosem_request SET requested_at_utc = now() - interval '1 hour' WHERE id = '{orphan.Id}';");
+
+        IReadOnlyList<CosemWork> claimed = await queue.ClaimAsync([cancelledName, orphanName], "test-claimer", 32, CancellationToken.None);
+
+        Assert.Empty(claimed);
+        Assert.Equal("cancelled", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{cancelled.Id}';"));
+        Assert.Equal("pending", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{orphan.Id}';"));
+    }
+
+    // M-1: after the meter's lock is taken, the send starts only while the row is still claimed by this worker; starting
+    // restamps the claim, so the silence clock counts from the real start of the send.
+    [Fact]
+    public async Task Start_needs_the_row_still_claimed_by_this_claimer_and_restamps_the_claim()
+    {
+        string name = NewName();
+        CosemRequest request = await QueueAsync(name);
+        await queue.ClaimAsync([name], "test-claimer", 32, CancellationToken.None);
+        await ExecuteAsync($"UPDATE cn.cosem_request SET claimed_at_utc = now() - interval '1 minute' WHERE id = '{request.Id}';");
+
+        Assert.False(await queue.StartAsync(request.Id, "other-claimer", CancellationToken.None));
+        Assert.True(await queue.StartAsync(request.Id, "test-claimer", CancellationToken.None));
+        Assert.Equal(
+            "true",
+            await ScalarAsync($"SELECT (claimed_at_utc > now() - interval '30 seconds')::text FROM cn.cosem_request WHERE id = '{request.Id}';"));
+
+        await ExecuteAsync($"UPDATE cn.cosem_request SET status = 'failed', error = 'silent' WHERE id = '{request.Id}';");
+        Assert.False(await queue.StartAsync(request.Id, "test-claimer", CancellationToken.None));
+    }
+
+    // M-2: only the claimer completes or hands back its row.
+    [Fact]
+    public async Task Complete_and_release_by_another_claimer_change_nothing()
+    {
+        string name = NewName();
+        CosemRequest request = await QueueAsync(name);
+        await queue.ClaimAsync([name], "test-claimer", 32, CancellationToken.None);
+
+        Assert.False(await queue.CompleteAsync(request.Id, "other-claimer", true, null, null, null, CancellationToken.None));
+        Assert.False(await queue.ReleaseAsync(request.Id, "other-claimer", CancellationToken.None));
+
+        Assert.Equal("claimed", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{request.Id}';"));
+        Assert.True(await queue.CompleteAsync(request.Id, "test-claimer", true, null, null, null, CancellationToken.None));
+    }
+
     public async ValueTask DisposeAsync() => await queue.DisposeAsync();
 
     private static string NewName() => "Q" + Guid.CreateVersion7().ToString("N")[^15..];
@@ -182,7 +256,7 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
 
         using IServiceScope scope = factory.Services.CreateScope();
         ErrorOr<CosemRequest> queued = await scope.ServiceProvider.GetRequiredService<ICosemRequestStore>()
-            .QueueAsync(request, CancellationToken.None);
+            .QueueAsync(request, CosemTestTimings.Limits, CancellationToken.None);
         Assert.False(queued.IsError);
 
         // Distinct request times, so oldest-first is observable.

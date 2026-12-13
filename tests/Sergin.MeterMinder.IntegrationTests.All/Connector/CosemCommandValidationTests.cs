@@ -225,6 +225,77 @@ public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> fac
         Assert.Equal(ErrorType.Forbidden, freeForm.FirstError.Type);
     }
 
+    // I-2: the COSEM rights are checked on the current scope, the one DeviceManagement's read reaches the device through. A
+    // right granted on another scope (South) does not let the caller act on a North device, though the pipeline's own check
+    // (an unscoped profile: any scope passes) lets it through.
+    [Fact]
+    public async Task Cosem_right_held_only_on_another_scope_is_refused()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid profile, _) = await ProfileOnDeviceAsync(tree.Feeder1);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read);
+        Guid elsewhere = await tree.CreateRoleAsync(
+            tree.South,
+            $"cosem-{Guid.CreateVersion7():N}"[..20],
+            inheritable: true,
+            DeviceProfilePermissions.CosemRead.Permission,
+            DeviceProfilePermissions.CosemWrite.Permission,
+            DeviceProfilePermissions.CosemFreeForm.Permission);
+        Assert.False((await tree.AssignAsync(caller.Id.Value, elsewhere, tree.South, includeSubtree: true)).IsError);
+
+        ErrorOr<TaskRunStartedResponse> read =
+            await StartAsync(new ReadCosemObjectCommand(Target, ClockGet), profile, caller, tree.North);
+        ErrorOr<TaskRunStartedResponse> write =
+            await StartAsync(new WriteCosemObjectCommand(Target, ClockSetNow, null), profile, caller, tree.North);
+        ErrorOr<TaskRunStartedResponse> freeForm =
+            await StartAsync(FreeForm(CosemOperation.Get, "0-0:1.0.0.255", null), profile, caller, tree.North);
+
+        AssertRefused(read, CosemErrorCodes.NotPermittedOnScope);
+        AssertRefused(write, CosemErrorCodes.NotPermittedOnScope);
+        AssertRefused(freeForm, CosemErrorCodes.NotPermittedOnScope);
+    }
+
+    // The same rights on the device's scope pass the check: the start goes on to the next rule, here the profile being
+    // Pending (a Pending profile in both tests, so no run is written).
+    [Fact]
+    public async Task Cosem_right_held_on_the_current_scope_passes()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid profile, _) = await ProfileOnDeviceAsync(tree.Feeder1);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(
+            tree.North,
+            RbacScenario.Read,
+            DeviceProfilePermissions.CosemRead.Permission,
+            DeviceProfilePermissions.CosemWrite.Permission,
+            DeviceProfilePermissions.CosemFreeForm.Permission);
+
+        ErrorOr<TaskRunStartedResponse> read =
+            await StartAsync(new ReadCosemObjectCommand(Target, ClockGet), profile, caller, tree.North);
+        ErrorOr<TaskRunStartedResponse> write =
+            await StartAsync(new WriteCosemObjectCommand(Target, ClockSetNow, null), profile, caller, tree.North);
+        ErrorOr<TaskRunStartedResponse> freeForm =
+            await StartAsync(FreeForm(CosemOperation.Get, "0-0:1.0.0.255", null), profile, caller, tree.North);
+
+        AssertRefused(read, CosemErrorCodes.ProfileNotReady);
+        AssertRefused(write, CosemErrorCodes.ProfileNotReady);
+        AssertRefused(freeForm, CosemErrorCodes.ProfileNotReady);
+        Assert.All(
+            [read, write, freeForm],
+            started => Assert.DoesNotContain(started.Errors, error => error.Code == CosemErrorCodes.NotPermittedOnScope));
+    }
+
+    // M-4: a free-form value is at most 4096 characters.
+    [Fact]
+    public async Task Free_form_value_over_the_length_limit_is_invalid()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+        string value = $"<OctetString Value=\"{new string('0', 4096)}\" />";
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(FreeForm(CosemOperation.Set, "0-0:96.1.0.255", value), profile);
+
+        AssertRefused(started, nameof(SendCosemRequestCommand.ValueXml));
+    }
+
     // Two tabs sending at once: the second is refused before a run is written, not left to fail on the table's index.
     [Fact]
     public async Task Second_start_while_one_unfinished_is_RequestInProgress()
@@ -367,6 +438,7 @@ public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> fac
             CosemRequest.Queue(
                 new DeviceProfileId(profile), device, "LDN-1", runId, itemId, CosemOperation.Get, 8, "0-0:1.0.0.255", 2,
                 ClockGet, null, Guid.CreateVersion7(), DateTime.UtcNow),
+            CosemTestTimings.Limits,
             CancellationToken.None);
 
         Assert.False(queued.IsError, queued.IsError ? queued.FirstError.Code : string.Empty);

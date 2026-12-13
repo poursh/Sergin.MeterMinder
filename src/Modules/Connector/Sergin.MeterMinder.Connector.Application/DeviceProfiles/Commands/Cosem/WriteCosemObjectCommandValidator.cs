@@ -16,6 +16,7 @@ internal sealed class WriteCosemObjectCommandValidator : AbstractValidator<Write
 
     public WriteCosemObjectCommandValidator(CosemRequestCheck check) => check.Apply(
         this,
+        DeviceProfilePermissions.CosemWrite,
         shape: () =>
         {
             RuleFor(x => x.CatalogEntry).NotEmpty();

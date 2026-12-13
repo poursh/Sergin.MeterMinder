@@ -5,7 +5,7 @@ namespace Sergin.MeterMinder.Connector.IntegrationTests.Support;
 
 /// <summary>
 /// The COSEM request rows a loopback test's worker claims, in memory, with the SQL queue's rules: claims only pending rows of
-/// the listed names, oldest first; complete and release only a claimed row. Registered before <c>AddConnectorListener</c>,
+/// the listed names, oldest first; start, complete and release only a row still claimed by the caller. Registered before <c>AddConnectorListener</c>,
 /// so it replaces the SQL queue.
 /// </summary>
 internal sealed class InMemoryCosemRequestQueue : ICosemRequestQueue, IDisposable
@@ -51,6 +51,18 @@ internal sealed class InMemoryCosemRequestQueue : ICosemRequestQueue, IDisposabl
         return id;
     }
 
+    /// <summary>What the task side does to a silent claim: <c>claimed → failed</c>, as if the runner gave up on it.</summary>
+    public void FailAsSilent(Guid id, string error)
+    {
+        lock (gate)
+        {
+            Row row = rows.Single(r => r.Work.Id == id);
+            Assert.Equal(Status.Claimed, row.Status);
+            row.Status = Status.Failed;
+            row.Error = error;
+        }
+    }
+
     public RowState Get(Guid id)
     {
         lock (gate)
@@ -92,6 +104,7 @@ internal sealed class InMemoryCosemRequestQueue : ICosemRequestQueue, IDisposabl
             foreach (Row row in rows.Where(r => r.Status == Status.Pending && names.Contains(r.Work.LogicalDeviceName)).Take(max))
             {
                 row.Status = Status.Claimed;
+                row.ClaimedBy = claimedBy;
                 row.Claims++;
                 claimed.Add(row.Work);
             }
@@ -100,12 +113,22 @@ internal sealed class InMemoryCosemRequestQueue : ICosemRequestQueue, IDisposabl
         }
     }
 
-    public Task<bool> CompleteAsync(Guid id, bool succeeded, string? resultCode, string? resultXml, string? error, CancellationToken cancellationToken)
+    public Task<bool> StartAsync(Guid id, string claimedBy, CancellationToken cancellationToken)
     {
         lock (gate)
         {
             Row row = rows.Single(r => r.Work.Id == id);
-            if (row.Status != Status.Claimed)
+            return Task.FromResult(IsClaimedBy(row, claimedBy));
+        }
+    }
+
+    public Task<bool> CompleteAsync(
+        Guid id, string claimedBy, bool succeeded, string? resultCode, string? resultXml, string? error, CancellationToken cancellationToken)
+    {
+        lock (gate)
+        {
+            Row row = rows.Single(r => r.Work.Id == id);
+            if (!IsClaimedBy(row, claimedBy))
             {
                 return Task.FromResult(false);
             }
@@ -119,17 +142,18 @@ internal sealed class InMemoryCosemRequestQueue : ICosemRequestQueue, IDisposabl
         }
     }
 
-    public Task<bool> ReleaseAsync(Guid id, CancellationToken cancellationToken)
+    public Task<bool> ReleaseAsync(Guid id, string claimedBy, CancellationToken cancellationToken)
     {
         lock (gate)
         {
             Row row = rows.Single(r => r.Work.Id == id);
-            if (row.Status != Status.Claimed)
+            if (!IsClaimedBy(row, claimedBy))
             {
                 return Task.FromResult(false);
             }
 
             row.Status = Status.Pending;
+            row.ClaimedBy = null;
             Interlocked.Increment(ref releases);
             return Task.FromResult(true);
         }
@@ -139,6 +163,9 @@ internal sealed class InMemoryCosemRequestQueue : ICosemRequestQueue, IDisposabl
         => await work.WaitAsync(max, cancellationToken);
 
     public void Dispose() => work.Dispose();
+
+    private static bool IsClaimedBy(Row row, string claimedBy)
+        => row.Status == Status.Claimed && string.Equals(row.ClaimedBy, claimedBy, StringComparison.Ordinal);
 
     private void Wake()
     {
@@ -165,6 +192,8 @@ internal sealed class InMemoryCosemRequestQueue : ICosemRequestQueue, IDisposabl
         public string? ResultXml { get; set; }
 
         public string? Error { get; set; }
+
+        public string? ClaimedBy { get; set; }
 
         public int Claims { get; set; }
     }

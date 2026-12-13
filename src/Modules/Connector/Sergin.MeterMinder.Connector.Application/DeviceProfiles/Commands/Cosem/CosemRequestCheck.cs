@@ -9,8 +9,10 @@ using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands
 using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
 using Sergin.SharedKernel.Application.Commands.Types;
 using Sergin.SharedKernel.Application.Localizations.Validation;
+using Sergin.SharedKernel.Application.Securities.Authorization;
 using Sergin.SharedKernel.Application.Tasks;
 using Sergin.SharedKernel.Application.Validations;
+using Sergin.SharedKernel.Domain.Securities;
 
 namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem;
 
@@ -18,8 +20,14 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem
 /// The rules the three COSEM request validators share, in order, each stopping the rest: the target id is given, the command's
 /// own shape, the profile is live and its DeviceManagement device is in the caller's reach (DM's GetOne query, which applies
 /// the caller's scope; out of reach reads as a profile that does not exist, and any other DM error is thrown, not
-/// refused), the profile is Ready, the command's catalog rules, and the profile has no unfinished request. All advisory: the request table's partial unique index is the guarantee
-/// for the last one.
+/// refused), the caller holds the command's COSEM right on that same current scope, the profile is Ready, the command's
+/// catalog rules, and the profile has no unfinished request (after its stale rows are swept). All advisory: the request
+/// table's partial unique index is the guarantee for the last one.
+/// <para>
+/// The right on the current scope is the server's own guard, not the page's: the pipeline checks the right on the
+/// unscoped profile, where a grant on any scope passes, so without it a right held in one scope would act on a device
+/// reached through another.
+/// </para>
 /// <para>
 /// A retried run item skips every rule: when a request row for the current run item (<see cref="IRunItemContext"/>)
 /// exists, the first attempt passed them, and the handler takes that row over. Judging again could refuse a request the meter
@@ -30,6 +38,8 @@ internal sealed class CosemRequestCheck(
     IDeviceProfileRepository profiles,
     IDeviceModelProfileRepository modelProfiles,
     ICosemRequestStore requests,
+    CosemLimitsReader limits,
+    IScopeAuthorization authorization,
     IRunItemContext runItem,
     ISender sender)
 {
@@ -39,12 +49,14 @@ internal sealed class CosemRequestCheck(
 
     /// <summary>
     /// Adds the shared rules to <paramref name="validator"/>, with <paramref name="shape"/> (rules on the command alone) and
-    /// <paramref name="catalog"/> (rules that read the profile's catalog) in their places.
+    /// <paramref name="catalog"/> (rules that read the profile's catalog) in their places. <paramref name="permission"/> is the
+    /// command's own COSEM right, checked again on the current scope.
     /// </summary>
-    public void Apply<T>(AbstractValidator<T> validator, Action shape, Action catalog)
+    public void Apply<T>(AbstractValidator<T> validator, PermissionDefinition permission, Action shape, Action catalog)
         where T : IEntityTarget<DeviceProfile, DeviceProfileId>
     {
         ArgumentNullException.ThrowIfNull(validator);
+        ArgumentNullException.ThrowIfNull(permission);
         ArgumentNullException.ThrowIfNull(shape);
         ArgumentNullException.ThrowIfNull(catalog);
 
@@ -62,6 +74,12 @@ internal sealed class CosemRequestCheck(
                 .Must(_ => !deviceManagementUnavailable)
                 .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.CosemDeviceManagementUnavailable));
 
+            // The scope DM's read just reached the device through.
+            validator.RuleFor(x => x.Id)
+                .MustAsync(async (_, cancellationToken) => await authorization.CurrentUserHasAsync(permission, cancellationToken))
+                .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.NotPermittedOnScope.Detail))
+                .OverridePropertyName(CosemErrorCodes.NotPermittedOnScope);
+
             validator.RuleFor(x => x.Id)
                 .MustAsync(IsReadyAsync)
                 .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.ProfileNotReady.Detail))
@@ -70,7 +88,8 @@ internal sealed class CosemRequestCheck(
             catalog();
 
             validator.RuleFor(x => x.Id)
-                .MustAsync(async (id, cancellationToken) => !await requests.AnyUnfinishedAsync(id, cancellationToken))
+                .MustAsync(async (id, cancellationToken) =>
+                    !await requests.AnyUnfinishedAsync(id, await limits.ReadAsync(id, cancellationToken), cancellationToken))
                 .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.RequestInProgress.Detail))
                 .OverridePropertyName(CosemErrorCodes.RequestInProgress);
         });
