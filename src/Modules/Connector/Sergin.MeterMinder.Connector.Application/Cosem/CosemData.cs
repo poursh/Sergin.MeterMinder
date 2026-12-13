@@ -39,16 +39,13 @@ public static class CosemData
             return Error.Validation("Cosem.Xml.Empty", "The value is empty.");
         }
 
-        XElement root;
-        try
+        ErrorOr<XElement> parsed = Parse(xml, "The value is not one XML element.");
+        if (parsed.IsError)
         {
-            root = XElement.Parse(xml);
-        }
-        catch (XmlException)
-        {
-            return Error.Validation("Cosem.Xml.Invalid", "The value is not one XML element.");
+            return parsed;
         }
 
+        XElement root = parsed.Value;
         return elementNames.Contains(root.Name.LocalName)
             ? root
             : Error.Validation("Cosem.Xml.UnknownElement", $"'{root.Name.LocalName}' is not a COSEM data element.");
@@ -62,16 +59,13 @@ public static class CosemData
             return Error.Validation("Cosem.Xml.Empty", "The response is empty.");
         }
 
-        XElement root;
-        try
+        ErrorOr<XElement> parsed = Parse(responseXml, "The response is not XML.");
+        if (parsed.IsError)
         {
-            root = XElement.Parse(responseXml);
-        }
-        catch (XmlException)
-        {
-            return Error.Validation("Cosem.Xml.Invalid", "The response is not XML.");
+            return parsed.Errors;
         }
 
+        XElement root = parsed.Value;
         XElement? data = root.Descendants("Data").FirstOrDefault()?.Elements().FirstOrDefault();
         string? error = root.Descendants("DataAccessError").FirstOrDefault()?.Attribute("Value")?.Value;
         if (error is not null)
@@ -88,5 +82,21 @@ public static class CosemData
         return data is not null
             ? new CosemValue(null, data)
             : Error.Validation("Cosem.Xml.NoResult", "The response carries neither data nor a result.");
+    }
+
+    /// <summary>The one place user XML is parsed: no DTD, no external resolver.</summary>
+    private static ErrorOr<XElement> Parse(string xml, string message)
+    {
+        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
+        try
+        {
+            using var stringReader = new StringReader(xml);
+            using var reader = XmlReader.Create(stringReader, settings);
+            return XElement.Load(reader);
+        }
+        catch (XmlException)
+        {
+            return Error.Validation("Cosem.Xml.Invalid", message);
+        }
     }
 }

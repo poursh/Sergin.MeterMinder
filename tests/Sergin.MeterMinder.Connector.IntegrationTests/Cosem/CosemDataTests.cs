@@ -5,7 +5,7 @@ namespace Sergin.MeterMinder.Connector.IntegrationTests.Cosem;
 
 public sealed class CosemDataTests
 {
-    // Captured from the simulator over a real association (GXDLMS XML as Sergin.Dlms renders it).
+    // The Get fixtures below were captured from the simulator over a real association (GXDLMS XML as Sergin.Dlms renders it).
     private const string ClockResponse = """
         <GetResponse>
           <GetResponseNormal>
@@ -65,6 +65,7 @@ public sealed class CosemDataTests
     [InlineData("""<OctetString Value="0A" /><Integer Value="00" />""")]
     [InlineData("not xml")]
     [InlineData("<Unknown />")]
+    [InlineData("""<!DOCTYPE OctetString [<!ENTITY x "y">]><OctetString Value="0A" />""")]
     public void ParseSingle_refuses_two_roots_and_garbage(string xml)
     {
         Assert.True(CosemData.ParseSingle(xml).IsError);
@@ -100,6 +101,7 @@ public sealed class CosemDataTests
     [Fact]
     public void Read_returns_the_result_of_a_set_response()
     {
+        // Synthetic: Gurux element naming, not captured from a device.
         const string ok = """<SetResponse><SetResponseNormal><InvokeIdAndPriority Value="C1" /><Result Value="Success" /></SetResponseNormal></SetResponse>""";
         const string denied = """<SetResponse><SetResponseNormal><InvokeIdAndPriority Value="C1" /><Result Value="ReadWriteDenied" /></SetResponseNormal></SetResponse>""";
 
@@ -110,6 +112,7 @@ public sealed class CosemDataTests
     [Fact]
     public void Read_returns_the_result_and_return_data_of_an_action_response()
     {
+        // Synthetic: Gurux element naming, not captured from a device.
         const string ok = """<ActionResponse><ActionResponseNormal><InvokeIdAndPriority Value="C1" /><SingleResponse><Result Value="Success" /><ReturnParameters><Data><Integer Value="00" /></Data></ReturnParameters></SingleResponse></ActionResponseNormal></ActionResponse>""";
         const string failed = """<ActionResponse><ActionResponseNormal><InvokeIdAndPriority Value="C1" /><SingleResponse><Result Value="ObjectUnavailable" /></SingleResponse></ActionResponseNormal></ActionResponse>""";
 
@@ -124,5 +127,11 @@ public sealed class CosemDataTests
     {
         Assert.True(CosemData.Read("not xml").IsError);
         Assert.True(CosemData.Read("<GetResponse />").IsError);
+    }
+
+    [Fact]
+    public void Read_refuses_a_doctype()
+    {
+        Assert.True(CosemData.Read("""<!DOCTYPE GetResponse [<!ENTITY x "y">]><GetResponse />""").IsError);
     }
 }

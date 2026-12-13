@@ -13,13 +13,21 @@ public readonly record struct CosemDateTime(DateTime DateTime, short? DeviationM
 {
     private const int Length = 12;
     private const short NotSpecified = short.MinValue;
+    private const short MinDeviation = -720;
+    private const short MaxDeviation = 840;
 
     /// <summary>The HES's time: UTC, deviation 0, clock status 0x00.</summary>
     public static CosemDateTime UtcNow(DateTime utc) => new(utc, 0, 0x00);
 
     /// <summary>The 12 wire bytes. Hundredths are written as 0x00.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The deviation is outside -720..+840 and not null.</exception>
     public byte[] ToBytes()
     {
+        if (DeviationMinutes is < MinDeviation or > MaxDeviation)
+        {
+            throw new ArgumentOutOfRangeException(nameof(DeviationMinutes), DeviationMinutes, "The deviation must be -720..+840 minutes, or null for not specified.");
+        }
+
         byte[] bytes = new byte[Length];
         BinaryPrimitives.WriteUInt16BigEndian(bytes, (ushort)DateTime.Year);
         bytes[2] = (byte)DateTime.Month;
@@ -57,12 +65,17 @@ public readonly record struct CosemDateTime(DateTime DateTime, short? DeviationM
         }
 
         short deviation = BinaryPrimitives.ReadInt16BigEndian(bytes[9..]);
+        if (deviation != NotSpecified && deviation is < MinDeviation or > MaxDeviation)
+        {
+            return Error.Validation("Cosem.DateTime.Deviation", "The deviation must be -720..+840 minutes, or not specified.");
+        }
+
         DateTime local = new DateTime(year, bytes[2], bytes[3], bytes[5], bytes[6], bytes[7], DateTimeKind.Unspecified).AddMilliseconds(hundredths * 10);
         return new CosemDateTime(local, deviation == NotSpecified ? null : deviation, bytes[11]);
     }
 
     /// <summary>The UTC time (local plus deviation), or null when the deviation is not specified.</summary>
     public DateTime? ToUtc() => DeviationMinutes is { } deviation
-        ? DateTime.AddMinutes(deviation)
+        ? DateTime.SpecifyKind(DateTime.AddMinutes(deviation), DateTimeKind.Utc)
         : null;
 }

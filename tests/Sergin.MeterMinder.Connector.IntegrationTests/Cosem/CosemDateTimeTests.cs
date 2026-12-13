@@ -22,7 +22,8 @@ public sealed class CosemDateTimeTests
         Assert.Equal("FF2E", Convert.ToHexString(bytes.AsSpan(9, 2)));
         CosemDateTime back = CosemDateTime.FromBytes(bytes).Value;
         Assert.Equal(value, back);
-        Assert.Equal(new DateTime(2026, 12, 13, 10, 42, 3, DateTimeKind.Unspecified), back.ToUtc());
+        Assert.Equal(new DateTime(2026, 12, 13, 10, 42, 3, DateTimeKind.Utc), back.ToUtc());
+        Assert.Equal(DateTimeKind.Utc, back.ToUtc()!.Value.Kind);
     }
 
     [Fact]
@@ -78,5 +79,28 @@ public sealed class CosemDateTimeTests
 
         Assert.Equal(new DateTime(2026, 12, 13, 13, 55, 29, 880, DateTimeKind.Unspecified), value.DateTime);
         Assert.Equal((short)0, value.DeviationMinutes);
+    }
+
+    [Theory]
+    [InlineData((short)841)]
+    [InlineData((short)-721)]
+    public void A_deviation_outside_minus_720_to_840_is_refused(short deviation)
+    {
+        var value = new CosemDateTime(new DateTime(2026, 12, 13, 10, 42, 3, DateTimeKind.Unspecified), deviation, 0);
+        byte[] bytes = Convert.FromHexString("07EA0C0D070A2A0300000000");
+        System.Buffers.Binary.BinaryPrimitives.WriteInt16BigEndian(bytes.AsSpan(9), deviation);
+
+        Assert.Throws<ArgumentOutOfRangeException>(value.ToBytes);
+        Assert.True(CosemDateTime.FromBytes(bytes).IsError);
+    }
+
+    [Theory]
+    [InlineData((short)840)]
+    [InlineData((short)-720)]
+    public void The_deviation_limits_are_accepted(short deviation)
+    {
+        var value = new CosemDateTime(new DateTime(2026, 12, 13, 10, 42, 3, DateTimeKind.Unspecified), deviation, 0);
+
+        Assert.Equal(value, CosemDateTime.FromBytes(value.ToBytes()).Value);
     }
 }
