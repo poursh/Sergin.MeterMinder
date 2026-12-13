@@ -167,6 +167,59 @@ public class CosemRequestTests
         Assert.Null(row.Error);
     }
 
+    [Fact]
+    public async Task Set_clock_now_then_get_reads_the_hes_time()
+    {
+        await using ConnectorAndFleet system = await StartWithOneMeterAsync();
+
+        Guid set = system.Requests.Add(Meter, CosemOperation.Set, 8, "0-0:1.0.0.255", 2, CosemData.HesTimeNowMarker);
+        RowState setRow = await system.Requests.WaitForFinalAsync(set, Wait);
+        Guid get = system.Requests.Add(Meter, CosemOperation.Get, 8, "0-0:1.0.0.255", 2);
+        RowState getRow = await system.Requests.WaitForFinalAsync(get, Wait);
+
+        Assert.Equal(Status.Succeeded, setRow.Status);
+        Assert.Null(setRow.ResultCode);
+        Assert.Null(setRow.Error);
+        byte[] bytes = Convert.FromHexString(XElement.Parse(getRow.ResultXml!).Attribute("Value")!.Value);
+        CosemDateTime read = CosemDateTime.FromBytes(bytes).Value;
+        Assert.Equal((short)0, read.DeviationMinutes);
+        Assert.InRange(read.ToUtc()!.Value, DateTime.UtcNow.AddSeconds(-5), DateTime.UtcNow.AddSeconds(5));
+    }
+
+    [Fact]
+    public async Task Disconnect_then_reconnect_changes_the_output_state()
+    {
+        await using ConnectorAndFleet system = await StartWithOneMeterAsync();
+
+        Guid disconnect = system.Requests.Add(Meter, CosemOperation.Action, 70, "0-0:96.3.10.255", 1, CosemData.Integer(0));
+        RowState disconnected = await system.Requests.WaitForFinalAsync(disconnect, Wait);
+        Guid off = system.Requests.Add(Meter, CosemOperation.Get, 70, "0-0:96.3.10.255", 2);
+        RowState outputOff = await system.Requests.WaitForFinalAsync(off, Wait);
+        Guid reconnect = system.Requests.Add(Meter, CosemOperation.Action, 70, "0-0:96.3.10.255", 2, CosemData.Integer(0));
+        RowState reconnected = await system.Requests.WaitForFinalAsync(reconnect, Wait);
+        Guid on = system.Requests.Add(Meter, CosemOperation.Get, 70, "0-0:96.3.10.255", 2);
+        RowState outputOn = await system.Requests.WaitForFinalAsync(on, Wait);
+
+        Assert.All([disconnected, reconnected], row => Assert.Equal(Status.Succeeded, row.Status));
+        Assert.All([disconnected, reconnected], row => Assert.Null(row.ResultCode));
+        Assert.Equal("false", XElement.Parse(outputOff.ResultXml!).Attribute("Value")!.Value);
+        Assert.Equal("true", XElement.Parse(outputOn.ResultXml!).Attribute("Value")!.Value);
+    }
+
+    // A write the meter refuses parses to the meter's own error code.
+    [Fact]
+    public async Task Write_to_a_read_only_attribute_returns_the_meters_result_code()
+    {
+        await using ConnectorAndFleet system = await StartWithOneMeterAsync();
+
+        Guid id = system.Requests.Add(Meter, CosemOperation.Set, 1, "0-0:96.1.0.255", 2, CosemData.OctetString([1, 2]));
+        RowState row = await system.Requests.WaitForFinalAsync(id, Wait);
+
+        Assert.Equal(Status.Failed, row.Status);
+        Assert.Equal("ReadWriteDenied", row.ResultCode);
+        Assert.Null(row.Error);
+    }
+
     private static async Task<ConnectorAndFleet> StartWithOneMeterAsync()
     {
         ConnectorAndFleet system = await ConnectorAndFleet.StartConnectorAsync();

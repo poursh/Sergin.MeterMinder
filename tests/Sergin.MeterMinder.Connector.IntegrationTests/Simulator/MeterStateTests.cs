@@ -53,6 +53,33 @@ public sealed class MeterStateTests : IDisposable
     }
 
     [Fact]
+    public void Old_state_file_loads_with_defaults()
+    {
+        string path = Path.Combine(directory, "old.json");
+        File.WriteAllText(path, """[{"Serial":7,"InvocationCounter":4,"ClockOffset":"00:00:00"}]""");
+
+        MeterState loaded = new MeterStateStore(path).Load()[7];
+
+        Assert.True(loaded.OutputState);
+        Assert.Equal(1, loaded.ControlState);
+        Assert.Equal((short)0, loaded.ClockDeviationMinutes);
+        Assert.Equal(4u, loaded.InvocationCounter);
+    }
+
+    [Fact]
+    public void StateStore_RoundTripsDisconnectAndClockDeviation()
+    {
+        var store = new MeterStateStore(Path.Combine(directory, "new.json"));
+        store.Save([new MeterState { Serial = 1, OutputState = false, ControlState = 0, ClockDeviationMinutes = -210 }]);
+
+        MeterState loaded = store.Load()[1];
+
+        Assert.False(loaded.OutputState);
+        Assert.Equal(0, loaded.ControlState);
+        Assert.Equal((short)-210, loaded.ClockDeviationMinutes);
+    }
+
+    [Fact]
     public void StateStore_MissingFile_LoadsEmpty()
         => Assert.Empty(new MeterStateStore(Path.Combine(directory, "missing.json")).Load());
 }

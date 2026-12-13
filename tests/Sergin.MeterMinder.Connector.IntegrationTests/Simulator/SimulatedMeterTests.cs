@@ -6,6 +6,10 @@ using Sergin.Dlms.Cosem;
 using Sergin.Dlms.Cosem.Apdu.Requests;
 using Sergin.Dlms.Cosem.Asn;
 using Sergin.Dlms.Cosem.Models;
+using Sergin.MeterMinder.Connector.Application.Cosem;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
+using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.MeterMinder.Connector.IntegrationTests.Support;
 using Sergin.MeterMinder.DeviceSimulator.Meters;
 
@@ -123,6 +127,106 @@ public sealed class SimulatedMeterTests : IDisposable
         Assert.True(result.IsSuccessfull, result.ErrorReason?.ErrorMessage);
         Assert.True(state.InvocationCounter > sent);
         Assert.True(state.ReceivedInvocationCounter > received);
+    }
+
+    private const string DisconnectObis = "0-0:96.3.10.255";
+    private const string ClockObis = "0-0:1.0.0.255";
+
+    private async Task<CosemValue> SendAsync(DeviceContext context, CosemOperation operation, ushort classId, string obis, byte index, string? value = null)
+    {
+        var work = new CosemWork(Guid.CreateVersion7(), "meter", operation, classId, obis, index, value);
+        Result<ResponseResult[]> result = await context.SendRequestAsync(CosemRequestSender.BuildRequest(work, DateTime.UtcNow), stop.Token);
+        Assert.True(result.IsSuccessfull, result.ErrorReason?.ErrorMessage);
+        ErrorOr.ErrorOr<CosemValue> read = CosemData.Read(Assert.Single(Assert.Single(result.Data).Responses));
+        Assert.False(read.IsError, read.IsError ? read.FirstError.Description : null);
+        return read.Value;
+    }
+
+    private async Task<DeviceContext> ConnectedContextAsync()
+    {
+        state.InstallationPushSent = true;
+        await StartMeterAsync();
+        await hes.ReadFramesAsync(1, TimeSpan.FromSeconds(5));
+        return hes.CreateContext();
+    }
+
+    [Fact]
+    public async Task Disconnect_then_get_output_state_false()
+    {
+        using DeviceContext context = await ConnectedContextAsync();
+
+        CosemValue action = await SendAsync(context, CosemOperation.Action, 70, DisconnectObis, 1, CosemData.Integer(0));
+        CosemValue output = await SendAsync(context, CosemOperation.Get, 70, DisconnectObis, 2);
+        CosemValue control = await SendAsync(context, CosemOperation.Get, 70, DisconnectObis, 3);
+
+        Assert.Null(action.ResultCode);
+        Assert.Equal("false", output.Data!.Attribute("Value")!.Value);
+        Assert.Equal("00", control.Data!.Attribute("Value")!.Value);
+        Assert.False(state.OutputState);
+        Assert.Equal(0, state.ControlState);
+    }
+
+    [Fact]
+    public async Task Reconnect_restores_connected()
+    {
+        using DeviceContext context = await ConnectedContextAsync();
+        await SendAsync(context, CosemOperation.Action, 70, DisconnectObis, 1, CosemData.Integer(0));
+
+        CosemValue action = await SendAsync(context, CosemOperation.Action, 70, DisconnectObis, 2, CosemData.Integer(0));
+        CosemValue output = await SendAsync(context, CosemOperation.Get, 70, DisconnectObis, 2);
+        CosemValue control = await SendAsync(context, CosemOperation.Get, 70, DisconnectObis, 3);
+
+        Assert.Null(action.ResultCode);
+        Assert.Equal("true", output.Data!.Attribute("Value")!.Value);
+        Assert.Equal("01", control.Data!.Attribute("Value")!.Value);
+        Assert.True(state.OutputState);
+        Assert.Equal(1, state.ControlState);
+    }
+
+    [Fact]
+    public async Task Set_clock_now_then_get_is_within_2_seconds()
+    {
+        state.ClockOffset = TimeSpan.FromHours(-5);
+        using DeviceContext context = await ConnectedContextAsync();
+
+        CosemValue set = await SendAsync(context, CosemOperation.Set, 8, ClockObis, 2, CosemData.HesTimeNowMarker);
+        CosemValue get = await SendAsync(context, CosemOperation.Get, 8, ClockObis, 2);
+
+        Assert.Null(set.ResultCode);
+        CosemDateTime read = CosemDateTime.FromBytes(Convert.FromHexString(get.Data!.Attribute("Value")!.Value)).Value;
+        Assert.InRange(read.ToUtc()!.Value, DateTime.UtcNow.AddSeconds(-2), DateTime.UtcNow.AddSeconds(2));
+        Assert.Equal((short)0, read.DeviationMinutes);
+    }
+
+    [Fact]
+    public async Task Set_clock_value_with_deviation_minus_210_reads_back_same_bytes()
+    {
+        using DeviceContext context = await ConnectedContextAsync();
+        DateTime local = DateTime.UtcNow.AddMinutes(210);
+        byte[] written = new CosemDateTime(local, -210, 0x00).ToBytes();
+
+        CosemValue set = await SendAsync(context, CosemOperation.Set, 8, ClockObis, 2, CosemData.OctetString(written));
+        CosemValue get = await SendAsync(context, CosemOperation.Get, 8, ClockObis, 2);
+
+        Assert.Null(set.ResultCode);
+        byte[] back = Convert.FromHexString(get.Data!.Attribute("Value")!.Value);
+
+        // The clock keeps running, so the seconds move on; the deviation and clock status bytes are what was written.
+        Assert.Equal(written[9..], back[9..]);
+        CosemDateTime read = CosemDateTime.FromBytes(back).Value;
+        Assert.InRange(read.DateTime, local.AddSeconds(-1), local.AddSeconds(3));
+        Assert.InRange(read.ToUtc()!.Value, DateTime.UtcNow.AddSeconds(-2), DateTime.UtcNow.AddSeconds(2));
+        Assert.Equal((short)-210, state.ClockDeviationMinutes);
+    }
+
+    [Fact]
+    public async Task Write_to_read_only_attribute_is_refused_with_the_meters_error()
+    {
+        using DeviceContext context = await ConnectedContextAsync();
+
+        CosemValue set = await SendAsync(context, CosemOperation.Set, 1, "0-0:96.1.0.255", 2, CosemData.OctetString([1, 2]));
+
+        Assert.Equal("ReadWriteDenied", set.ResultCode);
     }
 
     /// <summary>A DLMS date-time (12 bytes); the simulator always writes deviation 0, so the fields are UTC.</summary>

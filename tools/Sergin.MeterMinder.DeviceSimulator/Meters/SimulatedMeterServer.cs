@@ -34,6 +34,7 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
     private readonly GXDLMSAssociationLogicalName management;
     private readonly GXDLMSAssociationLogicalName publicAssociation;
     private readonly GXDLMSClock clock = new("0.0.1.0.0.255");
+    private readonly GXDLMSDisconnectControl disconnectControl = new("0.0.96.3.10.255");
     private readonly GXDLMSRegister activeEnergyImport = new("1.0.1.8.0.255");
     private readonly GXDLMSData receiveFrameCounter = new("0.0.43.1.0.255");
     private readonly GXDLMSPushSetup connectivityPush = new("0.0.25.9.0.255");
@@ -112,6 +113,7 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
             new GXDLMSData("0.0.96.1.5.255") { Value = Array.Empty<byte>() },
             new GXDLMSData("1.0.0.0.0.255") { Value = Encoding.ASCII.GetBytes(identity.UtilityDeviceId) },
             clock,
+            disconnectControl,
             activeEnergyImport,
             new GXDLMSTcpUdpSetup("0.0.25.0.0.255"),
             ipv4,
@@ -189,6 +191,13 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
 
         foreach (ValueEventArgs e in args)
         {
+            if (e.Target == disconnectControl && e.Index is 2 or 3)
+            {
+                e.Value = e.Index == 2 ? state.OutputState : state.ControlState;
+                e.Handled = true;
+                continue;
+            }
+
             if (e.Index != 2)
             {
                 continue;
@@ -196,7 +205,7 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
 
             if (e.Target == clock)
             {
-                e.Value = new GXDateTime(new DateTimeOffset(state.ClockAt(now).UtcDateTime, TimeSpan.Zero));
+                e.Value = ClockValue(now);
                 e.Handled = true;
             }
             else if (e.Target == activeEnergyImport)
@@ -213,16 +222,37 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
     }
 
     protected override AccessMode GetAttributeAccess(ValueEventArgs arg)
-        => IsVisible(arg) ? AccessMode.Read : AccessMode.NoAccess;
+    {
+        if (!IsVisible(arg))
+        {
+            return AccessMode.NoAccess;
+        }
+
+        return IsClockTime(arg) ? AccessMode.ReadWrite : AccessMode.Read;
+    }
 
     protected override AccessMode3 GetAttributeAccess3(ValueEventArgs arg)
-        => IsVisible(arg) ? AccessMode3.Read : AccessMode3.NoAccess;
+    {
+        if (!IsVisible(arg))
+        {
+            return AccessMode3.NoAccess;
+        }
+
+        return IsClockTime(arg) ? AccessMode3.Read | AccessMode3.Write : AccessMode3.Read;
+    }
 
     protected override MethodAccessMode GetMethodAccess(ValueEventArgs arg)
-        => arg.Target is GXDLMSAssociationLogicalName ? MethodAccessMode.Access : MethodAccessMode.NoAccess;
+        => IsCallable(arg) ? MethodAccessMode.Access : MethodAccessMode.NoAccess;
 
     protected override MethodAccessMode3 GetMethodAccess3(ValueEventArgs arg)
-        => arg.Target is GXDLMSAssociationLogicalName ? MethodAccessMode3.Access : MethodAccessMode3.NoAccess;
+        => IsCallable(arg) ? MethodAccessMode3.Access : MethodAccessMode3.NoAccess;
+
+    private bool IsClockTime(ValueEventArgs arg) => arg.Target == clock && arg.Index == 2 && AssignedAssociation == management;
+
+    // The management association's own methods, and the disconnect control's remote_disconnect and remote_reconnect.
+    private bool IsCallable(ValueEventArgs arg)
+        => arg.Target is GXDLMSAssociationLogicalName
+            || arg.Target == disconnectControl && arg.Index is 1 or 2 && AssignedAssociation == management;
 
     private bool IsVisible(ValueEventArgs arg)
         => AssignedAssociation is GXDLMSAssociationLogicalName association && association.ObjectList.Contains(arg.Target);
@@ -238,8 +268,86 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
     {
         foreach (ValueEventArgs e in args)
         {
-            e.Error = ErrorCode.ReadWriteDenied;
+            if (IsClockTime(e) && TryReadClock(e.Value, out DateTimeOffset utc, out short? deviation))
+            {
+                state.ClockOffset = utc - time.GetUtcNow();
+                state.ClockDeviationMinutes = deviation;
+                e.Handled = true;
+            }
+            else
+            {
+                e.Error = ErrorCode.ReadWriteDenied;
+            }
         }
+    }
+
+    protected override void PreAction(ValueEventArgs[] args)
+    {
+        foreach (ValueEventArgs e in args)
+        {
+            if (e.Target != disconnectControl)
+            {
+                continue;
+            }
+
+            bool connect = e.Index == 2;
+            state.OutputState = connect;
+            state.ControlState = connect ? (byte)1 : (byte)0;
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>The clock as the meter reports it: its own UTC time shown in the zone of the last deviation set.</summary>
+    private GXDateTime ClockValue(DateTimeOffset now)
+    {
+        DateTime utc = state.ClockAt(now).UtcDateTime;
+        short? deviation = state.ClockDeviationMinutes;
+        DateTime local = utc.AddMinutes(-(deviation ?? 0));
+        byte[] bytes = new byte[12];
+        bytes[0] = (byte)(local.Year >> 8);
+        bytes[1] = (byte)local.Year;
+        bytes[2] = (byte)local.Month;
+        bytes[3] = (byte)local.Day;
+        bytes[4] = local.DayOfWeek == DayOfWeek.Sunday ? (byte)7 : (byte)local.DayOfWeek;
+        bytes[5] = (byte)local.Hour;
+        bytes[6] = (byte)local.Minute;
+        bytes[7] = (byte)local.Second;
+        bytes[8] = 0;
+        short wire = deviation ?? short.MinValue;
+        bytes[9] = (byte)(wire >> 8);
+        bytes[10] = (byte)wire;
+        bytes[11] = 0;
+
+        return (GXDateTime)GXDLMSClient.ChangeType(bytes, DataType.DateTime);
+    }
+
+    private static bool TryReadClock(object? value, out DateTimeOffset utc, out short? deviation)
+    {
+        utc = default;
+        deviation = null;
+        if (value is GXDateTime written)
+        {
+            utc = written.Value.ToUniversalTime();
+            deviation = (short)-written.Value.Offset.TotalMinutes;
+            return true;
+        }
+
+        if (value is not byte[] { Length: 12 } bytes)
+        {
+            return false;
+        }
+
+        int year = (bytes[0] << 8) | bytes[1];
+        if (year is 0 or 0xFFFF || bytes[2] is 0 or > 12 || bytes[3] is 0 or > 31 || bytes[5] > 23 || bytes[6] > 59 || bytes[7] > 59)
+        {
+            return false;
+        }
+
+        short wire = (short)((bytes[9] << 8) | bytes[10]);
+        deviation = wire == short.MinValue ? null : wire;
+        var local = new DateTime(year, bytes[2], bytes[3], bytes[5], bytes[6], bytes[7], DateTimeKind.Utc);
+        utc = new DateTimeOffset(local.AddMinutes(deviation ?? 0), TimeSpan.Zero);
+        return true;
     }
 
     protected override void Connected(GXDLMSConnectionEventArgs connectionInfo) { }
@@ -247,8 +355,6 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
     protected override void InvalidConnection(GXDLMSConnectionEventArgs connectionInfo) { }
 
     protected override void Disconnected(GXDLMSConnectionEventArgs connectionInfo) { }
-
-    protected override void PreAction(ValueEventArgs[] args) { }
 
     protected override void PostRead(ValueEventArgs[] args) { }
 
