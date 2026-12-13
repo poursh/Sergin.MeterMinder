@@ -39,7 +39,9 @@ public sealed class ConnectorModule : ISerginWebApiModule, ISerginWebUiModule
 
         services.AddConnectionProfileDependencies();
         services.AddDeviceModelProfileDependencies();
-        services.AddDeviceProfileDependencies();
+        string connectionString = configuration.GetConnectionString("Database")
+            ?? throw new InvalidOperationException("Connection string 'Sergin:ConnectionStrings:Database' is not configured.");
+        services.AddDeviceProfileDependencies(connectionString);
     }
 
     public Task MigrateAsync(IServiceProvider services) => services.MigrateDbContextAsync<ConnectorDbContext>();

@@ -1,0 +1,537 @@
+using System.Security.Cryptography;
+using ErrorOr;
+using FluentValidation;
+using FluentValidation.Results;
+using MediatR;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Sergin.MeterMinder.Connector.Application;
+using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
+using Sergin.MeterMinder.Connector.Application.CosemRequests;
+using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
+using Sergin.MeterMinder.Connector.Domain.CosemRequests;
+using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.MeterMinder.IntegrationTests.All.Authorization;
+using Sergin.SharedKernel.Application.Commands.Types;
+using Sergin.SharedKernel.Application.Securities.Authorization;
+using Sergin.SharedKernel.Application.Securities.Users;
+using Sergin.SharedKernel.Application.Tasks;
+using Sergin.SharedKernel.Application.Tasks.Commands;
+using Sergin.SharedKernel.Domain.Securities;
+using Sergin.SharedKernel.Infrastructure.Data.EFCore.Outbox;
+using Sergin.SharedKernel.IntegrationTests;
+using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
+
+namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
+
+/// <summary>
+/// The three COSEM task commands are refused at the click, before a run is written: an unknown catalog entry, an entry the
+/// command does not allow, a value that does not fit, a free-form request that is not well formed, a Pending profile, a
+/// device out of the caller's reach in DeviceManagement, a missing permission, and a second request while one is unfinished.
+/// A retried run item whose request row exists skips every check.
+/// </summary>
+[Collection(nameof(IntegrationTestCollection))]
+public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> factory)
+{
+    private const string ClockGet = "clock.time.get";
+    private const string ClockSet = "clock.time.set";
+    private const string ClockSetNow = "clock.time.set-now";
+
+    private static readonly TimeSpan DeliveryTimeout = TimeSpan.FromSeconds(30);
+
+    [Fact]
+    public async Task Read_with_write_entry_is_WrongOperation()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(new ReadCosemObjectCommand(Target, ClockSetNow), profile);
+
+        AssertRefused(started, CosemErrorCodes.WrongOperation);
+    }
+
+    [Fact]
+    public async Task Write_with_read_entry_is_WrongOperation()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(new WriteCosemObjectCommand(Target, ClockGet, null), profile);
+
+        AssertRefused(started, CosemErrorCodes.WrongOperation);
+    }
+
+    [Fact]
+    public async Task Unknown_entry_is_UnknownEntry()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(new ReadCosemObjectCommand(Target, "no.such.entry"), profile);
+
+        AssertRefused(started, CosemErrorCodes.UnknownEntry);
+    }
+
+    [Fact]
+    public async Task Write_clock_set_without_value_is_invalid()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(new WriteCosemObjectCommand(Target, ClockSet, null), profile);
+
+        AssertRefused(started, nameof(WriteCosemObjectCommand.Clock));
+    }
+
+    [Fact]
+    public async Task Write_clock_deviation_841_is_invalid()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+        var value = new CosemClockValue(new DateTime(2026, 12, 13, 14, 12, 3, DateTimeKind.Unspecified), 841);
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(new WriteCosemObjectCommand(Target, ClockSet, value), profile);
+
+        AssertRefused(started, nameof(WriteCosemObjectCommand.Clock));
+    }
+
+    [Fact]
+    public async Task Write_value_for_entry_without_one_is_invalid()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+        var value = new CosemClockValue(new DateTime(2026, 12, 13, 14, 12, 3, DateTimeKind.Unspecified), -210);
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(new WriteCosemObjectCommand(Target, ClockSetNow, value), profile);
+
+        AssertRefused(started, nameof(WriteCosemObjectCommand.Clock));
+    }
+
+    [Fact]
+    public async Task Free_form_get_with_value_is_invalid()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(
+            FreeForm(CosemOperation.Get, "0-0:1.0.0.255", "<Int8 Value=\"00\" />"), profile);
+
+        AssertRefused(started, nameof(SendCosemRequestCommand.ValueXml));
+    }
+
+    [Fact]
+    public async Task Free_form_set_without_value_is_invalid()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(FreeForm(CosemOperation.Set, "0-0:1.0.0.255", null), profile);
+
+        AssertRefused(started, nameof(SendCosemRequestCommand.ValueXml));
+    }
+
+    [Fact]
+    public async Task Free_form_bad_obis_is_invalid()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(FreeForm(CosemOperation.Get, "0-0:1.0.0", null), profile);
+
+        AssertRefused(started, nameof(SendCosemRequestCommand.Obis));
+    }
+
+    [Fact]
+    public async Task Free_form_two_root_xml_is_invalid()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(
+            FreeForm(CosemOperation.Action, "0-0:96.3.10.255", "<Int8 Value=\"00\" /><Int8 Value=\"01\" />"), profile);
+
+        AssertRefused(started, nameof(SendCosemRequestCommand.ValueXml));
+    }
+
+    [Fact]
+    public async Task Free_form_index_zero_is_invalid()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(
+            new SendCosemRequestCommand(Target, CosemOperation.Get, 8, "0-0:1.0.0.255", 0, null), profile);
+
+        AssertRefused(started, nameof(SendCosemRequestCommand.Index));
+    }
+
+    [Fact]
+    public async Task Pending_profile_is_ProfileNotReady()
+    {
+        (Guid profile, _) = await ProfileOnDeviceAsync(AuthorizationScope.RootId);
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(new ReadCosemObjectCommand(Target, ClockGet), profile);
+
+        AssertRefused(started, CosemErrorCodes.ProfileNotReady);
+    }
+
+    [Fact]
+    public async Task Device_out_of_scope_is_refused()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid inReach, _) = await ReadyProfileAsync(tree.Feeder1);
+        (Guid outOfReach, _) = await ReadyProfileAsync(tree.South);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(
+            tree.North, DeviceProfilePermissions.CosemRead.Permission, RbacScenario.Read);
+
+        ErrorOr<TaskRunStartedResponse> refused =
+            await StartAsync(new ReadCosemObjectCommand(Target, "no.such.entry"), outOfReach, caller, tree.North);
+        ErrorOr<TaskRunStartedResponse> reached =
+            await StartAsync(new ReadCosemObjectCommand(Target, "no.such.entry"), inReach, caller, tree.North);
+
+        // Out of reach reads as a profile that does not exist, before anything about the request is judged: a validation
+        // error on Id, the way the task start refuses any record outside the caller's reach.
+        Assert.True(refused.IsError);
+        Error error = Assert.Single(refused.Errors);
+        Assert.Equal(ErrorType.Validation, error.Type);
+        Assert.Equal(nameof(ReadCosemObjectCommand.Id), error.Code);
+        AssertRefused(reached, CosemErrorCodes.UnknownEntry);
+    }
+
+    [Fact]
+    public async Task Without_cosem_read_permission_is_forbidden()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid profile, _) = await ReadyProfileAsync(tree.Feeder1);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read, DeviceProfilePermissions.Read.Permission);
+
+        ErrorOr<TaskRunStartedResponse> started =
+            await StartAsync(new ReadCosemObjectCommand(Target, ClockGet), profile, caller, tree.North);
+
+        Assert.True(started.IsError);
+        Assert.Equal(ErrorType.Forbidden, started.FirstError.Type);
+    }
+
+    [Fact]
+    public async Task Read_permission_cannot_start_write()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid profile, _) = await ReadyProfileAsync(tree.Feeder1);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(
+            tree.North, RbacScenario.Read, DeviceProfilePermissions.CosemRead.Permission);
+
+        ErrorOr<TaskRunStartedResponse> write =
+            await StartAsync(new WriteCosemObjectCommand(Target, ClockSetNow, null), profile, caller, tree.North);
+        ErrorOr<TaskRunStartedResponse> freeForm =
+            await StartAsync(FreeForm(CosemOperation.Get, "0-0:1.0.0.255", null), profile, caller, tree.North);
+
+        Assert.True(write.IsError);
+        Assert.Equal(ErrorType.Forbidden, write.FirstError.Type);
+        Assert.True(freeForm.IsError);
+        Assert.Equal(ErrorType.Forbidden, freeForm.FirstError.Type);
+    }
+
+    // I-2: the COSEM rights are checked on the current scope, the one DeviceManagement's read reaches the device through. A
+    // right granted on another scope (South) does not let the caller act on a North device, though the pipeline's own check
+    // (an unscoped profile: any scope passes) lets it through.
+    [Fact]
+    public async Task Cosem_right_held_only_on_another_scope_is_refused()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid profile, _) = await ProfileOnDeviceAsync(tree.Feeder1);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read);
+        Guid elsewhere = await tree.CreateRoleAsync(
+            tree.South,
+            $"cosem-{Guid.CreateVersion7():N}"[..20],
+            inheritable: true,
+            DeviceProfilePermissions.CosemRead.Permission,
+            DeviceProfilePermissions.CosemWrite.Permission,
+            DeviceProfilePermissions.CosemFreeForm.Permission);
+        Assert.False((await tree.AssignAsync(caller.Id.Value, elsewhere, tree.South, includeSubtree: true)).IsError);
+
+        ErrorOr<TaskRunStartedResponse> read =
+            await StartAsync(new ReadCosemObjectCommand(Target, ClockGet), profile, caller, tree.North);
+        ErrorOr<TaskRunStartedResponse> write =
+            await StartAsync(new WriteCosemObjectCommand(Target, ClockSetNow, null), profile, caller, tree.North);
+        ErrorOr<TaskRunStartedResponse> freeForm =
+            await StartAsync(FreeForm(CosemOperation.Get, "0-0:1.0.0.255", null), profile, caller, tree.North);
+
+        AssertRefused(read, CosemErrorCodes.NotPermittedOnScope);
+        AssertRefused(write, CosemErrorCodes.NotPermittedOnScope);
+        AssertRefused(freeForm, CosemErrorCodes.NotPermittedOnScope);
+    }
+
+    // The same rights on the device's scope pass the check: the start goes on to the next rule, here the profile being
+    // Pending (a Pending profile in both tests, so no run is written).
+    [Fact]
+    public async Task Cosem_right_held_on_the_current_scope_passes()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid profile, _) = await ProfileOnDeviceAsync(tree.Feeder1);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(
+            tree.North,
+            RbacScenario.Read,
+            DeviceProfilePermissions.CosemRead.Permission,
+            DeviceProfilePermissions.CosemWrite.Permission,
+            DeviceProfilePermissions.CosemFreeForm.Permission);
+
+        ErrorOr<TaskRunStartedResponse> read =
+            await StartAsync(new ReadCosemObjectCommand(Target, ClockGet), profile, caller, tree.North);
+        ErrorOr<TaskRunStartedResponse> write =
+            await StartAsync(new WriteCosemObjectCommand(Target, ClockSetNow, null), profile, caller, tree.North);
+        ErrorOr<TaskRunStartedResponse> freeForm =
+            await StartAsync(FreeForm(CosemOperation.Get, "0-0:1.0.0.255", null), profile, caller, tree.North);
+
+        AssertRefused(read, CosemErrorCodes.ProfileNotReady);
+        AssertRefused(write, CosemErrorCodes.ProfileNotReady);
+        AssertRefused(freeForm, CosemErrorCodes.ProfileNotReady);
+        Assert.All(
+            [read, write, freeForm],
+            started => Assert.DoesNotContain(started.Errors, error => error.Code == CosemErrorCodes.NotPermittedOnScope));
+    }
+
+    // M-4: a free-form value is at most 4096 characters.
+    [Fact]
+    public async Task Free_form_value_over_the_length_limit_is_invalid()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+        string value = $"<OctetString Value=\"{new string('0', 4096)}\" />";
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(FreeForm(CosemOperation.Set, "0-0:96.1.0.255", value), profile);
+
+        AssertRefused(started, nameof(SendCosemRequestCommand.ValueXml));
+    }
+
+    // Two tabs sending at once: the second is refused before a run is written, not left to fail on the table's index.
+    [Fact]
+    public async Task Second_start_while_one_unfinished_is_RequestInProgress()
+    {
+        (Guid profile, Guid device) = await ReadyProfileAsync();
+        (Guid runId, Guid itemId) = await CosemTestRuns.CreateItemAsync(factory.Services);
+        await QueueAsync(profile, device, runId, itemId);
+
+        ErrorOr<TaskRunStartedResponse> read = await StartAsync(new ReadCosemObjectCommand(Target, ClockGet), profile);
+        ErrorOr<TaskRunStartedResponse> freeForm = await StartAsync(FreeForm(CosemOperation.Get, "0-0:1.0.0.255", null), profile);
+
+        AssertRefused(read, CosemErrorCodes.RequestInProgress);
+        AssertRefused(freeForm, CosemErrorCodes.RequestInProgress);
+    }
+
+    // Inside a run item, DeviceManagement failing for a moment is not a refusal: the check throws, so the item retries (an
+    // exception is retried) instead of failing for good with a validation error on Id. NotFound and Forbidden still refuse
+    // (Device_out_of_scope_is_refused).
+    [Fact]
+    public async Task Transient_DeviceManagement_error_in_a_run_item_throws_for_a_retry()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+        await using WebApplicationFactory<Program> host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.AddScoped<IRunItemContext>(_ => new FixedRunItem(Guid.CreateVersion7(), typeof(ReadCosemObjectCommand)));
+            services.AddTransient<IRequestHandler<GetDeviceByIdQueryCommand, ErrorOr<DeviceQueryResponse>>, UnavailableDeviceManagement>();
+        }));
+        using IServiceScope scope = host.Services.CreateScope();
+        IValidator<ReadCosemObjectCommand> validator = scope.ServiceProvider.GetRequiredService<IValidator<ReadCosemObjectCommand>>();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => validator.ValidateAsync(new ReadCosemObjectCommand(new DeviceProfileId(profile), ClockGet)));
+    }
+
+    // At the start (a page's circuit, no run item) a throw would end the circuit: the same DM failure refuses on Id with
+    // its own message instead, and nothing is written.
+    [Fact]
+    public async Task Transient_DeviceManagement_error_at_start_is_refused_on_Id()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+        await using WebApplicationFactory<Program> host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.AddTransient<IRequestHandler<GetDeviceByIdQueryCommand, ErrorOr<DeviceQueryResponse>>, UnavailableDeviceManagement>()));
+        using IServiceScope circuit = host.Services.CreateScope();
+
+        ErrorOr<TaskRunStartedResponse> started = await circuit.ServiceProvider.GetRequiredService<ISerginDispatcher>()
+            .StartTaskAsync(new ReadCosemObjectCommand(Target, ClockGet), [new TaskTarget(profile)]);
+
+        Assert.True(started.IsError);
+        Error error = Assert.Single(started.Errors);
+        Assert.Equal(ErrorType.Validation, error.Type);
+        Assert.Equal(nameof(ReadCosemObjectCommand.Id), error.Code);
+        Assert.Equal(DeviceProfileTexts.CosemDeviceManagementUnavailable.Default, error.Description);
+    }
+
+    // A retried item finds the row its first attempt wrote: it must reach the handler, which takes the row over, even
+    // though every other rule would now refuse (here the profile went Pending meanwhile).
+    [Fact]
+    public async Task Retried_item_with_its_row_skips_the_checks()
+    {
+        (Guid profile, Guid device) = await ProfileOnDeviceAsync(AuthorizationScope.RootId);
+        (Guid runId, Guid itemId) = await CosemTestRuns.CreateItemAsync(factory.Services);
+        await QueueAsync(profile, device, runId, itemId);
+        var command = new ReadCosemObjectCommand(new DeviceProfileId(profile), "no.such.entry");
+
+        ValidationResult retried = await ValidateInRunItemAsync(command, itemId);
+        ValidationResult fresh = await ValidateInRunItemAsync(command, Guid.CreateVersion7());
+
+        Assert.True(retried.IsValid, string.Join("; ", retried.Errors.Select(error => error.PropertyName)));
+        Assert.False(fresh.IsValid);
+    }
+
+    [Fact]
+    public void Cosem_tasks_are_one_per_record_and_not_schedulable()
+    {
+        TaskCatalog catalog = factory.Services.GetRequiredService<TaskCatalog>();
+
+        foreach ((string name, Type type) in new[]
+        {
+            ("cn.device-profile.read-cosem-object", typeof(ReadCosemObjectCommand)),
+            ("cn.device-profile.write-cosem-object", typeof(WriteCosemObjectCommand)),
+            ("cn.device-profile.send-cosem-request", typeof(SendCosemRequestCommand)),
+        })
+        {
+            TaskDescriptor task = Assert.IsType<TaskDescriptor>(catalog.ByName(name));
+            Assert.Equal(type, task.RequestType);
+            Assert.True(task.Settings.OnePerRecord, name);
+            Assert.False(task.Settings.Schedulable, name);
+            Assert.Equal(TimeSpan.FromMinutes(5), task.Settings.InactivityTimeout);
+        }
+    }
+
+    /// <summary>The template's target id; the start replaces it with each target's.</summary>
+    private static DeviceProfileId Target => new(Guid.Empty);
+
+    private static SendCosemRequestCommand FreeForm(CosemOperation operation, string obis, string? valueXml) =>
+        new(Target, operation, 8, obis, 2, valueXml);
+
+    private static void AssertRefused(ErrorOr<TaskRunStartedResponse> started, string code)
+    {
+        Assert.True(started.IsError, "The start was not refused.");
+        Assert.Contains(
+            started.Errors,
+            error => error.Type == ErrorType.Validation && error.Code == code);
+        Assert.All(started.Errors, error => Assert.False(string.IsNullOrWhiteSpace(error.Description)));
+    }
+
+    /// <summary>Starts <paramref name="template"/> on one profile, as a page in <paramref name="scopeId"/> would for <paramref name="caller"/> (the development user by default).</summary>
+    private async Task<ErrorOr<TaskRunStartedResponse>> StartAsync(
+        ITaskCommand template, Guid profile, IUserContext? caller = null, Guid? scopeId = null)
+    {
+        using IServiceScope circuit = factory.Services.CreateScope();
+
+        if (caller is not null)
+        {
+            circuit.ServiceProvider.GetRequiredService<UserContextAccessor>().Current = caller;
+        }
+
+        if (scopeId is { } scope)
+        {
+            circuit.ServiceProvider.GetRequiredService<IAuthorizationScopeContext>().Set(scope);
+        }
+
+        return await circuit.ServiceProvider.GetRequiredService<ISerginDispatcher>().StartTaskAsync(template, [new TaskTarget(profile)]);
+    }
+
+    /// <summary>The command's validator, resolved in a host whose scopes all run inside <paramref name="runItemId"/>.</summary>
+    private async Task<ValidationResult> ValidateInRunItemAsync<TCommand>(TCommand command, Guid runItemId)
+    {
+        await using WebApplicationFactory<Program> host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(
+            services => services.AddScoped<IRunItemContext>(_ => new FixedRunItem(runItemId, typeof(TCommand)))));
+        using IServiceScope scope = host.Services.CreateScope();
+
+        return await scope.ServiceProvider.GetRequiredService<IValidator<TCommand>>().ValidateAsync(command);
+    }
+
+    private async Task QueueAsync(Guid profile, Guid device, Guid runId, Guid itemId)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ErrorOr<CosemRequest> queued = await scope.ServiceProvider.GetRequiredService<ICosemRequestStore>().QueueAsync(
+            CosemRequest.Queue(
+                new DeviceProfileId(profile), device, "LDN-1", runId, itemId, CosemOperation.Get, 8, "0-0:1.0.0.255", 2,
+                ClockGet, null, Guid.CreateVersion7(), DateTime.UtcNow),
+            CosemTestTimings.Limits,
+            CancellationToken.None);
+
+        Assert.False(queued.IsError, queued.IsError ? queued.FirstError.Code : string.Empty);
+    }
+
+    /// <summary>
+    /// A DeviceManagement device in <paramref name="scopeId"/>, its model's profile switched to FID2 with default keys,
+    /// and its device profile named: a Ready FID2 profile. Returns the profile's id and the DM device's id.
+    /// </summary>
+    internal async Task<(Guid Profile, Guid Device)> ReadyProfileAsync(Guid? scopeId = null)
+    {
+        (Guid profile, Guid device) = await ProfileOnDeviceAsync(scopeId ?? AuthorizationScope.RootId);
+
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            DeviceProfile opened = await scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>().GetAsync(new DeviceProfileId(profile))
+                ?? throw new InvalidOperationException("The profile is gone.");
+            DeviceModelProfile model = await WaitForModelProfileAsync(opened.DeviceModelId!);
+            DeviceModelProfile tracked = (await scope.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>().GetAsync(model.Id))!;
+            tracked.Update(DeviceStandardCode.Fid2, tracked.ConnectionProfileId);
+            tracked.SetDefaultKeys(NewKey(), NewKey(), NewKey());
+            await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
+        }
+
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            IDeviceProfileRepository profiles = scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>();
+            DeviceProfile tracked = (await profiles.GetAsync(new DeviceProfileId(profile)))!;
+            tracked.Rename(new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name()));
+            await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
+        }
+
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            DeviceProfile ready = (await scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>().GetAsync(new DeviceProfileId(profile)))!;
+            Assert.Equal(DeviceProfileStatus.Ready, ready.Status);
+        }
+
+        return (profile, device);
+    }
+
+    /// <summary>A DeviceManagement device created in <paramref name="scopeId"/> and the Pending profile its event opened.</summary>
+    internal async Task<(Guid Profile, Guid Device)> ProfileOnDeviceAsync(Guid scopeId)
+    {
+        Guid device;
+
+        using (IServiceScope circuit = factory.Services.CreateScope())
+        {
+            circuit.ServiceProvider.GetRequiredService<IAuthorizationScopeContext>().Set(scopeId);
+            ISerginDispatcher dispatcher = circuit.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+            Guid model = await DeviceProfileCommandTests.CreateModelAsync(dispatcher);
+            device = await DeviceProfileCommandTests.CreateDeviceAsync(dispatcher, model, $"device-{Guid.CreateVersion7()}");
+        }
+
+        DeviceProfile profile = await new DeviceProfileCommandTests(factory).WaitForLiveProfileAsync(device);
+        Assert.Equal(DeviceProfileStatus.Pending, profile.Status);
+
+        return (profile.Id.Value, device);
+    }
+
+    private async Task<DeviceModelProfile> WaitForModelProfileAsync(DeviceModelReference model)
+    {
+        IOutboxRelaySource dm = factory.Services.GetServices<IOutboxRelaySource>().Single(source => source.Schema == "dm");
+        DateTime deadline = DateTime.UtcNow + DeliveryTimeout;
+
+        while (true)
+        {
+            using (IServiceScope scope = factory.Services.CreateScope())
+            {
+                if (await scope.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>().GetByModelAsync(model) is { } found)
+                {
+                    return found;
+                }
+            }
+
+            Assert.True(DateTime.UtcNow < deadline, "The model event did not reach the Connector in time.");
+            await dm.RelayOnceAsync(CancellationToken.None);
+            await Task.Delay(TimeSpan.FromMilliseconds(200));
+        }
+    }
+
+    private static DeviceKey NewKey() => new(RandomNumberGenerator.GetBytes(DeviceKey.Length));
+
+    private sealed class UnavailableDeviceManagement : IRequestHandler<GetDeviceByIdQueryCommand, ErrorOr<DeviceQueryResponse>>
+    {
+        public Task<ErrorOr<DeviceQueryResponse>> Handle(GetDeviceByIdQueryCommand request, CancellationToken cancellationToken)
+            => Task.FromResult<ErrorOr<DeviceQueryResponse>>(Error.Unexpected("Database.Unavailable", "The database did not answer."));
+    }
+
+    private sealed class FixedRunItem(Guid runItemId, Type requestType) : IRunItemContext
+    {
+        public Guid? RunItemId { get; } = runItemId;
+
+        public Type? RequestType { get; } = requestType;
+    }
+}

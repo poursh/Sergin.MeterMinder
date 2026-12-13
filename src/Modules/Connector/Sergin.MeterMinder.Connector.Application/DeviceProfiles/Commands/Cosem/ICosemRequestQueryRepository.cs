@@ -1,0 +1,18 @@
+namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem;
+
+/// <summary>The COSEM commands page's reads, in raw SQL. Every read skips retired (soft-deleted) profiles.</summary>
+public interface ICosemRequestQueryRepository
+{
+    /// <summary>The live profile of DeviceManagement device <paramref name="dmDeviceId"/>, or null when it has none.</summary>
+    Task<CosemProfileRow?> GetProfileByDeviceAsync(Guid dmDeviceId, CancellationToken cancellationToken = default);
+
+    /// <summary>The DeviceManagement device of live profile <paramref name="id"/>, or null when the profile is not live.</summary>
+    Task<Guid?> GetDmDeviceIdAsync(DeviceProfileId id, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Page <paramref name="page"/> (1-based) of the profile's requests, newest first, their count, and the current request:
+    /// the one a run item of <paramref name="runId"/> queued when a run is given, else the newest.
+    /// </summary>
+    Task<CosemRequestPage> GetRequestsAsync(
+        DeviceProfileId id, Guid? runId, int page, int pageSize, CancellationToken cancellationToken = default);
+}

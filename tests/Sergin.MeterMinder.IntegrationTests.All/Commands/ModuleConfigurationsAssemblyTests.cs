@@ -8,6 +8,7 @@ using Sergin.Administration.Notifications.Application.Configurations;
 using Sergin.Administration.Settings;
 using Sergin.Administration.Settings.Application.Configurations;
 using Sergin.SharedKernel.Application.Localizations;
+using Sergin.SharedKernel.Application.Localizations.Common;
 using Sergin.SharedKernel.Application.Notifications;
 using Sergin.SharedKernel.Domain.Securities;
 using Sergin.Administration.UserAccess;
@@ -123,7 +124,7 @@ public sealed class ModuleConfigurationsAssemblyTests
                 _ => false,
             });
 
-    // A <Name>Texts class: its category and the texts and fields declared in it, nothing else.
+    // A <Name>Texts class: its category and the texts, fields and error title-and-detail pairs declared in it, nothing else.
     private static bool IsTextDeclarationHolder(Type type) =>
         type is { IsAbstract: true, IsSealed: true }
         && type.Name.EndsWith("Texts", StringComparison.Ordinal)
@@ -132,6 +133,7 @@ public sealed class ModuleConfigurationsAssemblyTests
             {
                 FieldInfo field => field.IsInitOnly
                     && (field.FieldType == typeof(TextCategory) || field.FieldType == typeof(TextDefinition) || field.FieldType == typeof(FieldText)
+                        || field.FieldType == typeof(ErrorTextPair)
                         || field.FieldType.IsGenericType && field.FieldType.GetGenericTypeDefinition() == typeof(EnumTexts<>)),
                 _ => false,
             });

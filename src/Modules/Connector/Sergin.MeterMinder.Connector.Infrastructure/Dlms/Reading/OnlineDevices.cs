@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Diagnostics.Metrics;
 using Microsoft.Extensions.Logging;
 using Sergin.Dlms.Connections;
@@ -27,6 +28,22 @@ public sealed partial class OnlineDevices : IDisposable
     }
 
     public int OnlineCount => connections.Values.Count(connection => connection.IsConnected);
+
+    /// <summary>The logical device names whose connection is open.</summary>
+    public IReadOnlyCollection<string> ConnectedNames => [.. connections.Where(pair => pair.Value.IsConnected).Select(pair => pair.Key)];
+
+    /// <summary>The meter's connection, only while it is open; false for an unknown meter or one that hung up.</summary>
+    public bool TryGetConnected(string logicalDeviceName, [NotNullWhen(true)] out DeviceConnection? connection)
+    {
+        if (connections.TryGetValue(logicalDeviceName, out DeviceConnection? found) && found.IsConnected)
+        {
+            connection = found;
+            return true;
+        }
+
+        connection = null;
+        return false;
+    }
 
     public IReadOnlyCollection<DeviceReading> LastReadings => [.. readings.Values];
 

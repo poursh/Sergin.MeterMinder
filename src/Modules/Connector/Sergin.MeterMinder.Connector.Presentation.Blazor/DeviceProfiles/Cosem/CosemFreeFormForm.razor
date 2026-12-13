@@ -1,0 +1,38 @@
+@* The free-form tab: any Get, Set or Action by class id, OBIS code and index, with a value for Set and Action. *@
+<MudGrid Spacing="3">
+    <MudItem xs="12" sm="3">
+        <MudSelect T="CosemOperation" @bind-Value="operation" Label="@Localizer.Text(DeviceProfileTexts.Operation.Label)"
+                   Variant="Variant.Outlined" Margin="Margin.Dense">
+            @foreach (CosemOperation value in Operations)
+            {
+                <MudSelectItem T="CosemOperation" Value="@value">@OperationText(value)</MudSelectItem>
+            }
+        </MudSelect>
+    </MudItem>
+    <MudItem xs="12" sm="3">
+        <MudNumericField T="int" @bind-Value="classId" Label="@Localizer.Text(DeviceProfileTexts.ClassId.Label)"
+                         HelperText="@Hint(DeviceProfileTexts.ClassId)" Min="1" Max="65535" Immediate="true"
+                         Variant="Variant.Outlined" Margin="Margin.Dense" />
+    </MudItem>
+    <MudItem xs="12" sm="3">
+        <MudTextField T="string" @bind-Value="obis" Label="@Localizer.Text(DeviceProfileTexts.Obis.Label)"
+                      Placeholder="@Placeholder(DeviceProfileTexts.Obis)" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    </MudItem>
+    <MudItem xs="12" sm="3">
+        <MudNumericField T="int" @bind-Value="index" Label="@Localizer.Text(DeviceProfileTexts.Index.Label)" Min="1" Max="255"
+                         Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    </MudItem>
+    @if (operation != CosemOperation.Get)
+    {
+        <MudItem xs="12">
+            <MudTextField T="string" @bind-Value="valueXml" Label="@Localizer.Text(DeviceProfileTexts.ValueXml.Label)"
+                          HelperText="@Hint(DeviceProfileTexts.ValueXml)" Lines="3" Immediate="true"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+    }
+</MudGrid>
+
+<MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-3" Disabled="@(!CanSend)" OnClick="SendAsync"
+           StartIcon="@Icons.Material.Filled.Send">
+    @Localizer.Text(CosemUiTexts.Send)
+</MudButton>

@@ -1,7 +1,9 @@
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.SharedKernel.Application.Localizations;
+using Sergin.SharedKernel.Application.Localizations.Common;
 
 namespace Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 
@@ -77,6 +79,27 @@ public static class DeviceProfileTexts
 
     public static readonly FieldText MasterKeyHex = Category.Field("MasterKeyHex", "Master key");
 
+    public static readonly FieldText CatalogEntry = Category.Field("CatalogEntry", "Object");
+
+    public static readonly FieldText Clock = Category.Field("Clock", "Clock value");
+
+    public static readonly FieldText Operation = Category.Field("Operation", "Operation");
+
+    /// <summary>A COSEM request's operation, as the free-form request and the request history show it.</summary>
+    public static readonly EnumTexts<CosemOperation> OperationValues = Category.Values(
+        (CosemOperation.Get, "Get", null),
+        (CosemOperation.Set, "Set", null),
+        (CosemOperation.Action, "Action", null));
+
+    public static readonly FieldText ClassId = Category.Field("ClassId", "Class id", hint: "1 to 65535, such as 8 for the clock.");
+
+    public static readonly FieldText Obis = Category.Field("Obis", "OBIS code", placeholder: "0-0:1.0.0.255");
+
+    public static readonly FieldText Index = Category.Field("Index", "Attribute or method index");
+
+    public static readonly FieldText ValueXml = Category.Field(
+        "ValueXml", "Value (XML)", hint: "One data element, such as <Int8 Value=\"00\" />.");
+
     public static readonly TextDefinition Singular = Category.Text("Singular", "Device profile");
 
     public static readonly TextDefinition Pending = statuses.Text("Pending", "Pending");
@@ -109,4 +132,84 @@ public static class DeviceProfileTexts
     /// <summary><c>UpdateDeviceProfileCommandValidator</c>: a title entered for a device whose standard derives it.</summary>
     public static readonly TextDefinition SystemTitleDerived = errors.Text(
         "SystemTitleDerived", "The system title follows from the name for this device standard.");
+
+    /// <summary><c>Cosem.RequestInProgress</c>: the profile already has a pending or claimed COSEM request.</summary>
+    public static readonly ErrorTextPair RequestInProgress = Pair(
+        "RequestInProgress", "Request in progress", "This device already has a COSEM request in progress. Wait for it to finish.");
+
+    /// <summary><c>Cosem.NotPermittedOnScope</c>: the caller holds the COSEM right, but not on the current scope.</summary>
+    public static readonly ErrorTextPair NotPermittedOnScope = Pair(
+        "NotPermittedOnScope", "Not allowed in this scope", "You do not hold this COSEM right in the current scope.");
+
+    /// <summary><c>Cosem.UnknownEntry</c>: the catalog entry is not in the device standard's catalog.</summary>
+    public static readonly ErrorTextPair UnknownEntry = Pair(
+        "UnknownEntry", "Unknown object", "This object is not in the catalog of the device's standard.");
+
+    /// <summary><c>Cosem.WrongOperation</c>: the catalog entry does not allow what the command does.</summary>
+    public static readonly ErrorTextPair WrongOperation = Pair(
+        "WrongOperation", "Wrong operation", "This object does not allow this operation.");
+
+    /// <summary><c>Cosem.ProfileNotReady</c>: the device profile is Pending.</summary>
+    public static readonly ErrorTextPair ProfileNotReady = Pair(
+        "ProfileNotReady", "Device not ready", "The device profile is not Ready, so the meter cannot be reached.");
+
+    /// <summary><c>Cosem.NotConnected</c>: no Connector took the request in time.</summary>
+    public static readonly ErrorTextPair NotConnected = Pair(
+        "NotConnected", "Meter not connected", "The meter is not connected.");
+
+    /// <summary><c>Cosem.ConnectorSilent</c>: a Connector took the request and stopped answering.</summary>
+    public static readonly ErrorTextPair ConnectorSilent = Pair(
+        "ConnectorSilent", "Connector not answering", "The Connector stopped answering.");
+
+    /// <summary><c>Cosem.DeviceAnswered</c>: the meter answered with an error result, named by <c>{ResultCode}</c>.</summary>
+    public static readonly ErrorTextPair DeviceAnswered = Pair(
+        "DeviceAnswered", "The meter refused", "The meter answered {ResultCode}.");
+
+    /// <summary><c>Cosem.RequestFailed</c>: the Connector could not finish the request, for the reason <c>{Error}</c> names.</summary>
+    public static readonly ErrorTextPair RequestFailed = Pair(
+        "RequestFailed", "Request failed", "The request failed: {Error}");
+
+    /// <summary><c>Cosem.RunItemNotFound</c>: the run item a request is queued for does not exist.</summary>
+    public static readonly ErrorTextPair RunItemNotFound = Pair(
+        "RunItemNotFound", "Task run not found", "The task run this request belongs to does not exist.");
+
+    /// <summary>The COSEM request validators, at the start: DeviceManagement did not answer whether the device is in reach.</summary>
+    public static readonly TextDefinition CosemDeviceManagementUnavailable = errors.Text(
+        "CosemDeviceManagementUnavailable", "Device Management did not answer. Try again.");
+
+    /// <summary>The COSEM request validators: a value the command carries does not fit the catalog entry it names.</summary>
+    public static readonly TextDefinition CosemValueNotExpected = errors.Text(
+        "CosemValueNotExpected", "This object takes no entered value.");
+
+    /// <summary>The COSEM request validators: a clock value is required for this catalog entry.</summary>
+    public static readonly TextDefinition CosemClockRequired = errors.Text(
+        "CosemClockRequired", "Enter the date, time and deviation to set.");
+
+    /// <summary>The COSEM request validators: a clock deviation outside -720 to +840 minutes.</summary>
+    public static readonly TextDefinition CosemDeviationRange = errors.Text(
+        "CosemDeviationRange", "The deviation is -720 to +840 minutes, or not specified.");
+
+    /// <summary><c>SendCosemRequestCommandValidator</c>: the OBIS code is not six groups.</summary>
+    public static readonly TextDefinition CosemObisFormat = errors.Text(
+        "CosemObisFormat", "An OBIS code is six groups, such as 0-0:1.0.0.255 or 0.0.1.0.0.255.");
+
+    /// <summary><c>SendCosemRequestCommandValidator</c>: a value given for a Get.</summary>
+    public static readonly TextDefinition CosemValueRefusedForGet = errors.Text(
+        "CosemValueRefusedForGet", "A Get sends no value.");
+
+    /// <summary><c>SendCosemRequestCommandValidator</c>: a Set without a value.</summary>
+    public static readonly TextDefinition CosemValueRequiredForSet = errors.Text(
+        "CosemValueRequiredForSet", "A Set needs a value.");
+
+    /// <summary><c>SendCosemRequestCommandValidator</c>: the value is not one GXDLMS data element.</summary>
+    public static readonly TextDefinition CosemValueXmlFormat = errors.Text(
+        "CosemValueXmlFormat", "The value must be one GXDLMS data element, such as <Int8 Value=\"00\" />.");
+
+    // An error's title and detail, under errors.<code>.title|detail.
+    private static ErrorTextPair Pair(string code, string title, string detail)
+    {
+        TextCategory error = errors.Child(code);
+
+        return new ErrorTextPair(error.Text("Title", title), error.Text("Detail", detail));
+    }
 }

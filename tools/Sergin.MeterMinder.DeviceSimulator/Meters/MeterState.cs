@@ -19,6 +19,18 @@ public sealed class MeterState
 
     public bool InstallationPushSent { get; set; }
 
+    /// <summary>The disconnect control's output state: true when the supply is connected.</summary>
+    public bool OutputState { get; set; } = true;
+
+    /// <summary>The disconnect control's control state: 1 connected, 0 disconnected.</summary>
+    public byte ControlState { get; set; } = 1;
+
+    /// <summary>
+    /// The deviation the clock was last set with, in minutes (Blue Book sign: UTC = local + deviation). Null is
+    /// not specified (0x8000). A meter whose clock was never set reports 0.
+    /// </summary>
+    public short? ClockDeviationMinutes { get; set; } = 0;
+
     /// <summary>Energy is computed from elapsed time, so a meter does no work between reads.</summary>
     public double EnergyWhAt(DateTimeOffset now) => StartEnergyWh + LoadWatts * (now - StartedAt).TotalHours;
 

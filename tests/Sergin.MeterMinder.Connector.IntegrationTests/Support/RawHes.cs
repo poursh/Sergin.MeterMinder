@@ -21,6 +21,8 @@ internal sealed class RawHes : IDisposable
 
     public RawHes() => listener.Start();
 
+    public DeviceConnection Connection => deviceConnection!;
+
     public int Port => ((IPEndPoint)listener.LocalEndpoint).Port;
 
     public async Task AcceptAsync()

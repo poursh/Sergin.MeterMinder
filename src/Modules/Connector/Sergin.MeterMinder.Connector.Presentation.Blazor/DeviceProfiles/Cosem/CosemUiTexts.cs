@@ -1,0 +1,246 @@
+using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.CosemRequests;
+
+namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
+
+/// <summary>
+/// The texts only the COSEM commands page shows: its title and parts, each catalog entry's label and confirmation (keyed by
+/// the entry's key, see <see cref="EntryLabel"/>), the request statuses and the formatted results. The fields of the free-form
+/// request are <see cref="DeviceProfileTexts"/>'.
+/// </summary>
+public static class CosemUiTexts
+{
+    private static readonly TextCategory category = DeviceProfileTexts.Category.Child("Cosem");
+
+    private static readonly TextCategory entries = category.Child("Entries");
+
+    private static readonly TextCategory confirms = category.Child("Confirms");
+
+    private static readonly TextCategory statuses = category.Child("Statuses");
+
+    private static readonly TextCategory results = category.Child("Results");
+
+    private static readonly TextCategory resultCodes = category.Child("ResultCodes");
+
+    public static readonly TextDefinition Title = category.Text("Title", "COSEM commands");
+
+    public static readonly TextDefinition Guided = category.Text("Guided", "Guided");
+
+    public static readonly TextDefinition FreeForm = category.Text("FreeForm", "Free-form");
+
+    public static readonly TextDefinition Request = category.Text("Request", "Request");
+
+    public static readonly TextDefinition Send = category.Text("Send", "Send");
+
+    public static readonly TextDefinition SendTitle = category.Text("SendTitle", "Send to the meter");
+
+    public static readonly TextDefinition NoProfile = category.Text("NoProfile", "This device has no Connector profile.");
+
+    public static readonly TextDefinition NoGuided = category.Text("NoGuided", "No guided commands for this device standard.");
+
+    public static readonly TextDefinition NotReady = category.Text(
+        "NotReady", "The device profile is Pending, so no request can be sent until it is Ready.");
+
+    public static readonly TextDefinition ClockDateTime = category.Text("ClockDateTime", "Meter date and time");
+
+    public static readonly TextDefinition ClockDateTimeHint = category.Text(
+        "ClockDateTimeHint", "The meter's local time, as yyyy-MM-dd HH:mm:ss.");
+
+    public static readonly TextDefinition ClockDateTimeFormat = category.Text(
+        "ClockDateTimeFormat", "Enter the date and time as yyyy-MM-dd HH:mm:ss.");
+
+    public static readonly TextDefinition Deviation = category.Text("Deviation", "Deviation (minutes)");
+
+    public static readonly TextDefinition DeviationNotSpecified = category.Text("DeviationNotSpecified", "Deviation not specified");
+
+    /// <summary>The deviation shown as a UTC offset beside its field: UTC = local + deviation, so −210 is UTC+03:30.</summary>
+    public static readonly TextDefinition DeviationOffset = category.Text(
+        "DeviationOffset", "deviation {Deviation} = UTC{Offset}", "{Offset} is a sign and hh:mm, such as +03:30.");
+
+    public static readonly TextDefinition CurrentRequest = category.Text("CurrentRequest", "Current request");
+
+    public static readonly TextDefinition NoRequest = category.Text("NoRequest", "No request has been sent to this device yet.");
+
+    public static readonly TextDefinition Queued = category.Text("Queued", "Queued");
+
+    public static readonly TextDefinition Sent = category.Text("Sent", "sent {Time}");
+
+    public static readonly TextDefinition Took = category.Text("Took", "{Seconds} s", "How long the meter took to answer.");
+
+    public static readonly TextDefinition MeterAnswered = category.Text(
+        "MeterAnswered", "The meter refused: {ResultCode}.", "{ResultCode} is the meter's data-access or action result, translated.");
+
+    /// <summary>The header's connection line: whether the meter answered lately (see <see cref="CosemOnline"/>).</summary>
+    public static readonly TextDefinition Connection = category.Text("Connection", "Connection");
+
+    public static readonly TextDefinition Online = category.Text("Online", "Online");
+
+    public static readonly TextDefinition Offline = category.Text("Offline", "Offline");
+
+    // The DLMS data-access-result and action-result values, by the name the Connector stores (Gurux's ErrorCode names; an
+    // action result uses the same names). Blue Book numbers in the descriptions.
+    public static readonly TextDefinition ResultHardwareFault = resultCodes.Text("HardwareFault", "hardware fault", "Result 1.");
+
+    public static readonly TextDefinition ResultTemporaryFailure = resultCodes.Text("TemporaryFailure", "temporary failure", "Result 2.");
+
+    public static readonly TextDefinition ResultReadWriteDenied = resultCodes.Text("ReadWriteDenied", "access denied", "Result 3: read-write-denied.");
+
+    public static readonly TextDefinition ResultUndefinedObject = resultCodes.Text("UndefinedObject", "object not defined", "Result 4: object-undefined.");
+
+    public static readonly TextDefinition ResultInconsistentClass = resultCodes.Text(
+        "InconsistentClass", "object class inconsistent", "Result 9: object-class-inconsistent.");
+
+    public static readonly TextDefinition ResultUnavailableObject = resultCodes.Text(
+        "UnavailableObject", "object unavailable", "Result 11: object-unavailable.");
+
+    public static readonly TextDefinition ResultUnmatchedType = resultCodes.Text("UnmatchedType", "type unmatched", "Result 12: type-unmatched.");
+
+    public static readonly TextDefinition ResultAccessViolated = resultCodes.Text(
+        "AccessViolated", "scope of access violated", "Result 13: scope-of-access-violated.");
+
+    public static readonly TextDefinition ResultDataBlockUnavailable = resultCodes.Text(
+        "DataBlockUnavailable", "data block unavailable", "Result 14.");
+
+    public static readonly TextDefinition ResultLongGetOrReadAborted = resultCodes.Text(
+        "LongGetOrReadAborted", "long transfer aborted", "Result 15: long-get-aborted, or long-action-aborted.");
+
+    public static readonly TextDefinition ResultNoLongGetOrReadInProgress = resultCodes.Text(
+        "NoLongGetOrReadInProgress", "no long transfer in progress", "Result 16: no-long-get-in-progress, or no-long-action-in-progress.");
+
+    public static readonly TextDefinition ResultLongSetOrWriteAborted = resultCodes.Text(
+        "LongSetOrWriteAborted", "long write aborted", "Result 17: long-set-aborted.");
+
+    public static readonly TextDefinition ResultNoLongSetOrWriteInProgress = resultCodes.Text(
+        "NoLongSetOrWriteInProgress", "no long write in progress", "Result 18: no-long-set-in-progress.");
+
+    public static readonly TextDefinition ResultDataBlockNumberInvalid = resultCodes.Text(
+        "DataBlockNumberInvalid", "data block number invalid", "Result 19.");
+
+    public static readonly TextDefinition ResultOtherReason = resultCodes.Text("OtherReason", "other reason", "Result 250.");
+
+    /// <summary>A result name no text is declared for: the name as the meter's library gave it.</summary>
+    public static readonly TextDefinition ResultUnknown = resultCodes.Text("Unknown", "result {ResultCode}");
+
+    public static readonly TextDefinition RawResponse = category.Text("RawResponse", "Raw response");
+
+    public static readonly TextDefinition History = category.Text("History", "History");
+
+    public static readonly TextDefinition NoHistory = category.Text("NoHistory", "No requests yet.");
+
+    public static readonly TextDefinition SentAt = category.Text("SentAt", "Sent");
+
+    public static readonly TextDefinition Status = category.Text("Status", "Status");
+
+    public static readonly TextDefinition RequestedBy = category.Text("RequestedBy", "Sent by");
+
+    /// <summary>A free-form request's name: its operation, object and index.</summary>
+    public static readonly TextDefinition FreeFormLabel = category.Text(
+        "FreeFormLabel", "{Operation} {Obis}, class {ClassId}, index {Index}");
+
+    public static readonly TextDefinition FreeFormConfirm = category.Text(
+        "FreeFormConfirm", "Send {Request} to the meter? The meter carries it out at once.");
+
+    public static readonly TextDefinition StatusPending = statuses.Text("Pending", "Waiting for the Connector");
+
+    public static readonly TextDefinition StatusClaimed = statuses.Text("Claimed", "Sending");
+
+    public static readonly TextDefinition StatusSucceeded = statuses.Text("Succeeded", "Succeeded");
+
+    public static readonly TextDefinition StatusFailed = statuses.Text("Failed", "Failed");
+
+    public static readonly TextDefinition StatusExpired = statuses.Text("Expired", "Expired");
+
+    public static readonly TextDefinition StatusCancelled = statuses.Text("Cancelled", "Cancelled");
+
+    public static readonly TextDefinition Connected = results.Text("Connected", "Connected");
+
+    public static readonly TextDefinition Disconnected = results.Text("Disconnected", "Disconnected");
+
+    public static readonly TextDefinition ReadyForReconnection = results.Text("ReadyForReconnection", "Ready for reconnection");
+
+    public static readonly TextDefinition Clock = results.Text(
+        "Clock", "{Time}, deviation {Deviation}, status {Status}", "A clock the meter reported; {Status} is the clock status byte.");
+
+    public static readonly TextDefinition ClockNotSpecified = results.Text(
+        "ClockNotSpecified", "{Time}, deviation not specified, status {Status}");
+
+    public static readonly TextDefinition ClockUtc = results.Text("ClockUtc", "{Clock} (UTC {Utc})");
+
+    public static readonly TextDefinition ClockGet = entries.Text("ClockTimeGet", "Clock — read time");
+
+    public static readonly TextDefinition ClockSetNow = entries.Text("ClockTimeSetNow", "Clock — set to HES time");
+
+    public static readonly TextDefinition ClockSet = entries.Text("ClockTimeSet", "Clock — set to a value");
+
+    public static readonly TextDefinition OutputStateGet = entries.Text("DisconnectOutputStateGet", "Disconnect control — read output state");
+
+    public static readonly TextDefinition ControlStateGet = entries.Text("DisconnectControlStateGet", "Disconnect control — read control state");
+
+    public static readonly TextDefinition RemoteDisconnect = entries.Text("DisconnectRemoteDisconnect", "Disconnect control — disconnect");
+
+    public static readonly TextDefinition RemoteReconnect = entries.Text("DisconnectRemoteReconnect", "Disconnect control — reconnect");
+
+    public static readonly TextDefinition ConfirmClockSetNow = confirms.Text(
+        "ClockTimeSetNow", "Set the meter's clock to the HES time (UTC, deviation 0)?");
+
+    public static readonly TextDefinition ConfirmClockSet = confirms.Text(
+        "ClockTimeSet", "Set the meter's clock to {Value}?");
+
+    public static readonly TextDefinition ConfirmRemoteDisconnect = confirms.Text(
+        "DisconnectRemoteDisconnect", "Disconnect the supply at this meter? The customer loses power.");
+
+    public static readonly TextDefinition ConfirmRemoteReconnect = confirms.Text(
+        "DisconnectRemoteReconnect", "Reconnect the supply at this meter?");
+
+    private static readonly Dictionary<string, (TextDefinition Label, TextDefinition? Confirm)> byKey = new(StringComparer.Ordinal)
+    {
+        ["clock.time.get"] = (ClockGet, null),
+        ["clock.time.set-now"] = (ClockSetNow, ConfirmClockSetNow),
+        ["clock.time.set"] = (ClockSet, ConfirmClockSet),
+        ["disconnect.output-state.get"] = (OutputStateGet, null),
+        ["disconnect.control-state.get"] = (ControlStateGet, null),
+        ["disconnect.remote-disconnect"] = (RemoteDisconnect, ConfirmRemoteDisconnect),
+        ["disconnect.remote-reconnect"] = (RemoteReconnect, ConfirmRemoteReconnect),
+    };
+
+    private static readonly Dictionary<string, TextDefinition> byResultCode = new(StringComparer.Ordinal)
+    {
+        ["HardwareFault"] = ResultHardwareFault,
+        ["TemporaryFailure"] = ResultTemporaryFailure,
+        ["ReadWriteDenied"] = ResultReadWriteDenied,
+        ["UndefinedObject"] = ResultUndefinedObject,
+        ["ObjectUndefined"] = ResultUndefinedObject,
+        ["InconsistentClass"] = ResultInconsistentClass,
+        ["UnavailableObject"] = ResultUnavailableObject,
+        ["UnmatchedType"] = ResultUnmatchedType,
+        ["AccessViolated"] = ResultAccessViolated,
+        ["ScopeOfAccessViolated"] = ResultAccessViolated,
+        ["DataBlockUnavailable"] = ResultDataBlockUnavailable,
+        ["LongGetOrReadAborted"] = ResultLongGetOrReadAborted,
+        ["NoLongGetOrReadInProgress"] = ResultNoLongGetOrReadInProgress,
+        ["LongSetOrWriteAborted"] = ResultLongSetOrWriteAborted,
+        ["NoLongSetOrWriteInProgress"] = ResultNoLongSetOrWriteInProgress,
+        ["DataBlockNumberInvalid"] = ResultDataBlockNumberInvalid,
+        ["OtherReason"] = ResultOtherReason,
+    };
+
+    /// <summary>The text of a stored data-access or action result name, or null for a name none is declared for.</summary>
+    public static TextDefinition? ResultCodeText(string resultCode) => byResultCode.GetValueOrDefault(resultCode);
+
+    /// <summary>The label of the catalog entry <paramref name="key"/>, or null for a key no catalog declares.</summary>
+    public static TextDefinition? EntryLabel(string key) => byKey.TryGetValue(key, out (TextDefinition Label, TextDefinition? Confirm) texts) ? texts.Label : null;
+
+    /// <summary>What the person confirms before entry <paramref name="key"/> is sent, or null when it has no text of its own.</summary>
+    public static TextDefinition? EntryConfirm(string key) => byKey.TryGetValue(key, out (TextDefinition Label, TextDefinition? Confirm) texts) ? texts.Confirm : null;
+
+    /// <summary>The name of a request status.</summary>
+    public static TextDefinition StatusText(CosemRequestStatus status) => status switch
+    {
+        CosemRequestStatus.Pending => StatusPending,
+        CosemRequestStatus.Claimed => StatusClaimed,
+        CosemRequestStatus.Succeeded => StatusSucceeded,
+        CosemRequestStatus.Failed => StatusFailed,
+        CosemRequestStatus.Expired => StatusExpired,
+        _ => StatusCancelled,
+    };
+}

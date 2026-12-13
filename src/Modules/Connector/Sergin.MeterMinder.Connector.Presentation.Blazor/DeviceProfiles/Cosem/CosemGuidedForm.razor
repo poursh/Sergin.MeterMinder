@@ -1,0 +1,32 @@
+@* The guided tab: one entry of the device standard's catalog, the clock value when the entry takes one, and Send. *@
+<MudRadioGroup T="string" Value="selectedKey" ValueChanged="Select" Class="cosem-entries d-flex flex-column">
+    @foreach (CosemCatalogEntry entry in Entries)
+    {
+        <MudRadio T="string" Value="@entry.Key" Color="Color.Primary" Dense="true">@EntryText(entry)</MudRadio>
+    }
+</MudRadioGroup>
+
+@if (Selected is { ValueKind: CosemValueKind.ClockValue })
+{
+    <MudGrid Spacing="3" Class="mt-1">
+        <MudItem xs="12" sm="5">
+            <MudTextField T="string" @bind-Value="clockText" Label="@Localizer.Text(CosemUiTexts.ClockDateTime)"
+                          HelperText="@Localizer.Text(CosemUiTexts.ClockDateTimeHint)" Placeholder="@ClockPlaceholder"
+                          Error="@(!ClockValid)" ErrorText="@Localizer.Text(CosemUiTexts.ClockDateTimeFormat)"
+                          Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="12" sm="4">
+            <MudNumericField T="int" @bind-Value="deviation" Label="@Localizer.Text(CosemUiTexts.Deviation)"
+                             HelperText="@DeviationText" Min="MinDeviation" Max="MaxDeviation" Disabled="notSpecified"
+                             Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="cosem-deviation" />
+        </MudItem>
+        <MudItem xs="12" sm="3">
+            <MudCheckBox T="bool" @bind-Value="notSpecified" Label="@Localizer.Text(CosemUiTexts.DeviationNotSpecified)" Dense="true" />
+        </MudItem>
+    </MudGrid>
+}
+
+<MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-3" Disabled="@(!CanSend)" OnClick="SendAsync"
+           StartIcon="@Icons.Material.Filled.Send">
+    @Localizer.Text(CosemUiTexts.Send)
+</MudButton>

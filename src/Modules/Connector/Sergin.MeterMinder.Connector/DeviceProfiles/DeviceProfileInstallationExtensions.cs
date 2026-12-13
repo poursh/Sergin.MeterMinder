@@ -1,13 +1,20 @@
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Sergin.MeterMinder.Connector.Application.Contracts.CosemRequests;
+using Sergin.MeterMinder.Connector.Application.CosemRequests;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetAudit;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetList;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
+using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
 using Sergin.MeterMinder.Connector.Infrastructure.Data.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.DeviceProfiles.Repositories;
 using Sergin.MeterMinder.Connector.Infrastructure.Devices.Repositories;
@@ -27,7 +34,7 @@ internal static class DeviceProfileInstallationExtensions
     /// <summary>The application name every host shares, so each reads the keys another stored.</summary>
     private const string DataProtectionApplicationName = "Sergin.MeterMinder";
 
-    internal static IServiceCollection AddDeviceProfileDependencies(this IServiceCollection services)
+    internal static IServiceCollection AddDeviceProfileDependencies(this IServiceCollection services, string connectionString)
     {
         // The host's one key ring, kept in cn.data_protection_keys: the device keys and anything else the host protects
         // (its cookies, its antiforgery tokens) share it.
@@ -39,11 +46,22 @@ internal static class DeviceProfileInstallationExtensions
         services.AddTransient<IDeviceProfileRepository, DeviceProfileRepository>();
         services.AddScoped<DeviceProfileReassessor>();
         services.AddScoped<DeviceProfileNameFiller>();
+        services.AddScoped<CosemRequestCheck>();
+        services.AddScoped<CosemLimitsReader>();
+        services.AddScoped<CosemRequestRunner>();
+        services.AddOptions<CosemOptions>().BindConfiguration(CosemOptions.SectionName).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<CosemOptions>, CosemOptionsValidator>();
         services.AddTransient<IDeviceRepository, DeviceRepository>();
+        services.AddTransient<ICosemRequestStore, CosemRequestStore>();
+        services.AddSingleton<CosemResultSignal>();
+        services.AddSingleton<ICosemResultSignal>(sp => sp.GetRequiredService<CosemResultSignal>());
+        services.AddSingleton<IHostedService>(sp => new CosemResultListener(
+            connectionString, sp.GetRequiredService<CosemResultSignal>(), sp.GetRequiredService<ILogger<CosemResultListener>>()));
         services.AddTransient<IDeviceProfileAllQueryRepository, DeviceProfileQueryRepository>();
         services.AddTransient<IGetDeviceProfileQueryRepository, DeviceProfileQueryRepository>();
         services.AddTransient<IGetDeviceProfileListQueryRepository, DeviceProfileQueryRepository>();
         services.AddTransient<IGetDeviceProfileAuditQueryRepository, DeviceProfileQueryRepository>();
+        services.AddTransient<ICosemRequestQueryRepository, CosemRequestQueryRepository>();
 
         return services;
     }

@@ -1,0 +1,119 @@
+using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
+using Sergin.MeterMinder.Connector.Domain.CosemRequests;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.SharedKernel.Application.Localizations.Common;
+
+namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
+
+/// <summary>
+/// How a request is named on the page (its catalog entry's label, or for a free-form request its operation, object and
+/// index) and how its failure reads: the meter's result through <see cref="CosemUiTexts.ResultCodeText"/>, an expired request
+/// as not connected, the stored texts the task writes as their declared texts, and a run item that ended without a request
+/// through the code it failed with.
+/// </summary>
+internal static class CosemRequestText
+{
+    private static readonly Dictionary<string, ErrorTextPair> byErrorCode = new(StringComparer.Ordinal)
+    {
+        [CosemErrorCodes.RequestInProgress] = DeviceProfileTexts.RequestInProgress,
+        [CosemErrorCodes.UnknownEntry] = DeviceProfileTexts.UnknownEntry,
+        [CosemErrorCodes.WrongOperation] = DeviceProfileTexts.WrongOperation,
+        [CosemErrorCodes.ProfileNotReady] = DeviceProfileTexts.ProfileNotReady,
+        [CosemErrorCodes.NotConnected] = DeviceProfileTexts.NotConnected,
+        [CosemErrorCodes.ConnectorSilent] = DeviceProfileTexts.ConnectorSilent,
+        [CosemErrorCodes.RunItemNotFound] = DeviceProfileTexts.RunItemNotFound,
+    };
+
+    /// <summary>The meter's refusal, its result translated; null when the request carries no result.</summary>
+    public static string? Refusal(IStringLocalizer localizer, CosemRequestItem item)
+    {
+        ArgumentNullException.ThrowIfNull(localizer);
+        ArgumentNullException.ThrowIfNull(item);
+
+        if (item.ResultCode is not { } code)
+        {
+            return null;
+        }
+
+        string result = CosemUiTexts.ResultCodeText(code) is { } text
+            ? localizer.Text(text)
+            : localizer.Text(CosemUiTexts.ResultUnknown, new { ResultCode = code });
+
+        return localizer.Text(CosemUiTexts.MeterAnswered, new { ResultCode = result });
+    }
+
+    /// <summary>
+    /// Why the request did not finish, translated: an expired request was not connected; the texts the task stores (its
+    /// English defaults) read as their declared texts; any other stored text (the Connector's own reason) is shown within
+    /// "The request failed". Null when the request has no failure to tell.
+    /// </summary>
+    public static string? Failure(IStringLocalizer localizer, CosemRequestItem item)
+    {
+        ArgumentNullException.ThrowIfNull(localizer);
+        ArgumentNullException.ThrowIfNull(item);
+
+        if (item.Status == CosemRequestStatus.Expired)
+        {
+            return localizer.Text(DeviceProfileTexts.NotConnected.Detail);
+        }
+
+        if (item.Error is not { } error)
+        {
+            return null;
+        }
+
+        return byErrorCode.Values.FirstOrDefault(pair => pair.Detail.Default == error) is { } stored
+            ? localizer.Text(stored.Detail)
+            : localizer.Text(DeviceProfileTexts.RequestFailed.Detail, new { Error = error });
+    }
+
+    /// <summary>
+    /// Why a run item ended without the request it was to queue, translated from the code it failed with: the COSEM codes
+    /// and any other declared code by their texts, else the item's own description.
+    /// </summary>
+    public static string RunItemFailure(IStringLocalizer localizer, string? errorCode, string? errorDescription)
+    {
+        ArgumentNullException.ThrowIfNull(localizer);
+
+        if (errorCode is not null)
+        {
+            if (byErrorCode.TryGetValue(errorCode, out ErrorTextPair? cosem))
+            {
+                return localizer.Text(cosem.Detail);
+            }
+
+            if (ErrorTexts.Declared(errorCode) is { } declared)
+            {
+                return localizer.Text(declared.Detail);
+            }
+        }
+
+        return errorDescription is { Length: > 0 } description
+            ? description
+            : localizer.Text(ErrorTexts.Failure.Detail);
+    }
+
+    public static string Label(IStringLocalizer localizer, CosemRequestItem item)
+    {
+        ArgumentNullException.ThrowIfNull(localizer);
+        ArgumentNullException.ThrowIfNull(item);
+
+        return item.CatalogEntry is { } key && CosemUiTexts.EntryLabel(key) is { } label
+            ? localizer.Text(label)
+            : FreeForm(localizer, item.Operation, item.ClassId, item.Obis, item.Index);
+    }
+
+    public static string FreeForm(IStringLocalizer localizer, CosemOperation operation, int classId, string obis, int index)
+    {
+        ArgumentNullException.ThrowIfNull(localizer);
+
+        return localizer.Text(CosemUiTexts.FreeFormLabel, new
+        {
+            Operation = localizer.Text(DeviceProfileTexts.OperationValues.For(operation)),
+            Obis = obis,
+            ClassId = classId,
+            Index = index,
+        });
+    }
+}

@@ -1,0 +1,63 @@
+@page "/cn/devices/{DeviceId:guid}/cosem"
+@layout SerginPageLayout
+@* The COSEM commands page of one DeviceManagement device: the profile's header, the Guided and Free-form tabs, the current
+   request (live) and the history. *@
+<SerginAggregateDetailView TitleText="CosemUiTexts.Title" Trail="Trail" Problem="problem" Ready="@(header is not null)"
+                           FieldsTitleData="@header?.DeviceIdText">
+    <HeaderActions>
+        <SerginReloadButton OnReload="ReloadAsync" />
+    </HeaderActions>
+    <Fields>
+        @if (header is { } shown)
+        {
+            <SerginDetailField LabelText="DeviceProfileTexts.DeviceIdText.Label" Value="@shown.DeviceIdText" />
+            @if (shown.ProfileId is not null)
+            {
+                <SerginDetailField LabelText="DeviceProfileTexts.Standard.Label" Value="@StandardText" />
+                <SerginDetailField LabelText="DeviceProfileTexts.Status.Label" Value="@StatusText" />
+                @if (ConnectionText is { } connection)
+                {
+                    <SerginDetailField LabelText="CosemUiTexts.Connection" Value="@connection" />
+                }
+                <SerginDetailField LabelText="DeviceProfileTexts.LastReadAtUtc.Label" Value="@LastReadText" />
+            }
+        }
+    </Fields>
+    <Entities>
+        @if (header is { ProfileId: null })
+        {
+            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-3">@Localizer.Text(CosemUiTexts.NoProfile)</MudAlert>
+        }
+        else if (header is not null)
+        {
+            @if (header.Status != DeviceProfileStatus.Ready)
+            {
+                <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-3">@Localizer.Text(CosemUiTexts.NotReady)</MudAlert>
+            }
+            @if (GuidedEntries.Count == 0 && !canFreeForm)
+            {
+                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-3">@Localizer.Text(CosemUiTexts.NoGuided)</MudAlert>
+            }
+            else
+            {
+                <MudTabs Outlined="true" Border="true" TabPanelsClass="pa-4" Class="mb-3">
+                    @if (GuidedEntries.Count > 0)
+                    {
+                        <MudTabPanel Text="@Localizer.Text(CosemUiTexts.Guided)">
+                            <CosemGuidedForm Entries="GuidedEntries" Busy="busy" OnSend="SendAsync" />
+                        </MudTabPanel>
+                    }
+                    @if (canFreeForm)
+                    {
+                        <MudTabPanel Text="@Localizer.Text(CosemUiTexts.FreeForm)">
+                            <CosemFreeFormForm Busy="busy" OnSend="SendAsync" />
+                        </MudTabPanel>
+                    }
+                </MudTabs>
+            }
+            <CosemRequestCard Item="current" Queued="queued" RunFailure="@runFailure" TimeZone="timeZone" />
+            <CosemHistory Items="history" TotalCount="total" Page="historyPage" PageSize="PageSize" TimeZone="timeZone"
+                          OnOpen="Open" OnPageChanged="ChangePageAsync" />
+        }
+    </Entities>
+</SerginAggregateDetailView>

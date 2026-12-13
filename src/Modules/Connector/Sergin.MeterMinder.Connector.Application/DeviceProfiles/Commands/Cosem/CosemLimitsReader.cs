@@ -1,0 +1,37 @@
+using Microsoft.Extensions.Options;
+using Sergin.MeterMinder.Connector.Application.CosemRequests;
+using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
+
+namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem;
+
+/// <summary>The <see cref="CosemLimits"/> of one profile's requests, from <see cref="CosemOptions"/> and its connection profile.</summary>
+internal sealed class CosemLimitsReader(
+    IDeviceProfileRepository profiles,
+    IDeviceModelProfileRepository modelProfiles,
+    IConnectionProfileRepository connectionProfiles,
+    IOptions<CosemOptions> options)
+{
+    public async Task<CosemLimits> ReadAsync(DeviceProfileId id, CancellationToken cancellationToken)
+    {
+        CosemOptions settings = options.Value;
+
+        return new CosemLimits(
+            TimeSpan.FromSeconds(settings.UnclaimedSeconds),
+            await ResponseTimeoutAsync(id, cancellationToken) + TimeSpan.FromSeconds(settings.ClaimedGraceSeconds));
+    }
+
+    /// <summary>The response timeout of the profile's connection profile: its own, else its model's, else the default; zero when none is found.</summary>
+    private async Task<TimeSpan> ResponseTimeoutAsync(DeviceProfileId id, CancellationToken cancellationToken)
+    {
+        DeviceProfile? profile = await profiles.GetAsync(id, cancellationToken);
+        DeviceModelProfile? model = profile?.DeviceModelId is { } modelId
+            ? await modelProfiles.GetByModelAsync(modelId, cancellationToken)
+            : null;
+
+        ConnectionProfile? settings = profile?.EffectiveConnectionProfileId(model) is { } settingsId
+            ? await connectionProfiles.GetAsync(settingsId, cancellationToken)
+            : await connectionProfiles.GetDefaultAsync(cancellationToken);
+
+        return settings is null ? TimeSpan.Zero : TimeSpan.FromSeconds(settings.ResponseTimeout.Value);
+    }
+}

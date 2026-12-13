@@ -133,6 +133,119 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasAnnotation("Sergin:Versioned", true);
                 });
 
+            modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.CosemRequests.CosemRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CatalogEntry")
+                        .HasColumnType("text")
+                        .HasColumnName("catalog_entry");
+
+                    b.Property<DateTime?>("ClaimedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("claimed_at_utc");
+
+                    b.Property<string>("ClaimedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("claimed_by");
+
+                    b.Property<int>("ClassId")
+                        .HasColumnType("integer")
+                        .HasColumnName("class_id");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at_utc");
+
+                    b.Property<Guid>("DeviceProfileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_profile_id");
+
+                    b.Property<Guid>("DmDeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("dm_device_id");
+
+                    b.Property<string>("Error")
+                        .HasColumnType("text")
+                        .HasColumnName("error");
+
+                    b.Property<int>("Index")
+                        .HasColumnType("integer")
+                        .HasColumnName("index");
+
+                    b.Property<string>("LogicalDeviceName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("logical_device_name");
+
+                    b.Property<string>("Obis")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("obis");
+
+                    b.Property<string>("Operation")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("operation");
+
+                    b.Property<DateTime>("RequestedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at_utc");
+
+                    b.Property<Guid>("RequestedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by_user_id");
+
+                    b.Property<string>("ResultCode")
+                        .HasColumnType("text")
+                        .HasColumnName("result_code");
+
+                    b.Property<string>("ResultXml")
+                        .HasColumnType("text")
+                        .HasColumnName("result_xml");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TaskRunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("task_run_id");
+
+                    b.Property<Guid>("TaskRunItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("task_run_item_id");
+
+                    b.Property<string>("ValueXml")
+                        .HasColumnType("text")
+                        .HasColumnName("value_xml");
+
+                    b.HasKey("Id")
+                        .HasName("pk_cosem_request");
+
+                    b.HasIndex("DeviceProfileId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_cosem_request_one_unfinished")
+                        .HasFilter("status IN ('pending','claimed')");
+
+                    b.HasIndex("RequestedAtUtc")
+                        .HasDatabaseName("ix_cosem_request_pending")
+                        .HasFilter("status = 'pending'");
+
+                    b.HasIndex("TaskRunItemId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_cosem_request_task_run_item_id");
+
+                    b.HasIndex("DeviceProfileId", "RequestedAtUtc")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_cosem_request_device_profile_id_requested_at_utc");
+
+                    b.ToTable("cosem_request", "cn");
+                });
+
             modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles.DeviceModelProfile", b =>
                 {
                     b.Property<Guid>("Id")

@@ -35,6 +35,9 @@ public static class DeviceUiTexts
 
     public static readonly TextDefinition ReadProfile = category.Text("ReadProfile", "Read profile");
 
+    /// <summary>The device detail's link to the Connector's COSEM commands page.</summary>
+    public static readonly TextDefinition CosemCommands = category.Text("CosemCommands", "COSEM commands");
+
     public static readonly TextDefinition OverviewDevices = overview.Text("Devices", "Devices");
 
     public static readonly TextDefinition OverviewInScope = overview.Text("InScope", "in this scope");
