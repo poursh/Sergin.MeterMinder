@@ -60,6 +60,7 @@ internal static class DeviceProfileInstallationExtensions
         services.AddTransient<IGetDeviceProfileQueryRepository, DeviceProfileQueryRepository>();
         services.AddTransient<IGetDeviceProfileListQueryRepository, DeviceProfileQueryRepository>();
         services.AddTransient<IGetDeviceProfileAuditQueryRepository, DeviceProfileQueryRepository>();
+        services.AddTransient<ICosemRequestQueryRepository, CosemRequestQueryRepository>();
 
         return services;
     }

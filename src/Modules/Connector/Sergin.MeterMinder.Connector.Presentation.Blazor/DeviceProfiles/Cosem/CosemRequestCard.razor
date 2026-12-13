@@ -1,0 +1,40 @@
+@* The current request: Queued until the run writes its row, then what was sent, where it stands and what came back. *@
+<section class="cosem-current border border-solid mud-border-lines-default rounded pa-3 mb-3" aria-label="@Localizer.Text(CosemUiTexts.CurrentRequest)">
+    <MudText Typo="Typo.h6" Class="mb-2">@Localizer.Text(CosemUiTexts.CurrentRequest)</MudText>
+    @if (Queued)
+    {
+        <MudChip T="string" Size="Size.Small" Color="Color.Info" Class="cosem-status">@Localizer.Text(CosemUiTexts.Queued)</MudChip>
+    }
+    else if (Item is null)
+    {
+        <MudText Typo="Typo.body2">@Localizer.Text(CosemUiTexts.NoRequest)</MudText>
+    }
+    else
+    {
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+            <MudText Typo="Typo.subtitle1">@LabelText</MudText>
+            <MudChip T="string" Size="Size.Small" Color="@StatusColor" Class="cosem-status">@StatusText</MudChip>
+            <MudText Typo="Typo.caption">@TimingText</MudText>
+        </MudStack>
+        @if (ResultText is { } result)
+        {
+            <MudText Typo="Typo.body1" Class="mt-2 cosem-result">@result</MudText>
+        }
+        @if (Item.ResultCode is { } code)
+        {
+            <MudText Typo="Typo.body2" Color="Color.Error" Class="mt-2">@Localizer.Text(CosemUiTexts.MeterAnswered, new { ResultCode = code })</MudText>
+        }
+        @if (Item.Error is { } error)
+        {
+            <MudText Typo="Typo.body2" Color="Color.Error" Class="mt-2">@error</MudText>
+        }
+        @if (Item.ResultXml is { } xml)
+        {
+            <MudExpansionPanels Elevation="0" Class="mt-2">
+                <MudExpansionPanel Text="@Localizer.Text(CosemUiTexts.RawResponse)">
+                    <pre class="ma-0" style="white-space: pre-wrap;">@xml</pre>
+                </MudExpansionPanel>
+            </MudExpansionPanels>
+        }
+    }
+</section>

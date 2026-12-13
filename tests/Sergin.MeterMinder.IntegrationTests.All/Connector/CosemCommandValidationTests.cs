@@ -409,7 +409,7 @@ public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> fac
     }
 
     /// <summary>A DeviceManagement device created in <paramref name="scopeId"/> and the Pending profile its event opened.</summary>
-    private async Task<(Guid Profile, Guid Device)> ProfileOnDeviceAsync(Guid scopeId)
+    internal async Task<(Guid Profile, Guid Device)> ProfileOnDeviceAsync(Guid scopeId)
     {
         Guid device;
 

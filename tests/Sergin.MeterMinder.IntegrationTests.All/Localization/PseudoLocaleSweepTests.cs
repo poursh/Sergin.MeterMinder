@@ -123,6 +123,7 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
                 $"/cn/device-model-profiles/{modelProfile}/edit",
                 $"/dm/devices/{device}",
                 $"/dm/devices/{device}/edit",
+                $"/cn/devices/{device}/cosem",
                 $"/dm/manufacturers/{manufacturer.Value}",
                 $"/dm/manufacturers/{manufacturer.Value}/edit",
                 $"/dm/manufacturers/{manufacturer.Value}/models/new",

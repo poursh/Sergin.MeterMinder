@@ -1,0 +1,36 @@
+@* The device's earlier requests, newest first, paged; a row opens in the current-request card. *@
+<section class="cosem-history border border-solid mud-border-lines-default rounded pa-3 mb-3" aria-label="@Localizer.Text(CosemUiTexts.History)">
+    <MudText Typo="Typo.h6" Class="mb-2">@Localizer.Text(CosemUiTexts.History)</MudText>
+    @if (Items.Count == 0)
+    {
+        <MudText Typo="Typo.body2">@Localizer.Text(CosemUiTexts.NoHistory)</MudText>
+    }
+    else
+    {
+        <MudSimpleTable Dense="true" Hover="true">
+            <thead>
+                <tr>
+                    <th>@Localizer.Text(CosemUiTexts.SentAt)</th>
+                    <th>@Localizer.Text(CosemUiTexts.Request)</th>
+                    <th>@Localizer.Text(CosemUiTexts.Status)</th>
+                    <th>@Localizer.Text(CosemUiTexts.RequestedBy)</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (CosemRequestItem item in Items)
+                {
+                    <tr @key="item.Id" class="cosem-history-row" style="cursor: pointer;" @onclick="@(() => OpenAsync(item))">
+                        <td style="white-space: nowrap;">@Time(item.RequestedAtUtc)</td>
+                        <td>@CosemRequestText.Label(Localizer, item)</td>
+                        <td>@Localizer.Text(CosemUiTexts.StatusText(item.Status))</td>
+                        <td>@item.RequestedBy</td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+        @if (PageCount > 1)
+        {
+            <MudPagination Count="PageCount" Selected="Page" SelectedChanged="OnPageChanged" Class="mt-2" />
+        }
+    }
+</section>

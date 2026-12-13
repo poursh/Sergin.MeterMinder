@@ -1,0 +1,58 @@
+using MediatR;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
+using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.GetOne;
+using Sergin.SharedKernel.Application.Commands.Queries;
+using Sergin.SharedKernel.Application.Securities.Users;
+
+namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem;
+
+/// <summary>
+/// A page of the profile's requests and the current one, each named with its requester's display name (the short id when
+/// the directory does not know the person). A retired profile, or one whose device the caller does not reach in
+/// DeviceManagement, is not found.
+/// </summary>
+internal sealed class GetCosemRequestsQueryCommandHandler(
+    ISender sender, ICosemRequestQueryRepository repository, IUserDirectory users)
+    : IQueryHandler<GetCosemRequestsQueryCommand, CosemRequestsResponse>
+{
+    public async Task<ErrorOr<CosemRequestsResponse>> Handle(GetCosemRequestsQueryCommand request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (await repository.GetDmDeviceIdAsync(request.Id, cancellationToken) is not { } dmDeviceId)
+        {
+            return Error.NotFound();
+        }
+
+        ErrorOr<DeviceQueryResponse> device = await CosemDeviceReach.CheckAsync(sender, dmDeviceId, cancellationToken);
+        if (device.IsError)
+        {
+            return device.Errors;
+        }
+
+        CosemRequestPage page = await repository.GetRequestsAsync(request.Id, request.RunId, request.Page, request.PageSize, cancellationToken);
+
+        Guid[] requesters = [.. page.Items.Append(page.Current).OfType<CosemRequestRow>().Select(row => row.RequestedByUserId).Distinct()];
+        IReadOnlyDictionary<Guid, string> names = await users.GetDisplayNamesAsync(requesters, cancellationToken);
+
+        return new CosemRequestsResponse(
+            [.. page.Items.Select(row => Item(row, names))],
+            page.TotalCount,
+            page.Current is { } current ? Item(current, names) : null);
+    }
+
+    private static CosemRequestItem Item(CosemRequestRow row, IReadOnlyDictionary<Guid, string> names) => new(
+        row.Id,
+        row.CatalogEntry,
+        row.Operation,
+        (ushort)row.ClassId,
+        row.Obis,
+        (byte)row.Index,
+        row.Status,
+        row.ResultCode,
+        row.ResultXml,
+        row.Error,
+        names.GetValueOrDefault(row.RequestedByUserId) ?? row.RequestedByUserId.ToString("N")[..8],
+        row.RequestedAtUtc,
+        row.CompletedAtUtc);
+}
