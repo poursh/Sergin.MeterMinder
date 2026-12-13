@@ -4,4 +4,6 @@ namespace Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Comm
 /// <param name="Items">The page's requests, newest first.</param>
 /// <param name="TotalCount">How many requests the profile has.</param>
 /// <param name="Current">The run's request when a run was named, else the newest; null when there is none (yet).</param>
-public sealed record CosemRequestsResponse(IReadOnlyList<CosemRequestItem> Items, int TotalCount, CosemRequestItem? Current);
+/// <param name="LatestFinished">The newest request that succeeded, failed or expired: what the header's connection reads.</param>
+public sealed record CosemRequestsResponse(
+    IReadOnlyList<CosemRequestItem> Items, int TotalCount, CosemRequestItem? Current, CosemRequestItem? LatestFinished);

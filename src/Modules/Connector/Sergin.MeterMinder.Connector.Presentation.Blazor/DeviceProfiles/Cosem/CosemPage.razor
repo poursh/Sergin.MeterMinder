@@ -15,6 +15,10 @@
             {
                 <SerginDetailField LabelText="DeviceProfileTexts.Standard.Label" Value="@StandardText" />
                 <SerginDetailField LabelText="DeviceProfileTexts.Status.Label" Value="@StatusText" />
+                @if (ConnectionText is { } connection)
+                {
+                    <SerginDetailField LabelText="CosemUiTexts.Connection" Value="@connection" />
+                }
                 <SerginDetailField LabelText="DeviceProfileTexts.LastReadAtUtc.Label" Value="@LastReadText" />
             }
         }
@@ -51,7 +55,7 @@
                     }
                 </MudTabs>
             }
-            <CosemRequestCard Item="current" Queued="queued" TimeZone="timeZone" />
+            <CosemRequestCard Item="current" Queued="queued" RunFailure="@runFailure" TimeZone="timeZone" />
             <CosemHistory Items="history" TotalCount="total" Page="historyPage" PageSize="PageSize" TimeZone="timeZone"
                           OnOpen="Open" OnPageChanged="ChangePageAsync" />
         }

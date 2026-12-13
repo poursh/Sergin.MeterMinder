@@ -10,6 +10,8 @@ using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.SharedKernel.Application.Securities.Authorization;
 using Sergin.SharedKernel.Application.Tasks.Commands;
+using Sergin.SharedKernel.Application.Tasks.Queries;
+using Sergin.SharedKernel.Application.Times;
 using Sergin.SharedKernel.Presentation.Blazor.Errors;
 using Sergin.SharedKernel.Presentation.Blazor.TimeZones;
 using Sergin.SharedKernel.Presentation.Errors;
@@ -23,14 +25,20 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 /// a live profile, offers the Guided tab (the standard's catalog: reads always, sets and actions with
 /// <c>permission.cn.devices.cosem-write</c>) and the Free-form tab (only with <c>permission.cn.devices.cosem-free-form</c>);
 /// a Generic device without free-form says it has no guided commands. Send asks first where the form says so, starts the
-/// task on the profile and follows its run: the card shows "Queued" until the run writes its row. The page re-reads the
-/// requests on the result signal and every 2 seconds while the current request is unfinished; both stop when it is disposed.
+/// task on the profile and follows its run: the card shows "Queued" until the run writes its row, or until the run's item
+/// ends without writing one (refused when it ran), when the card shows why. The page re-reads the requests on the result
+/// signal and every 2 seconds while the current request is unfinished; both stop when it is disposed. Read, write and
+/// free-form rights are all held on the current scope: the page's query checks read there, so the forms follow the same rule.
+/// The header's connection is <see cref="CosemOnline"/>'s.
 /// The signal's callback runs on the listener's thread, so it only posts a re-read to the circuit. ConcurrencyContext is never
 /// read here: DM's GetOne, run by the COSEM validators, leaves DM's version in it.
 /// </summary>
 public sealed partial class CosemPage : IAsyncDisposable
 {
     private const int PageSize = 50;
+
+    // The Connector's schema, where its task runs live (ConnectorDbContext.Schema, which Presentation cannot reference).
+    private const string Schema = "cn";
 
     private static readonly TimeSpan pollInterval = TimeSpan.FromSeconds(2);
 
@@ -44,6 +52,8 @@ public sealed partial class CosemPage : IAsyncDisposable
     private Guid? opened;
     private bool queued;
     private CosemRequestItem? current;
+    private CosemRequestItem? latestFinished;
+    private string? runFailure;
     private IReadOnlyList<CosemRequestItem> history = [];
     private int total;
     private int historyPage = 1;
@@ -79,6 +89,9 @@ public sealed partial class CosemPage : IAsyncDisposable
 
     [Inject]
     private IStringLocalizer Localizer { get; set; } = default!;
+
+    [Inject]
+    private IDateTimeProvider Clock { get; set; } = default!;
 
     [Inject]
     private ILogger<CosemPage> Logger { get; set; } = default!;
@@ -125,6 +138,15 @@ public sealed partial class CosemPage : IAsyncDisposable
         _ => null,
     };
 
+    private string? ConnectionText => header?.ProfileId is null
+        ? null
+        : CosemOnline.Derive(header.LastReadAtUtc, latestFinished, Clock.UtcNow) switch
+        {
+            CosemConnection.Online => Localizer.Text(CosemUiTexts.Online),
+            CosemConnection.Offline => Localizer.Text(CosemUiTexts.Offline),
+            _ => null,
+        };
+
     private string? LastReadText => header?.LastReadAtUtc is { } utc
         ? Formatter.DateTime(new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)), timeZone)
         : null;
@@ -141,6 +163,8 @@ public sealed partial class CosemPage : IAsyncDisposable
         opened = null;
         queued = false;
         current = null;
+        latestFinished = null;
+        runFailure = null;
         history = [];
         total = 0;
         historyPage = 1;
@@ -185,15 +209,16 @@ public sealed partial class CosemPage : IAsyncDisposable
             return;
         }
 
-        if (send.Confirm is { } confirm && !await ConfirmAsync(confirm))
-        {
-            return;
-        }
-
+        // Busy before the confirm: a second click while the first one's dialog is open sends nothing.
         busy = true;
 
         try
         {
+            if (send.Confirm is { } confirm && !await ConfirmAsync(confirm))
+            {
+                return;
+            }
+
             ErrorOr<TaskRunStartedResponse> started =
                 await Dispatcher.StartTaskAsync(send.Template, [new TaskTarget(profileId.Value)]);
 
@@ -206,6 +231,7 @@ public sealed partial class CosemPage : IAsyncDisposable
             runId = started.Value.Run.RunId;
             opened = null;
             current = null;
+            runFailure = null;
             queued = true;
         }
         finally
@@ -229,9 +255,9 @@ public sealed partial class CosemPage : IAsyncDisposable
         problem = null;
         header = loaded.Value;
 
-        // Profiles are global, so the page's rights are held on any scope, as the tasks check them.
-        canWrite = await Authorization.CurrentUserHoldsAnywhereAsync(DeviceProfilePermissions.CosemWrite);
-        canFreeForm = await Authorization.CurrentUserHoldsAnywhereAsync(DeviceProfilePermissions.CosemFreeForm);
+        // On the current scope, where the page's query checked the read right: one rule for every right the page shows.
+        canWrite = await Authorization.CurrentUserHasAsync(DeviceProfilePermissions.CosemWrite);
+        canFreeForm = await Authorization.CurrentUserHasAsync(DeviceProfilePermissions.CosemFreeForm);
 
         await RefreshAsync(quietly: false);
     }
@@ -265,17 +291,56 @@ public sealed partial class CosemPage : IAsyncDisposable
 
         history = result.Value.Items;
         total = result.Value.TotalCount;
+        latestFinished = result.Value.LatestFinished;
+
+        if (runFailure is not null)
+        {
+            // The run ended without a request: the card keeps saying why until the next send, open or reload.
+            return;
+        }
 
         current = runId is null && opened is { } id
             ? history.FirstOrDefault(item => item.Id == id) ?? current
             : result.Value.Current;
         queued = runId is not null && current is null;
+
+        if (queued && runId is { } run)
+        {
+            await FollowRunAsync(profileId, run);
+        }
+    }
+
+    // Still no request for the run: once its item is final it will write none, so "Queued" ends (and with it the poll) and
+    // the card says why. The item may have written its row just after the requests were read, so they are read once more.
+    private async Task FollowRunAsync(DeviceProfileId profileId, Guid run)
+    {
+        ErrorOr<IReadOnlyCollection<TaskRunItemListItem>> items = await Dispatcher.SendAsync(new GetTaskRunItemsQuery(Schema, run));
+        if (items.IsError || CosemRunItems.Finished(items.Value) is not { } item)
+        {
+            return;
+        }
+
+        ErrorOr<CosemRequestsResponse> again =
+            await Dispatcher.SendAsync(new GetCosemRequestsQueryCommand(profileId, run, historyPage, PageSize));
+        if (!again.IsError && again.Value.Current is { } written)
+        {
+            history = again.Value.Items;
+            total = again.Value.TotalCount;
+            latestFinished = again.Value.LatestFinished;
+            current = written;
+            queued = false;
+            return;
+        }
+
+        queued = false;
+        runFailure = CosemRequestText.RunItemFailure(Localizer, item.ErrorCode, item.ErrorDescription);
     }
 
     private void Open(CosemRequestItem item)
     {
         runId = null;
         queued = false;
+        runFailure = null;
         opened = item.Id;
         current = item;
     }
@@ -326,6 +391,12 @@ public sealed partial class CosemPage : IAsyncDisposable
 
     private async Task RefreshFromOutsideAsync()
     {
+        // A signal or tick already on its way when the page went: its renderer is gone, so nothing is posted.
+        if (disposed)
+        {
+            return;
+        }
+
         try
         {
             await InvokeAsync(async () =>

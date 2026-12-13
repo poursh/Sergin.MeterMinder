@@ -9,7 +9,8 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 /// <summary>
 /// The current-request card: "Queued" while the run has not written its request row, then the request's name, status, when it
 /// was sent and how long the meter took, the answer read by <see cref="CosemResultFormatter"/>, the meter's error result or
-/// the failure text, and the raw answer.
+/// the failure text (both through <see cref="CosemRequestText"/>, translated), and the raw answer. A run that ended without
+/// writing its request shows <see cref="RunFailure"/> instead.
 /// </summary>
 public sealed partial class CosemRequestCard
 {
@@ -20,6 +21,10 @@ public sealed partial class CosemRequestCard
     /// <summary>True from the send until the run writes its request row.</summary>
     [Parameter]
     public bool Queued { get; set; }
+
+    /// <summary>Why the page's run ended without writing its request, translated; null otherwise.</summary>
+    [Parameter]
+    public string? RunFailure { get; set; }
 
     /// <summary>The viewer's time zone.</summary>
     [Parameter]
@@ -62,6 +67,10 @@ public sealed partial class CosemRequestCard
                 : sent;
         }
     }
+
+    private string? RefusalText => Item is null ? null : CosemRequestText.Refusal(Localizer, Item);
+
+    private string? FailureText => Item is null ? null : CosemRequestText.Failure(Localizer, Item);
 
     private string? ResultText => Item is { Status: CosemRequestStatus.Succeeded, ResultXml: { } xml }
         ? CosemResultFormatter.Format(Item.CatalogEntry, xml, Localizer)

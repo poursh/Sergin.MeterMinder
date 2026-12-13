@@ -1,9 +1,15 @@
-@* The current request: Queued until the run writes its row, then what was sent, where it stands and what came back. *@
+@* The current request: Queued until the run writes its row, then what was sent, where it stands and what came back; or,
+   when the run ended without writing one, why. *@
 <section class="cosem-current border border-solid mud-border-lines-default rounded pa-3 mb-3" aria-label="@Localizer.Text(CosemUiTexts.CurrentRequest)">
     <MudText Typo="Typo.h6" Class="mb-2">@Localizer.Text(CosemUiTexts.CurrentRequest)</MudText>
     @if (Queued)
     {
         <MudChip T="string" Size="Size.Small" Color="Color.Info" Class="cosem-status">@Localizer.Text(CosemUiTexts.Queued)</MudChip>
+    }
+    else if (RunFailure is { } failure)
+    {
+        <MudChip T="string" Size="Size.Small" Color="Color.Error" Class="cosem-status">@Localizer.Text(CosemUiTexts.StatusFailed)</MudChip>
+        <MudText Typo="Typo.body2" Color="Color.Error" Class="mt-2 cosem-failure">@failure</MudText>
     }
     else if (Item is null)
     {
@@ -20,13 +26,13 @@
         {
             <MudText Typo="Typo.body1" Class="mt-2 cosem-result">@result</MudText>
         }
-        @if (Item.ResultCode is { } code)
+        @if (RefusalText is { } refusal)
         {
-            <MudText Typo="Typo.body2" Color="Color.Error" Class="mt-2">@Localizer.Text(CosemUiTexts.MeterAnswered, new { ResultCode = code })</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Error" Class="mt-2 cosem-failure">@refusal</MudText>
         }
-        @if (Item.Error is { } error)
+        @if (FailureText is { } error)
         {
-            <MudText Typo="Typo.body2" Color="Color.Error" Class="mt-2">@error</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Error" Class="mt-2 cosem-failure">@error</MudText>
         }
         @if (Item.ResultXml is { } xml)
         {

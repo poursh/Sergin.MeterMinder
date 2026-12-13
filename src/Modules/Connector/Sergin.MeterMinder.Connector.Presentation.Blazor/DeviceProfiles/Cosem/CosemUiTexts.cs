@@ -20,6 +20,8 @@ public static class CosemUiTexts
 
     private static readonly TextCategory results = category.Child("Results");
 
+    private static readonly TextCategory resultCodes = category.Child("ResultCodes");
+
     public static readonly TextDefinition Title = category.Text("Title", "COSEM commands");
 
     public static readonly TextDefinition Guided = category.Text("Guided", "Guided");
@@ -65,7 +67,59 @@ public static class CosemUiTexts
 
     public static readonly TextDefinition Took = category.Text("Took", "{Seconds} s", "How long the meter took to answer.");
 
-    public static readonly TextDefinition MeterAnswered = category.Text("MeterAnswered", "The meter answered {ResultCode}.");
+    public static readonly TextDefinition MeterAnswered = category.Text(
+        "MeterAnswered", "The meter refused: {ResultCode}.", "{ResultCode} is the meter's data-access or action result, translated.");
+
+    /// <summary>The header's connection line: whether the meter answered lately (see <see cref="CosemOnline"/>).</summary>
+    public static readonly TextDefinition Connection = category.Text("Connection", "Connection");
+
+    public static readonly TextDefinition Online = category.Text("Online", "Online");
+
+    public static readonly TextDefinition Offline = category.Text("Offline", "Offline");
+
+    // The DLMS data-access-result and action-result values, by the name the Connector stores (Gurux's ErrorCode names; an
+    // action result uses the same names). Blue Book numbers in the descriptions.
+    public static readonly TextDefinition ResultHardwareFault = resultCodes.Text("HardwareFault", "hardware fault", "Result 1.");
+
+    public static readonly TextDefinition ResultTemporaryFailure = resultCodes.Text("TemporaryFailure", "temporary failure", "Result 2.");
+
+    public static readonly TextDefinition ResultReadWriteDenied = resultCodes.Text("ReadWriteDenied", "access denied", "Result 3: read-write-denied.");
+
+    public static readonly TextDefinition ResultUndefinedObject = resultCodes.Text("UndefinedObject", "object not defined", "Result 4: object-undefined.");
+
+    public static readonly TextDefinition ResultInconsistentClass = resultCodes.Text(
+        "InconsistentClass", "object class inconsistent", "Result 9: object-class-inconsistent.");
+
+    public static readonly TextDefinition ResultUnavailableObject = resultCodes.Text(
+        "UnavailableObject", "object unavailable", "Result 11: object-unavailable.");
+
+    public static readonly TextDefinition ResultUnmatchedType = resultCodes.Text("UnmatchedType", "type unmatched", "Result 12: type-unmatched.");
+
+    public static readonly TextDefinition ResultAccessViolated = resultCodes.Text(
+        "AccessViolated", "scope of access violated", "Result 13: scope-of-access-violated.");
+
+    public static readonly TextDefinition ResultDataBlockUnavailable = resultCodes.Text(
+        "DataBlockUnavailable", "data block unavailable", "Result 14.");
+
+    public static readonly TextDefinition ResultLongGetOrReadAborted = resultCodes.Text(
+        "LongGetOrReadAborted", "long transfer aborted", "Result 15: long-get-aborted, or long-action-aborted.");
+
+    public static readonly TextDefinition ResultNoLongGetOrReadInProgress = resultCodes.Text(
+        "NoLongGetOrReadInProgress", "no long transfer in progress", "Result 16: no-long-get-in-progress, or no-long-action-in-progress.");
+
+    public static readonly TextDefinition ResultLongSetOrWriteAborted = resultCodes.Text(
+        "LongSetOrWriteAborted", "long write aborted", "Result 17: long-set-aborted.");
+
+    public static readonly TextDefinition ResultNoLongSetOrWriteInProgress = resultCodes.Text(
+        "NoLongSetOrWriteInProgress", "no long write in progress", "Result 18: no-long-set-in-progress.");
+
+    public static readonly TextDefinition ResultDataBlockNumberInvalid = resultCodes.Text(
+        "DataBlockNumberInvalid", "data block number invalid", "Result 19.");
+
+    public static readonly TextDefinition ResultOtherReason = resultCodes.Text("OtherReason", "other reason", "Result 250.");
+
+    /// <summary>A result name no text is declared for: the name as the meter's library gave it.</summary>
+    public static readonly TextDefinition ResultUnknown = resultCodes.Text("Unknown", "result {ResultCode}");
 
     public static readonly TextDefinition RawResponse = category.Text("RawResponse", "Raw response");
 
@@ -148,6 +202,30 @@ public static class CosemUiTexts
         ["disconnect.remote-disconnect"] = (RemoteDisconnect, ConfirmRemoteDisconnect),
         ["disconnect.remote-reconnect"] = (RemoteReconnect, ConfirmRemoteReconnect),
     };
+
+    private static readonly Dictionary<string, TextDefinition> byResultCode = new(StringComparer.Ordinal)
+    {
+        ["HardwareFault"] = ResultHardwareFault,
+        ["TemporaryFailure"] = ResultTemporaryFailure,
+        ["ReadWriteDenied"] = ResultReadWriteDenied,
+        ["UndefinedObject"] = ResultUndefinedObject,
+        ["ObjectUndefined"] = ResultUndefinedObject,
+        ["InconsistentClass"] = ResultInconsistentClass,
+        ["UnavailableObject"] = ResultUnavailableObject,
+        ["UnmatchedType"] = ResultUnmatchedType,
+        ["AccessViolated"] = ResultAccessViolated,
+        ["ScopeOfAccessViolated"] = ResultAccessViolated,
+        ["DataBlockUnavailable"] = ResultDataBlockUnavailable,
+        ["LongGetOrReadAborted"] = ResultLongGetOrReadAborted,
+        ["NoLongGetOrReadInProgress"] = ResultNoLongGetOrReadInProgress,
+        ["LongSetOrWriteAborted"] = ResultLongSetOrWriteAborted,
+        ["NoLongSetOrWriteInProgress"] = ResultNoLongSetOrWriteInProgress,
+        ["DataBlockNumberInvalid"] = ResultDataBlockNumberInvalid,
+        ["OtherReason"] = ResultOtherReason,
+    };
+
+    /// <summary>The text of a stored data-access or action result name, or null for a name none is declared for.</summary>
+    public static TextDefinition? ResultCodeText(string resultCode) => byResultCode.GetValueOrDefault(resultCode);
 
     /// <summary>The label of the catalog entry <paramref name="key"/>, or null for a key no catalog declares.</summary>
     public static TextDefinition? EntryLabel(string key) => byKey.TryGetValue(key, out (TextDefinition Label, TextDefinition? Confirm) texts) ? texts.Label : null;

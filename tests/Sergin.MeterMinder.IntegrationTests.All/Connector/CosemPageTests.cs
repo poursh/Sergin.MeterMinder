@@ -140,6 +140,10 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
 
         // The current-request card opens on the newest request, with its result read.
         Assert.Contains("Disconnected", html, StringComparison.Ordinal);
+
+        // The meter answered a minute ago: the header says it is online.
+        Assert.Contains("Connection", html, StringComparison.Ordinal);
+        Assert.Contains("Online", html, StringComparison.Ordinal);
     }
 
     [Fact]

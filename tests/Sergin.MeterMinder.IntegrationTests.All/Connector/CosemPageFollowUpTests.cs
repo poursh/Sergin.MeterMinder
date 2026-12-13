@@ -1,0 +1,298 @@
+using System.Data.Common;
+using Dapper;
+using ErrorOr;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Localization;
+using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
+using Sergin.MeterMinder.Connector.Domain.CosemRequests;
+using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
+using Sergin.MeterMinder.IntegrationTests.All.Authorization;
+using Sergin.SharedKernel.Application.Securities.Authorization;
+using Sergin.SharedKernel.Application.Securities.Users;
+using Sergin.SharedKernel.Application.Tasks.Queries;
+using Sergin.SharedKernel.Domain.Securities;
+using Sergin.SharedKernel.Domain.Tasks;
+using Sergin.SharedKernel.Infrastracture.Data;
+using Sergin.SharedKernel.IntegrationTests;
+using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
+
+namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
+
+/// <summary>
+/// What the COSEM page does after a send and how failures read (review fix round 1 of the page):
+/// <list type="bullet">
+/// <item>a run whose item ended without writing its request is found final through the run's items, and the card's text is
+/// the item's code translated;</item>
+/// <item>a stored failure, a meter refusal and an expiry read through their declared texts, never the stored English or the
+/// raw result name;</item>
+/// <item>the header's connection follows the latest evidence;</item>
+/// <item>the requests query refuses a profile out of reach and never shows another device's request for a foreign run.</item>
+/// </list>
+/// The text checks use a localizer that answers every key with the key itself, so a text that went through its declaration
+/// shows its key and a raw stored text shows as it was stored.
+/// </summary>
+[Collection(nameof(IntegrationTestCollection))]
+public sealed class CosemPageFollowUpTests(SerginWebApiFactory<Program> factory)
+{
+    private static readonly IStringLocalizer keys = new KeyLocalizer();
+
+    private readonly CosemCommandValidationTests profiles = new(factory);
+
+    [Fact]
+    public async Task Run_item_failed_without_request_is_final_with_its_error_translated()
+    {
+        Guid runId = await InsertRunAsync("Failed", CosemErrorCodes.RequestInProgress, "This device already has a COSEM request in progress.");
+
+        ErrorOr<IReadOnlyCollection<TaskRunItemListItem>> items = await SendAsync(new GetTaskRunItemsQuery("cn", runId));
+
+        Assert.False(items.IsError, items.IsError ? items.FirstError.Description : null);
+        TaskRunItemListItem finished = Assert.IsType<TaskRunItemListItem>(CosemRunItems.Finished(items.Value));
+        Assert.Equal(
+            DeviceProfileTexts.RequestInProgress.Detail.Key.Value,
+            CosemRequestText.RunItemFailure(keys, finished.ErrorCode, finished.ErrorDescription));
+    }
+
+    [Fact]
+    public void Run_item_still_running_is_not_final()
+    {
+        TaskRunItemListItem running = new(Guid.CreateVersion7(), TaskRunItemStatus.Running, 1, null, null, null, null);
+        TaskRunItemListItem retrying = new(Guid.CreateVersion7(), TaskRunItemStatus.Retrying, 1, "Cosem.RequestInProgress", "x", null, null);
+
+        Assert.Null(CosemRunItems.Finished([running]));
+        Assert.Null(CosemRunItems.Finished([retrying]));
+        Assert.Null(CosemRunItems.Finished([]));
+    }
+
+    [Fact]
+    public void Run_item_failure_with_unknown_code_shows_its_description()
+    {
+        Assert.Equal("Device Management did not answer.", CosemRequestText.RunItemFailure(keys, "Id", "Device Management did not answer."));
+    }
+
+    [Fact]
+    public void Expired_request_reads_as_not_connected()
+    {
+        CosemRequestItem expired = Item(CosemRequestStatus.Expired, error: DeviceProfileTexts.NotConnected.Detail.Default);
+
+        Assert.Equal(DeviceProfileTexts.NotConnected.Detail.Key.Value, CosemRequestText.Failure(keys, expired));
+    }
+
+    [Fact]
+    public void Stored_task_texts_read_as_their_declarations()
+    {
+        CosemRequestItem silent = Item(CosemRequestStatus.Failed, error: DeviceProfileTexts.ConnectorSilent.Detail.Default);
+        CosemRequestItem dropped = Item(CosemRequestStatus.Failed, error: "The meter closed the connection.");
+
+        Assert.Equal(DeviceProfileTexts.ConnectorSilent.Detail.Key.Value, CosemRequestText.Failure(keys, silent));
+        Assert.Equal(DeviceProfileTexts.RequestFailed.Detail.Key.Value, CosemRequestText.Failure(keys, dropped));
+        Assert.Null(CosemRequestText.Failure(keys, Item(CosemRequestStatus.Succeeded)));
+    }
+
+    [Fact]
+    public void Meter_refusal_reads_through_the_result_texts()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        IStringLocalizer english = scope.ServiceProvider.GetRequiredService<IStringLocalizer>();
+
+        string? denied = CosemRequestText.Refusal(english, Item(CosemRequestStatus.Failed, resultCode: "ReadWriteDenied"));
+        string? unknown = CosemRequestText.Refusal(english, Item(CosemRequestStatus.Failed, resultCode: "SomethingNew"));
+
+        Assert.Equal("The meter refused: access denied.", denied);
+        Assert.Equal("The meter refused: result SomethingNew.", unknown);
+        Assert.Null(CosemRequestText.Refusal(english, Item(CosemRequestStatus.Succeeded)));
+    }
+
+    [Theory]
+    [InlineData("HardwareFault")]
+    [InlineData("TemporaryFailure")]
+    [InlineData("ReadWriteDenied")]
+    [InlineData("UndefinedObject")]
+    [InlineData("InconsistentClass")]
+    [InlineData("UnavailableObject")]
+    [InlineData("UnmatchedType")]
+    [InlineData("AccessViolated")]
+    [InlineData("DataBlockUnavailable")]
+    [InlineData("LongGetOrReadAborted")]
+    [InlineData("NoLongGetOrReadInProgress")]
+    [InlineData("LongSetOrWriteAborted")]
+    [InlineData("NoLongSetOrWriteInProgress")]
+    [InlineData("DataBlockNumberInvalid")]
+    [InlineData("OtherReason")]
+    public void Every_dlms_result_has_a_text(string resultCode)
+    {
+        Assert.NotNull(CosemUiTexts.ResultCodeText(resultCode));
+    }
+
+    [Fact]
+    public void Connection_follows_the_latest_evidence()
+    {
+        DateTime now = new(2026, 12, 14, 10, 0, 0, DateTimeKind.Utc);
+
+        Assert.Equal(CosemConnection.Unknown, CosemOnline.Derive(null, null, now));
+        Assert.Equal(CosemConnection.Online, CosemOnline.Derive(now.AddMinutes(-5), null, now));
+        Assert.Equal(CosemConnection.Unknown, CosemOnline.Derive(now.AddHours(-2), null, now));
+        Assert.Equal(CosemConnection.Online, CosemOnline.Derive(null, Item(CosemRequestStatus.Succeeded, completed: now.AddMinutes(-1)), now));
+
+        // A refusal is an answer; a failure without a result says nothing.
+        Assert.Equal(CosemConnection.Online, CosemOnline.Derive(null, Item(CosemRequestStatus.Failed, resultCode: "ReadWriteDenied", completed: now.AddMinutes(-1)), now));
+        Assert.Equal(CosemConnection.Unknown, CosemOnline.Derive(null, Item(CosemRequestStatus.Failed, error: "x", completed: now.AddMinutes(-1)), now));
+
+        // An expiry after the last answer is Offline; a read after the expiry is Online again.
+        Assert.Equal(CosemConnection.Offline, CosemOnline.Derive(now.AddMinutes(-10), Item(CosemRequestStatus.Expired, completed: now.AddMinutes(-1)), now));
+        Assert.Equal(CosemConnection.Online, CosemOnline.Derive(now.AddMinutes(-1), Item(CosemRequestStatus.Expired, completed: now.AddMinutes(-10)), now));
+    }
+
+    [Fact]
+    public async Task Requests_query_finds_latest_finished_request()
+    {
+        (Guid profile, Guid device) = await profiles.ReadyProfileAsync();
+        await InsertRequestAsync(profile, device, "expired", DateTime.UtcNow.AddMinutes(-2));
+        await InsertRequestAsync(profile, device, "pending", DateTime.UtcNow.AddMinutes(-1));
+
+        ErrorOr<CosemRequestsResponse> result = await SendAsync(new GetCosemRequestsQueryCommand(new DeviceProfileId(profile), null, 1));
+
+        Assert.False(result.IsError);
+        Assert.Equal(CosemRequestStatus.Pending, result.Value.Current?.Status);
+        Assert.Equal(CosemRequestStatus.Expired, result.Value.LatestFinished?.Status);
+    }
+
+    [Fact]
+    public async Task Requests_query_of_profile_out_of_reach_is_not_found()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid inReach, _) = await profiles.ReadyProfileAsync(tree.Feeder1);
+        (Guid outOfReach, _) = await profiles.ReadyProfileAsync(tree.South);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read, DeviceProfilePermissions.CosemRead.Permission);
+
+        ErrorOr<CosemRequestsResponse> refused =
+            await SendAsync(new GetCosemRequestsQueryCommand(new DeviceProfileId(outOfReach), null, 1), caller, tree.North);
+        ErrorOr<CosemRequestsResponse> reached =
+            await SendAsync(new GetCosemRequestsQueryCommand(new DeviceProfileId(inReach), null, 1), caller, tree.North);
+
+        Assert.True(refused.IsError);
+        Assert.Equal(ErrorType.NotFound, refused.FirstError.Type);
+        Assert.False(reached.IsError, reached.IsError ? reached.FirstError.Description : null);
+    }
+
+    [Fact]
+    public async Task Foreign_run_never_surfaces_another_device_request()
+    {
+        (Guid mine, _) = await profiles.ReadyProfileAsync();
+        (Guid other, Guid otherDevice) = await profiles.ReadyProfileAsync();
+        Guid foreignRun = await InsertRequestAsync(other, otherDevice, "succeeded", DateTime.UtcNow);
+
+        ErrorOr<CosemRequestsResponse> result = await SendAsync(new GetCosemRequestsQueryCommand(new DeviceProfileId(mine), foreignRun, 1));
+
+        Assert.False(result.IsError);
+        Assert.Null(result.Value.Current);
+        Assert.Empty(result.Value.Items);
+    }
+
+    private static CosemRequestItem Item(
+        CosemRequestStatus status, string? error = null, string? resultCode = null, DateTime? completed = null)
+    {
+        DateTime at = completed ?? DateTime.UtcNow;
+
+        return new CosemRequestItem(
+            Guid.CreateVersion7(), "clock.time.get", CosemOperation.Get, 8, "0-0:1.0.0.255", 2, status, resultCode, null, error,
+            "someone", at, completed);
+    }
+
+    private async Task<ErrorOr<TResponse>> SendAsync<TResponse>(
+        Sergin.SharedKernel.Application.Commands.Queries.IQuery<TResponse> query, IUserContext? caller = null, Guid? scopeId = null)
+    {
+        using IServiceScope circuit = factory.Services.CreateScope();
+
+        if (caller is not null)
+        {
+            circuit.ServiceProvider.GetRequiredService<UserContextAccessor>().Current = caller;
+        }
+
+        if (scopeId is { } scope)
+        {
+            circuit.ServiceProvider.GetRequiredService<IAuthorizationScopeContext>().Set(scope);
+        }
+
+        return await circuit.ServiceProvider.GetRequiredService<ISerginDispatcher>().SendAsync(query);
+    }
+
+    // A finished one-off run in the root scope, whose single item ended as given and wrote no request.
+    private async Task<Guid> InsertRunAsync(string itemStatus, string errorCode, string errorDescription)
+    {
+        var runId = Guid.CreateVersion7();
+
+        using IServiceScope scope = factory.Services.CreateScope();
+        using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO cn.task_runs
+                (id, trigger, acting_user_id, scope_id, scope_path, command_name, arguments, target_kind, status, started_at_utc,
+                 total, succeeded, failed, completed_at_utc)
+            VALUES
+                (@RunId, 'Manual', @UserId, @ScopeId, @ScopePath::ltree, 'cn.device-profile.read-cosem-object', '{}'::jsonb,
+                 'Targets', 'Completed', now(), 1, 0, 1, now());
+
+            INSERT INTO cn.task_run_items (id, run_id, status, attempts, last_activity_at_utc, completed_at_utc, error_code, error_description)
+            VALUES (@ItemId, @RunId, @Status, 1, now(), now(), @ErrorCode, @ErrorDescription);
+            """,
+            new
+            {
+                RunId = runId,
+                ItemId = Guid.CreateVersion7(),
+                UserId = Guid.CreateVersion7(),
+                ScopeId = AuthorizationScope.RootId,
+                ScopePath = AuthorizationScope.RootPath,
+                Status = itemStatus,
+                ErrorCode = errorCode,
+                ErrorDescription = errorDescription,
+            });
+
+        return runId;
+    }
+
+    // A request row in the given status, written straight to the table; returns the run it belongs to.
+    private async Task<Guid> InsertRequestAsync(Guid profile, Guid device, string status, DateTime requestedAtUtc)
+    {
+        (Guid runId, Guid itemId) = await CosemTestRuns.CreateItemAsync(factory.Services);
+
+        using IServiceScope scope = factory.Services.CreateScope();
+        using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO cn.cosem_request
+                (id, device_profile_id, dm_device_id, logical_device_name, task_run_id, task_run_item_id, operation, class_id,
+                 obis, "index", catalog_entry, status, error, requested_by_user_id, requested_at_utc, completed_at_utc)
+            VALUES
+                (@Id, @Profile, @Device, 'LDN-1', @RunId, @ItemId, 'get', 8, '0-0:1.0.0.255', 2, 'clock.time.get', @Status,
+                 CASE WHEN @Status = 'expired' THEN 'The meter is not connected.' END, @User, @RequestedAt,
+                 CASE WHEN @Status = 'pending' THEN NULL ELSE @RequestedAt END);
+            """,
+            new
+            {
+                Id = Guid.CreateVersion7(),
+                Profile = profile,
+                Device = device,
+                RunId = runId,
+                ItemId = itemId,
+                Status = status,
+                User = Guid.CreateVersion7(),
+                RequestedAt = requestedAtUtc,
+            });
+
+        return runId;
+    }
+
+    private sealed class KeyLocalizer : IStringLocalizer
+    {
+        public LocalizedString this[string name] => new(name, name, resourceNotFound: false);
+
+        public LocalizedString this[string name, params object[] arguments] => this[name];
+
+        public IEnumerable<LocalizedString> GetAllStrings(bool includeParentCultures) => [];
+    }
+}

@@ -32,13 +32,18 @@ internal sealed class GetCosemRequestsQueryCommandHandler(
 
         CosemRequestPage page = await repository.GetRequestsAsync(request.Id, request.RunId, request.Page, request.PageSize, cancellationToken);
 
-        Guid[] requesters = [.. page.Items.Append(page.Current).OfType<CosemRequestRow>().Select(row => row.RequestedByUserId).Distinct()];
+        Guid[] requesters =
+        [
+            .. page.Items.Append(page.Current).Append(page.LatestFinished).OfType<CosemRequestRow>()
+                .Select(row => row.RequestedByUserId).Distinct(),
+        ];
         IReadOnlyDictionary<Guid, string> names = await users.GetDisplayNamesAsync(requesters, cancellationToken);
 
         return new CosemRequestsResponse(
             [.. page.Items.Select(row => Item(row, names))],
             page.TotalCount,
-            page.Current is { } current ? Item(current, names) : null);
+            page.Current is { } current ? Item(current, names) : null,
+            page.LatestFinished is { } finished ? Item(finished, names) : null);
     }
 
     private static CosemRequestItem Item(CosemRequestRow row, IReadOnlyDictionary<Guid, string> names) => new(

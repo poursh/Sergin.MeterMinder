@@ -65,6 +65,7 @@ internal sealed class CosemRequestQueryRepository(IDbConnectionFactory connectio
         using DbConnection connection = await connectionFactory.CreateConnectionAsync();
 
         // The current request: the one an item of the given run queued (none while the run has not written it), else the newest.
+        // Then the newest finished one, for the header's connection.
         const string queries =
             $"""
             SELECT count(*) {FromLiveProfile};
@@ -78,6 +79,11 @@ internal sealed class CosemRequestQueryRepository(IDbConnectionFactory connectio
                   SELECT 1 FROM cn.task_run_items i WHERE i.id = r.task_run_item_id AND i.run_id = @RunId))
             {NewestFirst}
             LIMIT 1;
+
+            SELECT {Columns} {FromLiveProfile}
+              AND r.status IN ('succeeded', 'failed', 'expired')
+            {NewestFirst}
+            LIMIT 1;
             """;
 
         GridReader result = await connection.QueryMultipleAsync(new CommandDefinition(
@@ -88,7 +94,8 @@ internal sealed class CosemRequestQueryRepository(IDbConnectionFactory connectio
         int count = await result.ReadSingleAsync<int>();
         IReadOnlyList<CosemRequestRow> items = [.. await result.ReadAsync<CosemRequestRow>()];
         CosemRequestRow? current = await result.ReadSingleOrDefaultAsync<CosemRequestRow>();
+        CosemRequestRow? latestFinished = await result.ReadSingleOrDefaultAsync<CosemRequestRow>();
 
-        return new CosemRequestPage(items, count, current);
+        return new CosemRequestPage(items, count, current, latestFinished);
     }
 }
