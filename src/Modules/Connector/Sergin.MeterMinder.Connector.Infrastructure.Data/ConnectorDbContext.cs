@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Application.Configurations;
+using Sergin.MeterMinder.Connector.Domain.CosemRequests;
 using Sergin.MeterMinder.Connector.Infrastructure.Data.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.Data.DeviceProfiles;
 using Sergin.SharedKernel.Application.Aggregates;
@@ -41,6 +42,8 @@ internal sealed class ConnectorDbContext(DbContextOptions<ConnectorDbContext> op
     public DbSet<TaskRun> TaskRuns => Set<TaskRun>();
 
     public DbSet<TaskRunItem> TaskRunItems => Set<TaskRunItem>();
+
+    public DbSet<CosemRequest> CosemRequests => Set<CosemRequest>();
 
     /// <summary>The model's key converter holds it, so it is part of the model's cache key (<see cref="ConnectorModelCacheKeyFactory"/>).</summary>
     internal DeviceKeyProtector KeyProtector => keyProtector;

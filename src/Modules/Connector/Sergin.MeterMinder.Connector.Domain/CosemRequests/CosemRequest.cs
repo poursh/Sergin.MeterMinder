@@ -1,0 +1,100 @@
+using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+
+namespace Sergin.MeterMinder.Connector.Domain.CosemRequests;
+
+/// <summary>
+/// One GET, SET or ACTION queued for a meter. A plain table, not an aggregate: no audit, soft delete or version, because the
+/// row is its own record of who asked and what came back. Every status change is a conditional update on the expected
+/// status, which is the concurrency rule between the task, the Connector and a cancel; the row has no behaviour of its own.
+/// </summary>
+public sealed class CosemRequest
+{
+    private CosemRequest() { }
+
+    public Guid Id { get; private set; }
+
+    public DeviceProfileId DeviceProfileId { get; private set; } = default!;
+
+    public Guid DmDeviceId { get; private set; }
+
+    /// <summary>Copied from the profile when the row is written: the Connector finds the meter's connection by it.</summary>
+    public string LogicalDeviceName { get; private set; } = default!;
+
+    public Guid TaskRunId { get; private set; }
+
+    /// <summary>Unique: one row per run item makes the task idempotent.</summary>
+    public Guid TaskRunItemId { get; private set; }
+
+    public CosemOperation Operation { get; private set; }
+
+    public int ClassId { get; private set; }
+
+    public string Obis { get; private set; } = default!;
+
+    public int Index { get; private set; }
+
+    /// <summary>The catalog key; null for a free-form request.</summary>
+    public string? CatalogEntry { get; private set; }
+
+    public string? ValueXml { get; private set; }
+
+    public CosemRequestStatus Status { get; private set; }
+
+    /// <summary>The DLMS data-access-result or action-result, as text.</summary>
+    public string? ResultCode { get; private set; }
+
+    public string? ResultXml { get; private set; }
+
+    public string? Error { get; private set; }
+
+    public Guid RequestedByUserId { get; private set; }
+
+    public DateTime RequestedAtUtc { get; private set; }
+
+    public DateTime? ClaimedAtUtc { get; private set; }
+
+    /// <summary>The Connector instance name.</summary>
+    public string? ClaimedBy { get; private set; }
+
+    public DateTime? CompletedAtUtc { get; private set; }
+
+    public static CosemRequest Queue(
+        DeviceProfileId deviceProfileId,
+        Guid dmDeviceId,
+        string logicalDeviceName,
+        Guid taskRunId,
+        Guid taskRunItemId,
+        CosemOperation operation,
+        int classId,
+        string obis,
+        int index,
+        string? catalogEntry,
+        string? valueXml,
+        Guid requestedByUserId,
+        DateTime requestedAtUtc)
+    {
+        Guard.Against.Null(deviceProfileId);
+        Guard.Against.NullOrWhiteSpace(logicalDeviceName);
+        Guard.Against.NullOrWhiteSpace(obis);
+
+        return new CosemRequest
+        {
+            Id = Guid.CreateVersion7(),
+            DeviceProfileId = deviceProfileId,
+            DmDeviceId = dmDeviceId,
+            LogicalDeviceName = logicalDeviceName,
+            TaskRunId = taskRunId,
+            TaskRunItemId = taskRunItemId,
+            Operation = operation,
+            ClassId = classId,
+            Obis = obis,
+            Index = index,
+            CatalogEntry = catalogEntry,
+            ValueXml = valueXml,
+            Status = CosemRequestStatus.Pending,
+            RequestedByUserId = requestedByUserId,
+            RequestedAtUtc = requestedAtUtc,
+        };
+    }
+}
