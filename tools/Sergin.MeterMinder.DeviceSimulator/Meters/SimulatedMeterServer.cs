@@ -18,6 +18,8 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
     public const int PublicClient = 16;
     private const int PreEstablishedClient = 102;
     private const int ManagementLogicalDevice = 1;
+    private const short MinDeviation = -720;
+    private const short MaxDeviation = 840;
     private const string CurrentAssociation = "0.0.40.0.0.255";
 
     // FID2 §2.2.3: at least 1024 bytes on the IP port.
@@ -290,6 +292,12 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
                 continue;
             }
 
+            if (e.Index is not (1 or 2) || AssignedAssociation != management)
+            {
+                e.Error = ErrorCode.ReadWriteDenied;
+                continue;
+            }
+
             bool connect = e.Index == 2;
             state.OutputState = connect;
             state.ControlState = connect ? (byte)1 : (byte)0;
@@ -327,8 +335,14 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
         deviation = null;
         if (value is GXDateTime written)
         {
+            double minutes = -written.Value.Offset.TotalMinutes;
+            if (minutes is < MinDeviation or > MaxDeviation)
+            {
+                return false;
+            }
+
             utc = written.Value.ToUniversalTime();
-            deviation = (short)-written.Value.Offset.TotalMinutes;
+            deviation = (short)minutes;
             return true;
         }
 
@@ -338,15 +352,27 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
         }
 
         int year = (bytes[0] << 8) | bytes[1];
-        if (year is 0 or 0xFFFF || bytes[2] is 0 or > 12 || bytes[3] is 0 or > 31 || bytes[5] > 23 || bytes[6] > 59 || bytes[7] > 59)
+        bool valid = year is >= 1 and <= 9999 && bytes[2] is >= 1 and <= 12
+            && bytes[3] >= 1 && bytes[3] <= DateTime.DaysInMonth(year, bytes[2])
+            && bytes[5] <= 23 && bytes[6] <= 59 && bytes[7] <= 59;
+        short wire = (short)((bytes[9] << 8) | bytes[10]);
+        if (!valid || wire != short.MinValue && wire is < MinDeviation or > MaxDeviation)
         {
             return false;
         }
 
-        short wire = (short)((bytes[9] << 8) | bytes[10]);
         deviation = wire == short.MinValue ? null : wire;
         var local = new DateTime(year, bytes[2], bytes[3], bytes[5], bytes[6], bytes[7], DateTimeKind.Utc);
-        utc = new DateTimeOffset(local.AddMinutes(deviation ?? 0), TimeSpan.Zero);
+        try
+        {
+            utc = new DateTimeOffset(local.AddMinutes(deviation ?? 0), TimeSpan.Zero);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            // The deviation pushes the UTC time past year 1 or 9999.
+            return false;
+        }
+
         return true;
     }
 

@@ -219,6 +219,35 @@ public sealed class SimulatedMeterTests : IDisposable
         Assert.Equal((short)-210, state.ClockDeviationMinutes);
     }
 
+    public static TheoryData<string, byte, byte, short> InvalidClocks => new()
+    {
+        { "Feb 30", 2, 30, 0 },
+        { "Apr 31", 4, 31, 0 },
+        { "deviation +841", 6, 15, 841 },
+        { "deviation -721", 6, 15, -721 },
+    };
+
+    [Theory]
+    [MemberData(nameof(InvalidClocks))]
+    public async Task Invalid_clock_write_is_refused_and_leaves_the_clock_alone(string reason, byte month, byte day, short deviation)
+    {
+        using DeviceContext context = await ConnectedContextAsync();
+        TimeSpan offset = state.ClockOffset;
+        byte[] bad = new CosemDateTime(new DateTime(2026, 1, 1, 10, 0, 0, DateTimeKind.Unspecified), 0, 0).ToBytes();
+        bad[2] = month;
+        bad[3] = day;
+        bad[9] = (byte)(deviation >> 8);
+        bad[10] = (byte)deviation;
+
+        CosemValue set = await SendAsync(context, CosemOperation.Set, 8, ClockObis, 2, CosemData.OctetString(bad));
+        CosemValue get = await SendAsync(context, CosemOperation.Get, 8, ClockObis, 2);
+
+        Assert.True(set.ResultCode == "ReadWriteDenied", reason);
+        Assert.Equal(offset, state.ClockOffset);
+        Assert.Equal((short)0, state.ClockDeviationMinutes);
+        Assert.Null(get.ResultCode);
+    }
+
     [Fact]
     public async Task Write_to_read_only_attribute_is_refused_with_the_meters_error()
     {
