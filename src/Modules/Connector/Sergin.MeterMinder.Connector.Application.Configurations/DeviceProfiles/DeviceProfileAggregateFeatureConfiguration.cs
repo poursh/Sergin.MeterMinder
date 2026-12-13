@@ -8,7 +8,13 @@ namespace Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles
 internal sealed class DeviceProfileAggregateFeatureConfiguration : IAggregateFeatureConfiguration<DeviceProfile>
 {
     public void Configure(AggregateFeatureBuilder<DeviceProfile> builder) => builder.Audited().SoftDeletable().Versioned()
-        .Permissions(DeviceProfilePermissions.Read, DeviceProfilePermissions.Update, DeviceProfilePermissions.Keys)
+        .Permissions(
+            DeviceProfilePermissions.Read,
+            DeviceProfilePermissions.Update,
+            DeviceProfilePermissions.Keys,
+            DeviceProfilePermissions.CosemRead,
+            DeviceProfilePermissions.CosemWrite,
+            DeviceProfilePermissions.CosemFreeForm)
         .Texts(DeviceProfileTexts.Category)
         .Named(DeviceProfileTexts.Singular);
 }

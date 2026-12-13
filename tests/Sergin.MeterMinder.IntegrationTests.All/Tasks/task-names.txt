@@ -1,2 +1,5 @@
+cn.device-profile.read-cosem-object
+cn.device-profile.send-cosem-request
 cn.device-profile.sync-from-device-management
+cn.device-profile.write-cosem-object
 dm.device.read-device-profile

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Sergin.MeterMinder.Connector.Application.CosemRequests;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetAudit;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetList;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetOne;
@@ -43,6 +44,7 @@ internal static class DeviceProfileInstallationExtensions
         services.AddTransient<IDeviceProfileRepository, DeviceProfileRepository>();
         services.AddScoped<DeviceProfileReassessor>();
         services.AddScoped<DeviceProfileNameFiller>();
+        services.AddScoped<CosemRequestCheck>();
         services.AddTransient<IDeviceRepository, DeviceRepository>();
         services.AddTransient<ICosemRequestStore, CosemRequestStore>();
         services.AddSingleton<CosemResultSignal>();

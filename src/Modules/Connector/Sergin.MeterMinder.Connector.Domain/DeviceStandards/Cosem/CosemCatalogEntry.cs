@@ -1,3 +1,5 @@
+using Sergin.SharedKernel.Domain;
+
 namespace Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 
 /// <summary>One request a device standard offers: the object, the attribute or method, and how it is sent.</summary>
@@ -15,4 +17,4 @@ public sealed record CosemCatalogEntry(
     CosemOperation Operation,
     byte Index,
     CosemValueKind ValueKind,
-    bool Confirm);
+    bool Confirm) : IValueObject;

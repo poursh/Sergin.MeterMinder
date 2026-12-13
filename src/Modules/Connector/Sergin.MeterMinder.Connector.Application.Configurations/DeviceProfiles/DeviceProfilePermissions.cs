@@ -11,4 +11,16 @@ public static class DeviceProfilePermissions
         PermissionDefinition.Create("permission.cn.devices.update", "Name devices, choose their settings and open missing profiles");
 
     public static PermissionDefinition Keys { get; } = PermissionDefinition.Create("permission.cn.devices.keys", "Set device keys");
+
+    /// <summary>Read a meter's COSEM objects from its standard's catalog. The caller also needs DeviceManagement's device read.</summary>
+    public static PermissionDefinition CosemRead { get; } =
+        PermissionDefinition.Create("permission.cn.devices.cosem-read", "Read COSEM objects from meters");
+
+    /// <summary>Set COSEM objects and call methods from the standard's catalog (clock, disconnect control).</summary>
+    public static PermissionDefinition CosemWrite { get; } =
+        PermissionDefinition.Create("permission.cn.devices.cosem-write", "Set COSEM objects and call methods on meters");
+
+    /// <summary>Send any COSEM Get, Set or Action request, by class id, OBIS code and index. Meant for engineers.</summary>
+    public static PermissionDefinition CosemFreeForm { get; } =
+        PermissionDefinition.Create("permission.cn.devices.cosem-free-form", "Send free-form COSEM requests to meters");
 }

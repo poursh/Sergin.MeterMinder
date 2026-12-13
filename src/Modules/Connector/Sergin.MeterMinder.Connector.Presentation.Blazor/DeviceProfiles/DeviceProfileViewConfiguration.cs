@@ -1,6 +1,7 @@
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.ClearConnectionProfile;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.ClearKey;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetList;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Sync;
@@ -19,7 +20,8 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles;
 /// list's header action, which starts a run in the current scope, with Schedule… and Schedules beside it. The detail shows the device standard and where the connection profile comes from (value texts);
 /// the keys show in the detail's keys section as Own, From model or Not set, which sends Set keys (its dialog draws the three
 /// write-only fields) and Clear, both hidden from the generated actions. The list shows what the device uses, as the detail
-/// does: the effective connection profile and where it comes from, and each key as Own, From model or Not set.
+/// does: the effective connection profile and where it comes from, and each key as Own, From model or Not set. The three COSEM
+/// request tasks are hidden from the generated actions: the COSEM commands page sends them.
 /// </summary>
 internal sealed class DeviceProfileViewConfiguration : IAggregateViewConfiguration<DeviceProfile>
 {
@@ -34,6 +36,9 @@ internal sealed class DeviceProfileViewConfiguration : IAggregateViewConfigurati
         view.Command<SyncFromDeviceManagementCommand>().Label(DeviceProfileUiTexts.Sync).Icon(MudBlazor.Icons.Material.Filled.Sync);
         view.Command<SetDeviceKeysCommand>().Hidden();
         view.Command<ClearDeviceKeyCommand>().Hidden();
+        view.Command<ReadCosemObjectCommand>().Hidden();
+        view.Command<WriteCosemObjectCommand>().Hidden();
+        view.Command<SendCosemRequestCommand>().Hidden();
         view.Command<ClearDeviceConnectionProfileCommand>()
             .Label(DeviceProfileUiTexts.ClearConnectionProfile)
             .Icon(MudBlazor.Icons.Material.Outlined.LinkOff)

@@ -4,7 +4,11 @@ using Sergin.SharedKernel.Infrastracture.Data;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 
-/// <summary>Writes the task run and run item a COSEM request points at, with raw SQL, until a test can start a real run.</summary>
+/// <summary>
+/// Writes the task run and run item a COSEM request points at, with raw SQL, until a test can start a real run. Both are
+/// written already finished: a Running run with a Pending item would be found by every other test host's run recovery,
+/// which scans all task schemas, and change the counts its tests assert. The store needs only the item row.
+/// </summary>
 internal static class CosemTestRuns
 {
     /// <summary>Inserts a run and one item in it and returns the item's id.</summary>
@@ -21,13 +25,13 @@ internal static class CosemTestRuns
             """
             INSERT INTO cn.task_runs
                 (id, trigger, acting_user_id, scope_id, scope_path, command_name, arguments, target_kind, status, started_at_utc,
-                 total, succeeded, failed)
+                 total, succeeded, failed, completed_at_utc)
             VALUES
                 (@RunId, 'Manual', @UserId, @ScopeId, 'a'::ltree, 'cn.device-profile.read-cosem-object', '{}'::jsonb, 'Targets',
-                 'Running', now(), 1, 0, 0);
+                 'Completed', now(), 1, 1, 0, now());
 
-            INSERT INTO cn.task_run_items (id, run_id, status, attempts, last_activity_at_utc)
-            VALUES (@ItemId, @RunId, 'Pending', 0, now());
+            INSERT INTO cn.task_run_items (id, run_id, status, attempts, last_activity_at_utc, completed_at_utc)
+            VALUES (@ItemId, @RunId, 'Succeeded', 1, now(), now());
             """,
             new { RunId = runId, ItemId = itemId, UserId = Guid.CreateVersion7(), ScopeId = Guid.CreateVersion7() });
 

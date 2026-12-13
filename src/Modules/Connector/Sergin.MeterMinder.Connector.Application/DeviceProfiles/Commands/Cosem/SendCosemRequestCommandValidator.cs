@@ -1,0 +1,45 @@
+using FluentValidation;
+using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
+using Sergin.MeterMinder.Connector.Application.Cosem;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.SharedKernel.Application.Localizations.Validation;
+
+namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem;
+
+// The shared COSEM rules (CosemRequestCheck), with a well-formed request: class id 1-65535, an OBIS code of six groups, an
+// index of at least 1, and a value that is one GXDLMS data element, required for Set, optional for Action, refused for Get.
+// No catalog: free-form reaches any object, so any standard takes it.
+internal sealed class SendCosemRequestCommandValidator : AbstractValidator<SendCosemRequestCommand>
+{
+    public SendCosemRequestCommandValidator(CosemRequestCheck check) => check.Apply(
+        this,
+        shape: () =>
+        {
+            RuleFor(x => x.Operation).IsInEnum();
+
+            RuleFor(x => x.ClassId).GreaterThan((ushort)0);
+
+            RuleFor(x => x.Obis)
+                .Must(obis => !string.IsNullOrWhiteSpace(obis) && !Obis.Parse(obis).IsError)
+                .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.CosemObisFormat));
+
+            RuleFor(x => x.Index).GreaterThan((byte)0);
+
+            RuleFor(x => x.ValueXml)
+                .Empty()
+                .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.CosemValueRefusedForGet))
+                .When(x => x.Operation == CosemOperation.Get);
+
+            RuleFor(x => x.ValueXml)
+                .NotEmpty()
+                .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.CosemValueRequiredForSet))
+                .When(x => x.Operation == CosemOperation.Set);
+
+            RuleFor(x => x.ValueXml)
+                .Must(xml => xml is not null && !CosemData.ParseSingle(xml).IsError)
+                .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.CosemValueXmlFormat))
+                .When(x => x.Operation != CosemOperation.Get && !string.IsNullOrWhiteSpace(x.ValueXml));
+        },
+        catalog: () => { });
+}
