@@ -22,6 +22,7 @@ using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels;
 using Sergin.MeterMinder.IntegrationTests.All.Authorization;
 using Sergin.MeterMinder.IntegrationTests.All.Concurrency;
 using Sergin.SharedKernel.Application.Concurrency;
+using Sergin.SharedKernel.Application.Tasks;
 using Sergin.SharedKernel.Application.Securities.Users;
 using Sergin.SharedKernel.Domain;
 using Sergin.SharedKernel.Domain.Securities;
@@ -245,9 +246,7 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         await TombstoneAsync(tombstoned);
         await RetireProfileAsync(await OpenProfileAsync(deviceId: retired));
 
-        ErrorOr<SyncFromDeviceManagementCommandResponse> first = await dispatcher.SendAsync(new SyncFromDeviceManagementCommand());
-        Assert.False(first.IsError, first.IsError ? first.FirstError.Description : string.Empty);
-        Assert.True(first.Value.ProfilesOpened >= 1);
+        await ConnectorSync.RunSucceededAsync(factory.Services, dispatcher);
 
         Assert.Equal((1, 1), await CountProfilesAsync(withEvent));
         Assert.Equal((1, 1), await CountProfilesAsync(plain));
@@ -255,14 +254,15 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         Assert.Equal((0, 1), await CountProfilesAsync(retired));
         Assert.Equal(DeviceProfileStatus.Pending, (await LoadByDeviceAsync(plain)).Status);
 
-        ErrorOr<SyncFromDeviceManagementCommandResponse> second = await dispatcher.SendAsync(new SyncFromDeviceManagementCommand());
-        Assert.False(second.IsError, second.IsError ? second.FirstError.Description : string.Empty);
-        Assert.Equal(0, second.Value.ProfilesOpened);
+        await ConnectorSync.RunSucceededAsync(factory.Services, dispatcher);
+        Assert.Equal((1, 1), await CountProfilesAsync(withEvent));
         Assert.Equal((1, 1), await CountProfilesAsync(plain));
+        Assert.Equal((0, 0), await CountProfilesAsync(tombstoned));
+        Assert.Equal((0, 1), await CountProfilesAsync(retired));
     }
 
     [Fact]
-    public async Task Sync_WhenAProfileIsOpenedMeanwhile_ReturnsARetryableError()
+    public async Task Sync_WhenAProfileIsOpenedMeanwhile_IsRetried_AndTheRetryOpensWhatIsMissing()
     {
         using IServiceScope scope = factory.Services.CreateScope();
         ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
@@ -276,27 +276,16 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         // The race, made certain: the run has found both devices without a profile, and while it looks for profiles with no model
         // (after the check, before the save) a profile for one of them is opened elsewhere, as a DeviceCreated delivery would.
         var race = new RaceOnce(() => OpenProfileAsync(deviceId: racing));
-        using WebApplicationFactory<Program> host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
-        {
-            Type inner = services.Last(d => d.ServiceType == typeof(IDeviceProfileRepository)).ImplementationType!;
-            services.AddTransient<IDeviceProfileRepository>(provider => new RacingProfileRepository(
-                (IDeviceProfileRepository)ActivatorUtilities.CreateInstance(provider, inner),
-                race));
-        }));
+        using WebApplicationFactory<Program> host = RacingHost(race);
         using IServiceScope racingScope = host.Services.CreateScope();
         ISerginDispatcher racingDispatcher = racingScope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
 
-        ErrorOr<SyncFromDeviceManagementCommandResponse> raced = await racingDispatcher.SendAsync(new SyncFromDeviceManagementCommand());
+        // The first attempt is refused at its save and saves nothing; the task retries it, and the retry opens what is
+        // still missing.
+        ConnectorSync.Outcome raced = await ConnectorSync.RunAsync(factory.Services, racingDispatcher);
 
-        Assert.True(raced.IsError);
-        Assert.Equal(ErrorType.Conflict, raced.FirstError.Type);
-        Assert.Equal("DeviceProfiles.ChangedMeanwhile", raced.FirstError.Code);
-        Assert.Equal((1, 1), await CountProfilesAsync(racing));
-        Assert.Equal((0, 0), await CountProfilesAsync(other));
-
-        // Retryable: the next run opens what is still missing.
-        ErrorOr<SyncFromDeviceManagementCommandResponse> again = await dispatcher.SendAsync(new SyncFromDeviceManagementCommand());
-        Assert.False(again.IsError, again.IsError ? again.FirstError.Description : string.Empty);
+        Assert.True(raced.Succeeded, raced.Describe());
+        Assert.Equal(2, raced.Attempts);
         Assert.Equal((1, 1), await CountProfilesAsync(other));
         Assert.Equal((1, 1), await CountProfilesAsync(racing));
     }
@@ -323,11 +312,8 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
             ("model", model),
             ("manufacturer", manufacturer));
 
-        ErrorOr<SyncFromDeviceManagementCommandResponse> synced = await dispatcher.SendAsync(new SyncFromDeviceManagementCommand());
+        await ConnectorSync.RunSucceededAsync(factory.Services, dispatcher);
 
-        Assert.False(synced.IsError, synced.IsError ? synced.FirstError.Description : string.Empty);
-        Assert.True(synced.Value.DevicesCopied >= 1);
-        Assert.True(synced.Value.ModelsCopied >= 1);
         var copy = new DeviceManagementCopyTests(factory);
         Assert.Equal(deviceText, (await copy.ReadDeviceAsync(device))?.DeviceIdText);
         Assert.Equal(modelName, (await copy.ReadModelAsync(model))?.Name);
@@ -347,9 +333,8 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         await copy.DeliverAsync("dm.device.updated.v1", new DeviceUpdatedIntegrationEvent(
             Guid.CreateVersion7(), DateTime.UtcNow.AddHours(1), device, "from-the-future", model));
 
-        ErrorOr<SyncFromDeviceManagementCommandResponse> synced = await dispatcher.SendAsync(new SyncFromDeviceManagementCommand());
+        await ConnectorSync.RunSucceededAsync(factory.Services, dispatcher);
 
-        Assert.False(synced.IsError, synced.IsError ? synced.FirstError.Description : string.Empty);
         Assert.Equal("from-the-future", (await copy.ReadDeviceAsync(device))?.DeviceIdText);
     }
 
@@ -368,9 +353,8 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         await copy.DeliverAsync("dm.device-model.added.v1", new DeviceModelAddedIntegrationEvent(
             Guid.CreateVersion7(), at, unseenModel, Guid.CreateVersion7(), "unseen-model", "unseen-maker"));
 
-        ErrorOr<SyncFromDeviceManagementCommandResponse> synced = await dispatcher.SendAsync(new SyncFromDeviceManagementCommand());
+        await ConnectorSync.RunSucceededAsync(factory.Services, dispatcher);
 
-        Assert.False(synced.IsError, synced.IsError ? synced.FirstError.Description : string.Empty);
         Assert.Equal("unseen-device", (await copy.ReadDeviceAsync(unseenDevice))?.DeviceIdText);
         CnDeviceModel? model = await copy.ReadModelAsync(unseenModel);
         Assert.NotNull(model);
@@ -379,37 +363,59 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
     }
 
     [Fact]
-    public async Task Sync_WhenAnEventUpdatesACopiedRowMeanwhile_ReturnsARetryableError_AndKeepsTheEvent()
+    public async Task Sync_WhenAnEventUpdatesACopiedRowMeanwhile_IsRetried_AndKeepsTheEvent()
     {
         DateTime future = SourceTime.Of(DateTime.UtcNow.AddHours(1));
-        (ErrorOr<SyncFromDeviceManagementCommandResponse> raced, Guid device) = await SyncRacingACopiedDeviceAsync(
+        (ConnectorSync.Outcome raced, Guid device) = await SyncRacingACopiedDeviceAsync(
             (copy, id, model) => copy.DeliverAsync("dm.device.updated.v1", new DeviceUpdatedIntegrationEvent(
                 Guid.CreateVersion7(), future, id, "racer", model)));
 
-        Assert.True(raced.IsError);
-        Assert.Equal("DeviceProfiles.ChangedMeanwhile", raced.FirstError.Code);
+        // The retry writes at its own start time, older than the event's, so the event's row stays.
+        Assert.True(raced.Succeeded, raced.Describe());
+        Assert.Equal(2, raced.Attempts);
         CnDevice? row = await new DeviceManagementCopyTests(factory).ReadDeviceAsync(device);
         Assert.Equal("racer", row?.DeviceIdText);
         Assert.Equal(future, row?.SourceOccurredAtUtc);
     }
 
     [Fact]
-    public async Task Sync_WhenACopiedRowIsDeletedMeanwhile_ReturnsARetryableError()
+    public async Task Sync_WhenACopiedRowIsDeletedMeanwhile_IsRetried()
     {
-        (ErrorOr<SyncFromDeviceManagementCommandResponse> raced, _) = await SyncRacingACopiedDeviceAsync(
+        (ConnectorSync.Outcome raced, _) = await SyncRacingACopiedDeviceAsync(
             (copy, id, _) => copy.DeliverAsync("dm.device.deleted.v1", new DeviceDeletedIntegrationEvent(
                 Guid.CreateVersion7(), DateTime.UtcNow, id)));
 
-        Assert.True(raced.IsError);
-        Assert.Equal(ErrorType.Conflict, raced.FirstError.Type);
-        Assert.Equal("DeviceProfiles.ChangedMeanwhile", raced.FirstError.Code);
+        Assert.True(raced.Succeeded, raced.Describe());
+        Assert.Equal(2, raced.Attempts);
+    }
+
+    [Fact]
+    public async Task Sync_SentInline_IsRefused()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+
+        ErrorOr<Success> result = await scope.ServiceProvider.GetRequiredService<ISerginDispatcher>()
+            .SendAsync(new SyncFromDeviceManagementCommand());
+
+        Assert.Equal("Tasks.MustRunAsTask", result.FirstError.Code);
+    }
+
+    [Fact]
+    public void Sync_IsASchedulableTask_WithALongInactivityTimeout()
+    {
+        TaskDescriptor task = Assert.IsType<TaskDescriptor>(
+            factory.Services.GetRequiredService<TaskCatalog>().ByName("cn.device-profile.sync-from-device-management"));
+
+        Assert.Equal(typeof(SyncFromDeviceManagementCommand), task.RequestType);
+        Assert.True(task.Settings.Schedulable);
+        Assert.Equal(TimeSpan.FromMinutes(15), task.Settings.InactivityTimeout);
     }
 
     /// <summary>
     /// A sync that has loaded a device's copied row, and then, while it looks for profiles with no model
     /// (after the load, before the save), <paramref name="race"/> writes that row through a consumer.
     /// </summary>
-    private async Task<(ErrorOr<SyncFromDeviceManagementCommandResponse> Result, Guid Device)> SyncRacingACopiedDeviceAsync(
+    private async Task<(ConnectorSync.Outcome Result, Guid Device)> SyncRacingACopiedDeviceAsync(
         Func<DeviceManagementCopyTests, Guid, Guid, Task> race)
     {
         using IServiceScope scope = factory.Services.CreateScope();
@@ -422,17 +428,27 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         var copy = new DeviceManagementCopyTests(factory);
         var raceOnce = new RaceOnce(() => race(copy, copied, model));
 
-        using WebApplicationFactory<Program> host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        using WebApplicationFactory<Program> host = RacingHost(raceOnce);
+        using IServiceScope racingScope = host.Services.CreateScope();
+
+        return (await ConnectorSync.RunAsync(factory.Services, racingScope.ServiceProvider.GetRequiredService<ISerginDispatcher>()), copied);
+    }
+
+    /// <summary>
+    /// A host whose profile repository runs <paramref name="race"/> once, after the sync's checks and before its save, and
+    /// whose task retries wait one second, so a raced run's retry comes at once.
+    /// </summary>
+    private WebApplicationFactory<Program> RacingHost(RaceOnce race) => factory.WithWebHostBuilder(builder =>
+    {
+        builder.UseSetting("Sergin:Tasks:RetryIntervalsSeconds:0", "1");
+        builder.ConfigureTestServices(services =>
         {
             Type inner = services.Last(d => d.ServiceType == typeof(IDeviceProfileRepository)).ImplementationType!;
             services.AddTransient<IDeviceProfileRepository>(provider => new RacingProfileRepository(
                 (IDeviceProfileRepository)ActivatorUtilities.CreateInstance(provider, inner),
-                raceOnce));
-        }));
-        using IServiceScope racingScope = host.Services.CreateScope();
-
-        return (await racingScope.ServiceProvider.GetRequiredService<ISerginDispatcher>().SendAsync(new SyncFromDeviceManagementCommand()), copied);
-    }
+                race));
+        });
+    });
 
     internal static string UniqueFid2Name()
         => $"SRG00107{System.Security.Cryptography.RandomNumberGenerator.GetInt32(10_000_000, 100_000_000)}";

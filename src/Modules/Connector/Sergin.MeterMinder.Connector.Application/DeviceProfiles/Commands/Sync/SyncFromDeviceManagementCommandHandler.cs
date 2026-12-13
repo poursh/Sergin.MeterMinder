@@ -1,4 +1,5 @@
 using MediatR;
+using Microsoft.Extensions.Logging;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Devices;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
@@ -8,6 +9,7 @@ using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.DeviceModels.Commands.GetAll;
 using Sergin.SharedKernel.Application.Commands;
 using Sergin.SharedKernel.Application.Commands.Queries;
+using Sergin.SharedKernel.Application.Tasks;
 using Sergin.SharedKernel.Application.Times;
 using Sergin.SharedKernel.Domain.Localizations;
 
@@ -23,12 +25,18 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Sync;
 /// live or retired, or with a tombstone gets none, which is what makes a second run open nothing. Last, it re-runs readiness
 /// for every live profile, so a row an older build left (no model, a status the old rule gave) is judged by today's rule.
 /// <para>
-/// All or nothing, in one save: a list query refused (no permission, a validation error) returns its errors; and a run that
-/// another writer overtakes before its save (a profile opened or named, a copied row inserted) is a conflict error, after
-/// which a second run does what is still to do.
+/// A task over the profiles' collection, run in the background as the user who started it, in the run's scope. All or
+/// nothing, in one save: a list query refused (no permission, a validation error) returns its errors, which fail the run;
+/// and an attempt that another writer overtakes before its save (a profile opened or named, a copied row inserted) is an
+/// <see cref="ErrorType.Unexpected"/> error, which the task retries, and the next attempt does what is still to do.
+/// </para>
+/// <para>
+/// Progress is reported per page: the models take the first <see cref="ModelsShare"/> percent, the devices up to
+/// <see cref="DevicesDone"/>, and the save the rest. What the run copied and opened is logged, since a task answers no
+/// response.
 /// </para>
 /// </summary>
-internal sealed class SyncFromDeviceManagementCommandHandler(
+internal sealed partial class SyncFromDeviceManagementCommandHandler(
     ISender sender,
     IDateTimeProvider clock,
     IConnectorUnitOfWork unitOfWork,
@@ -36,14 +44,20 @@ internal sealed class SyncFromDeviceManagementCommandHandler(
     IDeviceRepository copy,
     IDeviceModelProfileRepository modelProfiles,
     DeviceProfileReassessor reassessor,
-    DeviceProfileNameFiller names)
-    : ICommandHandler<SyncFromDeviceManagementCommand, SyncFromDeviceManagementCommandResponse>
+    DeviceProfileNameFiller names,
+    ITaskProgress progress,
+    ILogger<SyncFromDeviceManagementCommandHandler> logger)
+    : ICommandHandler<SyncFromDeviceManagementCommand>
 {
     private const int PageSize = 500;
 
+    private const int ModelsShare = 20;
+
+    private const int DevicesDone = 90;
+
     private const string ChangedMeanwhileCode = "DeviceProfiles.ChangedMeanwhile";
 
-    public async Task<ErrorOr<SyncFromDeviceManagementCommandResponse>> Handle(
+    public async Task<ErrorOr<Success>> Handle(
         SyncFromDeviceManagementCommand request, CancellationToken cancellationToken)
     {
         DateTime syncedAtUtc = clock.UtcNow;
@@ -69,18 +83,31 @@ internal sealed class SyncFromDeviceManagementCommandHandler(
         int opened = await OpenProfilesAsync(devices.Value.Missing, cancellationToken);
 
         await ReassessLiveProfilesAsync(devices.Value.TextOf, cancellationToken);
+        await progress.KeepAliveAsync(cancellationToken);
 
         // The checks above are advisory: a DeviceCreated delivery may open a profile, take a pre-filled name or insert a
-        // copied row before this save, and a unique index or primary key refuses it. Then the run saves nothing and asks to
-        // be run again, which skips what was written meanwhile.
+        // copied row before this save, and a unique index or primary key refuses it. Then the attempt saves nothing, and
+        // the error is Unexpected so the task retries it: the next attempt skips what was written meanwhile.
         if (!await unitOfWork.TrySaveSyncAsync(cancellationToken))
         {
-            return Error.Conflict(
-                ChangedMeanwhileCode, DeviceProfileTexts.ChangedMeanwhile.Default, ErrorText.Of(DeviceProfileTexts.ChangedMeanwhile.Key.Value));
+            return Error.Unexpected(
+                ChangedMeanwhileCode,
+                DeviceProfileTexts.ChangedMeanwhile.Default,
+                ErrorText.Of(DeviceProfileTexts.ChangedMeanwhile.Key.Value));
         }
 
-        return new SyncFromDeviceManagementCommandResponse(devices.Value.Copied, models.Value.Copied, opened, models.Value.ProfilesOpened);
+        await progress.ReportAsync(100, cancellationToken);
+        LogSynced(logger, devices.Value.Copied, models.Value.Copied, opened, models.Value.ProfilesOpened);
+        return Result.Success;
     }
+
+    [LoggerMessage(EventName = "connector.sync.completed", Level = LogLevel.Information,
+        Message = "connector.sync.completed: copied {DevicesCopied} devices and {ModelsCopied} models; opened {ProfilesOpened} device profiles and {ModelProfilesOpened} device model profiles.")]
+    private static partial void LogSynced(ILogger logger, int devicesCopied, int modelsCopied, int profilesOpened, int modelProfilesOpened);
+
+    // The share of [from, to] that the pages read so far cover of total.
+    private static int PercentOf(int from, int to, int page, long total) =>
+        total <= 0 ? to : from + (int)((to - from) * Math.Min(1d, (double)page * PageSize / total));
 
     private async Task<ErrorOr<(int Copied, int ProfilesOpened)>> CopyModelsAsync(
         DeviceCopyWriter writer, DateTime syncedAtUtc, CancellationToken cancellationToken)
@@ -139,6 +166,7 @@ internal sealed class SyncFromDeviceManagementCommandHandler(
             }
 
             more = items.Count == PageSize && (long)page * PageSize < listed.Value.Total;
+            await progress.ReportAsync(PercentOf(0, ModelsShare, page, listed.Value.Total), cancellationToken);
             page++;
         }
 
@@ -189,6 +217,7 @@ internal sealed class SyncFromDeviceManagementCommandHandler(
             }
 
             more = devices.Count == PageSize && (long)page * PageSize < listed.Value.Total;
+            await progress.ReportAsync(PercentOf(ModelsShare, DevicesDone, page, listed.Value.Total), cancellationToken);
             page++;
         }
 

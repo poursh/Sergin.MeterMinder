@@ -7,8 +7,11 @@ using Sergin.MeterMinder.Connector.Application.Configurations;
 using Sergin.MeterMinder.Connector.Infrastructure.Data.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.Data.DeviceProfiles;
 using Sergin.SharedKernel.Application.Aggregates;
+using Sergin.SharedKernel.Application.Tasks;
+using Sergin.SharedKernel.Domain.Tasks;
 using Sergin.SharedKernel.Infrastructure.Data.EFCore;
 using Sergin.SharedKernel.Infrastructure.Data.EFCore.Outbox;
+using Sergin.SharedKernel.Infrastructure.Data.EFCore.Tasks;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.Data;
 
@@ -18,10 +21,12 @@ public interface IConnectorDbContext : IDbContext;
 /// The Connector module's context, schema <c>cn</c>. Opts into the outbox (<see cref="IOutboxDbContext"/>): the Connector
 /// consumes DeviceManagement's device events and publishes meter readings, both through its own inbox and outbox tables.
 /// It also holds the host's Data Protection key ring (<see cref="IDataProtectionKeyContext"/>, <c>cn.data_protection_keys</c>),
-/// which <see cref="DeviceKeyProtector"/> protects the device keys with.
+/// which <see cref="DeviceKeyProtector"/> protects the device keys with. It opts into tasks (<see cref="ITasksDbContext"/>)
+/// for Sync from Device Management: the four task tables live in <c>cn</c>, added by the <c>AddTasks</c> migration, and the
+/// aggregate features include SharedKernel's task configurations, as an opting-in context must.
 /// </summary>
 internal sealed class ConnectorDbContext(DbContextOptions<ConnectorDbContext> options, DeviceKeyProtector keyProtector)
-    : SerginDbContext(options), IConnectorDbContext, IConnectorUnitOfWork, IOutboxDbContext, IDataProtectionKeyContext
+    : SerginDbContext(options), IConnectorDbContext, IConnectorUnitOfWork, IOutboxDbContext, IDataProtectionKeyContext, ITasksDbContext
 {
     public const string Schema = "cn";
 
@@ -30,6 +35,12 @@ internal sealed class ConnectorDbContext(DbContextOptions<ConnectorDbContext> op
     public DbSet<InboxMessage> InboxMessages => Set<InboxMessage>();
 
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+
+    public DbSet<TaskSchedule> TaskSchedules => Set<TaskSchedule>();
+
+    public DbSet<TaskRun> TaskRuns => Set<TaskRun>();
+
+    public DbSet<TaskRunItem> TaskRunItems => Set<TaskRunItem>();
 
     /// <summary>The model's key converter holds it, so it is part of the model's cache key (<see cref="ConnectorModelCacheKeyFactory"/>).</summary>
     internal DeviceKeyProtector KeyProtector => keyProtector;
@@ -63,7 +74,9 @@ internal sealed class ConnectorDbContext(DbContextOptions<ConnectorDbContext> op
     }
 
     protected override AggregateFeatureRegistry AggregateFeatures =>
-        AggregateFeatureRegistry.FromAssemblies([ConnectorApplicationConfigurationsAssemblyReference.Assembly]);
+        AggregateFeatureRegistry
+            .FromAssemblies([ConnectorApplicationConfigurationsAssemblyReference.Assembly])
+            .Including(TaskConfigurationTypes.AggregateConfigurations);
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
@@ -82,6 +95,7 @@ internal sealed class ConnectorDbContext(DbContextOptions<ConnectorDbContext> op
         modelBuilder.ApplyConfiguration(new DeviceProfileEntityTypeConfiguration(keyProtector));
         modelBuilder.ApplyConfiguration(new DeviceModelProfileEntityTypeConfiguration(keyProtector));
         modelBuilder.ApplyOutbox();
+        modelBuilder.ApplyTasks();
 
         modelBuilder.Entity<DataProtectionKey>().ToTable("data_protection_keys");
 

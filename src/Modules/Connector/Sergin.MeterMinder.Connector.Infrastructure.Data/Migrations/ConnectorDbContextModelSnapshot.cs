@@ -18,9 +18,10 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("cn")
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "ltree");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>
@@ -424,6 +425,296 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                     b.ToTable("manufacturer", "cn");
                 });
 
+            modelBuilder.Entity("Sergin.SharedKernel.Domain.Tasks.TaskRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActingUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("acting_user_id");
+
+                    b.Property<string>("Arguments")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("arguments");
+
+                    b.Property<DateTime?>("CancelRequestedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancel_requested_at_utc");
+
+                    b.Property<int>("Cancelled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("cancelled");
+
+                    b.Property<string>("CommandName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("command_name");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at_utc");
+
+                    b.Property<int>("Failed")
+                        .HasColumnType("integer")
+                        .HasColumnName("failed");
+
+                    b.Property<Guid?>("ScheduleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("schedule_id");
+
+                    b.Property<Guid>("ScopeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("scope_id");
+
+                    b.Property<string>("ScopePath")
+                        .IsRequired()
+                        .HasColumnType("ltree")
+                        .HasColumnName("scope_path");
+
+                    b.Property<int>("SkippedCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("skipped");
+
+                    b.Property<DateTime>("StartedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at_utc");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<int>("Succeeded")
+                        .HasColumnType("integer")
+                        .HasColumnName("succeeded");
+
+                    b.Property<string>("TargetKind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("target_kind");
+
+                    b.Property<int>("Total")
+                        .HasColumnType("integer")
+                        .HasColumnName("total");
+
+                    b.Property<string>("Trigger")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("trigger");
+
+                    b.HasKey("Id")
+                        .HasName("pk_task_runs");
+
+                    b.HasIndex("ScheduleId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_task_runs_schedule_id_running")
+                        .HasFilter("status = 'Running'");
+
+                    b.HasIndex("ActingUserId", "StartedAtUtc")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_task_runs_acting_user_id_started_at_utc");
+
+                    b.HasIndex("CommandName", "ScopeId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_task_runs_collection_running")
+                        .HasFilter("status = 'Running' AND target_kind = 'Collection'");
+
+                    b.HasIndex("ScheduleId", "StartedAtUtc")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_task_runs_schedule_id_started_at_utc");
+
+                    b.ToTable("task_runs", "cn");
+                });
+
+            modelBuilder.Entity("Sergin.SharedKernel.Domain.Tasks.TaskRunItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at_utc");
+
+                    b.Property<Guid?>("EngineJobId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("engine_job_id");
+
+                    b.Property<string>("ErrorCode")
+                        .HasColumnType("text")
+                        .HasColumnName("error_code");
+
+                    b.Property<string>("ErrorDescription")
+                        .HasColumnType("text")
+                        .HasColumnName("error_description");
+
+                    b.Property<string>("ExclusiveKey")
+                        .HasColumnType("text")
+                        .HasColumnName("exclusive_key");
+
+                    b.Property<DateTime>("LastActivityAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_activity_at_utc");
+
+                    b.Property<short?>("Progress")
+                        .HasColumnType("smallint")
+                        .HasColumnName("progress");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
+
+                    b.Property<DateTime?>("StartedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at_utc");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<Guid?>("TargetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_id");
+
+                    b.Property<string>("TargetLabel")
+                        .HasColumnType("text")
+                        .HasColumnName("target_label");
+
+                    b.HasKey("Id")
+                        .HasName("pk_task_run_items");
+
+                    b.HasIndex("RunId")
+                        .HasDatabaseName("ix_task_run_items_run_id");
+
+                    b.HasIndex("ExclusiveKey", "TargetId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_task_run_items_exclusive_unfinished")
+                        .HasFilter("exclusive_key IS NOT NULL AND status IN ('Pending', 'Running', 'Retrying')");
+
+                    b.HasIndex("Status", "LastActivityAtUtc")
+                        .HasDatabaseName("ix_task_run_items_unfinished_last_activity")
+                        .HasFilter("status IN ('Pending', 'Running', 'Retrying')");
+
+                    b.HasIndex("TargetId", "RunId")
+                        .HasDatabaseName("ix_task_run_items_target_id_run_id");
+
+                    b.ToTable("task_run_items", "cn");
+                });
+
+            modelBuilder.Entity("Sergin.SharedKernel.Domain.Tasks.TaskSchedule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Arguments")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("arguments");
+
+                    b.Property<string>("CommandName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("command_name");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Cron")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("cron");
+
+                    b.Property<Guid>("DelegatingUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("delegating_user_id");
+
+                    b.Property<DateTime?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at_utc");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deleted_by");
+
+                    b.Property<Guid?>("EngineTriggerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("engine_trigger_id");
+
+                    b.Property<DateTime?>("ModifiedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at_utc");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("modified_by");
+
+                    b.Property<Guid>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid")
+                        .HasColumnName("row_version");
+
+                    b.Property<Guid>("ScopeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("scope_id");
+
+                    b.Property<string>("ScopePath")
+                        .IsRequired()
+                        .HasColumnType("ltree")
+                        .HasColumnName("scope_path");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("state");
+
+                    b.Property<string>("TimeZoneId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("time_zone_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_task_schedules");
+
+                    b.HasIndex("ScopeId")
+                        .HasDatabaseName("ix_task_schedules_scope_id");
+
+                    b.HasIndex("ScopePath")
+                        .HasDatabaseName("ix_task_schedules_scope_path");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("ScopePath"), "gist");
+
+                    b.ToTable("task_schedules", "cn", t =>
+                        {
+                            t.HasCheckConstraint("ck_task_schedules_soft_delete", "(deleted_at_utc IS NULL) = (deleted_by IS NULL)");
+                        });
+
+                    b
+                        .HasAnnotation("Sergin:Audited", true)
+                        .HasAnnotation("Sergin:Scoped", true)
+                        .HasAnnotation("Sergin:SoftDeletable", true)
+                        .HasAnnotation("Sergin:Versioned", true);
+                });
+
             modelBuilder.Entity("Sergin.SharedKernel.Infrastructure.Data.EFCore.Outbox.InboxMessage", b =>
                 {
                     b.Property<Guid>("MessageId")
@@ -517,6 +808,75 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasForeignKey("ConnectionProfileId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_device_profile_connection_profile_connection_profile_id");
+                });
+
+            modelBuilder.Entity("Sergin.SharedKernel.Domain.Tasks.TaskRun", b =>
+                {
+                    b.HasOne("Sergin.SharedKernel.Domain.Tasks.TaskSchedule", null)
+                        .WithMany()
+                        .HasForeignKey("ScheduleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_task_runs_task_schedules_schedule_id");
+                });
+
+            modelBuilder.Entity("Sergin.SharedKernel.Domain.Tasks.TaskRunItem", b =>
+                {
+                    b.HasOne("Sergin.SharedKernel.Domain.Tasks.TaskRun", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_task_run_items_task_runs_run_id");
+                });
+
+            modelBuilder.Entity("Sergin.SharedKernel.Domain.Tasks.TaskSchedule", b =>
+                {
+                    b.OwnsMany("Sergin.SharedKernel.Domain.Tasks.TaskScheduleTarget", "Targets", b1 =>
+                        {
+                            b1.Property<Guid>("ScheduleId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("schedule_id");
+
+                            b1.Property<Guid>("TargetId")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("uuid")
+                                .HasColumnName("target_id");
+
+                            b1.Property<DateTime>("CreatedAtUtc")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("created_at_utc");
+
+                            b1.Property<Guid>("CreatedBy")
+                                .HasColumnType("uuid")
+                                .HasColumnName("created_by");
+
+                            b1.Property<DateTime?>("ModifiedAtUtc")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("modified_at_utc");
+
+                            b1.Property<Guid?>("ModifiedBy")
+                                .HasColumnType("uuid")
+                                .HasColumnName("modified_by");
+
+                            b1.HasKey("ScheduleId", "TargetId")
+                                .HasName("pk_task_schedule_targets");
+
+                            b1.HasIndex("TargetId")
+                                .HasDatabaseName("ix_task_schedule_targets_target_id");
+
+                            b1.ToTable("task_schedule_targets", "cn");
+
+                            b1
+                                .HasAnnotation("Sergin:Audited", true)
+                                .HasAnnotation("Sergin:ScopeRoot", "Sergin.SharedKernel.Domain.Tasks.TaskSchedule")
+                                .HasAnnotation("Sergin:VersionRoot", "Sergin.SharedKernel.Domain.Tasks.TaskSchedule");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ScheduleId")
+                                .HasConstraintName("fk_task_schedule_targets_task_schedules_schedule_id");
+                        });
+
+                    b.Navigation("Targets");
                 });
 #pragma warning restore 612, 618
         }

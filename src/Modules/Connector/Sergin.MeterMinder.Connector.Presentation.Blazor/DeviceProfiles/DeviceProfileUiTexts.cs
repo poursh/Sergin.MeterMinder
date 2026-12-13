@@ -56,13 +56,4 @@ public static class DeviceProfileUiTexts
         "KeysChanged", "The profile changed while this dialog was open. What you typed is kept: save again to apply it.");
 
     public static readonly TextDefinition Sync = category.Text("Sync", "Sync from Device Management");
-
-    public static readonly TextDefinition SyncExplained = category.Text(
-        "SyncExplained",
-        "Copies the device and model names the Connector shows from Device Management, and opens a Pending profile for every "
-        + "device that has none. It reads the devices in the current scope only: run it at the root to sync the whole fleet. "
-        + "Retired devices are left alone.");
-
-    public static readonly TextDefinition SyncDone = category.Text(
-        "SyncDone", "Copied {Devices} devices and {Models} models; opened {Opened} device profiles and {ModelsOpened} device model profiles.");
 }

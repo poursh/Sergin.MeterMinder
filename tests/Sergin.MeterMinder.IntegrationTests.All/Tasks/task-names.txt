@@ -1,1 +1,2 @@
+cn.device-profile.sync-from-device-management
 dm.device.read-device-profile
