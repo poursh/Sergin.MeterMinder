@@ -93,6 +93,7 @@ The Connector shows device id text, model and manufacturer without reading `dm`.
   - A race with a consumer is `DeviceProfiles.ChangedMeanwhile` as an `Unexpected` error, so the task retries it (`Sergin:Tasks` `MaxAttempts`, `RetryIntervalsSeconds`). Any other error is final.
   - A task answers no response: what a run copied and opened is logged (`connector.sync.completed`).
 - **The Connector opts into tasks** (`ConnectorDbContext : ITasksDbContext`, `ApplyTasks()`, migration `AddTasks`): the four task tables live in `cn`. `AddTasks` also ensures the `ltree` extension; its `Down` leaves it, since `dm` and `ua` use it.
+  - **Only `Hosts.All` runs the tasks.** `Hosts.Connector` composes the module through `AddConnectorWorker()`, which removes the three task hosted services `AddSerginCore` adds (trigger rebuild, purge, run item recovery). Without that the worker refuses start ("no ITaskEngine is registered"), and the recovery would hand `cn` run items to a host that cannot run them.
 - **Both hosts run the `cn` outbox relay.** Harmless while nothing consumes `cn.device.read.v1`. Before any module in `Hosts.All` consumes it, stop the worker's `cn` relay or use a broker. Otherwise the worker marks rows processed with no handler and readings are lost.
 - **`Hosts.All` needs `cn.data_protection_keys`.** The whole host's Data Protection ring lives there (cookies, antiforgery). Outside Development, apply the `cn` migration before starting `Hosts.All`.
 
@@ -122,7 +123,95 @@ Steps 1 and 2 are skipped when an `IDeviceDirectory` was registered earlier (the
 It saves twice. One save would make the fan-out see cleared keys as a change and forget the counter.
 `dev-seed.sql` writes the copy rows first. It cannot write protected keys, so run it, then start the Connector.
 
+## COSEM requests
+
+An operator sends a GET, SET or ACTION to one meter from `/cn/devices/{dmDeviceId}/cosem` (DM's device detail links to it as
+"COSEM commands"). `Hosts.All` runs the request as a task; `Hosts.Connector` sends it on the meter's open socket.
+Design: `docs/superpowers/specs/2026-12-13-cosem-object-commands-design.md`.
+
+- **Tasks** (one record each, `ITaskCommand<DeviceProfile, …>`): `cn.device-profile.read-cosem-object` (a guided GET),
+  `cn.device-profile.write-cosem-object` (a guided SET or ACTION), `cn.device-profile.send-cosem-request` (free-form).
+  Hidden in the generated device profile view; the COSEM page starts them.
+- **Permissions**: `permission.cn.devices.cosem-read` (guided GET, and the page and its history), `permission.cn.devices.cosem-write` (guided SET and
+  ACTION), `permission.cn.devices.cosem-free-form` (free-form, any operation). Four segments on purpose: the permission
+  catalog keys labels on the last segment, so `cosem.read` would collide with `devices.read`. The dev seed grants read and
+  write to the roles that hold `permission.dm.devices.update`; free-form is not seeded.
+- **Catalog**: a device standard's `Catalog` (`Domain/DeviceStandards/Cosem/`). FID2 offers the clock (read, set to HES
+  time, set to a value) and disconnect control (read output and control state, remote disconnect, remote reconnect).
+  Generic offers none. Clock writes send a COSEM `date-time` with clock status `0x00` and the day of week from the date; HES
+  time is UTC, deviation 0; an entered deviation is −720…+840 or `0x8000` (not specified), Blue Book sign (UTC = local +
+  deviation). Disconnect methods send `integer 0`.
+
+### The table `cn.cosem_request`
+
+One row per request, written by the task handler for its run item (`task_run_id`, `task_run_item_id`). A retried run item
+finds its row and waits for it again: a request is queued and sent once. At most one pending or claimed request per profile
+(`Cosem.RequestInProgress`).
+
+- `status` and `operation` are stored **lower case** (`pending`, `claimed`, `succeeded`, `failed`, `expired`, `cancelled`;
+  `get`, `set`, `action`). Raw SQL compares lower-case text.
+- `value_xml` holds the value as Gurux XML; a "set to HES time" request stores the marker `hes-time-now` and the Connector
+  stamps the time as it sends.
+- **Result shape**: on success `result_code` is NULL and `result_xml` is the bare Gurux XML data element the meter returned
+  (none for a SET or an ACTION with no return value), not a response wrapper.
+  A meter's refusal is `failed` with `result_code` named (e.g. `ReadWriteDenied`). Any other failure is `failed` with
+  `error` text. A transition never clears `error`.
+- No FK on `device_profile_id`.
+
+### Channels
+
+`LISTEN`/`NOTIFY`, payload the request id as text:
+
+- `cn_cosem_request`: a request was queued. Wakes the Connector worker.
+- `cn_cosem_result`: a row changed status. `CosemResultListener` (registered with the module, so it runs in both hosts)
+  raises `ICosemResultSignal`; the task and the page re-read the row. Callbacks run on the listener's thread: do not block.
+  The task also re-reads every `PollSeconds`, so a lost notification only delays.
+
+### The task side (`CosemRequestRunner`, in `Hosts.All`)
+
+1. Queue the row and notify `cn_cosem_request`.
+2. Wait on the result signal or `PollSeconds`, keeping the task alive.
+3. Pending longer than `UnclaimedSeconds` since queued: `pending → expired`, `Cosem.NotConnected`, "The meter is not
+   connected." Nothing waits for the meter's next dial-in.
+4. Claimed longer than the connection profile's response timeout + `ClaimedGraceSeconds` since `claimed_at_utc`, measured
+   in SQL on the database clock: `claimed → failed`, `Cosem.ConnectorSilent`, "The Connector stopped answering." A late
+   Connector write expects `claimed` and changes nothing.
+5. Succeeded is a success. Failed or expired is a final `Failure` (never `Unexpected`, so the engine does not retry).
+6. Cancelling the run: `pending → cancelled`. A claimed request cannot be called back.
+
+`CosemOptions`, section `Sergin:Connector:Cosem`, validated on start:
+
+| Key | Default |
+|---|---|
+| `UnclaimedSeconds` | 30 |
+| `PollSeconds` | 5 |
+| `ClaimedGraceSeconds` | 30 |
+
+### The Connector side (`CosemRequestWorker`, in `Hosts.Connector`)
+
+- **Claim**: up to 32 pending rows for meters connected here and not busy here, oldest first, on start, on
+  `cn_cosem_request`, when a meter here is free again, and every 5 s. The pick is a `MATERIALIZED` CTE with
+  `FOR UPDATE SKIP LOCKED` (as `IN (subquery)` the planner may re-run it and claim more than the limit). The update sets
+  `claimed_at_utc = now()`: the database clock, never the host's, since the task measures silence on it.
+- **One association per meter at a time**: `MeterSessions` holds one lock per meter. The first-contact read and every
+  request take it for the whole association. It is not re-entrant: take it once per request. Different meters run in
+  parallel; one meter's requests run in queue order.
+- A meter that hung up between claim and send: the row goes back to `pending`, to be claimed elsewhere or to expire.
+- Never retried here. Any exception fails the row with its message.
+- **Shutdown**: a request whose send has not started (waiting for the lock or its turn) goes back to `pending`. One whose
+  send has started, of any operation, is `failed` with "Connector stopped while the request was in flight; the meter may
+  have carried it out." (`StoppedInFlight`, written within 5 s). A write is never sent twice.
+- A multi-block answer, or a Data array of more than one element, fails the request.
+
+### The page
+
+`CosemPage` (`Presentation.Blazor/DeviceProfiles/Cosem/`): the header (`CosemOnline`: Online when the meter answered in
+the last 15 minutes, a read or a request, and no later request expired; Offline after an expired request), Guided and Free-form tabs, the current request (Queued until the row exists, then live on `cn_cosem_result`
+plus a 2 s re-read), and the history. SET and ACTION ask to confirm. A run item that failed before writing a row shows
+the item's error.
+
 ## Tests
 
 - Postgres: `tests/Sergin.MeterMinder.IntegrationTests.All/Connector/`. `DeviceStandardTests` and `DeviceProfileReadinessTests` need no database.
-- Loopback, no Docker (listener, simulator, worker bootstrap): `tests/Sergin.MeterMinder.Connector.IntegrationTests`.
+- Loopback, no Docker (listener, simulator, COSEM worker with an in-memory queue, worker bootstrap): `tests/Sergin.MeterMinder.Connector.IntegrationTests`.
+- COSEM over Postgres (store, runner, page queries, end to end with the worker): `tests/Sergin.MeterMinder.IntegrationTests.All/Connector/`. That project shortens `CosemOptions` through environment variables (`CosemTestTimings`).

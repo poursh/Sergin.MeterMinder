@@ -1,7 +1,8 @@
 # Sergin.MeterMinder.Hosts.Connector
 
 The Connector host: the listener that FAHAM FID2 meters dial into. It composes the Connector module (schema `cn`) with
-`AddSerginWorker([new ConnectorModule()], "connector")`, so everything it saves runs as the `connector` system identity
+`AddConnectorWorker()` (`AddSerginWorker([new ConnectorModule()], "connector")` without the task hosted services:
+`Hosts.All` runs the tasks), so everything it saves runs as the `connector` system identity
 (audit stamps carry `SystemActor.Id`, the same id the outbox relay stamps; the name `connector` is not stored), and adds
 the listener with `AddConnectorListener()`. For each meter that connects it:
 
@@ -18,6 +19,8 @@ the listener with `AddConnectorListener()`. For each meter that connects it:
    outbox in the same save;
 4. keeps the TCP connection open and counts the meter as online (`connector.devices.online` gauge, meter
    `Sergin.MeterMinder.Connector`).
+5. sends the operator's COSEM requests (`cn.cosem_request`) to the meters connected here, one at a time per meter
+   (below).
 
 Settings and keys are read per connection, so an edit on the `/cn/` pages applies on the meter's next dial-in. The keys
 are protected with ASP.NET Core Data Protection; the key ring is in `cn.data_protection_keys`, shared with `Hosts.All`.
@@ -111,7 +114,35 @@ docker compose -f docker-compose/docker-compose.yml up --build
 The simulator keeps its state file on the `simulator-state` volume, so a recreated container carries on from its counters. `docker compose down -v`, or deleting that volume, restarts the counters from 0, and the stored counters must then be cleared too (re-seed after resetting the database, or set new keys on the profiles). The Connector container starts after the app container and restarts on failure until the app has migrated `cn`. It
 exposes port 4056 and sends telemetry to the Aspire dashboard at http://localhost:18888.
 
+## Trying a COSEM request with the simulator
+
+With `Hosts.All`, this host and the simulator running as above:
+
+1. In `Hosts.All` (http://localhost:5002 under `dotnet run`), open Device Management, Devices, a device
+   `SRG00107100000nn`, then **COSEM commands** (`/cn/devices/{deviceId}/cosem`). The header says Online once the meter
+   was read.
+2. Guided tab: pick **Clock — read time** and Send. The current request goes Queued, then Succeeded, with the meter's
+   date, deviation and status, and its UTC.
+3. **Disconnect control — disconnect** (confirm), then **read output state**: Disconnected. **Reconnect** to undo.
+4. **Clock — set to a value**: enter `yyyy-MM-dd HH:mm:ss` and a deviation (−720…+840 minutes, Blue Book sign: UTC =
+   local + deviation, so −210 is UTC+03:30), or tick "not specified". A read shows the same value. **Clock — set to HES
+   time** puts it back (UTC, deviation 0).
+5. Stop the simulator and read again: after `Sergin:Connector:Cosem:UnclaimedSeconds` (30 s) the request is Expired,
+   "The meter is not connected."
+
+The simulator keeps each meter's output state, control state and clock offset and deviation in its state file. The rights
+are `permission.cn.devices.cosem-read`, `-write` and `-free-form` (the dev user is an administrator). What this host does
+with a request: `src/Modules/Connector/CLAUDE.md`, "COSEM requests".
+
 ## Checks
+
+### COSEM requests, 2026-12-13
+
+`dotnet run` (Development) of `Hosts.All` on :5555, this host and the simulator (100 meters), Postgres from Compose, driven
+by a headless browser on `SRG0010710000001`. **Passed:** clock read (Succeeded, deviation 0); remote disconnect, output
+state Disconnected; reconnect, output state Connected; clock set to `2026-12-14 01:30:00` deviation −210, read back the same
+(UTC 22:00:00 the day before); clock set to HES time; with the simulator stopped, a read Expired after 30.0 s, "The meter
+is not connected." Each answered request took under 0.1 s at the meter.
 
 ### Development seed, 2026-12-06
 
@@ -133,7 +164,8 @@ with a deleted state file: each meter's push at counter 0 refused as a replay, t
   accept the RLRE the Gurux-based simulator returns. The association is closed either way and the reads are unaffected.
 - The Data Protection key ring is stored unencrypted in the same database as the protected keys: a database dump
   holds both. Encrypting the ring at rest (a certificate or a KMS) is not built.
-- Alarm push, profile reads and every write are out of this version.
+- Alarm push and profile reads are out of this version. Writes are the operator's COSEM SET and ACTION requests only.
+- A COSEM answer in several blocks, or a Data array of more than one element, fails the request.
 - **Known constraint, fix before the first consumer: both hosts run the `cn` outbox relay.** `Hosts.All` and this worker
   both compose `ConnectorModule`, so `AddSerginCore` starts a `cn` `OutboxRelayService` in each, with the in-process
   dispatcher. It has no effect today, because `cn.device.read.v1` has no consumer. Once a module in `Hosts.All` consumes it,
