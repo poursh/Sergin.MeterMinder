@@ -35,6 +35,8 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
 
     public OnlineDevices OnlineDevices => connector.Services.GetRequiredService<OnlineDevices>();
 
+    public MeterSessions MeterSessions => connector.Services.GetRequiredService<MeterSessions>();
+
     public static async Task<ConnectorAndFleet> StartConnectorAsync(Dictionary<string, string?>? overrides = null)
     {
         int port = FreePort();
@@ -124,6 +126,9 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         connector = BuildConnector(connectorSettings, Profiles);
         await connector.StartAsync();
     }
+
+    /// <summary>Stops one fleet, so its meters hang up while the others stay connected.</summary>
+    public Task StopFleetAsync(int index) => fleets[index].StopAsync();
 
     public async Task StopFleetsAsync()
     {

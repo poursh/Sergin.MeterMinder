@@ -53,6 +53,7 @@ public static class ConnectorListenerExtensions
         builder.Services.TryAddSingleton<IDateTimeProvider, DefaultDateTimeProvider>();
         builder.Services.AddSingleton<IdentifiedDevices>();
         builder.Services.AddSingleton<OnlineDevices>();
+        builder.Services.AddSingleton<MeterSessions>();
         builder.Services.AddSingleton<IDeviceConnectedHandler, FirstContactReader>();
 
         return builder;

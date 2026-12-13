@@ -24,6 +24,7 @@ internal sealed partial class FirstContactReader(
     IdentifiedDevices identified,
     IDeviceDirectory directory,
     OnlineDevices online,
+    MeterSessions sessions,
     IDateTimeProvider clock,
     ILogger<FirstContactReader> logger) : IDeviceConnectedHandler
 {
@@ -46,6 +47,9 @@ internal sealed partial class FirstContactReader(
 
         try
         {
+            // The meter's lock covers the whole association, shared with operator requests on this socket.
+            await using IAsyncDisposable session = await sessions.EnterAsync(id, cancellationToken);
+
             // On the connection this handler was given, never one looked up by name: a meter that redials during
             // its first read would otherwise get two associations on one socket.
             DeviceConfiguration configuration = await configurations.GetConfig(id);
