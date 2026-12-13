@@ -88,11 +88,11 @@ public static class DeviceProfileTexts
 
     /// <summary>
     /// <c>SyncFromDeviceManagementCommandHandler</c>: a profile was opened or named, or a copied row written, elsewhere during
-    /// the run, which saved nothing.
+    /// the attempt, which saved nothing. The task retries it; the run fails with it only when no attempt is left.
     /// </summary>
     public static readonly TextDefinition ChangedMeanwhile = errors.Text(
         "ChangedMeanwhile",
-        "Device profiles or names were written meanwhile, so this run saved nothing. Run it again.");
+        "Device profiles or names were written meanwhile, so this attempt saved nothing. It is tried again.");
 
     /// <summary><c>DeviceStandardErrorKeys.NameInvalid</c>: the name is not valid for the device's standard.</summary>
     public static readonly TextDefinition NameInvalidForStandard = errors.Text(

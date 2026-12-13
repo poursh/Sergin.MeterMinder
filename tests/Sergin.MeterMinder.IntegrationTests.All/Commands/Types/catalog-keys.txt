@@ -566,8 +566,6 @@ connector.device-profiles.singular
 connector.device-profiles.statuses.pending
 connector.device-profiles.statuses.ready
 connector.device-profiles.sync
-connector.device-profiles.sync-done
-connector.device-profiles.sync-explained
 connector.device-profiles.title
 connector.device-profiles.values.device-profile-pending-reason.key-missing
 connector.device-profiles.values.device-profile-pending-reason.name-invalid-for-standard

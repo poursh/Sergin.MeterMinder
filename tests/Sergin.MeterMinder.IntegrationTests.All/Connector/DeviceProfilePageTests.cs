@@ -28,7 +28,9 @@ public sealed class DeviceProfilePageTests(SerginWebApiFactory<Program> factory)
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("Device profiles", html, StringComparison.Ordinal);
-        Assert.Contains("/cn/device-profiles/sync", html, StringComparison.Ordinal);
+        // Sync is the list's collection task: a header action, not a link to a page of its own.
+        Assert.Contains("Sync from Device Management", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("/cn/device-profiles/sync", html, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -105,7 +107,7 @@ public sealed class DeviceProfilePageTests(SerginWebApiFactory<Program> factory)
     }
 
     [Fact]
-    public async Task EditAndSync_Render()
+    public async Task Edit_Renders_AndTheSyncPageIsGone()
     {
         Guid profile = await new DeviceProfileCommandTests(factory).OpenProfileAsync();
         HttpClient client = factory.CreateClient();
@@ -114,8 +116,7 @@ public sealed class DeviceProfilePageTests(SerginWebApiFactory<Program> factory)
         HttpResponseMessage sync = await client.GetAsync("/cn/device-profiles/sync");
 
         Assert.Equal(HttpStatusCode.OK, edit.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, sync.StatusCode);
-        Assert.Contains("Sync from Device Management", await sync.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.NotFound, sync.StatusCode);
     }
 
     private static DeviceKey NewKey() => new(RandomNumberGenerator.GetBytes(DeviceKey.Length));

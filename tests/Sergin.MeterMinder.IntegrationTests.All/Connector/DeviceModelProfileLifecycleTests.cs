@@ -1,8 +1,6 @@
 using System.Data.Common;
-using ErrorOr;
 using Microsoft.Extensions.DependencyInjection;
 using Sergin.MeterMinder.Connector.Application;
-using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Sync;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
@@ -141,16 +139,12 @@ public sealed class DeviceModelProfileLifecycleTests(SerginWebApiFactory<Program
         await commands.ExecuteAsync("DELETE FROM cn.device_model_profile WHERE device_model_id = @id;", ("id", model));
         Assert.Null(await LiveAsync(model));
 
-        ErrorOr<SyncFromDeviceManagementCommandResponse> first = await dispatcher.SendAsync(new SyncFromDeviceManagementCommand());
-        Assert.False(first.IsError, first.IsError ? first.FirstError.Description : string.Empty);
-        Assert.True(first.Value.ModelProfilesOpened >= 1);
+        await ConnectorSync.RunSucceededAsync(factory.Services, dispatcher);
         DeviceModelProfile? opened = await LiveAsync(model);
         Assert.NotNull(opened);
         Assert.Equal(DeviceStandardCode.Generic, opened.Standard);
 
-        ErrorOr<SyncFromDeviceManagementCommandResponse> second = await dispatcher.SendAsync(new SyncFromDeviceManagementCommand());
-        Assert.False(second.IsError, second.IsError ? second.FirstError.Description : string.Empty);
-        Assert.Equal(0, second.Value.ModelProfilesOpened);
+        await ConnectorSync.RunSucceededAsync(factory.Services, dispatcher);
         Assert.Equal(1, await CountAsync(model));
     }
 
@@ -165,9 +159,8 @@ public sealed class DeviceModelProfileLifecycleTests(SerginWebApiFactory<Program
         DeviceProfile profile = await commands.WaitForLiveProfileAsync(device);
         await commands.ExecuteAsync("UPDATE cn.device_profile SET device_model_id = NULL WHERE id = @id;", ("id", profile.Id.Value));
 
-        ErrorOr<SyncFromDeviceManagementCommandResponse> synced = await dispatcher.SendAsync(new SyncFromDeviceManagementCommand());
+        await ConnectorSync.RunSucceededAsync(factory.Services, dispatcher);
 
-        Assert.False(synced.IsError, synced.IsError ? synced.FirstError.Description : string.Empty);
         Assert.Equal(model, (await commands.LoadAsync(profile.Id.Value)).DeviceModelId?.Value);
     }
 
@@ -190,9 +183,8 @@ public sealed class DeviceModelProfileLifecycleTests(SerginWebApiFactory<Program
 
         try
         {
-            ErrorOr<SyncFromDeviceManagementCommandResponse> synced = await dispatcher.SendAsync(new SyncFromDeviceManagementCommand());
+            await ConnectorSync.RunSucceededAsync(factory.Services, dispatcher);
 
-            Assert.False(synced.IsError, synced.IsError ? synced.FirstError.Description : string.Empty);
             Assert.Equal(model, await ScalarAsync<Guid?>("SELECT device_model_id FROM cn.device_profile WHERE id = @id;", good));
             Assert.Null(await ScalarAsync<Guid?>("SELECT device_model_id FROM cn.device_profile WHERE id = @id;", bad));
         }
@@ -217,9 +209,8 @@ public sealed class DeviceModelProfileLifecycleTests(SerginWebApiFactory<Program
         await commands.ExecuteAsync(
             "UPDATE cn.device_profile SET device_model_id = NULL, status = 'Ready', pending_reason = NULL WHERE id = @id;", ("id", profile));
 
-        ErrorOr<SyncFromDeviceManagementCommandResponse> synced = await dispatcher.SendAsync(new SyncFromDeviceManagementCommand());
+        await ConnectorSync.RunSucceededAsync(factory.Services, dispatcher);
 
-        Assert.False(synced.IsError, synced.IsError ? synced.FirstError.Description : string.Empty);
         Assert.Equal(model, await ScalarAsync<Guid?>("SELECT device_model_id FROM cn.device_profile WHERE id = @id;", profile));
         Assert.Equal("Pending", await ScalarAsync<string?>("SELECT status FROM cn.device_profile WHERE id = @id;", profile));
     }

@@ -6,5 +6,11 @@ namespace Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles
 internal sealed class SyncFromDeviceManagementCommandConfiguration : ICommandConfiguration<SyncFromDeviceManagementCommand>
 {
     public void Configure(CommandConfigurationBuilder<SyncFromDeviceManagementCommand> builder) =>
-        builder.RequirePermissions(DeviceProfilePermissions.Update);
+        builder.RequirePermissions(DeviceProfilePermissions.Update)
+            .Task(task => task
+                // Progress is reported per page; the one save at the end reports nothing while it runs, and on a large fleet
+                // it can take minutes.
+                .InactivityTimeout(TimeSpan.FromMinutes(15))
+                // A nightly run catches up with event deliveries that were lost.
+                .Schedulable());
 }

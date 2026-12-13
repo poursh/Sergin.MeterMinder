@@ -68,7 +68,7 @@ The Connector shows device id text, model and manufacturer without reading `dm`.
 
 - Tables (`Domain/Devices/`, plain, not aggregates): `cn.device`, `cn.device_model` (with `removed_at_utc`), `cn.manufacturer`. Each keyed by DM's id and each has `source_occurred_at_utc`.
 - **Newest source time wins.** Events arrive at least once and unordered. A row takes only a strictly newer event. Times go through `SourceTime.Of` (whole microseconds, as Postgres stores them).
-- `source_occurred_at_utc` is also the EF concurrency token. A stale save fails: a consumer retries; Sync answers `DeviceProfiles.ChangedMeanwhile`.
+- `source_occurred_at_utc` is also the EF concurrency token. A stale save fails: a consumer retries; a Sync attempt fails with `DeviceProfiles.ChangedMeanwhile`, which the task retries.
 - `dm.device.deleted.v1` drops the device row and writes a tombstone, so a late create copies nothing.
 - A removed model is kept as a tombstone. A late add or rename changes nothing.
 - Sync fills rows that predate the events or were lost.
@@ -85,10 +85,14 @@ The Connector shows device id text, model and manufacturer without reading `dm`.
   - Resetting the simulator's state volume restarts its counters from 0. Clear the stored counters too (reseed, or set new keys).
 - **`SetDeviceKeysCommand` is a transition, not an update.** A generated view takes one update per root, and keys are write-only. Its keys are `NotShown`. The Set keys dialog sends it. It requires `devices.keys`.
 - **Set keys expects a 412.** Every accepted push bumps `row_version`. The dialog reads the version again and keeps what was typed.
-- **`SyncFromDeviceManagementCommand`** is an `ICreateCommand` with no fields, run inline (not a task). Page `/cn/device-profiles/sync`.
-  - It calls DM's Contracts queries in process, so only `Hosts.All` can run it, and the caller needs DM's read permissions.
-  - It copies all live models, then the devices in the current scope, and opens a Pending profile for each device without one. One save.
-  - A race with a consumer becomes `DeviceProfiles.ChangedMeanwhile` (retryable), not a 500.
+- **`SyncFromDeviceManagementCommand` is a collection task** (`ITaskCommand<DeviceProfile>`, no fields), task name `cn.device-profile.sync-from-device-management`. It is the device profiles list's header action, with Schedule… and Schedules beside it; there is no page and no create route. Sent inline it is refused (`Tasks.MustRunAsTask`).
+  - `Schedulable()` (a nightly run catches lost event deliveries) and `InactivityTimeout` 15 minutes: progress is reported per page (models to 20%, devices to 90%), but the one save at the end reports nothing.
+  - It runs as the user who started it, in the run's scope, at most once at a time per scope (`Tasks.AlreadyRunning`).
+  - It calls DM's Contracts queries in process, so only `Hosts.All` can run it, and the user needs DM's read permissions. A refused query fails the run.
+  - It copies all live models, then the devices in the run's scope, and opens a Pending profile for each device without one. One save.
+  - A race with a consumer is `DeviceProfiles.ChangedMeanwhile` as an `Unexpected` error, so the task retries it (`Sergin:Tasks` `MaxAttempts`, `RetryIntervalsSeconds`). Any other error is final.
+  - A task answers no response: what a run copied and opened is logged (`connector.sync.completed`).
+- **The Connector opts into tasks** (`ConnectorDbContext : ITasksDbContext`, `ApplyTasks()`, migration `AddTasks`): the four task tables live in `cn`. `AddTasks` also ensures the `ltree` extension; its `Down` leaves it, since `dm` and `ua` use it.
 - **Both hosts run the `cn` outbox relay.** Harmless while nothing consumes `cn.device.read.v1`. Before any module in `Hosts.All` consumes it, stop the worker's `cn` relay or use a broker. Otherwise the worker marks rows processed with no handler and readings are lost.
 - **`Hosts.All` needs `cn.data_protection_keys`.** The whole host's Data Protection ring lives there (cookies, antiforgery). Outside Development, apply the `cn` migration before starting `Hosts.All`.
 

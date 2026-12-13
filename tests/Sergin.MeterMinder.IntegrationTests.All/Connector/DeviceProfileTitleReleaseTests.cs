@@ -6,7 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.Update;
-using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Sync;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
@@ -190,10 +189,8 @@ public sealed class DeviceProfileTitleReleaseTests(SerginWebApiFactory<Program> 
         Assert.Equal(DeviceProfilePendingReason.NoName, (await devices.LoadAsync(profile)).PendingReason);
 
         using IServiceScope scope = factory.Services.CreateScope();
-        ErrorOr<SyncFromDeviceManagementCommandResponse> synced =
-            await scope.ServiceProvider.GetRequiredService<ISerginDispatcher>().SendAsync(new SyncFromDeviceManagementCommand());
+        await ConnectorSync.RunSucceededAsync(factory.Services, scope.ServiceProvider.GetRequiredService<ISerginDispatcher>());
 
-        Assert.False(synced.IsError, synced.IsError ? synced.FirstError.Description : string.Empty);
         DeviceProfile filled = await devices.LoadAsync(profile);
         Assert.Equal(new LogicalDeviceName(text), filled.LogicalDeviceName);
         Assert.Equal(DeviceProfileStatus.Ready, filled.Status);

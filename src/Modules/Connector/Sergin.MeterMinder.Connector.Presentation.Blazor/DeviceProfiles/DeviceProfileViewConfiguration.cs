@@ -14,9 +14,9 @@ using Sergin.SharedKernel.Presentation.Blazor.Aggregates.Model;
 namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles;
 
 /// <summary>
-/// The device profiles' generated views. A profile is opened by its device, never created by hand, so the create route is
-/// the Sync from Device Management page (a hand-written page sending <see cref="SyncFromDeviceManagementCommand"/>, the root's
-/// one creation command). The detail shows the device standard and where the connection profile comes from (value texts);
+/// The device profiles' generated views. A profile is opened by its device, never created by hand, so there is no create
+/// route: Sync from Device Management (<see cref="SyncFromDeviceManagementCommand"/>, a task over the collection) is the
+/// list's header action, which starts a run in the current scope, with Schedule… and Schedules beside it. The detail shows the device standard and where the connection profile comes from (value texts);
 /// the keys show in the detail's keys section as Own, From model or Not set, which sends Set keys (its dialog draws the three
 /// write-only fields) and Clear, both hidden from the generated actions. The list shows what the device uses, as the detail
 /// does: the effective connection profile and where it comes from, and each key as Own, From model or Not set.
@@ -29,8 +29,7 @@ internal sealed class DeviceProfileViewConfiguration : IAggregateViewConfigurati
             .Routes(
                 "/cn/device-profiles",
                 id => $"/cn/device-profiles/{id}",
-                "/cn/device-profiles/sync",
-                id => $"/cn/device-profiles/{id}/edit");
+                edit: id => $"/cn/device-profiles/{id}/edit");
 
         view.Command<SyncFromDeviceManagementCommand>().Label(DeviceProfileUiTexts.Sync).Icon(MudBlazor.Icons.Material.Filled.Sync);
         view.Command<SetDeviceKeysCommand>().Hidden();

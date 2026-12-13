@@ -199,11 +199,13 @@ public sealed class TaskModelTests(SerginWebApiFactory<Program> factory) : IAsyn
         Assert.Null(userAccess.FindEntityType(typeof(TaskSchedule)));
         Assert.Null(userAccess.FindEntityType(typeof(TaskRun)));
 
-        // DeviceManagement opted in itself; the test module is the second registration, and UserAccess has none.
+        // DeviceManagement and the Connector opted in themselves; the test module is the third registration, and
+        // UserAccess has none.
         IReadOnlyCollection<TasksRegistration> registrations = [.. host.Services.GetServices<TasksRegistration>()];
-        Assert.Equal(2, registrations.Count);
+        Assert.Equal(3, registrations.Count);
         Assert.Contains(new TasksRegistration("tst", typeof(TasksDbContext)), registrations);
         Assert.Contains(registrations, registration => registration.Schema == "dm");
+        Assert.Contains(registrations, registration => registration.Schema == "cn");
     }
 
     [Fact]
@@ -249,8 +251,11 @@ public sealed class TaskModelTests(SerginWebApiFactory<Program> factory) : IAsyn
         HttpResponseMessage response = await client.GetAsync(new Uri("/", UriKind.Relative));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        // DeviceManagement opts in, so the real host runs the task services for it and knows the task's features.
-        Assert.Equal("dm", Assert.Single(factory.Services.GetServices<TasksRegistration>()).Schema);
+        // DeviceManagement and the Connector opt in, so the real host runs the task services for both and knows the
+        // task's features.
+        Assert.Equal(
+            ["cn", "dm"],
+            factory.Services.GetServices<TasksRegistration>().Select(registration => registration.Schema).Order(StringComparer.Ordinal));
         Assert.Equal(
             new AggregateFeatures(Audited: true, SoftDeletable: true, Versioned: true, Scoped: true),
             factory.Services.GetRequiredService<AggregateFeatureRegistry>().For(typeof(TaskSchedule)));

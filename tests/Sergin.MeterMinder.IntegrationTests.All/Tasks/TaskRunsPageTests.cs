@@ -133,18 +133,37 @@ public sealed partial class TaskRunsPageTests(SerginWebApiFactory<Program> facto
             $"expected Administration > Task runs in {strip}");
     }
 
+    /// <summary>The real host runs tasks in two modules (dm and cn), so the page offers the module selector.</summary>
     [Fact]
-    public async Task ModuleSelector_HiddenWithOneModule()
+    public async Task ModuleSelector_ShownWithTwoModules()
     {
         string html = await GetAsync(factory, SerginTaskRunsPage.Route);
 
         Assert.Contains("sergin-aggregate-list", html, StringComparison.Ordinal);
-        Assert.DoesNotContain(ModuleSelector, html, StringComparison.Ordinal);
+        Assert.Contains(ModuleSelector, html, StringComparison.Ordinal);
+    }
+
+    /// <summary>With one module that runs tasks (a test-only catalogue), there is nothing to choose: no selector.</summary>
+    [Fact]
+    public async Task ModuleSelector_HiddenWithOneModule()
+    {
+        ModuleConfigurationSource[] sources =
+        [
+            ModuleConfigurationSource.FromTypesInSchema("tst", typeof(ScheduleProbeAggregateFeatureConfiguration), typeof(TouchProbeCommandConfiguration)),
+        ];
+        var probes = TaskCatalog.FromSources(sources, CommandConfigurationRegistry.FromSources(sources));
+
+        await RenderViewAsync(probes, log: null, (_, html) =>
+        {
+            Assert.Contains("sergin-aggregate-list", html(), StringComparison.Ordinal);
+            Assert.DoesNotContain(ModuleSelector, html(), StringComparison.Ordinal);
+            return Task.CompletedTask;
+        }, module: "tst");
     }
 
     /// <summary>
     /// <c>?module=zz</c> names no module that runs tasks: the page prerenders the list, and the view loads the first
-    /// module's runs (dm, the only one here) rather than sending zz.
+    /// module's runs (the first in nav order) rather than sending zz.
     /// </summary>
     [Fact]
     public async Task UnknownModuleParameter_FallsBackToTheDefault()
