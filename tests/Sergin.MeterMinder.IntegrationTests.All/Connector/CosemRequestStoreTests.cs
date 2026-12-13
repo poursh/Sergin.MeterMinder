@@ -136,6 +136,74 @@ public sealed class CosemRequestStoreTests(SerginWebApiFactory<Program> factory)
         Assert.Equal(request.Id.ToString(), heard);
     }
 
+    [Fact]
+    public async Task Concurrent_queue_for_one_run_item_returns_the_same_row()
+    {
+        (_, Guid itemId) = await CosemTestRuns.CreateItemAsync(factory.Services);
+        var profile = new DeviceProfileId(Guid.CreateVersion7());
+        CosemRequest first = NewRequest(profile, itemId);
+        CosemRequest second = NewRequest(profile, itemId);
+
+        // Each attempt gets its own scope and connection, and they start together.
+        async Task<ErrorOr<CosemRequest>> Attempt(CosemRequest request, Task gate)
+        {
+            using IServiceScope attemptScope = factory.Services.CreateScope();
+            await gate;
+
+            return await attemptScope.ServiceProvider.GetRequiredService<ICosemRequestStore>().QueueAsync(request, CancellationToken.None);
+        }
+
+        var start = new TaskCompletionSource();
+        Task<ErrorOr<CosemRequest>> a = Attempt(first, start.Task);
+        Task<ErrorOr<CosemRequest>> b = Attempt(second, start.Task);
+        start.SetResult();
+        ErrorOr<CosemRequest>[] results = await Task.WhenAll(a, b);
+
+        Assert.All(results, r => Assert.False(r.IsError, r.IsError ? r.FirstError.Code : string.Empty));
+        Assert.Equal(results[0].Value.Id, results[1].Value.Id);
+
+        Assert.Equal("1", await ScalarAsync($"SELECT count(*)::text FROM cn.cosem_request WHERE task_run_item_id = '{itemId}';"));
+    }
+
+    [Fact]
+    public async Task Queue_for_unknown_run_item_is_RunItemNotFound()
+    {
+        ErrorOr<CosemRequest> result = await QueueAsync(NewRequest(new DeviceProfileId(Guid.CreateVersion7()), Guid.CreateVersion7()));
+
+        Assert.True(result.IsError);
+        Assert.Equal("Cosem.RunItemNotFound", result.FirstError.Code);
+    }
+
+    [Fact]
+    public async Task Duplicate_queue_does_not_notify()
+    {
+        (_, Guid itemId) = await CosemTestRuns.CreateItemAsync(factory.Services);
+        var profile = new DeviceProfileId(Guid.CreateVersion7());
+        CosemRequest first = NewRequest(profile, itemId);
+        await QueueAsync(first);
+        CosemRequest duplicate = NewRequest(profile, itemId);
+
+        // The duplicate's own id is never sent: it was never inserted.
+        await Assert.ThrowsAsync<TimeoutException>(
+            () => HearAsync("cn_cosem_request", first.Id.ToString(), () => QueueAsync(duplicate), TimeSpan.FromMilliseconds(700)));
+    }
+
+    [Fact]
+    public async Task Transition_that_changes_nothing_does_not_notify()
+    {
+        (_, Guid itemId) = await CosemTestRuns.CreateItemAsync(factory.Services);
+        CosemRequest request = NewRequest(new DeviceProfileId(Guid.CreateVersion7()), itemId);
+        await QueueAsync(request);
+
+        await Assert.ThrowsAsync<TimeoutException>(
+            () => HearAsync(
+                "cn_cosem_result",
+                request.Id.ToString(),
+                () => Store().TryTransitionAsync(
+                    request.Id, CosemRequestStatus.Claimed, CosemRequestStatus.Succeeded, null, CancellationToken.None),
+                TimeSpan.FromMilliseconds(700)));
+    }
+
     public void Dispose() => scope.Dispose();
 
     private ICosemRequestStore Store() => scope.ServiceProvider.GetRequiredService<ICosemRequestStore>();
@@ -151,7 +219,7 @@ public sealed class CosemRequestStoreTests(SerginWebApiFactory<Program> factory)
     /// Listens on <paramref name="channel"/> over a raw connection, runs <paramref name="act"/>, and returns the payload once
     /// <paramref name="expected"/> arrives (other tests' ids are ignored); it fails after two seconds.
     /// </summary>
-    private static async Task<string> HearAsync(string channel, string expected, Func<Task> act)
+    private static async Task<string> HearAsync(string channel, string expected, Func<Task> act, TimeSpan? timeout = null)
     {
         await using var connection = new NpgsqlConnection(Environment.GetEnvironmentVariable("Sergin__ConnectionStrings__Database"));
         await connection.OpenAsync();
@@ -192,7 +260,7 @@ public sealed class CosemRequestStoreTests(SerginWebApiFactory<Program> factory)
         {
             await act();
 
-            return await heard.Task.WaitAsync(NotifyTimeout);
+            return await heard.Task.WaitAsync(timeout ?? NotifyTimeout);
         }
         finally
         {

@@ -34,13 +34,39 @@ internal sealed class CosemRequestStore(IDbConnectionFactory connectionFactory) 
     {
         Guard.Against.Null(request);
 
-        using DbConnection connection = await connectionFactory.CreateConnectionAsync();
+        await using DbConnection connection = await connectionFactory.CreateConnectionAsync();
         await using DbTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
 
         try
         {
-            // The run comes from the item. ON CONFLICT on the run item index is the idempotency: a row already written for the
-            // item stands, and the select below returns it.
+            // Attempts for one item queue one at a time: the item row's lock is held to commit. Without it two attempts could
+            // both pass the check below, and the second would then fail on the one-unfinished index (same profile, both
+            // pending) with RequestInProgress instead of finding the first attempt's row.
+            Guid? lockedItem = await connection.ExecuteScalarAsync<Guid?>(
+                new CommandDefinition(
+                    "SELECT id FROM cn.task_run_items WHERE id = @Id FOR UPDATE;",
+                    new { Id = request.TaskRunItemId },
+                    transaction,
+                    cancellationToken: cancellationToken));
+
+            if (lockedItem is null)
+            {
+                return Error.NotFound("Cosem.RunItemNotFound", "The task run item does not exist.");
+            }
+
+            CosemRequest? existing = await connection.QuerySingleOrDefaultAsync<CosemRequest>(
+                new CommandDefinition(
+                    $"SELECT {SelectColumns} FROM cn.cosem_request WHERE task_run_item_id = @Id;",
+                    new { Id = request.TaskRunItemId },
+                    transaction,
+                    cancellationToken: cancellationToken));
+
+            if (existing is not null)
+            {
+                return existing;
+            }
+
+            // The run comes from the item; the lock above guarantees no row exists for it yet.
             const string insert =
                 """
                 INSERT INTO cn.cosem_request
@@ -50,11 +76,10 @@ internal sealed class CosemRequestStore(IDbConnectionFactory connectionFactory) 
                        @Obis, @Index, @CatalogEntry, @ValueXml, 'pending', @RequestedByUserId, @RequestedAtUtc
                 FROM cn.task_run_items i
                 WHERE i.id = @TaskRunItemId
-                ON CONFLICT (task_run_item_id) DO NOTHING
                 RETURNING id;
                 """;
 
-            Guid? inserted = await connection.ExecuteScalarAsync<Guid?>(
+            Guid inserted = await connection.ExecuteScalarAsync<Guid>(
                 new CommandDefinition(
                     insert,
                     new
@@ -76,26 +101,23 @@ internal sealed class CosemRequestStore(IDbConnectionFactory connectionFactory) 
                     transaction,
                     cancellationToken: cancellationToken));
 
-            if (inserted is not null)
-            {
-                await connection.ExecuteAsync(
-                    new CommandDefinition(
-                        "SELECT pg_notify(@Channel, @Payload);",
-                        new { Channel = RequestChannel, Payload = inserted.Value.ToString() },
-                        transaction,
-                        cancellationToken: cancellationToken));
-            }
-
-            CosemRequest? row = await connection.QuerySingleOrDefaultAsync<CosemRequest>(
+            await connection.ExecuteAsync(
                 new CommandDefinition(
-                    $"SELECT {SelectColumns} FROM cn.cosem_request WHERE task_run_item_id = @Id;",
-                    new { Id = request.TaskRunItemId },
+                    "SELECT pg_notify(@Channel, @Payload);",
+                    new { Channel = RequestChannel, Payload = inserted.ToString() },
+                    transaction,
+                    cancellationToken: cancellationToken));
+
+            CosemRequest? row = await connection.QuerySingleAsync<CosemRequest>(
+                new CommandDefinition(
+                    $"SELECT {SelectColumns} FROM cn.cosem_request WHERE id = @Id;",
+                    new { Id = inserted },
                     transaction,
                     cancellationToken: cancellationToken));
 
             await transaction.CommitAsync(cancellationToken);
 
-            return row is null ? Error.NotFound("Cosem.RunItemNotFound", "The task run item does not exist.") : row;
+            return row;
         }
         catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation && exception.ConstraintName == UnfinishedIndex)
         {
@@ -105,7 +127,7 @@ internal sealed class CosemRequestStore(IDbConnectionFactory connectionFactory) 
 
     public async Task<CosemRequest?> FindByRunItemAsync(Guid runItemId, CancellationToken cancellationToken)
     {
-        using DbConnection connection = await connectionFactory.CreateConnectionAsync();
+        await using DbConnection connection = await connectionFactory.CreateConnectionAsync();
 
         return await connection.QuerySingleOrDefaultAsync<CosemRequest>(
             new CommandDefinition(
@@ -116,7 +138,7 @@ internal sealed class CosemRequestStore(IDbConnectionFactory connectionFactory) 
 
     public async Task<CosemRequest?> GetAsync(Guid id, CancellationToken cancellationToken)
     {
-        using DbConnection connection = await connectionFactory.CreateConnectionAsync();
+        await using DbConnection connection = await connectionFactory.CreateConnectionAsync();
 
         return await connection.QuerySingleOrDefaultAsync<CosemRequest>(
             new CommandDefinition(
@@ -128,7 +150,7 @@ internal sealed class CosemRequestStore(IDbConnectionFactory connectionFactory) 
     public async Task<bool> TryTransitionAsync(
         Guid id, CosemRequestStatus from, CosemRequestStatus to, string? error, CancellationToken cancellationToken)
     {
-        using DbConnection connection = await connectionFactory.CreateConnectionAsync();
+        await using DbConnection connection = await connectionFactory.CreateConnectionAsync();
         await using DbTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
 
         const string update =
@@ -174,7 +196,7 @@ internal sealed class CosemRequestStore(IDbConnectionFactory connectionFactory) 
     {
         Guard.Against.Null(profile);
 
-        using DbConnection connection = await connectionFactory.CreateConnectionAsync();
+        await using DbConnection connection = await connectionFactory.CreateConnectionAsync();
 
         return await connection.ExecuteScalarAsync<bool>(
             new CommandDefinition(
