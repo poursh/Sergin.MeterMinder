@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Sergin.MeterMinder.Connector.Application.CosemRequests;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem;
@@ -45,6 +46,9 @@ internal static class DeviceProfileInstallationExtensions
         services.AddScoped<DeviceProfileReassessor>();
         services.AddScoped<DeviceProfileNameFiller>();
         services.AddScoped<CosemRequestCheck>();
+        services.AddScoped<CosemRequestRunner>();
+        services.AddOptions<CosemOptions>().BindConfiguration(CosemOptions.SectionName).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<CosemOptions>, CosemOptionsValidator>();
         services.AddTransient<IDeviceRepository, DeviceRepository>();
         services.AddTransient<ICosemRequestStore, CosemRequestStore>();
         services.AddSingleton<CosemResultSignal>();

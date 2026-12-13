@@ -1,0 +1,58 @@
+using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
+using Sergin.MeterMinder.Connector.Application.Cosem;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.SharedKernel.Application.Commands;
+using Sergin.SharedKernel.Domain.Localizations;
+
+namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem;
+
+/// <summary>
+/// Sends the catalog entry's Set or Action with the value its kind names, and waits for the Connector
+/// (<see cref="CosemRequestRunner"/>): an entered clock value as a COSEM date-time octet string (clock status 0, day of week
+/// from the date), the HES time as a marker the Connector replaces with its UTC time when it sends, or <c>integer 0</c>.
+/// </summary>
+internal sealed class WriteCosemObjectCommandHandler(CosemRequestRunner runner) : ICommandHandler<WriteCosemObjectCommand>
+{
+    public Task<ErrorOr<Success>> Handle(WriteCosemObjectCommand request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        return runner.RunAsync(request.Id, catalog => Target(catalog, request), cancellationToken);
+    }
+
+    private static ErrorOr<CosemTarget> Target(CosemCatalog catalog, WriteCosemObjectCommand request)
+    {
+        CosemCatalogEntry? entry = catalog.Find(request.CatalogEntry);
+
+        if (entry is null)
+        {
+            return CosemRequestRunner.Failure(CosemErrorCodes.UnknownEntry, DeviceProfileTexts.UnknownEntry);
+        }
+
+        if (entry.Operation is not (CosemOperation.Set or CosemOperation.Action))
+        {
+            return CosemRequestRunner.Failure(CosemErrorCodes.WrongOperation, DeviceProfileTexts.WrongOperation);
+        }
+
+        string? value = entry.ValueKind switch
+        {
+            CosemValueKind.ClockValue when request.Clock is { } clock =>
+                CosemData.OctetString(new CosemDateTime(clock.DateTime, clock.DeviationMinutes, 0).ToBytes()),
+            CosemValueKind.ClockValue => null,
+            CosemValueKind.HesTimeNow => CosemRequestRunner.HesTimeNowMarker,
+            CosemValueKind.ActionZero => CosemData.Integer(0),
+            _ => null,
+        };
+
+        if (entry.ValueKind == CosemValueKind.ClockValue && value is null)
+        {
+            return Error.Validation(
+                nameof(WriteCosemObjectCommand.Clock),
+                DeviceProfileTexts.CosemClockRequired.Default,
+                ErrorText.Of(DeviceProfileTexts.CosemClockRequired.Key.Value));
+        }
+
+        return new CosemTarget(entry.Operation, entry.ClassId, entry.Obis, entry.Index, entry.Key, value);
+    }
+}

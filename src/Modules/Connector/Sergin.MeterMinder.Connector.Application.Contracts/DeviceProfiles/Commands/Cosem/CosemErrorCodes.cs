@@ -27,6 +27,9 @@ public static class CosemErrorCodes
     /// <summary>The meter answered with an error result; the description carries the result code.</summary>
     public const string DeviceAnswered = "Cosem.DeviceAnswered";
 
+    /// <summary>The Connector could not finish the request (the meter dropped the connection, say); the description says why.</summary>
+    public const string RequestFailed = "Cosem.RequestFailed";
+
     /// <summary>The run item a request is queued for does not exist.</summary>
     public const string RunItemNotFound = "Cosem.RunItemNotFound";
 }

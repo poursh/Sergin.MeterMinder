@@ -3,6 +3,7 @@ using System.Data.Common;
 using Ardalis.GuardClauses;
 using ErrorOr;
 using Npgsql;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Application.CosemRequests;
 using Sergin.MeterMinder.Connector.Domain.CosemRequests;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
@@ -51,7 +52,7 @@ internal sealed class CosemRequestStore(IDbConnectionFactory connectionFactory) 
 
             if (lockedItem is null)
             {
-                return Error.NotFound("Cosem.RunItemNotFound", "The task run item does not exist.");
+                return Error.NotFound(CosemErrorCodes.RunItemNotFound, "The task run item does not exist.");
             }
 
             CosemRequest? existing = await connection.QuerySingleOrDefaultAsync<CosemRequest>(
@@ -121,7 +122,7 @@ internal sealed class CosemRequestStore(IDbConnectionFactory connectionFactory) 
         }
         catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.UniqueViolation && exception.ConstraintName == UnfinishedIndex)
         {
-            return Error.Conflict("Cosem.RequestInProgress", "The device already has a COSEM request in progress.");
+            return Error.Conflict(CosemErrorCodes.RequestInProgress, "The device already has a COSEM request in progress.");
         }
     }
 

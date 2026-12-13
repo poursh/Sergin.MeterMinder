@@ -17,8 +17,8 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem
 /// <summary>
 /// The rules the three COSEM request validators share, in order, each stopping the rest: the target id is given, the command's
 /// own shape, the profile is live and its DeviceManagement device is in the caller's reach (DM's GetOne query, which applies
-/// the caller's scope; out of reach reads as a profile that does not exist), the profile is Ready, the command's catalog
-/// rules, and the profile has no unfinished request. All advisory: the request table's partial unique index is the guarantee
+/// the caller's scope; out of reach reads as a profile that does not exist, and any other DM error is thrown, not
+/// refused), the profile is Ready, the command's catalog rules, and the profile has no unfinished request. All advisory: the request table's partial unique index is the guarantee
 /// for the last one.
 /// <para>
 /// A retried run item skips every rule: when a request row for the current run item (<see cref="IRunItemContext"/>)
@@ -101,11 +101,19 @@ internal sealed class CosemRequestCheck(
         }
 
         // In process, through the whole pipeline: DM checks its read permission on the caller's current scope and answers
-        // NotFound for a device outside the caller's reach. Either refusal hides the profile.
+        // NotFound for a device outside the caller's reach. Either refusal hides the profile. Any other error (DM failing
+        // for a moment) is not an answer about reach: it is thrown, so a run item retries it rather than failing for good
+        // on a validation error.
         ErrorOr<DeviceQueryResponse> device =
             await sender.Send(new GetDeviceByIdQueryCommand(new DeviceIntenralId(profile.DeviceId.Value)), cancellationToken);
 
-        return !device.IsError;
+        return device switch
+        {
+            { IsError: false } => true,
+            { FirstError.Type: ErrorType.NotFound or ErrorType.Forbidden } => false,
+            _ => throw new InvalidOperationException(
+                $"DeviceManagement could not say whether device {profile.DeviceId.Value} is in reach: {device.FirstError.Code} {device.FirstError.Description}"),
+        };
     }
 
     private async Task<bool> IsReadyAsync(DeviceProfileId id, CancellationToken cancellationToken)

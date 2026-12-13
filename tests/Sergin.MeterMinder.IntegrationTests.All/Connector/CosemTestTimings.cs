@@ -1,0 +1,27 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using System.Runtime.CompilerServices;
+
+namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
+
+/// <summary>
+/// The COSEM task timings for the whole test host, shortened so the expiry and silence tests take seconds, not a minute:
+/// unclaimed 3 s, poll 1 s, claimed grace 3 s. Set as environment variables when the assembly loads, before the shared
+/// host builds (the shared factory lives in the SharedKernel submodule and sets only the connection string), the same way
+/// the connection string reaches it.
+/// </summary>
+internal static class CosemTestTimings
+{
+    public const int UnclaimedSeconds = 3;
+    public const int PollSeconds = 1;
+    public const int ClaimedGraceSeconds = 3;
+
+    [ModuleInitializer]
+    [SuppressMessage("Usage", "CA2255:The 'ModuleInitializer' attribute should not be used in libraries", Justification = "A test assembly: the settings must exist before xUnit builds the shared host.")]
+    internal static void Set()
+    {
+        Environment.SetEnvironmentVariable("Sergin__Connector__Cosem__UnclaimedSeconds", UnclaimedSeconds.ToString(CultureInfo.InvariantCulture));
+        Environment.SetEnvironmentVariable("Sergin__Connector__Cosem__PollSeconds", PollSeconds.ToString(CultureInfo.InvariantCulture));
+        Environment.SetEnvironmentVariable("Sergin__Connector__Cosem__ClaimedGraceSeconds", ClaimedGraceSeconds.ToString(CultureInfo.InvariantCulture));
+    }
+}

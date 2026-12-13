@@ -161,6 +161,10 @@ public static class DeviceProfileTexts
     public static readonly ErrorTextPair DeviceAnswered = Pair(
         "DeviceAnswered", "The meter refused", "The meter answered {ResultCode}.");
 
+    /// <summary><c>Cosem.RequestFailed</c>: the Connector could not finish the request, for the reason <c>{Error}</c> names.</summary>
+    public static readonly ErrorTextPair RequestFailed = Pair(
+        "RequestFailed", "Request failed", "The request failed: {Error}");
+
     /// <summary><c>Cosem.RunItemNotFound</c>: the run item a request is queued for does not exist.</summary>
     public static readonly ErrorTextPair RunItemNotFound = Pair(
         "RunItemNotFound", "Task run not found", "The task run this request belongs to does not exist.");

@@ -1,0 +1,130 @@
+using Dapper;
+using Npgsql;
+
+namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
+
+/// <summary>
+/// Plays the Connector for one device profile: every 100 ms it claims the profile's pending COSEM requests with raw SQL and
+/// answers each with a scripted outcome, the way <c>CosemRequestWorker</c> writes one (conditional on <c>claimed</c>, with
+/// <c>pg_notify('cn_cosem_result', id)</c> in the same transaction unless told not to notify). It touches only its own
+/// profile's rows, since the shared host runs other tests at the same time. Dispose it to stop.
+/// </summary>
+internal sealed class FakeConnectorWorker : IAsyncDisposable
+{
+    private static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(100);
+
+    private readonly Guid profile;
+    private readonly Outcome outcome;
+    private readonly string? resultCode;
+    private readonly bool notify;
+    private readonly CancellationTokenSource stop = new();
+    private readonly Task loop;
+    private int claims;
+
+    private FakeConnectorWorker(Guid profile, Outcome outcome, string? resultCode, bool notify)
+    {
+        this.profile = profile;
+        this.outcome = outcome;
+        this.resultCode = resultCode;
+        this.notify = notify;
+        loop = Task.Run(RunAsync, stop.Token);
+    }
+
+    private enum Outcome
+    {
+        Succeed,
+        DeviceError,
+        NeverAnswer,
+    }
+
+    /// <summary>How many requests it claimed.</summary>
+    public int Claims => Volatile.Read(ref claims);
+
+    /// <summary>Answers every request with a success; <paramref name="notify"/> false writes it without <c>pg_notify</c>.</summary>
+    public static FakeConnectorWorker Succeeding(Guid profile, bool notify = true) => new(profile, Outcome.Succeed, null, notify);
+
+    /// <summary>Answers every request with the meter's error <paramref name="resultCode"/>.</summary>
+    public static FakeConnectorWorker Refusing(Guid profile, string resultCode) => new(profile, Outcome.DeviceError, resultCode, notify: true);
+
+    /// <summary>Claims every request and never answers.</summary>
+    public static FakeConnectorWorker Silent(Guid profile) => new(profile, Outcome.NeverAnswer, null, notify: true);
+
+    public async ValueTask DisposeAsync()
+    {
+        await stop.CancelAsync();
+
+        try
+        {
+            await loop;
+        }
+        catch (OperationCanceledException)
+        {
+            // Stopped.
+        }
+
+        stop.Dispose();
+    }
+
+    private async Task RunAsync()
+    {
+        while (!stop.IsCancellationRequested)
+        {
+            await TickAsync(stop.Token);
+            await Task.Delay(Interval, stop.Token);
+        }
+    }
+
+    private async Task TickAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = new NpgsqlConnection(Environment.GetEnvironmentVariable("Sergin__ConnectionStrings__Database"));
+        await connection.OpenAsync(cancellationToken);
+
+        IEnumerable<Guid> claimed = await connection.QueryAsync<Guid>(new CommandDefinition(
+            """
+            UPDATE cn.cosem_request SET status = 'claimed', claimed_at_utc = now(), claimed_by = 'fake'
+            WHERE device_profile_id = @Profile AND status = 'pending'
+            RETURNING id;
+            """,
+            new { Profile = profile },
+            cancellationToken: cancellationToken));
+
+        foreach (Guid id in claimed)
+        {
+            Interlocked.Increment(ref claims);
+
+            if (outcome == Outcome.NeverAnswer)
+            {
+                continue;
+            }
+
+            await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+            await connection.ExecuteAsync(new CommandDefinition(
+                """
+                UPDATE cn.cosem_request
+                SET status = @Status, result_code = @ResultCode, result_xml = @ResultXml, completed_at_utc = now()
+                WHERE id = @Id AND status = 'claimed';
+                """,
+                new
+                {
+                    Id = id,
+                    Status = outcome == Outcome.Succeed ? "succeeded" : "failed",
+                    ResultCode = outcome == Outcome.Succeed ? "Success" : resultCode,
+                    ResultXml = outcome == Outcome.Succeed ? "<Data><OctetString Value=\"00\" /></Data>" : null,
+                },
+                transaction,
+                cancellationToken: cancellationToken));
+
+            if (notify)
+            {
+                await connection.ExecuteAsync(new CommandDefinition(
+                    "SELECT pg_notify('cn_cosem_result', @Payload);",
+                    new { Payload = id.ToString() },
+                    transaction,
+                    cancellationToken: cancellationToken));
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+        }
+    }
+}

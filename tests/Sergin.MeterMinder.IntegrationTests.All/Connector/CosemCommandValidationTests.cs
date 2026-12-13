@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using ErrorOr;
 using FluentValidation;
 using FluentValidation.Results;
+using MediatR;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -239,6 +240,25 @@ public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> fac
         AssertRefused(freeForm, CosemErrorCodes.RequestInProgress);
     }
 
+    // DeviceManagement failing for a moment is not a refusal: the check throws, so a run item retries (an exception is
+    // retried) instead of failing for good with a validation error on Id. NotFound and Forbidden still refuse
+    // (Device_out_of_scope_is_refused).
+    [Fact]
+    public async Task Transient_DeviceManagement_error_is_not_a_refusal()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+        await using WebApplicationFactory<Program> host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.AddScoped<IRunItemContext>(_ => new FixedRunItem(Guid.CreateVersion7(), typeof(ReadCosemObjectCommand)));
+            services.AddTransient<IRequestHandler<GetDeviceByIdQueryCommand, ErrorOr<DeviceQueryResponse>>, UnavailableDeviceManagement>();
+        }));
+        using IServiceScope scope = host.Services.CreateScope();
+        IValidator<ReadCosemObjectCommand> validator = scope.ServiceProvider.GetRequiredService<IValidator<ReadCosemObjectCommand>>();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => validator.ValidateAsync(new ReadCosemObjectCommand(new DeviceProfileId(profile), ClockGet)));
+    }
+
     // A retried item finds the row its first attempt wrote: it must reach the handler, which takes the row over, even
     // though every other rule would now refuse (here the profile went Pending meanwhile).
     [Fact]
@@ -336,7 +356,7 @@ public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> fac
     /// A DeviceManagement device in <paramref name="scopeId"/>, its model's profile switched to FID2 with default keys,
     /// and its device profile named: a Ready FID2 profile. Returns the profile's id and the DM device's id.
     /// </summary>
-    private async Task<(Guid Profile, Guid Device)> ReadyProfileAsync(Guid? scopeId = null)
+    internal async Task<(Guid Profile, Guid Device)> ReadyProfileAsync(Guid? scopeId = null)
     {
         (Guid profile, Guid device) = await ProfileOnDeviceAsync(scopeId ?? AuthorizationScope.RootId);
 
@@ -409,6 +429,12 @@ public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> fac
     }
 
     private static DeviceKey NewKey() => new(RandomNumberGenerator.GetBytes(DeviceKey.Length));
+
+    private sealed class UnavailableDeviceManagement : IRequestHandler<GetDeviceByIdQueryCommand, ErrorOr<DeviceQueryResponse>>
+    {
+        public Task<ErrorOr<DeviceQueryResponse>> Handle(GetDeviceByIdQueryCommand request, CancellationToken cancellationToken)
+            => Task.FromResult<ErrorOr<DeviceQueryResponse>>(Error.Unexpected("Database.Unavailable", "The database did not answer."));
+    }
 
     private sealed class FixedRunItem(Guid runItemId, Type requestType) : IRunItemContext
     {
