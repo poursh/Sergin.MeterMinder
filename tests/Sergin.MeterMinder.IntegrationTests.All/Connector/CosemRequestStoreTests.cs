@@ -1,0 +1,214 @@
+using System.Data.Common;
+using ErrorOr;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using Sergin.MeterMinder.Connector.Application.CosemRequests;
+using Sergin.MeterMinder.Connector.Domain.CosemRequests;
+using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.SharedKernel.Infrastracture.Data;
+using Sergin.SharedKernel.IntegrationTests;
+
+namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
+
+/// <summary>The task side of the COSEM request table: idempotent queueing, one unfinished request per meter, guarded transitions and notifications.</summary>
+[Collection(nameof(IntegrationTestCollection))]
+public sealed class CosemRequestStoreTests(SerginWebApiFactory<Program> factory) : IDisposable
+{
+    private readonly IServiceScope scope = factory.Services.CreateScope();
+
+    private static readonly TimeSpan NotifyTimeout = TimeSpan.FromSeconds(2);
+
+    [Fact]
+    public async Task Queue_twice_for_one_run_item_keeps_one_row()
+    {
+        (Guid runId, Guid itemId) = await CosemTestRuns.CreateItemAsync(factory.Services);
+        var profile = new DeviceProfileId(Guid.CreateVersion7());
+        CosemRequest first = NewRequest(profile, itemId);
+        CosemRequest second = NewRequest(profile, itemId);
+
+        ErrorOr<CosemRequest> one = await QueueAsync(first);
+        ErrorOr<CosemRequest> two = await QueueAsync(second);
+
+        Assert.False(one.IsError);
+        Assert.False(two.IsError);
+        Assert.Equal(first.Id, one.Value.Id);
+        Assert.Equal(first.Id, two.Value.Id);
+        Assert.Equal(runId, two.Value.TaskRunId);
+        Assert.Equal("1", await ScalarAsync($"SELECT count(*)::text FROM cn.cosem_request WHERE task_run_item_id = '{itemId}';"));
+    }
+
+    [Fact]
+    public async Task Queue_stores_status_and_operation_as_lower_case_text()
+    {
+        (_, Guid itemId) = await CosemTestRuns.CreateItemAsync(factory.Services);
+        CosemRequest request = NewRequest(new DeviceProfileId(Guid.CreateVersion7()), itemId);
+
+        await QueueAsync(request);
+
+        Assert.Equal("pending", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{request.Id}';"));
+        Assert.Equal("get", await ScalarAsync($"SELECT operation FROM cn.cosem_request WHERE id = '{request.Id}';"));
+
+        CosemRequest? read = await Store().GetAsync(request.Id, CancellationToken.None);
+        Assert.NotNull(read);
+        Assert.Equal(CosemRequestStatus.Pending, read.Status);
+        Assert.Equal(CosemOperation.Get, read.Operation);
+        Assert.Equal(request.DeviceProfileId, read.DeviceProfileId);
+        Assert.Equal(request.Obis, read.Obis);
+        Assert.Equal(request.Index, read.Index);
+    }
+
+    [Fact]
+    public async Task Queue_second_unfinished_for_profile_is_RequestInProgress()
+    {
+        var profile = new DeviceProfileId(Guid.CreateVersion7());
+        (_, Guid firstItem) = await CosemTestRuns.CreateItemAsync(factory.Services);
+        (_, Guid secondItem) = await CosemTestRuns.CreateItemAsync(factory.Services);
+        Assert.False((await QueueAsync(NewRequest(profile, firstItem))).IsError);
+
+        ErrorOr<CosemRequest> second = await QueueAsync(NewRequest(profile, secondItem));
+
+        Assert.True(second.IsError);
+        Assert.Equal("Cosem.RequestInProgress", second.FirstError.Code);
+        Assert.Equal(ErrorType.Conflict, second.FirstError.Type);
+        Assert.True(await Store().AnyUnfinishedAsync(profile, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Transition_from_wrong_status_changes_nothing()
+    {
+        (_, Guid itemId) = await CosemTestRuns.CreateItemAsync(factory.Services);
+        CosemRequest request = NewRequest(new DeviceProfileId(Guid.CreateVersion7()), itemId);
+        await QueueAsync(request);
+
+        bool changed = await Store().TryTransitionAsync(
+            request.Id, CosemRequestStatus.Claimed, CosemRequestStatus.Succeeded, null, CancellationToken.None);
+
+        Assert.False(changed);
+        CosemRequest? read = await Store().GetAsync(request.Id, CancellationToken.None);
+        Assert.Equal(CosemRequestStatus.Pending, read!.Status);
+        Assert.Null(read.CompletedAtUtc);
+    }
+
+    [Fact]
+    public async Task Transition_to_final_status_sets_completed_and_frees_the_profile()
+    {
+        (_, Guid itemId) = await CosemTestRuns.CreateItemAsync(factory.Services);
+        var profile = new DeviceProfileId(Guid.CreateVersion7());
+        CosemRequest request = NewRequest(profile, itemId);
+        await QueueAsync(request);
+
+        bool changed = await Store().TryTransitionAsync(
+            request.Id, CosemRequestStatus.Pending, CosemRequestStatus.Expired, "No Connector took it.", CancellationToken.None);
+
+        Assert.True(changed);
+        CosemRequest? read = await Store().GetAsync(request.Id, CancellationToken.None);
+        Assert.Equal(CosemRequestStatus.Expired, read!.Status);
+        Assert.Equal("No Connector took it.", read.Error);
+        Assert.NotNull(read.CompletedAtUtc);
+        Assert.False(await Store().AnyUnfinishedAsync(profile, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Queue_notifies_cn_cosem_request()
+    {
+        (_, Guid itemId) = await CosemTestRuns.CreateItemAsync(factory.Services);
+        CosemRequest request = NewRequest(new DeviceProfileId(Guid.CreateVersion7()), itemId);
+
+        string heard = await HearAsync("cn_cosem_request", request.Id.ToString(), () => QueueAsync(request));
+
+        Assert.Equal(request.Id.ToString(), heard);
+    }
+
+    [Fact]
+    public async Task Transition_notifies_cn_cosem_result()
+    {
+        (_, Guid itemId) = await CosemTestRuns.CreateItemAsync(factory.Services);
+        CosemRequest request = NewRequest(new DeviceProfileId(Guid.CreateVersion7()), itemId);
+        await QueueAsync(request);
+
+        string heard = await HearAsync(
+            "cn_cosem_result",
+            request.Id.ToString(),
+            () => Store().TryTransitionAsync(
+                request.Id, CosemRequestStatus.Pending, CosemRequestStatus.Cancelled, null, CancellationToken.None));
+
+        Assert.Equal(request.Id.ToString(), heard);
+    }
+
+    public void Dispose() => scope.Dispose();
+
+    private ICosemRequestStore Store() => scope.ServiceProvider.GetRequiredService<ICosemRequestStore>();
+
+    private async Task<ErrorOr<CosemRequest>> QueueAsync(CosemRequest request) => await Store().QueueAsync(request, CancellationToken.None);
+
+    private static CosemRequest NewRequest(DeviceProfileId profile, Guid runItemId) =>
+        CosemRequest.Queue(
+            profile, Guid.CreateVersion7(), "LDN-1", Guid.CreateVersion7(), runItemId, CosemOperation.Get, 3, "1.0.1.8.0.255", 2,
+            "energy", null, Guid.CreateVersion7(), DateTime.UtcNow);
+
+    /// <summary>
+    /// Listens on <paramref name="channel"/> over a raw connection, runs <paramref name="act"/>, and returns the payload once
+    /// <paramref name="expected"/> arrives (other tests' ids are ignored); it fails after two seconds.
+    /// </summary>
+    private static async Task<string> HearAsync(string channel, string expected, Func<Task> act)
+    {
+        await using var connection = new NpgsqlConnection(Environment.GetEnvironmentVariable("Sergin__ConnectionStrings__Database"));
+        await connection.OpenAsync();
+        await using (NpgsqlCommand listen = connection.CreateCommand())
+        {
+#pragma warning disable CA2100 // A channel name this class passes as a literal.
+            listen.CommandText = $"LISTEN {channel};";
+#pragma warning restore CA2100
+            await listen.ExecuteNonQueryAsync();
+        }
+
+        var heard = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        connection.Notification += (_, e) =>
+        {
+            if (e.Payload == expected)
+            {
+                heard.TrySetResult(e.Payload);
+            }
+        };
+        using var stop = new CancellationTokenSource();
+        var pump = Task.Run(
+            async () =>
+            {
+                try
+                {
+                    while (true)
+                    {
+                        await connection.WaitAsync(stop.Token);
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    // The test is over.
+                }
+            });
+
+        try
+        {
+            await act();
+
+            return await heard.Task.WaitAsync(NotifyTimeout);
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await pump;
+        }
+    }
+
+    private async Task<string?> ScalarAsync(string sql)
+    {
+        using IServiceScope readScope = factory.Services.CreateScope();
+        using DbConnection connection = await readScope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+        await using DbCommand command = connection.CreateCommand();
+#pragma warning disable CA2100 // A statement built from a Guid this test made.
+        command.CommandText = sql;
+#pragma warning restore CA2100
+        return await command.ExecuteScalarAsync() as string;
+    }
+}

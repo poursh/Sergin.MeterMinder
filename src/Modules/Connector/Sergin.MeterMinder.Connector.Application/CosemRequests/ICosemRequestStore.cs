@@ -1,0 +1,31 @@
+using Sergin.MeterMinder.Connector.Domain.CosemRequests;
+
+namespace Sergin.MeterMinder.Connector.Application.CosemRequests;
+
+/// <summary>
+/// The task side of <c>cn.cosem_request</c>: queue a request, read it back, and move it between statuses. Every change is one
+/// conditional statement, and each runs <c>pg_notify</c> in its own transaction, so the Connector hears of a change only once
+/// it is committed.
+/// </summary>
+public interface ICosemRequestStore
+{
+    /// <summary>
+    /// Inserts <paramref name="request"/> and notifies <c>cn_cosem_request</c>, unless a row already exists for its run item:
+    /// that row is returned unchanged. A second unfinished request for the profile is <c>Cosem.RequestInProgress</c>.
+    /// </summary>
+    Task<ErrorOr<CosemRequest>> QueueAsync(CosemRequest request, CancellationToken cancellationToken);
+
+    Task<CosemRequest?> FindByRunItemAsync(Guid runItemId, CancellationToken cancellationToken);
+
+    Task<CosemRequest?> GetAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Moves the request from <paramref name="from"/> to <paramref name="to"/> when it is still in <paramref name="from"/>;
+    /// a final status also stamps <c>completed_at_utc</c>. Notifies <c>cn_cosem_result</c> only when a row changed.
+    /// </summary>
+    Task<bool> TryTransitionAsync(
+        Guid id, CosemRequestStatus from, CosemRequestStatus to, string? error, CancellationToken cancellationToken);
+
+    /// <summary>Whether the profile has a pending or claimed request.</summary>
+    Task<bool> AnyUnfinishedAsync(DeviceProfileId profile, CancellationToken cancellationToken);
+}

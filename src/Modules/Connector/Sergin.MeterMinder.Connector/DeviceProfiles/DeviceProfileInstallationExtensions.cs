@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Sergin.MeterMinder.Connector.Application.CosemRequests;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetAudit;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetList;
@@ -8,6 +9,7 @@ using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
+using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
 using Sergin.MeterMinder.Connector.Infrastructure.Data.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.DeviceProfiles.Repositories;
 using Sergin.MeterMinder.Connector.Infrastructure.Devices.Repositories;
@@ -40,6 +42,7 @@ internal static class DeviceProfileInstallationExtensions
         services.AddScoped<DeviceProfileReassessor>();
         services.AddScoped<DeviceProfileNameFiller>();
         services.AddTransient<IDeviceRepository, DeviceRepository>();
+        services.AddTransient<ICosemRequestStore, CosemRequestStore>();
         services.AddTransient<IDeviceProfileAllQueryRepository, DeviceProfileQueryRepository>();
         services.AddTransient<IGetDeviceProfileQueryRepository, DeviceProfileQueryRepository>();
         services.AddTransient<IGetDeviceProfileListQueryRepository, DeviceProfileQueryRepository>();
