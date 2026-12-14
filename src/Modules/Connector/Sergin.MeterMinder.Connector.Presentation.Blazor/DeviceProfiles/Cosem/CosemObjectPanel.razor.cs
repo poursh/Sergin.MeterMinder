@@ -39,7 +39,7 @@ public sealed partial class CosemObjectPanel
     public TimeZoneInfo TimeZone { get; set; } = TimeZoneInfo.Utc;
 
     [Parameter]
-    public EventCallback<CosemRowSend> OnSend { get; set; }
+    public Func<CosemRowSend, Task<bool>> OnSend { get; set; } = _ => Task.FromResult(false);
 
     [Parameter]
     public EventCallback<CosemValueView> OnView { get; set; }

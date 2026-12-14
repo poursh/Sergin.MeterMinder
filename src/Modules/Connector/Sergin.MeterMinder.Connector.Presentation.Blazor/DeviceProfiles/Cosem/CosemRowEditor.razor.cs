@@ -1,6 +1,7 @@
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
+using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 
@@ -83,7 +84,7 @@ public sealed partial class CosemRowEditor
 
     private bool TypedValid => !Typed.IsError;
 
-    private string? TypedError => Typed.IsError ? Typed.FirstError.Description : null;
+    private string? TypedError => Typed.IsError ? Localizer.Text(DeviceProfileTexts.CosemValueFormat, new { DataType }) : null;
 
     private bool CanSend => Command.ValueKind switch
     {

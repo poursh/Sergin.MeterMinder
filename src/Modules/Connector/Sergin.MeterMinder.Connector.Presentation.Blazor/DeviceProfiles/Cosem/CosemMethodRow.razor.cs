@@ -33,7 +33,7 @@ public sealed partial class CosemMethodRow
     public bool Busy { get; set; }
 
     [Parameter]
-    public EventCallback<CosemRowSend> OnSend { get; set; }
+    public Func<CosemRowSend, Task<bool>> OnSend { get; set; } = _ => Task.FromResult(false);
 
     [Inject]
     private IStringLocalizer Localizer { get; set; } = default!;
@@ -60,7 +60,7 @@ public sealed partial class CosemMethodRow
 
         if (!CosemRowEditor.Needed(command))
         {
-            await OnSend.InvokeAsync(new CosemRowSend(command, CosemObject, null, null));
+            await OnSend(new CosemRowSend(command, CosemObject, null, null));
             return;
         }
 
@@ -69,8 +69,11 @@ public sealed partial class CosemMethodRow
 
     private async Task SendAsync(CosemRowSend send)
     {
-        open = null;
-        await OnSend.InvokeAsync(send);
+        // The editor keeps what was typed until the send is accepted: a refused send leaves it open.
+        if (await OnSend(send))
+        {
+            open = null;
+        }
     }
 
     private void Close() => open = null;
