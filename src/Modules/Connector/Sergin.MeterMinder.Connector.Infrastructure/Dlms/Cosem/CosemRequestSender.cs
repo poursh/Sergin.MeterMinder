@@ -63,13 +63,13 @@ internal sealed class CosemRequestSender(IDeviceConfigurationProvider configurat
             return new CosemSendResult(false, null, null, "The meter sent no answer.");
         }
 
-        if (responses.Length > 1)
+        if (responses.Length > 1 && operation != CosemOperation.Get)
         {
-            if (operation != CosemOperation.Get)
-            {
-                return new CosemSendResult(false, null, null, $"The meter answered in {responses.Length} parts to a {operation} request.");
-            }
+            return new CosemSendResult(false, null, null, $"The meter answered in {responses.Length} parts to a {operation} request.");
+        }
 
+        if (operation == CosemOperation.Get)
+        {
             try
             {
                 responses = [GetResponseBlocks.ToNormal(responses)];

@@ -79,6 +79,24 @@ public class CosemRequestSenderTests
     }
 
     [Fact]
+    public void Get_answered_in_one_block_is_joined()
+    {
+        CosemSendResult result = CosemRequestSender.Interpret(CosemOperation.Get, [Block(lastBlock: true, 1, "0102021105021106")]);
+
+        Assert.True(result.Succeeded, result.Error);
+        Assert.Equal("Array", System.Xml.Linq.XElement.Parse(result.ResultXml!).Name.LocalName);
+    }
+
+    [Fact]
+    public void Get_with_a_malformed_block_is_incomplete()
+    {
+        CosemSendResult result = CosemRequestSender.Interpret(CosemOperation.Get, ["<GetResponse><GetResponseWithDataBlock /></GetResponse>", "not xml"]);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("The meter's block answer was incomplete.", result.Error);
+    }
+
+    [Fact]
     public void Set_with_several_answers_is_refused()
     {
         CosemSendResult result = CosemRequestSender.Interpret(CosemOperation.Set, [Block(lastBlock: false, 1, "01"), Block(lastBlock: true, 2, "00")]);
