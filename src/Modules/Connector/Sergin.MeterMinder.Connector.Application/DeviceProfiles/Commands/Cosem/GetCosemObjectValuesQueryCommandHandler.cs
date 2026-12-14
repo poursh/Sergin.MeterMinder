@@ -1,0 +1,40 @@
+using MediatR;
+using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
+using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.GetOne;
+using Sergin.SharedKernel.Application.Commands.Queries;
+
+namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem;
+
+/// <summary>
+/// The latest successful Get of each attribute of one object. A retired profile, or one whose device the caller does not reach
+/// in DeviceManagement, is not found.
+/// </summary>
+internal sealed class GetCosemObjectValuesQueryCommandHandler(ISender sender, ICosemRequestQueryRepository repository)
+    : IQueryHandler<GetCosemObjectValuesQueryCommand, CosemObjectValuesResponse>
+{
+    public async Task<ErrorOr<CosemObjectValuesResponse>> Handle(
+        GetCosemObjectValuesQueryCommand request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (await repository.GetDmDeviceIdAsync(request.Id, cancellationToken) is not { } dmDeviceId)
+        {
+            return Error.NotFound();
+        }
+
+        ErrorOr<DeviceQueryResponse> device = await CosemDeviceReach.CheckAsync(sender, dmDeviceId, cancellationToken);
+        if (device.IsError)
+        {
+            return device.Errors;
+        }
+
+        ErrorOr<byte[]> obis = Obis.Parse(request.Obis);
+        if (obis.IsError)
+        {
+            return obis.Errors;
+        }
+
+        return new CosemObjectValuesResponse(await repository.GetLatestValuesAsync(request.Id, Obis.Format(obis.Value), cancellationToken));
+    }
+}
