@@ -1,4 +1,6 @@
 #pragma warning disable BL0006 // The render tree frames are the only way to read what a page shows without a browser.
+using ErrorOr;
+using MediatR;
 using System.Net;
 using System.Reflection;
 using System.Text;
@@ -9,8 +11,13 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
+using Sergin.MeterMinder.Connector.Domain.CosemRequests;
+using Sergin.SharedKernel.Application.Concurrency;
 using Sergin.SharedKernel.Application.Securities.Authorization;
 using Sergin.SharedKernel.Application.Securities.Users;
+using Sergin.SharedKernel.Domain;
+using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
 using Sergin.SharedKernel.Presentation.Blazor.TimeZones;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
@@ -29,13 +36,20 @@ internal sealed class LiveCosemPage : IAsyncDisposable
     private readonly int rootId;
     private readonly Dictionary<string, ulong> clicks = [];
 
-    private LiveCosemPage(AsyncServiceScope scope, PageRenderer renderer, Guid device, int rootId)
+    private LiveCosemPage(AsyncServiceScope scope, PageRenderer renderer, Guid device, int rootId, HoldingDispatcher dispatcher)
     {
+        Dispatcher = dispatcher;
         this.scope = scope;
         this.renderer = renderer;
         this.device = device;
         this.rootId = rootId;
     }
+
+    /// <summary>The dispatcher the page reads and sends through; it can hold one answer of the requests query.</summary>
+    public HoldingDispatcher Dispatcher { get; }
+
+    /// <summary>Re-reads the requests as a result signal or a poll tick does.</summary>
+    public Task RefreshAsync() => renderer.Dispatcher.InvokeAsync(() => renderer.Page.RefreshNowAsync());
 
     /// <summary>Errors the page's renderer was handed (an event handler or render that threw).</summary>
     public IReadOnlyList<Exception> Errors => renderer.Errors;
@@ -49,7 +63,8 @@ internal sealed class LiveCosemPage : IAsyncDisposable
         ((IHostEnvironmentNavigationManager)scope.ServiceProvider.GetRequiredService<NavigationManager>())
             .Initialize("http://localhost/", Location(device, obis));
 
-        var renderer = new PageRenderer(new FixedZone(scope.ServiceProvider), scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+        var dispatcher = new HoldingDispatcher(scope.ServiceProvider.GetRequiredService<ISerginDispatcher>());
+        var renderer = new PageRenderer(new FixedZone(scope.ServiceProvider, dispatcher), scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
         int rootId = await renderer.Dispatcher.InvokeAsync(async () =>
         {
             int id = renderer.AddPage();
@@ -58,7 +73,7 @@ internal sealed class LiveCosemPage : IAsyncDisposable
             return id;
         });
 
-        return new LiveCosemPage(scope, renderer, device, rootId);
+        return new LiveCosemPage(scope, renderer, device, rootId, dispatcher);
     }
 
     /// <summary>Selects another object, as navigating to its <c>obis</c> does: the location changes and the query value follows.</summary>
@@ -129,11 +144,60 @@ internal sealed class LiveCosemPage : IAsyncDisposable
     private static ParameterView Parameters(Guid device) =>
         ParameterView.FromDictionary(new Dictionary<string, object?> { [nameof(CosemPage.DeviceId)] = device });
 
-    private sealed class FixedZone(IServiceProvider inner) : IServiceProvider
+    private sealed class FixedZone(IServiceProvider inner, ISerginDispatcher dispatcher) : IServiceProvider
     {
         private readonly IUiTimeZoneStore zones = new UtcZone();
 
-        public object? GetService(Type serviceType) => serviceType == typeof(IUiTimeZoneStore) ? zones : inner.GetService(serviceType);
+        public object? GetService(Type serviceType)
+        {
+            if (serviceType == typeof(IUiTimeZoneStore))
+            {
+                return zones;
+            }
+
+            return serviceType == typeof(ISerginDispatcher) ? dispatcher : inner.GetService(serviceType);
+        }
+    }
+
+    /// <summary>
+    /// The page's dispatcher. Armed, it holds the first requests-query answer that carries a succeeded current request (the
+    /// end of a run) until released: that re-read finishes late, after the page has gone on.
+    /// </summary>
+    internal sealed class HoldingDispatcher(ISerginDispatcher inner) : ISerginDispatcher
+    {
+        private readonly TaskCompletionSource released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int armed;
+
+        /// <summary>Ends when an answer is being held.</summary>
+        public Task Held => held.Task;
+
+        /// <summary>Holds the next answer that carries the end of a run.</summary>
+        public void Arm() => Volatile.Write(ref armed, 1);
+
+        /// <summary>Lets the held answer go on.</summary>
+        public void Release() => released.TrySetResult();
+
+        public async Task<ErrorOr<TResponse>> SendAsync<TResponse>(IRequest<ErrorOr<TResponse>> request, CancellationToken cancellationToken = default)
+        {
+            ErrorOr<TResponse> answer = await inner.SendAsync(request, cancellationToken);
+
+            if (answer.IsError
+                || answer.Value is not CosemRequestsResponse { Current.Status: CosemRequestStatus.Succeeded }
+                || Interlocked.CompareExchange(ref armed, 0, 1) != 1)
+            {
+                return answer;
+            }
+
+            held.TrySetResult();
+            await released.Task;
+
+            return answer;
+        }
+
+        public Task<ErrorOr<Versioned<TResponse>>> SendVersionedAsync<TResponse>(
+            IRequest<ErrorOr<TResponse>> request, RowVersion? expected = null, CancellationToken cancellationToken = default) =>
+            inner.SendVersionedAsync(request, expected, cancellationToken);
     }
 
     private sealed class UtcZone : IUiTimeZoneStore
@@ -147,7 +211,14 @@ internal sealed class LiveCosemPage : IAsyncDisposable
 
         public List<Exception> Errors { get; } = [];
 
-        public int AddPage() => AssignRootComponentId(InstantiateComponent(typeof(CosemPage)));
+        public CosemPage Page { get; private set; } = default!;
+
+        public int AddPage()
+        {
+            Page = (CosemPage)InstantiateComponent(typeof(CosemPage));
+
+            return AssignRootComponentId(Page);
+        }
 
         public Task SetParametersAsync(int id, ParameterView parameters) => RenderRootComponentAsync(id, parameters);
 

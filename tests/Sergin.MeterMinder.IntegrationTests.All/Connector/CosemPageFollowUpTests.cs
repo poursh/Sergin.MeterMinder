@@ -205,7 +205,8 @@ public sealed class CosemPageFollowUpTests(SerginWebApiFactory<Program> factory)
         RbacScenario tree = await RbacScenario.BuildAsync(factory);
         (Guid profile, Guid device) = await profiles.ReadyProfileAsync(tree.Feeder1);
         TestCaller caller = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read, DeviceProfilePermissions.CosemRead.Permission);
-        await using var connector = FakeConnectorWorker.Slow(profile, TimeSpan.FromSeconds(2));
+        using var answers = new SemaphoreSlim(0);
+        await using var connector = FakeConnectorWorker.Gated(profile, answers);
         await using LiveCosemPage page = await LiveCosemPage.OpenAsync(factory.Services, device, caller, tree.North, "0-0:1.0.0.255");
 
         await page.ClickAsync(ClockGet);
@@ -220,6 +221,8 @@ public sealed class CosemPageFollowUpTests(SerginWebApiFactory<Program> factory)
         Assert.NotNull(button);
         Assert.Contains("mud-progress-circular", button, StringComparison.Ordinal);
 
+        // The meter answers only now.
+        answers.Release();
         await WaitForNoSpinnerAsync(page, ClockGet);
         Assert.Equal(1, connector.Claims);
         Assert.Empty(page.Errors);
@@ -282,6 +285,69 @@ public sealed class CosemPageFollowUpTests(SerginWebApiFactory<Program> factory)
         Assert.Equal(1, connector.Claims);
         Assert.Single(await IndexesAsync(profile));
         Assert.DoesNotContain("mud-progress-circular", await page.ButtonAsync($"{Clock}:all") ?? string.Empty, StringComparison.Ordinal);
+        Assert.Empty(page.Errors);
+    }
+
+    [Fact]
+    public async Task Late_reread_of_a_finished_run_does_not_end_the_next_run()
+    {
+        const string Register = "1-0:1.8.0.255";
+        string scaled = $"{Register}:a2:scaled";
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid profile, Guid device) = await profiles.ReadyProfileAsync(tree.Feeder1);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read, DeviceProfilePermissions.CosemRead.Permission);
+        using var answers = new SemaphoreSlim(0);
+        await using var connector = FakeConnectorWorker.Gated(profile, answers);
+        await using LiveCosemPage page = await LiveCosemPage.OpenAsync(factory.Services, device, caller, tree.North, Register);
+
+        await page.ClickAsync(scaled);
+        await WaitForSpinnerAsync(page, scaled);
+
+        // The first read ends; the re-read that sees it end is held on its way back.
+        page.Dispatcher.Arm();
+        answers.Release();
+        await page.Dispatcher.Held.WaitAsync(RunTimeout);
+
+        // A second re-read sees the same end, so the second read starts; the meter has not answered it.
+        await page.RefreshAsync();
+        DateTime until = DateTime.UtcNow + RunTimeout;
+        while (connector.Claims < 2)
+        {
+            Assert.True(DateTime.UtcNow < until, "The second read never started.");
+            await Task.Delay(25);
+        }
+
+        // The late re-read comes back with the first read's end: it must not end the second run.
+        page.Dispatcher.Release();
+        await Task.Delay(1500);
+        Assert.Contains("mud-progress-circular", await page.ButtonAsync(scaled) ?? string.Empty, StringComparison.Ordinal);
+        Assert.Equal(1, await FinishedAsync(profile));
+
+        answers.Release();
+        await WaitForNoSpinnerAsync(page, scaled);
+        Assert.Equal(ScaledOrder, await IndexesAsync(profile));
+        Assert.Equal(2, await FinishedAsync(profile));
+        Assert.Empty(page.Errors);
+    }
+
+    [Fact]
+    public void Result_view_is_the_formatted_value_else_why_there_is_none()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        IStringLocalizer english = scope.ServiceProvider.GetRequiredService<IStringLocalizer>();
+        CosemRequestItem answered = Item(CosemRequestStatus.Succeeded) with { Index = 3, ResultXml = """<Int16 Value="FF2E" />""" };
+
+        CosemValueView value = CosemRequestText.ResultView(english, answered);
+        CosemValueView refused = CosemRequestText.ResultView(english, Item(CosemRequestStatus.Failed, resultCode: "ReadWriteDenied"));
+        CosemValueView expired = CosemRequestText.ResultView(english, Item(CosemRequestStatus.Expired));
+        CosemValueView nothing = CosemRequestText.ResultView(english, Item(CosemRequestStatus.Succeeded));
+
+        Assert.Contains("-210", value.Text, StringComparison.Ordinal);
+        Assert.Equal(answered.ResultXml, value.RawXml);
+        Assert.Equal("The meter refused: access denied.", refused.Text);
+        Assert.Equal(string.Empty, refused.RawXml);
+        Assert.Equal("The meter is not connected.", expired.Text, ignoreCase: true);
+        Assert.Equal("This request has no result.", nothing.Text);
     }
 
     private static async Task WaitForSpinnerAsync(LiveCosemPage page, string command)

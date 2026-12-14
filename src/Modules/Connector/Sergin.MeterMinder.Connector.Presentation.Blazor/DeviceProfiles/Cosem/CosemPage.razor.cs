@@ -59,6 +59,9 @@ public sealed partial class CosemPage : IAsyncDisposable
     private Guid? runId;
     private bool sequence;
     private TaskCompletionSource<bool>? runEnd;
+
+    // Counts the runs (and the device switches): a re-read that began under an older count is stale and writes only the history.
+    private int runGeneration;
     private bool queued;
     private CosemRequestItem? current;
     private CosemRequestItem? latestFinished;
@@ -186,6 +189,10 @@ public sealed partial class CosemPage : IAsyncDisposable
         }
 
         loadedDevice = DeviceId;
+
+        // A sequence of the previous device goes no further: its wait ends, and the generation makes any re-read under way stale.
+        runGeneration++;
+        runEnd?.TrySetResult(false);
         runId = null;
         queued = false;
         current = null;
@@ -197,6 +204,9 @@ public sealed partial class CosemPage : IAsyncDisposable
 
         await LoadAsync();
     }
+
+    /// <summary>Re-reads the requests now, as a result signal or a poll tick does.</summary>
+    internal Task RefreshNowAsync() => RefreshFromOutsideAsync();
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -272,8 +282,14 @@ public sealed partial class CosemPage : IAsyncDisposable
             return;
         }
 
-        IEnumerable<CosemAttributeDefinition> attributes = CosemInterfaceClasses.Find(obj.ClassId)?.Attributes ?? [];
-        ITaskCommand[] steps = [.. attributes.Where(attribute => !attribute.NeedsSelectiveAccess).Select(attribute => ReadAttribute(obj, attribute.Index))];
+        // The attributes that have a plain Get button: the one rule of the rows.
+        ITaskCommand[] steps =
+        [
+            .. CosemInterfaceClasses.Find(obj.ClassId)?.Attributes
+                .SelectMany(attribute => CosemRowCommands.ForAttribute(obj, attribute, Catalog, Rights))
+                .Where(command => command.Sends == CosemSendKind.Read && !command.Extra)
+                .Select(command => ReadAttribute(obj, command.Index)) ?? [],
+        ];
 
         await SendSequenceAsync(CosemRowCommands.AllKey(obj.Obis), steps);
     }
@@ -281,6 +297,7 @@ public sealed partial class CosemPage : IAsyncDisposable
     // The steps run one after another under one key: the key is cleared only when the whole sequence ends, never between steps.
     private async Task SendSequenceAsync(string key, IReadOnlyList<ITaskCommand> steps)
     {
+        Guid device = loadedDevice ?? Guid.Empty;
         sequence = true;
         sendingKey = key;
 
@@ -288,7 +305,7 @@ public sealed partial class CosemPage : IAsyncDisposable
         {
             foreach (ITaskCommand step in steps)
             {
-                if (disposed || !await StartRunAsync(new CosemSend(step, null)) || !await runEnd!.Task)
+                if (disposed || loadedDevice != device || !await StartRunAsync(new CosemSend(step, null)) || !await runEnd!.Task)
                 {
                     return;
                 }
@@ -320,6 +337,7 @@ public sealed partial class CosemPage : IAsyncDisposable
                 return false;
             }
 
+            Guid device = DeviceId;
             ErrorOr<TaskRunStartedResponse> started =
                 await Dispatcher.StartTaskAsync(send.Template, [new TaskTarget(profileId.Value)]);
 
@@ -329,6 +347,13 @@ public sealed partial class CosemPage : IAsyncDisposable
                 return false;
             }
 
+            // The page moved to another device while the task was starting: its run is not followed here.
+            if (device != DeviceId)
+            {
+                return false;
+            }
+
+            runGeneration++;
             runId = started.Value.Run.RunId;
             current = null;
             runFailure = null;
@@ -406,21 +431,10 @@ public sealed partial class CosemPage : IAsyncDisposable
     // A request's result in the dialog: its value formatted by its data type, else why it has none.
     private async Task OpenResultAsync(CosemRequestItem item)
     {
-        CosemValueView view = item.ResultXml is { } xml
-            ? CosemValueFormatter.Format(item.ClassId, item.Index, xml, Localizer)
-            : new CosemValueView(NoResultText(item), null, string.Empty);
-
         string subtitle = Localizer.Text(CosemUiTexts.Sent, new { Time = Time(item.RequestedAtUtc) })
             + " · " + Localizer.Text(CosemUiTexts.StatusText(item.Status));
 
-        await ShowResultAsync(CosemRequestText.Label(Localizer, item), subtitle, view);
-    }
-
-    private string NoResultText(CosemRequestItem item)
-    {
-        string[] reasons = [.. new[] { CosemRequestText.Refusal(Localizer, item), CosemRequestText.Failure(Localizer, item) }.OfType<string>()];
-
-        return reasons.Length > 0 ? string.Join(' ', reasons) : Localizer.Text(CosemUiTexts.NoResult);
+        await ShowResultAsync(CosemRequestText.Label(Localizer, item), subtitle, CosemRequestText.ResultView(Localizer, item));
     }
 
     private string Time(DateTime utc) =>
@@ -484,7 +498,7 @@ public sealed partial class CosemPage : IAsyncDisposable
         canWrite = await Authorization.CurrentUserHasAsync(DeviceProfilePermissions.CosemWrite);
         canFreeForm = await Authorization.CurrentUserHasAsync(DeviceProfilePermissions.CosemFreeForm);
 
-        await RefreshAsync(quietly: false);
+        await RefreshAsync(quietly: false, reloadValues: true);
     }
 
     private Task ReloadAsync()
@@ -493,13 +507,19 @@ public sealed partial class CosemPage : IAsyncDisposable
         return OnParametersSetAsync();
     }
 
-    // Reads the requests again: the history page, the run's request (else the newest) and the selected object's latest values.
-    private async Task RefreshAsync(bool quietly)
+    // Reads the requests again: the history page, the run's request (else the newest) and, once a run has ended (or when asked
+    // to), the selected object's latest values. A re-read that was under way when another run began is stale: it writes the
+    // history it read and nothing about the run.
+    private async Task RefreshAsync(bool quietly, bool reloadValues = false)
     {
         if (disposed || header?.ProfileId is not { } profileId)
         {
             return;
         }
+
+        int asked = runGeneration;
+        TaskCompletionSource<bool>? waiting = runEnd;
+        bool wasUnfinished = Unfinished;
 
         ErrorOr<CosemRequestsResponse> result =
             await Dispatcher.SendAsync(new GetCosemRequestsQueryCommand(profileId, runId, historyPage, PageSize));
@@ -516,8 +536,13 @@ public sealed partial class CosemPage : IAsyncDisposable
 
         history = result.Value.Items;
         total = result.Value.TotalCount;
+
+        if (asked != runGeneration)
+        {
+            return;
+        }
+
         latestFinished = result.Value.LatestFinished;
-        await LoadValuesAsync(quietly);
 
         // A run that ended without a request keeps saying why until the next send or reload.
         if (runFailure is null)
@@ -527,16 +552,24 @@ public sealed partial class CosemPage : IAsyncDisposable
 
             if (queued && runId is { } run)
             {
-                await FollowRunAsync(profileId, run);
+                await FollowRunAsync(profileId, run, asked);
             }
         }
 
-        Settle();
+        if (!Unfinished && (reloadValues || wasUnfinished))
+        {
+            await LoadValuesAsync(quietly);
+        }
+
+        if (asked == runGeneration)
+        {
+            Settle(waiting);
+        }
     }
 
     // The run is over (its request final, or its item ended without one): the spinner goes unless a sequence goes on, and
     // whoever awaits the run's end is told whether its request succeeded.
-    private void Settle()
+    private void Settle(TaskCompletionSource<bool>? waiting)
     {
         if (Unfinished)
         {
@@ -548,12 +581,12 @@ public sealed partial class CosemPage : IAsyncDisposable
             sendingKey = null;
         }
 
-        runEnd?.TrySetResult(runFailure is null && current is { Status: CosemRequestStatus.Succeeded });
+        waiting?.TrySetResult(runFailure is null && current is { Status: CosemRequestStatus.Succeeded });
     }
 
     // Still no request for the run: once its item is final it will write none, so "Queued" ends (and with it the poll) and
     // the card says why. The item may have written its row just after the requests were read, so they are read once more.
-    private async Task FollowRunAsync(DeviceProfileId profileId, Guid run)
+    private async Task FollowRunAsync(DeviceProfileId profileId, Guid run, int asked)
     {
         ErrorOr<IReadOnlyCollection<TaskRunItemListItem>> items = await Dispatcher.SendAsync(new GetTaskRunItemsQuery(Schema, run));
         if (items.IsError || CosemRunItems.Finished(items.Value) is not { } item)
@@ -563,6 +596,13 @@ public sealed partial class CosemPage : IAsyncDisposable
 
         ErrorOr<CosemRequestsResponse> again =
             await Dispatcher.SendAsync(new GetCosemRequestsQueryCommand(profileId, run, historyPage, PageSize));
+
+        // Another run began while this one was read: nothing of this one is written.
+        if (asked != runGeneration)
+        {
+            return;
+        }
+
         if (!again.IsError && again.Value.Current is { } written)
         {
             history = again.Value.Items;

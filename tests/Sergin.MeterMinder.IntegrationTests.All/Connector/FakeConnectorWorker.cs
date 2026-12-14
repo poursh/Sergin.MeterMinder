@@ -19,13 +19,16 @@ internal sealed class FakeConnectorWorker : IAsyncDisposable
     private readonly bool notify;
     private readonly TimeSpan answerAfter;
     private readonly bool stampClaim;
+    private readonly SemaphoreSlim? answers;
     private readonly CancellationTokenSource stop = new();
     private readonly Task loop;
     private int claims;
 
     private FakeConnectorWorker(
-        Guid profile, Outcome outcome, string? resultCode, bool notify, TimeSpan answerAfter = default, bool stampClaim = true)
+        Guid profile, Outcome outcome, string? resultCode, bool notify, TimeSpan answerAfter = default, bool stampClaim = true,
+        SemaphoreSlim? answers = null)
     {
+        this.answers = answers;
         this.profile = profile;
         this.outcome = outcome;
         this.resultCode = resultCode;
@@ -53,6 +56,9 @@ internal sealed class FakeConnectorWorker : IAsyncDisposable
 
     /// <summary>Claims every request and answers it with a success <paramref name="answerAfter"/> later.</summary>
     public static FakeConnectorWorker Slow(Guid profile, TimeSpan answerAfter) => new(profile, Outcome.Succeed, null, notify: true, answerAfter);
+
+    /// <summary>Claims every request and answers it with a success only when <paramref name="answers"/> has a permit for it: each Release lets one answer go.</summary>
+    public static FakeConnectorWorker Gated(Guid profile, SemaphoreSlim answers) => new(profile, Outcome.Succeed, null, notify: true, answers: answers);
 
     /// <summary>Claims every request and never answers; <paramref name="stampClaim"/> false leaves <c>claimed_at_utc</c> null.</summary>
     public static FakeConnectorWorker Silent(Guid profile, bool stampClaim = true)
@@ -105,6 +111,11 @@ internal sealed class FakeConnectorWorker : IAsyncDisposable
             if (outcome == Outcome.NeverAnswer)
             {
                 continue;
+            }
+
+            if (answers is not null)
+            {
+                await answers.WaitAsync(cancellationToken);
             }
 
             if (answerAfter > TimeSpan.Zero)

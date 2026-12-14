@@ -94,6 +94,25 @@ internal static class CosemRequestText
             : localizer.Text(ErrorTexts.Failure.Detail);
     }
 
+    /// <summary>
+    /// What the result dialog shows for a request: its value formatted by its data type; without a result, why it has none
+    /// (the meter's refusal and the failure) or that it has no result.
+    /// </summary>
+    public static CosemValueView ResultView(IStringLocalizer localizer, CosemRequestItem item)
+    {
+        ArgumentNullException.ThrowIfNull(localizer);
+        ArgumentNullException.ThrowIfNull(item);
+
+        if (item.ResultXml is { } xml)
+        {
+            return CosemValueFormatter.Format(item.ClassId, item.Index, xml, localizer);
+        }
+
+        string[] reasons = [.. new[] { Refusal(localizer, item), Failure(localizer, item) }.OfType<string>()];
+
+        return new CosemValueView(reasons.Length > 0 ? string.Join(' ', reasons) : localizer.Text(CosemUiTexts.NoResult), null, string.Empty);
+    }
+
     public static string Label(IStringLocalizer localizer, CosemRequestItem item)
     {
         ArgumentNullException.ThrowIfNull(localizer);
