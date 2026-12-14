@@ -14,4 +14,7 @@ public enum CosemValueKind
 
     /// <summary>The method parameter <c>integer 0</c>.</summary>
     ActionZero,
+
+    /// <summary>A value of the attribute's data type, entered by the operator.</summary>
+    TypedValue,
 }

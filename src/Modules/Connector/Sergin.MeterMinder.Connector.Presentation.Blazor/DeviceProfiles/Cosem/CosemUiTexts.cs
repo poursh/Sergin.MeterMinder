@@ -188,6 +188,10 @@ public static class CosemUiTexts
 
     public static readonly TextDefinition RemoteReconnect = entries.Text("DisconnectRemoteReconnect", "Disconnect control — reconnect");
 
+    public static readonly TextDefinition TimeZoneSet = entries.Text("ClockTimeZoneSet", "Clock — set time zone");
+
+    public static readonly TextDefinition LoadProfileCapture = entries.Text("ProfileLoadProfile1Capture", "Load profile 1 — capture now");
+
     public static readonly TextDefinition ConfirmClockSetNow = confirms.Text(
         "ClockTimeSetNow", "Set the meter's clock to the HES time (UTC, deviation 0)?");
 
@@ -200,6 +204,12 @@ public static class CosemUiTexts
     public static readonly TextDefinition ConfirmRemoteReconnect = confirms.Text(
         "DisconnectRemoteReconnect", "Reconnect the supply at this meter?");
 
+    public static readonly TextDefinition ConfirmTimeZoneSet = confirms.Text(
+        "ClockTimeZoneSet", "Set the meter's time zone to {Value}?");
+
+    public static readonly TextDefinition ConfirmLoadProfileCapture = confirms.Text(
+        "ProfileLoadProfile1Capture", "Add one row to load profile 1 now?");
+
     private static readonly Dictionary<string, (TextDefinition Label, TextDefinition? Confirm)> byKey = new(StringComparer.Ordinal)
     {
         ["clock.time.get"] = (ClockGet, null),
@@ -209,6 +219,8 @@ public static class CosemUiTexts
         ["disconnect.control-state.get"] = (ControlStateGet, null),
         ["disconnect.remote-disconnect"] = (RemoteDisconnect, ConfirmRemoteDisconnect),
         ["disconnect.remote-reconnect"] = (RemoteReconnect, ConfirmRemoteReconnect),
+        ["clock.time-zone.set"] = (TimeZoneSet, ConfirmTimeZoneSet),
+        ["profile.load-profile-1.capture"] = (LoadProfileCapture, ConfirmLoadProfileCapture),
     };
 
     private static readonly Dictionary<string, TextDefinition> byResultCode = new(StringComparer.Ordinal)

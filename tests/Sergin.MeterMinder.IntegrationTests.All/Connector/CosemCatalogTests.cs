@@ -7,7 +7,7 @@ namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 public class CosemCatalogTests
 {
     [Fact]
-    public void Fid2_catalog_has_the_seven_entries()
+    public void Fid2_catalog_has_the_nine_entries()
     {
         CosemCatalog catalog = DeviceStandards.Fid2.Catalog;
 
@@ -20,6 +20,8 @@ public class CosemCatalogTests
                 "disconnect.control-state.get",
                 "disconnect.remote-disconnect",
                 "disconnect.remote-reconnect",
+                "clock.time-zone.set",
+                "profile.load-profile-1.capture",
             ],
             catalog.Entries.Select(e => e.Key));
 
@@ -30,6 +32,48 @@ public class CosemCatalogTests
             new CosemCatalogEntry("disconnect.remote-disconnect", 70, "0-0:96.3.10.255", CosemOperation.Action, 1, CosemValueKind.ActionZero, true),
             catalog.Find("disconnect.remote-disconnect"));
     }
+
+    [Fact]
+    public void Fid2_lists_eleven_objects()
+    {
+        CosemObjectList objects = DeviceStandards.Fid2.Objects;
+
+        Assert.Equal(11, objects.Objects.Count);
+        Assert.Equal(3, objects.Find("0-0:40.0.0.255")!.Version);
+        Assert.Equal(1, objects.Find("0-0:96.3.10.255")!.Version);
+    }
+
+    [Fact]
+    public void Every_fid2_catalog_entry_targets_a_listed_object()
+    {
+        foreach (CosemCatalogEntry entry in DeviceStandards.Fid2.Catalog.Entries)
+        {
+            CosemObjectDefinition? definition = DeviceStandards.Fid2.Objects.Find(entry.Obis);
+
+            Assert.True(definition is not null, entry.Key);
+            Assert.Equal(entry.ClassId, definition.ClassId);
+        }
+    }
+
+    [Fact]
+    public void Find_accepts_dotted_obis()
+        => Assert.Equal("register.voltage-l1", DeviceStandards.Fid2.Objects.Find("1.0.32.7.0.255")?.Key);
+
+    [Fact]
+    public void Duplicate_obis_throws()
+    {
+        var definition = new CosemObjectDefinition("a", 1, 0, "1-0:0.8.0.255");
+
+        Assert.Throws<ArgumentException>(() => new CosemObjectList([definition, definition with { Key = "b" }]));
+    }
+
+    [Fact]
+    public void Generic_has_no_objects()
+        => Assert.Empty(DeviceStandards.Generic.Objects.Objects);
+
+    [Fact]
+    public void Time_zone_set_is_typed_value()
+        => Assert.Equal(CosemValueKind.TypedValue, DeviceStandards.Fid2.Catalog.Find("clock.time-zone.set")?.ValueKind);
 
     [Fact]
     public void Generic_catalog_is_empty()
