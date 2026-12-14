@@ -30,6 +30,9 @@ internal sealed class CosemRequestEntityTypeConfiguration : IEntityTypeConfigura
         builder.Property(r => r.Operation).HasConversion(LowerCase<CosemOperation>()).IsRequired();
         builder.Property(r => r.Status).HasConversion(LowerCase<CosemRequestStatus>()).IsRequired();
 
+        builder.Property(r => r.AccessSelector).HasColumnType("smallint");
+        builder.Property(r => r.AccessXml).HasColumnType("text");
+
         builder.Property(r => r.RequestedAtUtc).IsRequired();
 
         builder.HasIndex(r => r.TaskRunItemId).IsUnique().HasDatabaseName(IndexPrefix + "task_run_item_id");
