@@ -87,6 +87,23 @@ public sealed class CosemTaskTests(SerginWebApiFactory<Program> factory)
         Assert.Equal(sent, CosemAccessSelection.Read((byte?)row.AccessSelector, row.AccessXml));
     }
 
+    // A Local bound is the same instant in UTC, converted, never relabelled (on a machine at UTC the two agree).
+    [Fact]
+    public async Task Read_buffer_by_date_converts_a_local_bound_to_utc()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+        await using var connector = FakeConnectorWorker.Succeeding(profile);
+        var from = new DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Local);
+        var to = new DateTime(2026, 12, 2, 8, 0, 0, DateTimeKind.Local);
+
+        Ended ended = await RunAsync(
+            new ReadCosemAttributeCommand(Target, 7, "1-0:99.1.0.255", 2, CosemSelection.ByRange(from, to)), profile);
+
+        Assert.Equal("Succeeded", ended.ItemStatus);
+        Row row = Assert.Single(await RowsAsync(profile));
+        Assert.Equal(CosemSelection.ByRange(from.ToUniversalTime(), to.ToUniversalTime()), CosemAccessSelection.Read((byte?)row.AccessSelector, row.AccessXml));
+    }
+
     [Fact]
     public async Task History_item_carries_selection()
     {
@@ -107,13 +124,13 @@ public sealed class CosemTaskTests(SerginWebApiFactory<Program> factory)
     public async Task Selection_on_clock_queues_nothing()
     {
         (Guid profile, _) = await ReadyProfileAsync();
-        await using var connector = FakeConnectorWorker.Succeeding(profile);
         using IServiceScope circuit = factory.Services.CreateScope();
 
         ErrorOr<TaskRunStartedResponse> started = await circuit.ServiceProvider.GetRequiredService<ISerginDispatcher>().StartTaskAsync(
             new ReadCosemAttributeCommand(Target, 8, "0-0:1.0.0.255", 2, CosemSelection.ByEntry(1, 2)), [new TaskTarget(profile)]);
 
         Assert.True(started.IsError);
+        Assert.Contains(started.Errors, error => error.Code == CosemErrorCodes.SelectionNotAllowed);
         Assert.Empty(await RowsAsync(profile));
     }
 

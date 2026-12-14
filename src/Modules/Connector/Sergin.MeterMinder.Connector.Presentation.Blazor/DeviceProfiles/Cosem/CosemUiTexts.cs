@@ -54,6 +54,8 @@ public static class CosemUiTexts
 
     public static readonly TextDefinition NoRows = category.Text("NoRows", "The profile has no rows.");
 
+    public static readonly TextDefinition EntriesUnreadable = category.Text("EntriesUnreadable", "The number of rows could not be read.");
+
     public static readonly TextDefinition RangeOrder = category.Text("RangeOrder", "From must be before To, at most 31 days apart.");
 
     public static readonly TextDefinition RangeFormat = category.Text(

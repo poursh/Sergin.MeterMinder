@@ -18,8 +18,8 @@ internal sealed class ReadCosemAttributeCommandHandler(CosemRequestRunner runner
             cancellationToken);
     }
 
-    // The validator ran first, so a selection is one valid pair. Task commands round-trip through JSON, which loses the Kind:
-    // the dates are UTC whatever it says.
+    // The validator ran first, so a selection is one valid pair. Task commands round-trip through JSON, which can lose the Kind:
+    // a Local bound is converted, any other is UTC whatever it says.
     private static CosemTarget Target(ReadCosemAttributeCommand request)
     {
         if (request.Selection is not { } selection)
@@ -29,11 +29,14 @@ internal sealed class ReadCosemAttributeCommandHandler(CosemRequestRunner runner
 
         (byte selector, string parametersXml) = CosemAccessSelection.Build(selection with
         {
-            FromUtc = selection.FromUtc is { } from ? DateTime.SpecifyKind(from, DateTimeKind.Utc) : null,
-            ToUtc = selection.ToUtc is { } to ? DateTime.SpecifyKind(to, DateTimeKind.Utc) : null,
+            FromUtc = selection.FromUtc is { } from ? ToUtc(from) : null,
+            ToUtc = selection.ToUtc is { } to ? ToUtc(to) : null,
         });
 
         return new CosemTarget(
             CosemOperation.Get, request.ClassId, request.Obis, request.Index, CatalogEntry: null, ValueXml: null, selector, parametersXml);
     }
+
+    private static DateTime ToUtc(DateTime value) =>
+        value.Kind == DateTimeKind.Local ? value.ToUniversalTime() : DateTime.SpecifyKind(value, DateTimeKind.Utc);
 }

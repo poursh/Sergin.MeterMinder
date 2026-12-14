@@ -400,7 +400,7 @@ public sealed partial class CosemPage : IAsyncDisposable
     }
 
     // "Last rows": entries_in_use (n) first, then entries max(1, n - rows + 1) to n, so never past the buffer's last row (a meter
-    // refuses that). Nothing more for an empty buffer, a value that does not read, or a page that moved to another device.
+    // refuses that). Nothing more for an empty buffer, a value that does not read (said to the person), or a page that moved to another device.
     private async IAsyncEnumerable<ITaskCommand> LastRowsSteps(CosemObjectDefinition obj, byte index, int rows)
     {
         Guid? device = loadedDevice;
@@ -426,6 +426,7 @@ public sealed partial class CosemPage : IAsyncDisposable
         if (read.Value.Values.FirstOrDefault(value => value.Index == EntriesInUseIndex) is not { } entries
             || CosemValueFormatter.UInt32(entries.ResultXml) is not { } inUse)
         {
+            Snackbar.Add(Localizer.Text(CosemUiTexts.EntriesUnreadable), Severity.Warning);
             yield break;
         }
 

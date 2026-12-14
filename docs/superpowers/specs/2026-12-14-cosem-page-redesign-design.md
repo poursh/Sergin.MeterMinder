@@ -33,7 +33,7 @@ The redesign turns the page into a browser of the meter's COSEM objects:
 9. **Discover** *(your answer: standard list first, then discover from the meter)*: read the association's `object_list`,
    store it per device profile, and show that list instead of the standard's from then on.
 
-## Delivery in three steps
+## Delivery in four steps
 
 | Step | Content |
 |---|---|
@@ -170,9 +170,9 @@ current Set and Action entries and adds:
   - "Refresh tree" on Association `object_list` = Discover (step 2).
 
 - **No plain Get on profile generic `buffer` (attribute 2) in step 1** *(your answer)*. A full buffer read without
-  selective access can outlast the claimed-request limit on a real meter. The row shows "Comes with date and entry
-  reads" in place of the button. Step 3 adds "By date" and "Last rows" (see Step 3). The other profile generic attributes keep their
-  Get. Free-form holders can still send a GET of attribute 2 through "Any object…".
+  selective access can outlast the claimed-request limit on a real meter. Until step 3 the row showed "Comes with date
+  and entry reads" in place of the button; step 3 replaced it with "By date" and "Last rows" (see Step 3). The other
+  profile generic attributes keep their Get. Free-form holders can still send a GET of attribute 2 through "Any object…".
 
 ### New command: `ReadCosemAttributeCommand`
 

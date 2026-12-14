@@ -336,6 +336,16 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
     }
 
     [Fact]
+    public async Task Last_rows_with_unreadable_entries_says_so_and_sends_one_read()
+    {
+        (IReadOnlyList<(int Index, CosemSelection? Selection)> sent, IReadOnlyList<string> said) =
+            await LastRowsAsync(_ => "<OctetString Value=\"00\" />");
+
+        AssertSent(7, null, Assert.Single(sent));
+        Assert.Equal("The number of rows could not be read.", Assert.Single(said));
+    }
+
+    [Fact]
     public async Task Last_rows_device_switch_stops_second_read()
     {
         RbacScenario tree = await RbacScenario.BuildAsync(factory);
@@ -679,9 +689,13 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
     }
 
     // "Last rows" with the default row count, on a meter whose entries_in_use is n: what was sent, and what the page said.
-    private async Task<(IReadOnlyList<(int Index, CosemSelection? Selection)> Sent, IReadOnlyList<string> Said)> LastRowsAsync(uint n)
+    private Task<(IReadOnlyList<(int Index, CosemSelection? Selection)> Sent, IReadOnlyList<string> Said)> LastRowsAsync(uint n) =>
+        LastRowsAsync(EntriesInUse(n));
+
+    private async Task<(IReadOnlyList<(int Index, CosemSelection? Selection)> Sent, IReadOnlyList<string> Said)> LastRowsAsync(
+        Func<int, string> results)
     {
-        (Guid profile, LiveCosemPage page, FakeConnectorWorker connector) = await OpenBufferAsync(EntriesInUse(n));
+        (Guid profile, LiveCosemPage page, FakeConnectorWorker connector) = await OpenBufferAsync(results);
         await using (page)
         await using (connector)
         {
