@@ -245,14 +245,14 @@ public sealed partial class CosemPage : IAsyncDisposable
     }
 
     /// <summary>Sends what a row asked for: the editor already confirmed it, so no dialog asks again.</summary>
-    internal async Task SendRowAsync(CosemRowSend row)
+    internal async Task<bool> SendRowAsync(CosemRowSend row)
     {
         ArgumentNullException.ThrowIfNull(row);
 
         // The first request is still under way (its button spins): a second click sends nothing.
         if (Working)
         {
-            return;
+            return false;
         }
 
         CosemObjectDefinition obj = row.CosemObject;
@@ -262,16 +262,18 @@ public sealed partial class CosemPage : IAsyncDisposable
         {
             // The scaler first, so that the value read after it shows with its unit.
             await SendSequenceAsync(row.Command.Key, [ReadAttribute(obj, 3), ReadAttribute(obj, row.Command.Index)]);
-            return;
+            return true;
         }
 
-        await SendAsync(new CosemSend(Template(row), null));
+        bool started = await StartRunAsync(new CosemSend(Template(row), null));
 
         // A send that did not start (busy, refused) leaves nothing to follow.
         if (!Unfinished)
         {
             sendingKey = null;
         }
+
+        return started;
     }
 
     /// <summary>Reads every attribute of the selected object one after another, stopping at the first that fails.</summary>
@@ -327,17 +329,20 @@ public sealed partial class CosemPage : IAsyncDisposable
             return false;
         }
 
+        // The profile and its device are taken together, before the confirm can take its time.
+        Guid device = DeviceId;
+
         // Busy before the confirm: a second click while the first one's dialog is open sends nothing.
         busy = true;
 
         try
         {
-            if (send.Confirm is { } confirm && !await ConfirmAsync(confirm))
+            // The page moved to another device while the person confirmed: that meter is no longer on screen.
+            if (send.Confirm is { } confirm && (!await ConfirmAsync(confirm) || device != DeviceId))
             {
                 return false;
             }
 
-            Guid device = DeviceId;
             ErrorOr<TaskRunStartedResponse> started =
                 await Dispatcher.StartTaskAsync(send.Template, [new TaskTarget(profileId.Value)]);
 
@@ -463,8 +468,15 @@ public sealed partial class CosemPage : IAsyncDisposable
             return;
         }
 
+        Guid device = DeviceId;
         ErrorOr<CosemObjectValuesResponse> read =
             await Dispatcher.SendAsync(new GetCosemObjectValuesQueryCommand(profileId, selected.Obis));
+
+        // Another object (or device) was selected while this was read: its values are not these.
+        if (Selected?.Obis != selected.Obis || device != DeviceId)
+        {
+            return;
+        }
 
         if (read.IsError)
         {
@@ -518,6 +530,7 @@ public sealed partial class CosemPage : IAsyncDisposable
         }
 
         int asked = runGeneration;
+        Guid device = DeviceId;
         TaskCompletionSource<bool>? waiting = runEnd;
         bool wasUnfinished = Unfinished;
 
@@ -534,36 +547,48 @@ public sealed partial class CosemPage : IAsyncDisposable
             return;
         }
 
-        history = result.Value.Items;
-        total = result.Value.TotalCount;
-
-        if (asked != runGeneration)
+        // Another device was opened while this was read: the requests are that other device's, so nothing is written.
+        if (device != DeviceId || header?.ProfileId != profileId)
         {
             return;
         }
 
-        latestFinished = result.Value.LatestFinished;
+        history = result.Value.Items;
+        total = result.Value.TotalCount;
 
-        // A run that ended without a request keeps saying why until the next send or reload.
-        if (runFailure is null)
+        // A re-read that throws must still settle the run, or a sequence waiting for its end would wait for ever.
+        try
         {
-            current = result.Value.Current;
-            queued = runId is not null && current is null;
-
-            if (queued && runId is { } run)
+            if (asked != runGeneration)
             {
-                await FollowRunAsync(profileId, run, asked);
+                return;
+            }
+
+            latestFinished = result.Value.LatestFinished;
+
+            // A run that ended without a request keeps saying why until the next send or reload.
+            if (runFailure is null)
+            {
+                current = result.Value.Current;
+                queued = runId is not null && current is null;
+
+                if (queued && runId is { } run)
+                {
+                    await FollowRunAsync(profileId, run, asked);
+                }
+            }
+
+            if (!Unfinished && (reloadValues || wasUnfinished))
+            {
+                await LoadValuesAsync(quietly);
             }
         }
-
-        if (!Unfinished && (reloadValues || wasUnfinished))
+        finally
         {
-            await LoadValuesAsync(quietly);
-        }
-
-        if (asked == runGeneration)
-        {
-            Settle(waiting);
+            if (asked == runGeneration)
+            {
+                Settle(waiting);
+            }
         }
     }
 
