@@ -577,6 +577,7 @@ connector.device-profiles.cosem.not-read
 connector.device-profiles.cosem.not-ready
 connector.device-profiles.cosem.offline
 connector.device-profiles.cosem.online
+connector.device-profiles.cosem.raw-value
 connector.device-profiles.cosem.raw-xml
 connector.device-profiles.cosem.read-at
 connector.device-profiles.cosem.read-attribute-task
