@@ -50,8 +50,6 @@ public sealed partial class CosemPage : IAsyncDisposable
     // The header's Discover button and its spinner.
     private const string DiscoverKey = "discover";
 
-    // The association's object_list: a succeeded Get of it means the Connector stored a new list.
-
     // The Connector's schema, where its task runs live (ConnectorDbContext.Schema, which Presentation cannot reference).
     private const string Schema = "cn";
 

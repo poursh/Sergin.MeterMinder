@@ -109,7 +109,7 @@ internal static class CosemRowCommands
         // The association's object_list: read it as Discover does, so the tree follows it.
         if (rights.Read && obj.ClassId == AssociationObjectList.ClassId && index == AssociationObjectList.Index && string.Equals(obj.Obis, AssociationObjectList.Obis, StringComparison.Ordinal))
         {
-            commands.Add(new($"{prefix}:discover", CosemOperation.Get, 2, CosemSendKind.Discover, null, CosemValueKind.None, false, true, CosemUiTexts.RefreshTree));
+            commands.Add(new($"{prefix}:discover", CosemOperation.Get, AssociationObjectList.Index, CosemSendKind.Discover, null, CosemValueKind.None, false, true, CosemUiTexts.RefreshTree));
         }
 
         return commands;
