@@ -9,6 +9,7 @@ using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Update;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Components;
+using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 using Sergin.SharedKernel.Presentation.Blazor.Aggregates.Configuration;
 using Sergin.SharedKernel.Presentation.Blazor.Aggregates.Model;
 
@@ -36,9 +37,9 @@ internal sealed class DeviceProfileViewConfiguration : IAggregateViewConfigurati
         view.Command<SyncFromDeviceManagementCommand>().Label(DeviceProfileUiTexts.Sync).Icon(MudBlazor.Icons.Material.Filled.Sync);
         view.Command<SetDeviceKeysCommand>().Hidden();
         view.Command<ClearDeviceKeyCommand>().Hidden();
-        view.Command<ReadCosemObjectCommand>().Hidden();
-        view.Command<WriteCosemObjectCommand>().Hidden();
-        view.Command<SendCosemRequestCommand>().Hidden();
+        view.Command<ReadCosemObjectCommand>().Hidden().Label(CosemUiTexts.ReadTask);
+        view.Command<WriteCosemObjectCommand>().Hidden().Label(CosemUiTexts.WriteTask);
+        view.Command<SendCosemRequestCommand>().Hidden().Label(CosemUiTexts.SendTask);
         view.Command<ClearDeviceConnectionProfileCommand>()
             .Label(DeviceProfileUiTexts.ClearConnectionProfile)
             .Icon(MudBlazor.Icons.Material.Outlined.LinkOff)
