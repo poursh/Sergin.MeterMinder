@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Components;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
+using MudBlazor;
 using Sergin.MeterMinder.Connector.Domain.CosemRequests;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.SharedKernel.Presentation.Localizations;
 
 namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
@@ -42,6 +44,34 @@ public sealed partial class CosemHistory
 
     // A request still waiting for the meter has no result yet.
     private static bool Running(CosemRequestItem item) => item.Status is CosemRequestStatus.Pending or CosemRequestStatus.Claimed;
+
+    // The row's operation color: Get reads, Set writes, Action invokes a method.
+    private static string OperationColor(CosemOperation operation) => operation switch
+    {
+        CosemOperation.Get => "var(--mud-palette-primary)",
+        CosemOperation.Set => "var(--mud-palette-warning)",
+        CosemOperation.Action => "var(--mud-palette-tertiary)",
+        _ => "var(--mud-palette-lines-default)",
+    };
+
+    // A light tint of the operation color, so the row stays readable in light and dark themes.
+    private static string RowStyle(CosemOperation operation) =>
+        $"background-color: color-mix(in srgb, {OperationColor(operation)} 10%, transparent);";
+
+    // A solid stripe on the row's first cell repeats the operation color.
+    private static string FirstCellStyle(CosemOperation operation) =>
+        $"white-space: nowrap; border-left: 4px solid {OperationColor(operation)};";
+
+    private static Color StatusColor(CosemRequestStatus status) => status switch
+    {
+        CosemRequestStatus.Pending => Color.Default,
+        CosemRequestStatus.Claimed => Color.Info,
+        CosemRequestStatus.Succeeded => Color.Success,
+        CosemRequestStatus.Failed => Color.Error,
+        CosemRequestStatus.Expired => Color.Warning,
+        CosemRequestStatus.Cancelled => Color.Dark,
+        _ => Color.Default,
+    };
 
     private Task OpenAsync(CosemRequestItem item) => OnResult.InvokeAsync(item);
 
