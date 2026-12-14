@@ -1,11 +1,13 @@
+using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 
 namespace Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 
 /// <summary>
 /// Reads any one COSEM attribute from a meter, named by class id, OBIS code and attribute index, with no catalog entry. A
-/// plain Get only: an attribute that needs selective access (the profile generic buffer) is refused. A task on one device
-/// profile, at most one unfinished per profile. Requires <c>permission.cn.devices.cosem-read</c>, and the device in the
+/// plain Get, unless <paramref name="Selection"/> is given: an attribute that needs selective access (the profile generic
+/// buffer) is read only with one, by date range or by entry range, and any other attribute is refused one. A task on one
+/// device profile, at most one unfinished per profile. Requires <c>permission.cn.devices.cosem-read</c>, and the device in the
 /// caller's reach in DeviceManagement.
 /// </summary>
-public sealed record ReadCosemAttributeCommand(DeviceProfileId Id, ushort ClassId, string Obis, byte Index) : ITaskCommand<DeviceProfile, DeviceProfileId>;
+public sealed record ReadCosemAttributeCommand(DeviceProfileId Id, ushort ClassId, string Obis, byte Index, CosemSelection? Selection = null) : ITaskCommand<DeviceProfile, DeviceProfileId>;

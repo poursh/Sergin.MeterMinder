@@ -679,6 +679,10 @@ connector.device-profiles.errors.request-in-progress.detail
 connector.device-profiles.errors.request-in-progress.title
 connector.device-profiles.errors.run-item-not-found.detail
 connector.device-profiles.errors.run-item-not-found.title
+connector.device-profiles.errors.selection-invalid.detail
+connector.device-profiles.errors.selection-invalid.title
+connector.device-profiles.errors.selection-not-allowed.detail
+connector.device-profiles.errors.selection-not-allowed.title
 connector.device-profiles.errors.system-title-derived
 connector.device-profiles.errors.system-title-format
 connector.device-profiles.errors.system-title-required
