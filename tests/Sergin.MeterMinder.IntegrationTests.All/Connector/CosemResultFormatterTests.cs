@@ -129,6 +129,32 @@ public sealed class CosemResultFormatterTests
         Assert.Equal("<UInt32 Value=", view.RawXml);
     }
 
+    [Fact]
+    public void Scaled_applies_positive_and_negative_scalers_and_bounds_large_ones()
+    {
+        static string Su(string scaler) => $"""<Structure Qty="02"><Int8 Value="{scaler}" /><Enum Value="1E" /></Structure>""";
+
+        Assert.Equal("500 Wh", CosemValueFormatter.Scaled("""<UInt8 Value="05" />""", Su("02"), Localizer));
+        Assert.Equal("-12.3 Wh", CosemValueFormatter.Scaled("""<Int32 Value="FFFFFF85" />""", Su("FF"), Localizer));
+        Assert.Null(CosemValueFormatter.Scaled("""<UInt8 Value="05" />""", Su("64"), Localizer));
+        Assert.Null(CosemValueFormatter.Scaled("""<UInt32 Value="FFFFFFFF" />""", Su("1C"), Localizer));
+    }
+
+    [Fact]
+    public void Unsigned_64_is_not_shown_negative_and_wrong_width_is_raw()
+    {
+        Assert.Equal("18446744073709551615", Value(1, 2, """<UInt64 Value="FFFFFFFFFFFFFFFF" />""").Text);
+        Assert.Equal("""<UInt16 Value="01" />""", Value(1, 2, """<UInt16 Value="01" />""").Text);
+    }
+
+    [Fact]
+    public void Clock_attribute_2_shows_clock_text()
+    {
+        string xml = Clock(new CosemDateTime(new DateTime(2026, 12, 13, 10, 42, 2, DateTimeKind.Unspecified), 0, 0x00));
+
+        Assert.StartsWith("2026-12-13 10:42:02", Value(8, 2, xml).Text, StringComparison.Ordinal);
+    }
+
     private static readonly IStringLocalizer Localizer = new Defaults();
 
     private static CosemValueView Value(ushort classId, byte index, string xml) =>

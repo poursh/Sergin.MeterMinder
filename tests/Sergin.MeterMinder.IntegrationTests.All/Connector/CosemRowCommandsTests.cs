@@ -123,6 +123,33 @@ public sealed class CosemRowCommandsTests
         Assert.Empty(CosemRowCommands.ForMethod(obj, cls.Methods[0], Catalog, ReadOnly));
     }
 
+    [Fact]
+    public void Free_form_only_operator_runs_with_confirmation()
+    {
+        CosemObjectDefinition obj = Object("disconnector");
+        CosemMethodDefinition method = CosemInterfaceClasses.Find(obj.ClassId)!.Methods[0];
+
+        CosemRowCommand run = Assert.Single(CosemRowCommands.ForMethod(obj, method, Catalog, new CosemRights(false, false, true)));
+
+        Assert.Equal(CosemSendKind.FreeForm, run.Sends);
+        Assert.Equal(CosemValueKind.ActionZero, run.ValueKind);
+        Assert.True(run.Confirm);
+    }
+
+    [Fact]
+    public void Free_form_set_confirms_and_picks_value_kind_by_data_type()
+    {
+        var rights = new CosemRights(false, false, true);
+
+        CosemRowCommand typed = Assert.Single(Attribute("clock", 3, rights));
+        CosemRowCommand free = Assert.Single(Attribute("clock", 5, rights));
+
+        Assert.True(typed.Confirm);
+        Assert.Equal(CosemValueKind.TypedValue, typed.ValueKind);
+        Assert.True(free.Confirm);
+        Assert.Equal(CosemValueKind.None, free.ValueKind);
+    }
+
     private static CosemObjectDefinition Object(string key) =>
         Fid2CosemObjects.Instance.Objects.Single(o => o.Key == key);
 

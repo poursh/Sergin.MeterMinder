@@ -75,7 +75,7 @@ internal static class CosemRowCommands
             else if (rights.FreeForm)
             {
                 CosemValueKind kind = CosemTypedValue.IsSupported(attribute.DataType) ? CosemValueKind.TypedValue : CosemValueKind.None;
-                commands.Add(new($"{prefix}:set", CosemOperation.Set, index, CosemSendKind.FreeForm, null, kind, false, false, CosemUiTexts.Set));
+                commands.Add(new($"{prefix}:set", CosemOperation.Set, index, CosemSendKind.FreeForm, null, kind, true, false, CosemUiTexts.Set));
             }
         }
 
@@ -113,7 +113,7 @@ internal static class CosemRowCommands
 
         if (rights.FreeForm)
         {
-            return [new(key, CosemOperation.Action, method.Index, CosemSendKind.FreeForm, null, CosemValueKind.ActionZero, false, false, CosemUiTexts.Run)];
+            return [new(key, CosemOperation.Action, method.Index, CosemSendKind.FreeForm, null, CosemValueKind.ActionZero, true, false, CosemUiTexts.Run)];
         }
 
         return [];

@@ -79,10 +79,23 @@ internal static class CosemValueFormatter
             return null;
         }
 
-        decimal scaled = number;
-        for (int i = 0; i < Math.Abs(pair.Scaler); i++)
+        // A decimal holds 28 digits: a larger scaler cannot be applied, so the value is left unscaled.
+        if (Math.Abs(pair.Scaler) > 28)
         {
-            scaled = pair.Scaler < 0 ? scaled / 10 : scaled * 10;
+            return null;
+        }
+
+        decimal scaled = number;
+        try
+        {
+            for (int i = 0; i < Math.Abs(pair.Scaler); i++)
+            {
+                scaled = pair.Scaler < 0 ? scaled / 10 : scaled * 10;
+            }
+        }
+        catch (OverflowException)
+        {
+            return null;
         }
 
         string text = scaled.ToString(CultureInfo.InvariantCulture);
@@ -216,6 +229,8 @@ internal static class CosemValueFormatter
             "OctetString" => OctetString(value, logicalName, localizer),
             "String" => value ?? string.Empty,
             _ when Integer(item) is { } number => number.ToString(CultureInfo.InvariantCulture),
+            _ when element.StartsWith("Int", StringComparison.Ordinal) || element.StartsWith("UInt", StringComparison.Ordinal) =>
+                item.ToString(SaveOptions.DisableFormatting),
             _ => value ?? item.ToString(SaveOptions.DisableFormatting),
         };
     }
@@ -235,6 +250,8 @@ internal static class CosemValueFormatter
             return value ?? string.Empty;
         }
 
+        // Any 12-byte octet string is tried as a clock: CosemDateTime.FromBytes rejects bytes that are not a valid date-time,
+        // and the clock text then returns the XML unchanged, so a 12-byte value that is not a clock falls through to text or hex.
         if (bytes.Length == 12 && CosemResultFormatter.Format("clock.time.get", $"""<OctetString Value="{value}" />""", localizer) is { } clock
             && !clock.StartsWith('<'))
         {
@@ -255,7 +272,7 @@ internal static class CosemValueFormatter
     }
 
     // The integer types Gurux writes in hexadecimal, by width; null for anything else.
-    private static long? Integer(XElement item)
+    private static decimal? Integer(XElement item)
     {
         string? value = item.Attribute("Value")?.Value;
         (int Bits, bool Signed)? type = item.Name.LocalName switch
@@ -276,7 +293,17 @@ internal static class CosemValueFormatter
             return null;
         }
 
-        if (!t.Signed || t.Bits == 64)
+        if (value.Length != t.Bits / 4)
+        {
+            return null;
+        }
+
+        if (!t.Signed)
+        {
+            return raw;
+        }
+
+        if (t.Bits == 64)
         {
             return unchecked((long)raw);
         }
