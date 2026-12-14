@@ -3,10 +3,12 @@ using Microsoft.AspNetCore.Components;
 
 namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 
-/// <summary>The left panel of the COSEM page: the objects (the meter's stored list, else the device standard's) grouped by interface class, with a filter by name or OBIS code.</summary>
+/// <summary>The left panel of the COSEM page: the "Any object…" link on top, then the objects (the meter's stored list, else the device standard's) in one collapsible section per interface class, with a filter by name or OBIS code.</summary>
 public sealed partial class CosemObjectTree
 {
+    private readonly HashSet<ushort> expanded = [];
     private string? filter;
+    private string? shownObis;
 
     /// <summary>The objects the standard lists, in its order.</summary>
     [Parameter]
@@ -42,6 +44,37 @@ public sealed partial class CosemObjectTree
         .Where(Matches)
         .GroupBy(item => item.ClassId)
         .Select(group => new CosemObjectGroup(group.Key, [.. group]));
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        // A newly selected object opens its class's section; the person's own opening and closing stays as it is.
+        if (string.Equals(SelectedObis, shownObis, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        shownObis = SelectedObis;
+        if (Objects.FirstOrDefault(IsSelected) is { } selected)
+        {
+            expanded.Add(selected.ClassId);
+        }
+    }
+
+    // While the filter has text every matching class is open, so every match shows.
+    private bool IsExpanded(ushort classId) => !string.IsNullOrWhiteSpace(filter) || expanded.Contains(classId);
+
+    private void SetExpanded(ushort classId, bool open)
+    {
+        if (open)
+        {
+            expanded.Add(classId);
+        }
+        else
+        {
+            expanded.Remove(classId);
+        }
+    }
 
     private bool IsSelected(CosemObjectDefinition item) => string.Equals(item.Obis, SelectedObis, StringComparison.Ordinal);
 
