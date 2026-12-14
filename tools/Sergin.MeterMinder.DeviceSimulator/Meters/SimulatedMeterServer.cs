@@ -38,6 +38,7 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
     private readonly GXDLMSClock clock = new("0.0.1.0.0.255");
     private readonly GXDLMSDisconnectControl disconnectControl = new("0.0.96.3.10.255");
     private readonly GXDLMSRegister activeEnergyImport = new("1.0.1.8.0.255");
+    private readonly GXDLMSRegister activeEnergyExport = new("1.0.2.8.0.255");
     private readonly GXDLMSData receiveFrameCounter = new("0.0.43.1.0.255");
     private readonly GXDLMSPushSetup connectivityPush = new("0.0.25.9.0.255");
     private readonly GXDLMSPushSetup installationPush = new("0.7.25.9.0.255");
@@ -69,8 +70,17 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
             Gak = security.AuthenticationKey,
         };
 
+        // Gurux's Scaler is the multiplier: 1 is a scaler of 0 on the wire, 0.1 is -1.
         activeEnergyImport.Scaler = 1;
         activeEnergyImport.Unit = Unit.ActiveEnergy;
+        activeEnergyExport.Scaler = 1;
+        activeEnergyExport.Unit = Unit.ActiveEnergy;
+        activeEnergyExport.Value = 0U;
+        var activePower = new GXDLMSRegister("1.0.1.7.0.255") { Scaler = 1, Unit = Unit.ActivePower, Value = (uint)Math.Round(state.LoadWatts) };
+        var voltage = new GXDLMSRegister("1.0.32.7.0.255") { Scaler = 0.1, Unit = Unit.Voltage, Value = (ushort)2300 };
+        var eventCode = new GXDLMSData("0.0.96.11.0.255") { Value = (ushort)0 };
+        GXDLMSProfileGeneric loadProfile = BuildLoadProfile();
+        GXDLMSProfileGeneric eventLog = BuildEventLog(eventCode);
         receiveFrameCounter.Value = state.ReceivedInvocationCounter;
 
         installationPush.PushObjectList.Add(new(logicalDeviceName, new GXDLMSCaptureObject(2, 0)));
@@ -114,9 +124,17 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
             new GXDLMSData("0.0.96.1.4.255") { Value = Array.Empty<byte>() },
             new GXDLMSData("0.0.96.1.5.255") { Value = Array.Empty<byte>() },
             new GXDLMSData("1.0.0.0.0.255") { Value = Encoding.ASCII.GetBytes(identity.UtilityDeviceId) },
+            new GXDLMSData("1.0.0.8.0.255") { Value = (ushort)900 },
+            new GXDLMSData("1.0.0.8.4.255") { Value = (ushort)900 },
             clock,
             disconnectControl,
             activeEnergyImport,
+            activeEnergyExport,
+            activePower,
+            voltage,
+            eventCode,
+            loadProfile,
+            eventLog,
             new GXDLMSTcpUdpSetup("0.0.25.0.0.255"),
             ipv4,
             connectivityPush,
@@ -131,6 +149,57 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
         publicAssociation.ObjectList.AddRange([logicalDeviceName, receiveFrameCounter, publicAssociation]);
 
         Initialize();
+    }
+
+    // FID2 load profile: 15-minute intervals, one row per interval of the previous day by the meter's own clock.
+    private GXDLMSProfileGeneric BuildLoadProfile()
+    {
+        var profile = new GXDLMSProfileGeneric("1.0.99.1.0.255")
+        {
+            CapturePeriod = 900,
+            SortMethod = SortMethod.FiFo,
+            SortObject = clock,
+            ProfileEntries = 96,
+        };
+        profile.CaptureObjects.Add(new(clock, new GXDLMSCaptureObject(2, 0)));
+        profile.CaptureObjects.Add(new(activeEnergyImport, new GXDLMSCaptureObject(2, 0)));
+        profile.CaptureObjects.Add(new(activeEnergyExport, new GXDLMSCaptureObject(2, 0)));
+
+        DateTime midnight = state.ClockAt(time.GetUtcNow()).UtcDateTime.Date;
+        DateTime start = midnight.AddDays(-1);
+        for (int i = 0; i < 96; i++)
+        {
+            DateTime at = start.AddMinutes(15 * i);
+            double hours = (at - midnight).TotalHours;
+            uint imported = (uint)Math.Max(0, Math.Floor(state.StartEnergyWh + state.LoadWatts * hours));
+            profile.Buffer.Add([new GXDateTime(at), imported, 0U]);
+        }
+
+        profile.EntriesInUse = (uint)profile.Buffer.Count;
+        return profile;
+    }
+
+    // FID2 standard event log: ten events over the last ten hours, each carrying an event code.
+    private GXDLMSProfileGeneric BuildEventLog(GXDLMSData eventCode)
+    {
+        var profile = new GXDLMSProfileGeneric("0.0.99.98.0.255")
+        {
+            CapturePeriod = 0,
+            SortMethod = SortMethod.FiFo,
+            SortObject = clock,
+            ProfileEntries = 10,
+        };
+        profile.CaptureObjects.Add(new(clock, new GXDLMSCaptureObject(2, 0)));
+        profile.CaptureObjects.Add(new(eventCode, new GXDLMSCaptureObject(2, 0)));
+
+        DateTime now = state.ClockAt(time.GetUtcNow()).UtcDateTime;
+        for (int i = 0; i < 10; i++)
+        {
+            profile.Buffer.Add([new GXDateTime(now.AddHours(i - 10)), (ushort)(i + 1)]);
+        }
+
+        profile.EntriesInUse = (uint)profile.Buffer.Count;
+        return profile;
     }
 
     /// <summary>Handles one wrapper frame and returns the reply, or null when there is nothing to send.</summary>

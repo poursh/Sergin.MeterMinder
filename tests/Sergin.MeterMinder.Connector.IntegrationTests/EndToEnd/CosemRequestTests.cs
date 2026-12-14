@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Sergin.Dlms.Connections;
 using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
 using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.MeterMinder.Connector.IntegrationTests.Support;
@@ -243,6 +244,49 @@ public class CosemRequestTests
         Assert.Equal(Status.Failed, row.Status);
         Assert.Equal("ReadWriteDenied", row.ResultCode);
         Assert.Null(row.Error);
+    }
+
+    // The meter answers these in several blocks and the Connector cannot read a block answer yet (the answer reaches it
+    // as a partial block, not XML: "Data at the root level is invalid"). Task 5 reads blocks and removes this set.
+    private static readonly HashSet<(string Obis, byte Index)> AnsweredInBlocksUntilTask5 =
+    [
+        ("0-0:40.0.0.255", 2),
+    ];
+
+    // Attributes a plain Get does not serve here: selective access is needed, or the meter keeps the value back.
+    private static readonly HashSet<string> NotPlainReadable = ["secret", "user_list", "current_user"];
+
+    [Fact]
+    public async Task Every_fid2_object_answers_get_of_each_readable_attribute()
+    {
+        await using ConnectorAndFleet system = await StartWithOneMeterAsync();
+        var queued = new List<(string Obis, byte Index, Guid Id)>();
+        foreach (CosemObjectDefinition item in Fid2CosemObjects.Instance.Objects)
+        {
+            CosemInterfaceClass cosemClass = CosemInterfaceClasses.Find(item.ClassId)!;
+            foreach (CosemAttributeDefinition attribute in cosemClass.Attributes)
+            {
+                if (attribute.NeedsSelectiveAccess || NotPlainReadable.Contains(attribute.Name)
+                    || AnsweredInBlocksUntilTask5.Contains((item.Obis, attribute.Index)))
+                {
+                    continue;
+                }
+
+                queued.Add((item.Obis, attribute.Index, system.Requests.Add(Meter, CosemOperation.Get, item.ClassId, item.Obis, attribute.Index)));
+            }
+        }
+
+        var failures = new List<string>();
+        foreach ((string obis, byte index, Guid id) in queued)
+        {
+            RowState row = await system.Requests.WaitForFinalAsync(id, Wait);
+            if (row.Status != Status.Succeeded || row.ResultXml is null)
+            {
+                failures.Add($"{obis}/{index}: {row.ResultCode ?? row.Error ?? "no result"}");
+            }
+        }
+
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
     }
 
     private static async Task<ConnectorAndFleet> StartWithOneMeterAsync()
