@@ -13,13 +13,14 @@
         {
             @if (view.Large)
             {
-                <MudLink Typo="Typo.body2" OnClick="ViewAsync">@Localizer.Text(CosemUiTexts.View)</MudLink>
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Outlined.Visibility"
+                           Class="cosem-view mb-1" OnClick="ViewAsync">@Localizer.Text(CosemUiTexts.View)</MudButton>
             }
             else
             {
                 <MudText Typo="Typo.body2">@(Scaled ?? view.Text)</MudText>
             }
-            <MudText Typo="Typo.caption">@ReadText</MudText>
+            <MudText Typo="Typo.caption" Class="d-block">@ReadText</MudText>
         }
     </td>
     <td>
