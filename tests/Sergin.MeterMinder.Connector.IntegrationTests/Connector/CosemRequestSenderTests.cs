@@ -54,6 +54,55 @@ public class CosemRequestSenderTests
         Assert.Equal("C301C10046000060030AFF01010F00", Encode(CosemRequestSender.BuildRequest(work, SentAt)));
     }
 
+    [Fact]
+    public void Get_answered_in_two_blocks_is_one_answer()
+    {
+        // The data 01 02 02 11 05 02 02 11 06 (an array of two structures) split after the sixth byte.
+        string[] blocks = [Block(lastBlock: false, 1, "010202110502"), Block(lastBlock: true, 2, "021106")];
+
+        CosemSendResult result = CosemRequestSender.Interpret(CosemOperation.Get, blocks);
+
+        Assert.True(result.Succeeded, result.Error);
+        var data = System.Xml.Linq.XElement.Parse(result.ResultXml!);
+        Assert.Equal("Array", data.Name.LocalName);
+        Assert.Equal("02", data.Attribute("Qty")!.Value);
+    }
+
+    [Fact]
+    public void Get_with_a_block_chain_that_never_ends_is_incomplete()
+    {
+        CosemSendResult result = CosemRequestSender.Interpret(CosemOperation.Get, [Block(lastBlock: false, 1, "0102021105"), Block(lastBlock: false, 2, "0211")]);
+
+        Assert.False(result.Succeeded);
+        Assert.Null(result.ResultCode);
+        Assert.Equal("The meter's block answer was incomplete.", result.Error);
+    }
+
+    [Fact]
+    public void Set_with_several_answers_is_refused()
+    {
+        CosemSendResult result = CosemRequestSender.Interpret(CosemOperation.Set, [Block(lastBlock: false, 1, "01"), Block(lastBlock: true, 2, "00")]);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("2 parts to a Set request", result.Error, StringComparison.Ordinal);
+    }
+
+    private static string Block(bool lastBlock, int number, string rawHex)
+        => $"""
+            <GetResponse>
+              <GetResponseWithDataBlock>
+                <InvokeIdAndPriority Value="C1" />
+                <Result>
+                  <LastBlock Value="{(lastBlock ? "01" : "00")}" />
+                  <BlockNumber Value="{number:X8}" />
+                  <Result>
+                    <RawData Value="{rawHex}" />
+                  </Result>
+                </Result>
+              </GetResponseWithDataBlock>
+            </GetResponse>
+            """;
+
     private static string Encode(string xml)
         => Convert.ToHexString(new GXDLMSTranslator(TranslatorOutputType.SimpleXml) { Hex = true }.XmlToPdu(xml));
 }

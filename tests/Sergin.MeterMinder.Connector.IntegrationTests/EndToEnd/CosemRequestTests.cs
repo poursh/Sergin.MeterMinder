@@ -40,6 +40,21 @@ public class CosemRequestTests
     }
 
     [Fact]
+    public async Task Object_list_answered_in_blocks_returns_one_array()
+    {
+        await using ConnectorAndFleet system = await StartWithOneMeterAsync();
+
+        Guid id = system.Requests.Add(Meter, CosemOperation.Get, 15, "0-0:40.0.0.255", 2);
+        RowState row = await system.Requests.WaitForFinalAsync(id, Wait);
+
+        Assert.Equal(Status.Succeeded, row.Status);
+        Assert.Null(row.Error);
+        var data = XElement.Parse(row.ResultXml!);
+        Assert.Equal("Array", data.Name.LocalName);
+        Assert.True(Convert.ToInt32(data.Attribute("Qty")!.Value, 16) >= 11);
+    }
+
+    [Fact]
     public async Task Free_form_get_serial_number()
     {
         await using ConnectorAndFleet system = await StartWithOneMeterAsync();
@@ -246,13 +261,6 @@ public class CosemRequestTests
         Assert.Null(row.Error);
     }
 
-    // The meter answers these in several blocks and the Connector cannot read a block answer yet (the answer reaches it
-    // as a partial block, not XML: "Data at the root level is invalid"). Task 5 reads blocks and removes this set.
-    private static readonly HashSet<(string Obis, byte Index)> AnsweredInBlocksUntilTask5 =
-    [
-        ("0-0:40.0.0.255", 2),
-    ];
-
     // Attributes a plain Get does not serve here: selective access is needed, or the meter keeps the value back.
     private static readonly HashSet<string> NotPlainReadable = ["secret", "user_list", "current_user"];
 
@@ -266,8 +274,7 @@ public class CosemRequestTests
             CosemInterfaceClass cosemClass = CosemInterfaceClasses.Find(item.ClassId)!;
             foreach (CosemAttributeDefinition attribute in cosemClass.Attributes)
             {
-                if (attribute.NeedsSelectiveAccess || NotPlainReadable.Contains(attribute.Name)
-                    || AnsweredInBlocksUntilTask5.Contains((item.Obis, attribute.Index)))
+                if (attribute.NeedsSelectiveAccess || NotPlainReadable.Contains(attribute.Name))
                 {
                     continue;
                 }
