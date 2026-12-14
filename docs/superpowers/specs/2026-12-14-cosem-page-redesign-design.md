@@ -43,7 +43,7 @@ The redesign turns the page into a browser of the meter's COSEM objects:
 | 3 | Selective access on profile generic `buffer`: "By date" and "Last rows". |
 
 Each step is its own PR. Step 0 is a PR in the Dlms submodule's repo and merges first; this repo then bumps the
-submodule. This document designs steps 0 to 2 in full and step 3 in outline.
+submodule. This document designs all four steps.
 
 ## Non-goals
 
@@ -171,7 +171,7 @@ current Set and Action entries and adds:
 
 - **No plain Get on profile generic `buffer` (attribute 2) in step 1** *(your answer)*. A full buffer read without
   selective access can outlast the claimed-request limit on a real meter. The row shows "Comes with date and entry
-  reads" in place of the button. Step 3 adds "By date" and "Last rows". The other profile generic attributes keep their
+  reads" in place of the button. Step 3 adds "By date" and "Last rows" (see Step 3). The other profile generic attributes keep their
   Get. Free-form holders can still send a GET of attribute 2 through "Any object…".
 
 ### New command: `ReadCosemAttributeCommand`
@@ -275,11 +275,36 @@ Behaviour:
 - Object names: the standard list's name when the OBIS matches, else the OBIS code. Rows for discovered objects use the
   class table; access rights hide Get on attributes the meter marks no-access.
 
-### Step 3 (outline): selective access
+### Step 3: selective access
 
-`ReadCosemAttributeCommand` gains an optional access selector (by range: from, to; by entry: from, to). The Connector
-builds `AccessSelectorDescriptor` for the GET. The page shows "By date" and "Last rows" on profile generic `buffer`,
-which then has no plain Get. Designed in its own document.
+`ReadCosemAttributeCommand` gains an optional selection (`CosemSelection`: a range of two UTC times, or a range of two
+entry numbers). The Connector builds the access selector and its parameters for a `GetRequestNormal`. The page shows
+"By date" and "Last rows" on the profile generic `buffer`, which keeps no plain Get. Free-form never sends a selection.
+A free-form holder can still send a full Get of the buffer through "Any object…". *(Decisions below are my calls; the
+outline left them open.)*
+
+- **Range restricting object**: always the clock, `{8, 0-0:1.0.0.255, attribute 2, data_index 0}`. FID2's load profile
+  and event log capture the clock first, and so do almost all meters. Reading `capture_objects` first would double
+  every read.
+- **Range bounds**: COSEM date-time in UTC, deviation 0, clock status `00`, the form "Sync to HES" sends.
+  The operator types `yyyy-MM-dd HH:mm` in the page's UI time zone and the page converts it to UTC. `selected_values` is
+  an empty array: all columns.
+- **Entry parameters**: `from_entry`, `to_entry` (UInt32, 1-based, oldest first), `from_selected_value` 1 and
+  `to_selected_value` 0 (all columns).
+- **"Last rows" is two reads**, the way "Get scaled" is: a Get of attribute 7 (`entries_in_use`) = n, then an entry read
+  from `max(1, n − N + 1)` to `n`. If n is 0 no second read is sent and the page says so. The Connector needs nothing
+  new. A row captured between the two reads shifts the window by one, which is acceptable.
+- **Limits**: a range of at most 31 days and at most 1000 entries. "Last rows" defaults to 96 (a day of 15-minute
+  rows). "By date" defaults to yesterday 00:00 to today 00:00 in the UI time zone. The validator enforces the limits.
+- **Only where the class table says `NeedsSelectiveAccess`**, today 7/2. A selection on any other attribute is
+  refused, and a plain Get of 7/2 stays refused.
+- **Storage**: `cn.cosem_request` gains `access_selector smallint NULL` and `access_xml text NULL` (the selector and its
+  parameters element). Older rows keep NULL, a plain Get. The Connector places
+  `<AccessSelection><AccessSelector Value="01" /><AccessParameters>…</AccessParameters></AccessSelection>` after
+  `<AttributeDescriptor>`. A selection only ever builds a Get: a Get must never write.
+- **History** shows the selection after the attribute: "by date 2026-12-13 09:30 – 2026-12-13 11:30" or "rows 93–96".
+- **Checked headless** on the simulator: load profile `1-0:99.1.0.255` by date 06:00–08:00 UTC gives 9 rows (both ends
+  included), "Last rows" 4 gives 4 with the newest last, and the event log `0-0:99.98.0.255` "Last rows" 96 gives its 10 rows.
 
 ### Texts
 
