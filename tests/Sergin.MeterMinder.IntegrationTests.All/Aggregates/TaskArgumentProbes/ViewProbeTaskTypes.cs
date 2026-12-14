@@ -201,18 +201,19 @@ internal static class ScheduleProbeViews
         view.Command<ProbeKickTaskCommand>().Label(ScheduleProbeTexts.Kick);
         view.Command<ProbeShiftTaskCommand>().Label(ScheduleProbeTexts.Shift);
 
-        view.Command<TouchProbeCommand>().Hidden();
-        view.Command<TouchOneProbeCommand>().Hidden();
-        view.Command<StartOnlyProbeCommand>().Hidden();
-        view.Command<SlowProbeCommand>().Hidden();
-        view.Command<FixedProbeCommand>().Hidden();
-        view.Command<PacedProbeCommand>().Hidden();
-        view.Command<CappedProbeCommand>().Hidden();
-        view.Command<LongTimedProbeCommand>().Hidden();
-        view.Command<GatedTimedProbeCommand>().Hidden();
-        view.Command<WrappingTimedProbeCommand>().Hidden();
-        view.Command<CancelThenThrowProbeCommand>().Hidden();
-        view.Command<ProgressProbeCommand>().Hidden();
+        // Hidden tasks still name their runs on the task pages, so each declares a label.
+        view.Command<TouchProbeCommand>().Hidden().Label(ScheduleProbeTexts.Singular);
+        view.Command<TouchOneProbeCommand>().Hidden().Label(ScheduleProbeTexts.Singular);
+        view.Command<StartOnlyProbeCommand>().Hidden().Label(ScheduleProbeTexts.Singular);
+        view.Command<SlowProbeCommand>().Hidden().Label(ScheduleProbeTexts.Singular);
+        view.Command<FixedProbeCommand>().Hidden().Label(ScheduleProbeTexts.Singular);
+        view.Command<PacedProbeCommand>().Hidden().Label(ScheduleProbeTexts.Singular);
+        view.Command<CappedProbeCommand>().Hidden().Label(ScheduleProbeTexts.Singular);
+        view.Command<LongTimedProbeCommand>().Hidden().Label(ScheduleProbeTexts.Singular);
+        view.Command<GatedTimedProbeCommand>().Hidden().Label(ScheduleProbeTexts.Singular);
+        view.Command<WrappingTimedProbeCommand>().Hidden().Label(ScheduleProbeTexts.Singular);
+        view.Command<CancelThenThrowProbeCommand>().Hidden().Label(ScheduleProbeTexts.Singular);
+        view.Command<ProgressProbeCommand>().Hidden().Label(ScheduleProbeTexts.Singular);
     }
 }
 

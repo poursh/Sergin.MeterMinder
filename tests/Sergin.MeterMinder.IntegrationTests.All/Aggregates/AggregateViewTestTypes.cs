@@ -849,10 +849,10 @@ internal sealed class UnlabelledViewProbeViewConfiguration : IAggregateViewConfi
     }
 }
 
-/// <summary>Refusal 4 does not apply to a hidden transition.</summary>
+/// <summary>A hidden task still declares its label: the task pages name its runs by it.</summary>
 internal sealed class HiddenRunViewProbeViewConfiguration : IAggregateViewConfiguration<ViewProbe>
 {
-    public void Configure(AggregateViewBuilder<ViewProbe> view) => view.Command<RunViewProbeCommand>().Hidden();
+    public void Configure(AggregateViewBuilder<ViewProbe> view) => view.Command<RunViewProbeCommand>().Hidden().Label(ViewProbeTexts.Run);
 }
 
 /// <summary>Refusal 5: another root's response.</summary>
@@ -1228,6 +1228,19 @@ internal sealed class EditScheduledProbeViewConfiguration : IAggregateViewConfig
     // A task has no default label, so it declares one.
     public void Configure(AggregateViewBuilder<EditScheduledProbe> view) =>
         view.Command<UpdateEditScheduledProbeCommand>().Label(EditScheduledProbeTexts.Singular);
+}
+
+// The task hidden with no label: the task pages would name its runs by the root's singular, so it is refused.
+internal sealed class HiddenUnlabelledEditScheduledProbeViewConfiguration : IAggregateViewConfiguration<EditScheduledProbe>
+{
+    public void Configure(AggregateViewBuilder<EditScheduledProbe> view) => view.Command<UpdateEditScheduledProbeCommand>().Hidden();
+}
+
+// The task hidden with a label: accepted, and its form is never built, so its argument needs no default.
+internal sealed class HiddenLabelledEditScheduledProbeViewConfiguration : IAggregateViewConfiguration<EditScheduledProbe>
+{
+    public void Configure(AggregateViewBuilder<EditScheduledProbe> view) =>
+        view.Command<UpdateEditScheduledProbeCommand>().Hidden().Label(EditScheduledProbeTexts.Singular);
 }
 
 // The same task offered on a form page, with no PageRoute(...): the route is checked before the arguments, so this is

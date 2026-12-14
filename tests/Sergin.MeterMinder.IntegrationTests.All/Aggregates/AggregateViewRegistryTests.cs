@@ -243,11 +243,12 @@ public sealed class AggregateViewRegistryTests(SerginWebApiFactory<Program> fact
     }
 
     [Fact]
-    public void Registry_HiddenTransition_NeedsNoLabel()
+    public void Registry_HiddenTask_KeepsItsLabel()
     {
         CommandView run = Probe(typeof(HiddenRunViewProbeViewConfiguration)).Commands.Single(command => command.Request == typeof(RunViewProbeCommand));
 
         Assert.True(run.Hidden);
+        Assert.Equal(ViewProbeTexts.Run, run.Label);
     }
 
     [Fact]

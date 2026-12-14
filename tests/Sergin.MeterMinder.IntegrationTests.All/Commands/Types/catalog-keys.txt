@@ -555,6 +555,7 @@ connector.device-profiles.cosem.offline
 connector.device-profiles.cosem.online
 connector.device-profiles.cosem.queued
 connector.device-profiles.cosem.raw-response
+connector.device-profiles.cosem.read-task
 connector.device-profiles.cosem.request
 connector.device-profiles.cosem.requested-by
 connector.device-profiles.cosem.result-codes.access-violated
@@ -580,6 +581,7 @@ connector.device-profiles.cosem.results.connected
 connector.device-profiles.cosem.results.disconnected
 connector.device-profiles.cosem.results.ready-for-reconnection
 connector.device-profiles.cosem.send
+connector.device-profiles.cosem.send-task
 connector.device-profiles.cosem.send-title
 connector.device-profiles.cosem.sent
 connector.device-profiles.cosem.sent-at
@@ -592,6 +594,7 @@ connector.device-profiles.cosem.statuses.pending
 connector.device-profiles.cosem.statuses.succeeded
 connector.device-profiles.cosem.title
 connector.device-profiles.cosem.took
+connector.device-profiles.cosem.write-task
 connector.device-profiles.edit-title
 connector.device-profiles.errors.changed-meanwhile
 connector.device-profiles.errors.connector-silent.detail
