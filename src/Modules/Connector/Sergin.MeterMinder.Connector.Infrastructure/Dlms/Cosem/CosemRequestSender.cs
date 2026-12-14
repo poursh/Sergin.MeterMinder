@@ -98,7 +98,8 @@ internal sealed class CosemRequestSender(IDeviceConfigurationProvider configurat
     /// <summary>
     /// The request XML: <c>GetRequestNormal</c>, <c>SetRequestNormal</c> or <c>ActionRequestNormal</c>, invoke id and priority
     /// <c>C1</c>. A Set or Action value goes as stored, except <see cref="CosemData.HesTimeNowMarker"/>, which becomes
-    /// <paramref name="utcNow"/> as a COSEM date-time (deviation 0, clock status 0x00).
+    /// <paramref name="utcNow"/> as a COSEM date-time (deviation 0, clock status 0x00). A Get with an access selector carries
+    /// its <c>AccessSelection</c>; a selector on a Set or Action throws <see cref="InvalidOperationException"/>.
     /// </summary>
     internal static string BuildRequest(CosemWork work, DateTime utcNow)
     {
@@ -109,9 +110,14 @@ internal sealed class CosemRequestSender(IDeviceConfigurationProvider configurat
         var instance = new ObisCodeOctetString(Convert.ToHexString(Obis.Parse(work.Obis).Value));
         var index = new Integer8(Convert.ToHexString([work.Index]));
 
+        if (work.AccessSelector is not null && work.Operation != CosemOperation.Get)
+        {
+            throw new InvalidOperationException($"A COSEM {work.Operation} request cannot carry an access selection.");
+        }
+
         return work.Operation switch
         {
-            CosemOperation.Get => new GetRequestNormal(invokeId, new CosemAttributeDescriptor(classId, instance, index)).ToXml(),
+            CosemOperation.Get => Get(new GetRequestNormal(invokeId, new CosemAttributeDescriptor(classId, instance, index)).ToXml(), work),
             CosemOperation.Set => new XElement(
                 "SetRequest",
                 new XElement(
@@ -128,6 +134,23 @@ internal sealed class CosemRequestSender(IDeviceConfigurationProvider configurat
                     work.ValueXml is null ? null : new XElement("MethodInvocationParameters", Value(work, utcNow)))).ToString(),
             _ => throw new ArgumentOutOfRangeException(nameof(work), work.Operation, "Unknown COSEM operation."),
         };
+    }
+
+    // The selection goes after the attribute descriptor, as the selective-access GetRequestNormal has it.
+    private static string Get(string requestXml, CosemWork work)
+    {
+        if (work.AccessSelector is not { } selector)
+        {
+            return requestXml;
+        }
+
+        var request = XElement.Parse(requestXml);
+        XElement descriptor = request.Element("GetRequestNormal")?.Element("AttributeDescriptor")
+            ?? throw new InvalidOperationException("The Get request has no attribute descriptor.");
+        string parameters = work.AccessXml ?? throw new InvalidOperationException("A COSEM access selection needs its parameters.");
+        descriptor.AddAfterSelf(XElement.Parse(CosemAccessSelection.ToXml(selector, parameters)));
+
+        return request.ToString();
     }
 
     private static XElement Value(CosemWork work, DateTime utcNow)

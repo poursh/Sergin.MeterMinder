@@ -39,12 +39,20 @@ internal sealed class InMemoryCosemRequestQueue : ICosemRequestQueue, IDisposabl
         }
     }
 
-    public Guid Add(string logicalDeviceName, CosemOperation operation, ushort classId, string obis, byte index, string? valueXml = null)
+    public Guid Add(
+        string logicalDeviceName,
+        CosemOperation operation,
+        ushort classId,
+        string obis,
+        byte index,
+        string? valueXml = null,
+        byte? accessSelector = null,
+        string? accessXml = null)
     {
         var id = Guid.CreateVersion7();
         lock (gate)
         {
-            rows.Add(new Row(new CosemWork(id, logicalDeviceName, operation, classId, obis, index, valueXml)));
+            rows.Add(new Row(new CosemWork(id, logicalDeviceName, operation, classId, obis, index, valueXml, accessSelector, accessXml)));
         }
 
         Wake();
