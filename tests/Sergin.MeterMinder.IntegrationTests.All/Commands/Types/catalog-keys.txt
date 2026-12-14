@@ -548,6 +548,8 @@ connector.device-profiles.cosem.connection
 connector.device-profiles.cosem.deviation
 connector.device-profiles.cosem.deviation-not-specified
 connector.device-profiles.cosem.deviation-offset
+connector.device-profiles.cosem.discover
+connector.device-profiles.cosem.discover-task
 connector.device-profiles.cosem.dynamic
 connector.device-profiles.cosem.entries.clock-time-get
 connector.device-profiles.cosem.entries.clock-time-set
@@ -562,6 +564,7 @@ connector.device-profiles.cosem.filter
 connector.device-profiles.cosem.free-form
 connector.device-profiles.cosem.free-form-confirm
 connector.device-profiles.cosem.free-form-label
+connector.device-profiles.cosem.from-meter
 connector.device-profiles.cosem.get
 connector.device-profiles.cosem.get-all
 connector.device-profiles.cosem.get-scaled
@@ -582,6 +585,7 @@ connector.device-profiles.cosem.raw-xml
 connector.device-profiles.cosem.read-at
 connector.device-profiles.cosem.read-attribute-task
 connector.device-profiles.cosem.read-task
+connector.device-profiles.cosem.refresh-tree
 connector.device-profiles.cosem.request
 connector.device-profiles.cosem.requested-by
 connector.device-profiles.cosem.result
@@ -624,6 +628,7 @@ connector.device-profiles.cosem.send-title
 connector.device-profiles.cosem.sent
 connector.device-profiles.cosem.sent-at
 connector.device-profiles.cosem.set
+connector.device-profiles.cosem.standard-list
 connector.device-profiles.cosem.static
 connector.device-profiles.cosem.status
 connector.device-profiles.cosem.statuses.cancelled
@@ -635,6 +640,8 @@ connector.device-profiles.cosem.statuses.succeeded
 connector.device-profiles.cosem.sync-to-hes
 connector.device-profiles.cosem.title
 connector.device-profiles.cosem.typed-value-label
+connector.device-profiles.cosem.unknown-type
+connector.device-profiles.cosem.unnamed-attribute
 connector.device-profiles.cosem.value
 connector.device-profiles.cosem.view
 connector.device-profiles.cosem.what-it-does

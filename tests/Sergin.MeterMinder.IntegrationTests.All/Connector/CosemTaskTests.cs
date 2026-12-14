@@ -68,6 +68,23 @@ public sealed class CosemTaskTests(SerginWebApiFactory<Program> factory)
         Assert.Null(row.CatalogEntry);
     }
 
+    [Fact]
+    public async Task Read_object_list_queues_association_get()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+        await using var connector = FakeConnectorWorker.Succeeding(profile);
+
+        Ended ended = await RunAsync(new ReadCosemObjectListCommand(Target), profile);
+
+        Assert.Equal("Succeeded", ended.ItemStatus);
+        Row row = Assert.Single(await RowsAsync(profile));
+        Assert.Equal("get", row.Operation);
+        Assert.Equal(15, row.ClassId);
+        Assert.Equal("0-0:40.0.0.255", row.Obis);
+        Assert.Equal(2, row.Index);
+        Assert.Null(row.CatalogEntry);
+    }
+
     // Review Focus 4: the meter's refusal is a final failure, never retried.
     [Fact]
     public async Task Device_error_fails_with_result_code()
@@ -356,7 +373,7 @@ public sealed class CosemTaskTests(SerginWebApiFactory<Program> factory)
         await using NpgsqlConnection connection = await OpenAsync();
         return [.. await connection.QueryAsync<Row>(
             """
-            SELECT id AS Id, task_run_item_id AS TaskRunItemId, operation AS Operation, class_id AS ClassId, "index" AS Index,
+            SELECT id AS Id, task_run_item_id AS TaskRunItemId, operation AS Operation, class_id AS ClassId, obis AS Obis, "index" AS Index,
                    catalog_entry AS CatalogEntry, value_xml AS ValueXml, status AS Status, error AS Error,
                    claimed_at_utc AS ClaimedAtUtc, completed_at_utc AS CompletedAtUtc
             FROM cn.cosem_request WHERE device_profile_id = @Profile;
@@ -405,6 +422,7 @@ public sealed class CosemTaskTests(SerginWebApiFactory<Program> factory)
         Guid TaskRunItemId,
         string Operation,
         int ClassId,
+        string Obis,
         int Index,
         string? CatalogEntry,
         string? ValueXml,

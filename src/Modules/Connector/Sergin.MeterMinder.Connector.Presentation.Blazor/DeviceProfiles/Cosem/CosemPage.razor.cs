@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
 using MudBlazor;
@@ -10,6 +11,7 @@ using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Discovery;
 using Sergin.SharedKernel.Application.Commands.Types;
 using Sergin.SharedKernel.Application.Securities.Authorization;
 using Sergin.SharedKernel.Application.Tasks.Commands;
@@ -35,6 +37,9 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 /// signal and every 2 seconds while the current request is unfinished; both stop when it is disposed. Read, write and
 /// free-form rights are all held on the current scope: the page's query checks read there, so the forms follow the same rule.
 /// The header's connection is <see cref="CosemOnline"/>'s.
+/// The tree is <see cref="CosemTreeSource"/>'s: the meter's stored object list when there is one, else the standard's.
+/// Discover (the header's button, or the object_list row's "Refresh tree") runs the task that stores a new list; the page
+/// reads the list again once it sees a newer succeeded Get of the object_list.
 /// The signal's callback runs on the listener's thread, so it only posts a re-read to the circuit. ConcurrencyContext is never
 /// read here: DM's GetOne, run by the COSEM validators, leaves DM's version in it.
 /// </summary>
@@ -42,12 +47,19 @@ public sealed partial class CosemPage : IAsyncDisposable
 {
     private const int PageSize = 50;
 
+    // The header's Discover button and its spinner.
+    private const string DiscoverKey = "discover";
+
     // The Connector's schema, where its task runs live (ConnectorDbContext.Schema, which Presentation cannot reference).
     private const string Schema = "cn";
 
     private static readonly TimeSpan pollInterval = TimeSpan.FromSeconds(2);
 
     private CosemPageResponse? header;
+    private CosemTreeSource source = CosemTreeSource.Standard(CosemObjectList.Empty);
+
+    // The object_list request whose stored list the tree has read: a later one reads it again.
+    private Guid? objectListLoadedFor;
     private SerginProblem? problem;
     private Guid? loadedDevice;
     private bool canWrite;
@@ -127,9 +139,8 @@ public sealed partial class CosemPage : IAsyncDisposable
         new(CosemUiTexts.Title),
     ];
 
-    // The objects the device standard lists, the tree's content; none for a standard that lists none (Generic).
-    private IReadOnlyList<CosemObjectDefinition> Objects =>
-        header?.Standard is { } standard ? DeviceStandards.Get(standard).Objects.Objects : [];
+    // The tree's content: the meter's stored object list, else the standard's (none for Generic).
+    private IReadOnlyList<CosemObjectDefinition> Objects => source.Objects;
 
     private CosemCatalog? Catalog => header?.Standard is { } standard ? DeviceStandards.Get(standard).Catalog : null;
 
@@ -141,13 +152,27 @@ public sealed partial class CosemPage : IAsyncDisposable
     {
         get
         {
-            if (Obis is { Length: > 0 } code && header?.Standard is { } standard
-                && DeviceStandards.Get(standard).Objects.Find(code) is { } named)
+            if (Obis is { Length: > 0 } code && source.Find(code) is { } named)
             {
                 return named;
             }
 
             return Objects.Count > 0 ? Objects[0] : null;
+        }
+    }
+
+    // Where the tree's objects come from: the meter's list and when it was read, else the standard's; none for an empty tree.
+    private string? Caption
+    {
+        get
+        {
+            if (source.ReadAtUtc is { } readAt)
+            {
+                DateTime local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(readAt, DateTimeKind.Utc), timeZone);
+                return Localizer.Text(CosemUiTexts.FromMeter, new { ReadAt = local.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) });
+            }
+
+            return Objects.Count > 0 && StandardText is { } standard ? Localizer.Text(CosemUiTexts.StandardList, new { Standard = standard }) : null;
         }
     }
 
@@ -189,6 +214,7 @@ public sealed partial class CosemPage : IAsyncDisposable
         }
 
         loadedDevice = DeviceId;
+        objectListLoadedFor = null;
 
         // A sequence of the previous device goes no further: its wait ends, and the generation makes any re-read under way stale.
         runGeneration++;
@@ -297,13 +323,40 @@ public sealed partial class CosemPage : IAsyncDisposable
         // The attributes that have a plain Get button: the one rule of the rows.
         ITaskCommand[] steps =
         [
-            .. CosemInterfaceClasses.Find(obj.ClassId)?.Attributes
-                .SelectMany(attribute => CosemRowCommands.ForAttribute(obj, attribute, Catalog, Rights))
+            .. source.ClassFor(obj).Attributes
+                .SelectMany(attribute => CosemRowCommands.ForAttribute(obj, attribute, Catalog, Rights, source.MeterAllowsRead(obj, attribute.Index)))
                 .Where(command => command.Sends == CosemSendKind.Read && !command.Extra)
-                .Select(command => ReadAttribute(obj, command.Index)) ?? [],
+                .Select(command => ReadAttribute(obj, command.Index)),
         ];
 
         await SendSequenceAsync(CosemRowCommands.AllKey(obj.Obis), steps);
+    }
+
+    /// <summary>Starts the Discover task: it reads the meter's association object_list, which the tree shows once stored.</summary>
+    internal async Task DiscoverAsync()
+    {
+        if (Working)
+        {
+            return;
+        }
+
+        sendingKey = DiscoverKey;
+        StateHasChanged();
+
+        try
+        {
+            await StartRunAsync(new CosemSend(Discover(), null));
+
+            // A send that did not start (busy, refused) leaves nothing to follow.
+            if (!Unfinished)
+            {
+                sendingKey = null;
+            }
+        }
+        finally
+        {
+            StateHasChanged();
+        }
     }
 
     // The steps run one after another under one key: the key is cleared only when the whole sequence ends, never between steps.
@@ -394,11 +447,14 @@ public sealed partial class CosemPage : IAsyncDisposable
         return command.Sends switch
         {
             CosemSendKind.Read => ReadAttribute(obj, command.Index),
+            CosemSendKind.Discover => Discover(),
             CosemSendKind.Write => new WriteCosemObjectCommand(
                 target, command.CatalogEntry!, row.Clock, command.ValueKind == CosemValueKind.TypedValue ? row.Value : null),
             _ => new SendCosemRequestCommand(target, command.Operation, obj.ClassId, obj.Obis, command.Index, FreeFormValue(row)),
         };
     }
+
+    private static ReadCosemObjectListCommand Discover() => new(new DeviceProfileId(Guid.Empty));
 
     private static ReadCosemAttributeCommand ReadAttribute(CosemObjectDefinition obj, byte index) =>
         new(new DeviceProfileId(Guid.Empty), obj.ClassId, obj.Obis, index);
@@ -515,13 +571,44 @@ public sealed partial class CosemPage : IAsyncDisposable
 
         problem = null;
         header = loaded.Value;
+        source = CosemTreeSource.Standard(header.Standard is { } standard ? DeviceStandards.Get(standard).Objects : CosemObjectList.Empty);
 
         // On the current scope, where the page's query checked the read right: one rule for every right the page shows.
         canWrite = await Authorization.CurrentUserHasAsync(DeviceProfilePermissions.CosemWrite);
         canFreeForm = await Authorization.CurrentUserHasAsync(DeviceProfilePermissions.CosemFreeForm);
 
+        if (header.ProfileId is { } profileId)
+        {
+            await LoadObjectListAsync(profileId);
+        }
+
         await RefreshAsync(quietly: false, reloadValues: true);
     }
+
+    // The meter's stored object list becomes the tree; a failed read leaves the tree as it is (the standard's on a first load).
+    // Written only while the same device is loaded: a read that outlived a device switch is that other device's.
+    // False when the stored list could not be read (the query failed); a stale answer to a device switch is not a failure.
+    private async Task<bool> LoadObjectListAsync(DeviceProfileId profileId)
+    {
+        Guid? asked = loadedDevice;
+        ErrorOr<CosemObjectListResponse> stored = await Dispatcher.SendAsync(new GetCosemObjectListQueryCommand(profileId));
+
+        if (stored.IsError)
+        {
+            return false;
+        }
+
+        if (loadedDevice != asked || header?.ProfileId != profileId || header.Standard is not { } standard)
+        {
+            return true;
+        }
+
+        source = CosemTreeSource.From(stored.Value, DeviceStandards.Get(standard).Objects);
+        return true;
+    }
+
+    private static bool IsAssociation(string obis) =>
+        string.Equals(CosemTreeSource.Normalize(obis), AssociationObjectList.Obis, StringComparison.Ordinal);
 
     private Task ReloadAsync()
     {
@@ -588,7 +675,22 @@ public sealed partial class CosemPage : IAsyncDisposable
                 }
             }
 
-            if (!Unfinished && (reloadValues || wasUnfinished))
+            // A Discover (or any Get of the object_list) succeeded since the tree was read: the Connector stored a new
+            // list. After following the run, which may have read the request that ended it. The values follow the selection.
+            if (latestFinished is { Operation: CosemOperation.Get, ClassId: AssociationObjectList.ClassId, Index: AssociationObjectList.Index, Status: CosemRequestStatus.Succeeded } listRead
+                && listRead.Id != objectListLoadedFor
+                && IsAssociation(listRead.Obis))
+            {
+                Guid? previous = objectListLoadedFor;
+                objectListLoadedFor = listRead.Id;
+                if (!await LoadObjectListAsync(profileId) && objectListLoadedFor == listRead.Id)
+                {
+                    // The query failed: give the claim back, so the next refresh tries again.
+                    objectListLoadedFor = previous;
+                }
+            }
+
+            if (!Unfinished && (reloadValues || wasUnfinished || Selected?.Obis != loadedObis))
             {
                 await LoadValuesAsync(quietly);
             }

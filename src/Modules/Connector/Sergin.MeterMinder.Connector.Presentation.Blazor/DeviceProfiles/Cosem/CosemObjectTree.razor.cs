@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 
-/// <summary>The left panel of the COSEM page: the objects of the device standard grouped by interface class, with a filter by name or OBIS code.</summary>
+/// <summary>The left panel of the COSEM page: the objects (the meter's stored list, else the device standard's) grouped by interface class, with a filter by name or OBIS code.</summary>
 public sealed partial class CosemObjectTree
 {
     private string? filter;
@@ -12,6 +12,10 @@ public sealed partial class CosemObjectTree
     [Parameter]
     [EditorRequired]
     public IReadOnlyList<CosemObjectDefinition> Objects { get; set; } = [];
+
+    /// <summary>Where the objects come from (the meter's list and when it was read, or the standard's); nothing shows when null.</summary>
+    [Parameter]
+    public string? Caption { get; set; }
 
     /// <summary>The OBIS code of the selected object, as the standard lists it.</summary>
     [Parameter]

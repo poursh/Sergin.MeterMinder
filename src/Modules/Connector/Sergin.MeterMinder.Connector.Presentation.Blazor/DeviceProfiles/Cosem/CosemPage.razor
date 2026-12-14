@@ -5,6 +5,20 @@
 <SerginAggregateDetailView TitleText="CosemUiTexts.Title" Trail="Trail" Problem="problem" Ready="@(header is not null)"
                            FieldsTitleData="@header?.DeviceIdText">
     <HeaderActions>
+        @if (header?.ProfileId is not null)
+        {
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" Class="mr-2" data-command="@DiscoverKey"
+                       Disabled="@(Working && sendingKey != DiscoverKey)" OnClick="DiscoverAsync">
+                @if (sendingKey == DiscoverKey)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                }
+                else
+                {
+                    @Localizer.Text(CosemUiTexts.Discover)
+                }
+            </MudButton>
+        }
         <SerginReloadButton OnReload="ReloadAsync" />
     </HeaderActions>
     <Fields>
@@ -42,13 +56,13 @@
             {
                 <MudGrid Spacing="3" Class="mb-3">
                     <MudItem xs="12" md="4">
-                        <CosemObjectTree Objects="Objects" Busy="Working" SelectedObis="@Selected?.Obis" CanFreeForm="canFreeForm"
+                        <CosemObjectTree Objects="Objects" Caption="@Caption" Busy="Working" SelectedObis="@Selected?.Obis" CanFreeForm="canFreeForm"
                                          OnSelect="SelectObject" OnAnyObject="OpenFreeFormAsync" />
                     </MudItem>
                     <MudItem xs="12" md="8">
                         @if (Selected is { } selected && Catalog is { } catalog)
                         {
-                            <CosemObjectPanel CosemObject="selected" Catalog="catalog" Rights="Rights" Values="values" SendingKey="@sendingKey"
+                            <CosemObjectPanel CosemObject="selected" Source="source" Catalog="catalog" Rights="Rights" Values="values" SendingKey="@sendingKey"
                                               Busy="Working" TimeZone="timeZone" OnSend="SendRowAsync" OnView="ViewAsync" OnGetAll="GetAllAsync" />
                         }
                     </MudItem>

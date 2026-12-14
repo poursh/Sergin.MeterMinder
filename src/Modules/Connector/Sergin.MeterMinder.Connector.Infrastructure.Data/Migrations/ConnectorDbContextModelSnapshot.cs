@@ -538,6 +538,44 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                     b.ToTable("manufacturer", "cn");
                 });
 
+            modelBuilder.Entity("Sergin.MeterMinder.Connector.Infrastructure.Data.CosemObjects.CosemObjectRecord", b =>
+                {
+                    b.Property<Guid>("DeviceProfileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_profile_id");
+
+                    b.Property<string>("Obis")
+                        .HasColumnType("text")
+                        .HasColumnName("obis");
+
+                    b.Property<int>("ClassId")
+                        .HasColumnType("integer")
+                        .HasColumnName("class_id");
+
+                    b.Property<string>("AttributeAccess")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("attribute_access");
+
+                    b.Property<string>("MethodAccess")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("method_access");
+
+                    b.Property<DateTime>("ReadAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("read_at_utc");
+
+                    b.Property<short>("Version")
+                        .HasColumnType("smallint")
+                        .HasColumnName("version");
+
+                    b.HasKey("DeviceProfileId", "Obis", "ClassId")
+                        .HasName("pk_cosem_object");
+
+                    b.ToTable("cosem_object", "cn");
+                });
+
             modelBuilder.Entity("Sergin.SharedKernel.Domain.Tasks.TaskRun", b =>
                 {
                     b.Property<Guid>("Id")

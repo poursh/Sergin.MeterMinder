@@ -250,6 +250,31 @@ public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> fac
     }
 
     [Fact]
+    public async Task Read_object_list_refused_without_cosem_read()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid profile, _) = await ReadyProfileAsync(tree.Feeder1);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(
+            tree.North, RbacScenario.Read, DeviceProfilePermissions.CosemWrite.Permission);
+
+        ErrorOr<TaskRunStartedResponse> started =
+            await StartAsync(new ReadCosemObjectListCommand(Target), profile, caller, tree.North);
+
+        Assert.True(started.IsError);
+        Assert.Equal(ErrorType.Forbidden, started.FirstError.Type);
+    }
+
+    [Fact]
+    public async Task Read_object_list_for_generic_profile_is_accepted()
+    {
+        (Guid profile, _) = await ReadyProfileAsync(standard: DeviceStandardCode.Generic);
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(new ReadCosemObjectListCommand(Target), profile);
+
+        Assert.False(started.IsError, started.IsError ? started.FirstError.Description : null);
+    }
+
+    [Fact]
     public async Task Read_attribute_refuses_profile_buffer()
     {
         (Guid profile, _) = await ReadyProfileAsync();
@@ -516,7 +541,7 @@ public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> fac
     /// A DeviceManagement device in <paramref name="scopeId"/>, its model's profile switched to FID2 with default keys,
     /// and its device profile named: a Ready FID2 profile. Returns the profile's id and the DM device's id.
     /// </summary>
-    internal async Task<(Guid Profile, Guid Device)> ReadyProfileAsync(Guid? scopeId = null)
+    internal async Task<(Guid Profile, Guid Device)> ReadyProfileAsync(Guid? scopeId = null, DeviceStandardCode? standard = null)
     {
         (Guid profile, Guid device) = await ProfileOnDeviceAsync(scopeId ?? AuthorizationScope.RootId);
 
@@ -526,7 +551,7 @@ public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> fac
                 ?? throw new InvalidOperationException("The profile is gone.");
             DeviceModelProfile model = await WaitForModelProfileAsync(opened.DeviceModelId!);
             DeviceModelProfile tracked = (await scope.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>().GetAsync(model.Id))!;
-            tracked.Update(DeviceStandardCode.Fid2, tracked.ConnectionProfileId);
+            tracked.Update(standard ?? DeviceStandardCode.Fid2, tracked.ConnectionProfileId);
             tracked.SetDefaultKeys(NewKey(), NewKey(), NewKey());
             await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
         }
@@ -536,6 +561,13 @@ public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> fac
             IDeviceProfileRepository profiles = scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>();
             DeviceProfile tracked = (await profiles.GetAsync(new DeviceProfileId(profile)))!;
             tracked.Rename(new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name()));
+
+            if (standard == DeviceStandardCode.Generic)
+            {
+                // Generic derives no title: one is entered.
+                tracked.EnterSystemTitle(new SystemTitle(System.Security.Cryptography.RandomNumberGenerator.GetBytes(SystemTitle.Length)));
+            }
+
             await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
         }
 

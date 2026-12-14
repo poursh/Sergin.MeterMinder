@@ -1,6 +1,7 @@
 using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Discovery;
 
 namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 
@@ -18,10 +19,13 @@ public enum CosemSendKind
 
     /// <summary>A free-form request.</summary>
     FreeForm,
+
+    /// <summary>The Discover task: reads the association's object_list, which the Connector stores as the meter's objects.</summary>
+    Discover,
 }
 
 /// <summary>One button on an attribute or method row.</summary>
-/// <param name="Key">Identifies the button on its page: <c>{obis}:a{index}:{get|set|x-entry}</c> or <c>{obis}:m{index}:run</c>.</param>
+/// <param name="Key">Identifies the button on its page: <c>{obis}:a{index}:{get|set|scaled|discover|x-entry}</c> or <c>{obis}:m{index}:run</c>.</param>
 /// <param name="Operation">Get, Set or Action.</param>
 /// <param name="Index">The attribute or method index.</param>
 /// <param name="Sends">How it is sent.</param>
@@ -52,8 +56,12 @@ internal static class CosemRowCommands
     /// <summary>The key a "Get all" run goes by.</summary>
     public static string AllKey(string obis) => $"{obis}:all";
 
+    /// <summary>
+    /// The attribute row's buttons. <paramref name="meterAllowsRead"/> false (the meter's association grants no read) removes
+    /// Get and "Get scaled", and so the attribute from "Get all"; writes follow the catalog and the rights alone.
+    /// </summary>
     public static IReadOnlyList<CosemRowCommand> ForAttribute(
-        CosemObjectDefinition obj, CosemAttributeDefinition attribute, CosemCatalog catalog, CosemRights rights)
+        CosemObjectDefinition obj, CosemAttributeDefinition attribute, CosemCatalog catalog, CosemRights rights, bool meterAllowsRead = true)
     {
         ArgumentNullException.ThrowIfNull(obj);
         ArgumentNullException.ThrowIfNull(attribute);
@@ -64,7 +72,7 @@ internal static class CosemRowCommands
         string prefix = $"{obj.Obis}:a{index}";
         var commands = new List<CosemRowCommand>();
 
-        if (rights.Read && !attribute.NeedsSelectiveAccess)
+        if (rights.Read && meterAllowsRead && !attribute.NeedsSelectiveAccess)
         {
             commands.Add(new($"{prefix}:get", CosemOperation.Get, index, CosemSendKind.Read, null, CosemValueKind.None, false, false, CosemUiTexts.Get));
         }
@@ -93,9 +101,15 @@ internal static class CosemRowCommands
             }
         }
 
-        if (rights.Read && obj.ClassId == RegisterClass && index == 2)
+        if (rights.Read && meterAllowsRead && obj.ClassId == RegisterClass && index == 2)
         {
             commands.Add(new(ScaledKey(obj.Obis), CosemOperation.Get, index, CosemSendKind.Read, null, CosemValueKind.None, false, true, CosemUiTexts.GetScaled));
+        }
+
+        // The association's object_list: read it as Discover does, so the tree follows it.
+        if (rights.Read && obj.ClassId == AssociationObjectList.ClassId && index == AssociationObjectList.Index && string.Equals(obj.Obis, AssociationObjectList.Obis, StringComparison.Ordinal))
+        {
+            commands.Add(new($"{prefix}:discover", CosemOperation.Get, AssociationObjectList.Index, CosemSendKind.Discover, null, CosemValueKind.None, false, true, CosemUiTexts.RefreshTree));
         }
 
         return commands;

@@ -1,6 +1,9 @@
+using System.Text.Json;
+using ErrorOr;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Discovery;
 using Sergin.MeterMinder.Connector.Infrastructure.Notifications;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
@@ -12,7 +15,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
 /// database's clock) is never claimed: its task expired it or is gone, so it must not be sent late.
 /// <see cref="WaitForWorkAsync"/> wakes on <c>cn_cosem_request</c>, over a listener started on first use.
 /// </summary>
-internal sealed class CosemRequestQueue : ICosemRequestQueue, IAsyncDisposable
+internal sealed partial class CosemRequestQueue : ICosemRequestQueue, IAsyncDisposable
 {
     // The pick is a MATERIALIZED CTE, evaluated once. As an IN (subquery) the planner may run it again per outer row, and
     // with SKIP LOCKED each run can lock other rows: the update then claimed more than LIMIT.
@@ -36,6 +39,7 @@ internal sealed class CosemRequestQueue : ICosemRequestQueue, IAsyncDisposable
     private readonly string connectionString;
     private readonly TimeSpan unclaimed;
     private readonly PgChannelListener listener;
+    private readonly ILogger<CosemRequestQueue> logger;
     private readonly SemaphoreSlim work = new(0, 1);
     private readonly CancellationTokenSource stop = new();
     private readonly Lock gate = new();
@@ -48,6 +52,7 @@ internal sealed class CosemRequestQueue : ICosemRequestQueue, IAsyncDisposable
 
         this.connectionString = connectionString;
         this.unclaimed = unclaimed;
+        this.logger = logger;
         listener = new PgChannelListener(
             connectionString,
             CosemRequestStore.RequestChannel,
@@ -103,12 +108,14 @@ internal sealed class CosemRequestQueue : ICosemRequestQueue, IAsyncDisposable
         await using NpgsqlConnection connection = await OpenAsync(cancellationToken);
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
 
-        int changed = await connection.ExecuteAsync(
+        CompletedRow? completed = await connection.QuerySingleOrDefaultAsync<CompletedRow>(
             new CommandDefinition(
                 """
                 UPDATE cn.cosem_request
                 SET status = @Status, result_code = @ResultCode, result_xml = @ResultXml, error = @Error, completed_at_utc = now()
-                WHERE id = @Id AND status = 'claimed' AND claimed_by = @ClaimedBy;
+                WHERE id = @Id AND status = 'claimed' AND claimed_by = @ClaimedBy
+                RETURNING device_profile_id AS DeviceProfileId, operation AS Operation, class_id AS ClassId, obis AS Obis,
+                          "index" AS "Index", completed_at_utc AS CompletedAtUtc;
                 """,
                 new
                 {
@@ -122,13 +129,19 @@ internal sealed class CosemRequestQueue : ICosemRequestQueue, IAsyncDisposable
                 transaction,
                 cancellationToken: cancellationToken));
 
-        if (changed > 0)
+        if (completed is not null)
         {
+            // The meter's object list is stored with the completion: both or neither.
+            if (succeeded && resultXml is not null && completed.ListsObjects())
+            {
+                await StoreObjectListAsync(connection, transaction, id, completed, resultXml, cancellationToken);
+            }
+
             await NotifyAsync(connection, transaction, CosemRequestStore.ResultChannel, id, cancellationToken);
         }
 
         await transaction.CommitAsync(cancellationToken);
-        return changed > 0;
+        return completed is not null;
     }
 
     public async Task<bool> ReleaseAsync(Guid id, string claimedBy, CancellationToken cancellationToken)
@@ -190,6 +203,61 @@ internal sealed class CosemRequestQueue : ICosemRequestQueue, IAsyncDisposable
                 transaction,
                 cancellationToken: cancellationToken));
 
+    // A list the meter returned malformed is logged and dropped: the request still succeeded, and the rows kept are the last good list.
+    private async Task StoreObjectListAsync(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, Guid id, CompletedRow completed, string resultXml, CancellationToken cancellationToken)
+    {
+        ErrorOr<IReadOnlyList<CosemDiscoveredObject>> parsed = CosemObjectListParser.Parse(resultXml);
+        if (parsed.IsError)
+        {
+            LogObjectListMalformed(logger, id, parsed.FirstError.Description);
+            return;
+        }
+
+        // First one wins: the key is (profile, obis, class), and a repeat would abort the whole completion.
+        CosemDiscoveredObject[] objects = [.. parsed.Value.DistinctBy(o => (o.Obis, o.ClassId))];
+
+        await connection.ExecuteAsync(
+            new CommandDefinition(
+                "DELETE FROM cn.cosem_object WHERE device_profile_id = @DeviceProfileId;",
+                new { completed.DeviceProfileId },
+                transaction,
+                cancellationToken: cancellationToken));
+
+        if (objects.Length == 0)
+        {
+            return;
+        }
+
+        await connection.ExecuteAsync(
+            new CommandDefinition(
+                """
+                INSERT INTO cn.cosem_object (device_profile_id, class_id, version, obis, attribute_access, method_access, read_at_utc)
+                SELECT @DeviceProfileId, c, v, o, a::jsonb, m::jsonb, @ReadAtUtc
+                FROM unnest(@ClassIds, @Versions, @Obises, @Attributes, @Methods) AS t(c, v, o, a, m);
+                """,
+                new
+                {
+                    completed.DeviceProfileId,
+                    ReadAtUtc = completed.CompletedAtUtc,
+                    ClassIds = objects.Select(o => (int)o.ClassId).ToArray(),
+                    Versions = objects.Select(o => (short)o.Version).ToArray(),
+                    Obises = objects.Select(o => o.Obis).ToArray(),
+                    Attributes = objects.Select(o => AccessJson(o.Attributes)).ToArray(),
+                    Methods = objects.Select(o => AccessJson(o.Methods)).ToArray(),
+                },
+                transaction,
+                cancellationToken: cancellationToken));
+    }
+
+    private static string AccessJson(IReadOnlyList<CosemAccessItem> items) =>
+        JsonSerializer.Serialize(items.Select(i => new { index = i.Index, mode = i.Mode }));
+
+    [LoggerMessage(
+        EventName = "connector.cosem.object_list_malformed", Level = LogLevel.Warning,
+        Message = "connector.cosem.object_list_malformed: the object list of request {RequestId} could not be read ({Error}); nothing is stored.")]
+    private static partial void LogObjectListMalformed(ILogger logger, Guid requestId, string error);
+
     private async Task<NpgsqlConnection> OpenAsync(CancellationToken cancellationToken)
     {
         var connection = new NpgsqlConnection(connectionString);
@@ -228,6 +296,14 @@ internal sealed class CosemRequestQueue : ICosemRequestQueue, IAsyncDisposable
         {
             // Disposed while a notification arrived.
         }
+    }
+
+    private sealed record CompletedRow(Guid DeviceProfileId, string Operation, int ClassId, string Obis, int Index, DateTime CompletedAtUtc)
+    {
+        public bool ListsObjects() =>
+            string.Equals(Operation, "get", StringComparison.OrdinalIgnoreCase)
+            && ClassId is >= 0 and <= ushort.MaxValue && Index is >= 0 and <= byte.MaxValue
+            && CosemObjectListAddress.Matches((ushort)ClassId, Obis, (byte)Index);
     }
 
     private sealed record ClaimedRow(

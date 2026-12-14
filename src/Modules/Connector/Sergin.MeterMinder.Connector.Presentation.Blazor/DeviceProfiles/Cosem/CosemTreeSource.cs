@@ -1,0 +1,105 @@
+using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Discovery;
+
+namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
+
+/// <summary>
+/// What the COSEM page's tree lists: the objects the meter reported in its association's object_list when one is stored,
+/// else the device standard's list. A stored object keeps the standard's key (and so its name) when the standard lists the
+/// same OBIS code with the same class. The meter's access rights only ever remove Get buttons: writes still follow the
+/// standard's catalog alone.
+/// </summary>
+/// <param name="Objects">The tree's objects, in order.</param>
+/// <param name="Discovered">The meter's objects by OBIS code (<c>A-B:C.D.E.F</c>); empty without a stored list.</param>
+/// <param name="AssociationVersion">The version of the association's own entry in the stored list, else 0.</param>
+/// <param name="ReadAtUtc">When the stored list was read; null without one.</param>
+public sealed record CosemTreeSource(
+    IReadOnlyList<CosemObjectDefinition> Objects,
+    IReadOnlyDictionary<string, CosemDiscoveredObject> Discovered,
+    byte AssociationVersion,
+    DateTime? ReadAtUtc)
+{
+    /// <summary>The standard's list alone, for a page that has read no stored list (yet).</summary>
+    public static CosemTreeSource Standard(CosemObjectList standard)
+    {
+        ArgumentNullException.ThrowIfNull(standard);
+
+        return new(standard.Objects, new Dictionary<string, CosemDiscoveredObject>(StringComparer.Ordinal), 0, null);
+    }
+
+    /// <summary>The stored list when it has objects, else the standard's.</summary>
+    public static CosemTreeSource From(CosemObjectListResponse stored, CosemObjectList standard)
+    {
+        ArgumentNullException.ThrowIfNull(stored);
+        ArgumentNullException.ThrowIfNull(standard);
+
+        if (stored.Objects.Count == 0)
+        {
+            return Standard(standard);
+        }
+
+        // One object per OBIS code: the table's key allows two classes on one code, which no meter reports.
+        var discovered = new Dictionary<string, CosemDiscoveredObject>(StringComparer.Ordinal);
+        var objects = new List<CosemObjectDefinition>(stored.Objects.Count);
+        foreach (CosemDiscoveredObject found in stored.Objects)
+        {
+            if (!discovered.TryAdd(found.Obis, found))
+            {
+                continue;
+            }
+
+            string key = standard.Find(found.Obis) is { } known && known.ClassId == found.ClassId ? known.Key : found.Obis;
+            objects.Add(new CosemObjectDefinition(key, found.ClassId, found.Version, found.Obis));
+        }
+
+        return new(objects, discovered, CosemAccess.VersionOf(stored.Objects), stored.ReadAtUtc);
+    }
+
+    /// <summary>The OBIS code written <c>A-B:C.D.E.F</c>, from that form or <c>A.B.C.D.E.F</c>; null when malformed.</summary>
+    public static string? Normalize(string obis)
+    {
+        ErrorOr<byte[]> parsed = Obis.Parse(obis);
+        return parsed.IsError ? null : Obis.Format(parsed.Value);
+    }
+
+    /// <summary>The object with <paramref name="obis"/> (dashed or dotted), or null.</summary>
+    public CosemObjectDefinition? Find(string obis) =>
+        Normalize(obis) is { } code ? Objects.FirstOrDefault(item => string.Equals(item.Obis, code, StringComparison.Ordinal)) : null;
+
+    /// <summary>The object's interface class: the known one, else numbered attributes up to the highest the meter listed.</summary>
+    public CosemInterfaceClass ClassFor(CosemObjectDefinition obj)
+    {
+        ArgumentNullException.ThrowIfNull(obj);
+
+        if (CosemInterfaceClasses.Find(obj.ClassId) is { } known)
+        {
+            return known;
+        }
+
+        byte count = Discovered.TryGetValue(obj.Obis, out CosemDiscoveredObject? found) && found.Attributes.Count > 0
+            ? found.Attributes.Max(item => item.Index)
+            : (byte)0;
+
+        return CosemInterfaceClasses.Fallback(obj.ClassId, count);
+    }
+
+    /// <summary>
+    /// False only when the meter listed the object and gave the attribute an access mode without read; an object or index it
+    /// did not list is not refused here (the meter answers for itself).
+    /// </summary>
+    public bool MeterAllowsRead(CosemObjectDefinition obj, byte index)
+    {
+        ArgumentNullException.ThrowIfNull(obj);
+
+        if (!Discovered.TryGetValue(obj.Obis, out CosemDiscoveredObject? found)
+            || found.Attributes.FirstOrDefault(item => item.Index == index) is not { } access)
+        {
+            return true;
+        }
+
+        return CosemAccess.CanRead(AssociationVersion, access.Mode);
+    }
+}

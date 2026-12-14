@@ -20,6 +20,21 @@ public static class CosemInterfaceClasses
     public static bool NeedsSelectiveAccess(ushort classId, byte index) =>
         Find(classId)?.Attributes.Any(a => a.Index == index && a.NeedsSelectiveAccess) == true;
 
+    /// <summary>
+    /// A class the table does not know: attributes 1 to <paramref name="attributeCount"/> without names or types, no methods.
+    /// Without any attribute right (count 0) it is attribute 2 alone, the value in every Blue Book class that has one.
+    /// </summary>
+    /// <param name="classId">The COSEM interface class id.</param>
+    /// <param name="attributeCount">How many attributes the association's object list granted.</param>
+    public static CosemInterfaceClass Fallback(ushort classId, byte attributeCount)
+    {
+        CosemAttributeDefinition[] attributes = attributeCount == 0
+            ? [new(2, string.Empty, string.Empty, false)]
+            : [.. Enumerable.Range(1, attributeCount).Select(i => new CosemAttributeDefinition((byte)i, string.Empty, string.Empty, false))];
+
+        return new CosemInterfaceClass(classId, "unknown", attributes, []);
+    }
+
     private static Dictionary<ushort, CosemInterfaceClass> Build()
     {
         CosemInterfaceClass[] classes =

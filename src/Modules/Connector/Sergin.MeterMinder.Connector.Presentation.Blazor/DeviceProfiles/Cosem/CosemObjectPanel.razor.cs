@@ -7,7 +7,8 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 
 /// <summary>
 /// The right panel of the COSEM page: the selected object's name, OBIS code and class, a table of its attributes (latest
-/// value, commands) and a table of its methods. The rows follow the person's rights and the standard's catalog.
+/// value, commands) and a table of its methods. The rows follow the person's rights and the standard's catalog; a Get also
+/// needs the meter's read right when the object came from its stored object list.
 /// </summary>
 public sealed partial class CosemObjectPanel
 {
@@ -22,6 +23,11 @@ public sealed partial class CosemObjectPanel
     [Parameter]
     [EditorRequired]
     public CosemRights Rights { get; set; } = default!;
+
+    /// <summary>The tree's source: the object's class (known, else numbered from the meter's list) and the meter's read rights.</summary>
+    [Parameter]
+    [EditorRequired]
+    public CosemTreeSource Source { get; set; } = default!;
 
     /// <summary>The latest successful Get of each attribute of the object that has been read.</summary>
     [Parameter]
@@ -51,7 +57,7 @@ public sealed partial class CosemObjectPanel
     [Inject]
     private IStringLocalizer Localizer { get; set; } = default!;
 
-    private CosemInterfaceClass? Class => CosemInterfaceClasses.Find(CosemObject.ClassId);
+    private CosemInterfaceClass Class => Source.ClassFor(CosemObject);
 
     private string ObjectText => CosemUiTexts.ObjectName(CosemObject.Key) is { } name ? Localizer.Text(name) : CosemObject.Key;
 

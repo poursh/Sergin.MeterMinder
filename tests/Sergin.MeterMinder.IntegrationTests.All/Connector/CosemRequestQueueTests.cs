@@ -243,16 +243,131 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
         Assert.True(await queue.CompleteAsync(request.Id, "test-claimer", true, null, null, null, CancellationToken.None));
     }
 
+    private const string AssociationObis = "0-0:40.0.0.255";
+
+    private const string TwoObjects = """
+        <Array Qty="02"><Structure Qty="04"><UInt16 Value="0008" /><UInt8 Value="00" /><OctetString Value="0000010000FF" />
+        <Structure Qty="02"><Array Qty="02"><Structure Qty="02"><Int8 Value="01" /><Enum Value="01" /></Structure>
+        <Structure Qty="02"><Int8 Value="02" /><Enum Value="03" /></Structure></Array><Array Qty="01"><Structure Qty="02"><Int8 Value="01" /><Enum Value="01" /></Structure></Array></Structure></Structure>
+        <Structure Qty="04"><UInt16 Value="0003" /><UInt8 Value="00" /><OctetString Value="0100010800FF" />
+        <Structure Qty="02"><Array Qty="01"><Structure Qty="02"><Int8 Value="02" /><Enum Value="01" /></Structure></Array><Array Qty="00" /></Structure></Structure></Array>
+        """;
+
+    private const string OneObject = """
+        <Array Qty="01"><Structure Qty="04"><UInt16 Value="0008" /><UInt8 Value="00" /><OctetString Value="0000010000FF" />
+        <Structure Qty="02"><Array Qty="01"><Structure Qty="02"><Int8 Value="01" /><Enum Value="01" /></Structure></Array><Array Qty="00" /></Structure></Structure></Array>
+        """;
+
+    // The meter's object_list Get stores what it listed, stamped with the request's completion time.
+    [Fact]
+    public async Task Completing_object_list_get_stores_objects()
+    {
+        CosemRequest request = await CompleteObjectListAsync(TwoObjects);
+
+        Assert.Equal("2", await ScalarAsync($"SELECT count(*)::text FROM cn.cosem_object WHERE device_profile_id = '{request.DeviceProfileId.Value}';"));
+        Assert.Equal(
+            "true",
+            await ScalarAsync(
+                $"""
+                SELECT (count(*) = 2 AND bool_and(o.read_at_utc = r.completed_at_utc))::text
+                FROM cn.cosem_object o, cn.cosem_request r
+                WHERE o.device_profile_id = '{request.DeviceProfileId.Value}' AND r.id = '{request.Id}';
+                """));
+        Assert.Equal(
+            "[{\"mode\": 1, \"index\": 1}, {\"mode\": 3, \"index\": 2}]",
+            await ScalarAsync($"SELECT attribute_access::text FROM cn.cosem_object WHERE device_profile_id = '{request.DeviceProfileId.Value}' AND class_id = 8;"));
+    }
+
+    [Fact]
+    public async Task New_list_replaces_old_rows()
+    {
+        CosemRequest first = await CompleteObjectListAsync(TwoObjects);
+        CosemRequest second = await CompleteObjectListAsync(OneObject, first.DeviceProfileId);
+
+        Assert.Equal(first.DeviceProfileId, second.DeviceProfileId);
+        Assert.Equal("1", await ScalarAsync($"SELECT count(*)::text FROM cn.cosem_object WHERE device_profile_id = '{first.DeviceProfileId.Value}';"));
+    }
+
+    [Fact]
+    public async Task Dotted_obis_stores_too()
+    {
+        CosemRequest request = await CompleteObjectListAsync(TwoObjects, obis: "0.0.40.0.0.255");
+
+        Assert.Equal("2", await ScalarAsync($"SELECT count(*)::text FROM cn.cosem_object WHERE device_profile_id = '{request.DeviceProfileId.Value}';"));
+    }
+
+    [Fact]
+    public async Task Repeated_object_is_stored_once()
+    {
+        string entry = OneObject["<Array Qty=\"01\">".Length..^"</Array>".Length];
+        CosemRequest request = await CompleteObjectListAsync($"<Array Qty=\"02\">{entry}{entry}</Array>");
+
+        Assert.Equal("1", await ScalarAsync($"SELECT count(*)::text FROM cn.cosem_object WHERE device_profile_id = '{request.DeviceProfileId.Value}';"));
+    }
+
+    [Fact]
+    public async Task Malformed_list_keeps_old_rows_and_succeeds()
+    {
+        CosemRequest first = await CompleteObjectListAsync(TwoObjects);
+        CosemRequest second = await CompleteObjectListAsync("<Array Qty=\"01\"><UInt8 Value=\"00\" /></Array>", first.DeviceProfileId);
+
+        Assert.Equal("succeeded", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{second.Id}';"));
+        Assert.Equal("2", await ScalarAsync($"SELECT count(*)::text FROM cn.cosem_object WHERE device_profile_id = '{first.DeviceProfileId.Value}';"));
+    }
+
+    [Fact]
+    public async Task Empty_list_clears_rows()
+    {
+        CosemRequest first = await CompleteObjectListAsync(TwoObjects);
+        CosemRequest second = await CompleteObjectListAsync("<Array Qty=\"00\" />", first.DeviceProfileId);
+
+        Assert.Equal("0", await ScalarAsync($"SELECT count(*)::text FROM cn.cosem_object WHERE device_profile_id = '{first.DeviceProfileId.Value}';"));
+        Assert.Equal("succeeded", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{second.Id}';"));
+    }
+
+    [Fact]
+    public async Task Failed_object_list_get_keeps_rows()
+    {
+        CosemRequest first = await CompleteObjectListAsync(TwoObjects);
+        await CompleteObjectListAsync(TwoObjects, first.DeviceProfileId, succeeded: false);
+        await CompleteObjectListAsync(OneObject, first.DeviceProfileId, classId: 8, obis: "0-0:1.0.0.255", index: 2);
+
+        Assert.Equal("2", await ScalarAsync($"SELECT count(*)::text FROM cn.cosem_object WHERE device_profile_id = '{first.DeviceProfileId.Value}';"));
+    }
+
+    [Fact]
+    public async Task Other_gets_store_nothing()
+    {
+        CosemRequest other = await CompleteObjectListAsync(TwoObjects, classId: 8, obis: "0-0:1.0.0.255", index: 2);
+        CosemRequest failed = await CompleteObjectListAsync(TwoObjects, succeeded: false);
+
+        Assert.Equal("0", await ScalarAsync($"SELECT count(*)::text FROM cn.cosem_object WHERE device_profile_id IN ('{other.DeviceProfileId.Value}', '{failed.DeviceProfileId.Value}');"));
+    }
+
+    // Queues a Get, claims and completes it through the queue under test.
+    private async Task<CosemRequest> CompleteObjectListAsync(
+        string resultXml, DeviceProfileId? profile = null, bool succeeded = true, ushort classId = 15, string obis = AssociationObis, byte index = 2)
+    {
+        string name = NewName();
+        CosemRequest request = await QueueAsync(name, profile, classId, obis, index);
+        await queue.ClaimAsync([name], "test-claimer", 32, CancellationToken.None);
+
+        Assert.True(await queue.CompleteAsync(request.Id, "test-claimer", succeeded, null, resultXml, null, CancellationToken.None));
+        return request;
+    }
+
     public async ValueTask DisposeAsync() => await queue.DisposeAsync();
 
     private static string NewName() => "Q" + Guid.CreateVersion7().ToString("N")[^15..];
 
-    private async Task<CosemRequest> QueueAsync(string logicalDeviceName)
+    private Task<CosemRequest> QueueAsync(string logicalDeviceName) => QueueAsync(logicalDeviceName, null, 8, "0-0:1.0.0.255", 2);
+
+    private async Task<CosemRequest> QueueAsync(string logicalDeviceName, DeviceProfileId? profile, ushort classId, string obis, byte index)
     {
         (_, Guid itemId) = await CosemTestRuns.CreateItemAsync(factory.Services);
         var request = CosemRequest.Queue(
-            new DeviceProfileId(Guid.CreateVersion7()), Guid.CreateVersion7(), logicalDeviceName, Guid.CreateVersion7(), itemId,
-            CosemOperation.Get, 8, "0-0:1.0.0.255", 2, "clock.time.get", null, Guid.CreateVersion7(), DateTime.UtcNow);
+            profile ?? new DeviceProfileId(Guid.CreateVersion7()), Guid.CreateVersion7(), logicalDeviceName, Guid.CreateVersion7(), itemId,
+            CosemOperation.Get, classId, obis, index, "clock.time.get", null, Guid.CreateVersion7(), DateTime.UtcNow);
 
         using IServiceScope scope = factory.Services.CreateScope();
         ErrorOr<CosemRequest> queued = await scope.ServiceProvider.GetRequiredService<ICosemRequestStore>()

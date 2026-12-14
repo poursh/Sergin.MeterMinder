@@ -1,8 +1,8 @@
 @* One attribute of the object: its name and type, the latest value, and its commands; the editor opens under the row. *@
 <tr data-attribute="@Attribute.Index">
     <td>
-        <MudText Typo="Typo.body2"><b>@Attribute.Index</b> @Attribute.Name</MudText>
-        <MudText Typo="Typo.caption">@Attribute.DataType, @Localizer.Text(Attribute.Static ? CosemUiTexts.Static : CosemUiTexts.Dynamic)</MudText>
+        <MudText Typo="Typo.body2"><b>@Attribute.Index</b> @NameText</MudText>
+        <MudText Typo="Typo.caption">@DataTypeText, @Localizer.Text(Attribute.Static ? CosemUiTexts.Static : CosemUiTexts.Dynamic)</MudText>
     </td>
     <td>
         @if (view is null)
