@@ -5,6 +5,7 @@ using Sergin.Dlms;
 using Sergin.Dlms.Connections;
 using Sergin.Dlms.Cosem;
 using Sergin.Dlms.Cosem.Apdu.Requests;
+using Sergin.Dlms.Cosem.Apdu.Responses;
 using Sergin.Dlms.Cosem.Asn;
 using Sergin.Dlms.Cosem.Models;
 using Sergin.Dlms.Server.Hosting.DlmsService.Interfaces;
@@ -46,15 +47,40 @@ internal sealed class CosemRequestSender(IDeviceConfigurationProvider configurat
             return new CosemSendResult(false, null, null, sent.ErrorReason.ErrorMessage);
         }
 
-        string[] responses = sent.Data is [{ } response] ? response.Responses : [];
+        return Interpret(work.Operation, sent.Data is [{ } response] ? response.Responses : []);
+    }
+
+    /// <summary>
+    /// What the meter's answer to one request means. A Get answered in several blocks is joined into one answer; several
+    /// answers to a Set or Action are an error.
+    /// </summary>
+    internal static CosemSendResult Interpret(CosemOperation operation, string[] responses)
+    {
+        ArgumentNullException.ThrowIfNull(responses);
+
         if (responses.Length == 0)
         {
             return new CosemSendResult(false, null, null, "The meter sent no answer.");
         }
 
-        if (responses.Length != 1)
+        if (responses.Length > 1 && operation != CosemOperation.Get)
         {
-            return new CosemSendResult(false, null, null, $"The meter answered in {responses.Length} blocks; block answers are not read.");
+            return new CosemSendResult(false, null, null, $"The meter answered in {responses.Length} parts to a {operation} request.");
+        }
+
+        if (operation == CosemOperation.Get)
+        {
+            try
+            {
+                responses = [GetResponseBlocks.ToNormal(responses)];
+            }
+            catch (ArgumentException)
+            {
+                // Only a block transfer can be incomplete: a single answer that is not one is simply unreadable.
+                bool block = responses.Length > 1 || responses[0].Contains("GetResponseWithDataBlock", StringComparison.Ordinal);
+
+                return new CosemSendResult(false, null, null, block ? "The meter's block answer was incomplete." : "The meter's answer could not be read.");
+            }
         }
 
         ErrorOr<CosemValue> read = CosemData.Read(responses[0]);

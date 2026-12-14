@@ -1,6 +1,7 @@
 using FluentValidation;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
+using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.SharedKernel.Application.Localizations.Validation;
 
@@ -49,6 +50,35 @@ internal sealed class WriteCosemObjectCommandValidator : AbstractValidator<Write
                 .MustAsync(async (command, clock, cancellationToken) =>
                     clock is null || await TakesClockAsync(check, command, cancellationToken))
                 .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.CosemValueNotExpected));
+
+            RuleFor(x => x.Value).CustomAsync(async (value, context, cancellationToken) =>
+            {
+                CosemCatalogEntry? entry = await check.FindEntryAsync(context.InstanceToValidate.Id, context.InstanceToValidate.CatalogEntry, cancellationToken);
+                if (entry is null)
+                {
+                    return; // the entry rules report it
+                }
+
+                if (entry.ValueKind != CosemValueKind.TypedValue)
+                {
+                    if (!string.IsNullOrEmpty(value))
+                    {
+                        context.AddFailure(ValidationTexts.Template(DeviceProfileTexts.CosemValueRefused));
+                    }
+                }
+                else if (string.IsNullOrWhiteSpace(value))
+                {
+                    context.AddFailure(ValidationTexts.Template(DeviceProfileTexts.CosemValueRequired));
+                }
+                else
+                {
+                    string dataType = WriteCosemObjectCommandHandler.DataTypeOf(entry) ?? string.Empty;
+                    if (CosemTypedValue.ToXml(dataType, value).IsError)
+                    {
+                        context.AddFailure(ValidationTexts.Template(DeviceProfileTexts.CosemValueFormat).Replace("{DataType}", dataType, StringComparison.Ordinal));
+                    }
+                }
+            });
         });
 
     private static async Task<bool> TakesClockAsync(CosemRequestCheck check, WriteCosemObjectCommand command, CancellationToken cancellationToken)

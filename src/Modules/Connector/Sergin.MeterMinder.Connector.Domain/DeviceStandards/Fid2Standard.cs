@@ -20,6 +20,8 @@ public sealed class Fid2Standard : IDeviceStandard
 
     public CosemCatalog Catalog => Fid2CosemCatalog.Instance;
 
+    public CosemObjectList Objects => Fid2CosemObjects.Instance;
+
     public bool DerivesSystemTitle => true;
 
     public static bool IsFid2Name(string? value)

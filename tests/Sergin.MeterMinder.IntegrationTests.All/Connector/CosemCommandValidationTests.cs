@@ -107,6 +107,39 @@ public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> fac
     }
 
     [Fact]
+    public async Task Typed_value_required_for_time_zone()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(new WriteCosemObjectCommand(Target, "clock.time-zone.set", null), profile);
+
+        AssertRefused(started, nameof(WriteCosemObjectCommand.Value));
+    }
+
+    [Fact]
+    public async Task Unparsable_typed_value_names_its_data_type()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(new WriteCosemObjectCommand(Target, "clock.time-zone.set", null, "abc"), profile);
+
+        AssertRefused(started, nameof(WriteCosemObjectCommand.Value));
+        string message = started.Errors.First(e => e.Code == nameof(WriteCosemObjectCommand.Value)).Description;
+        Assert.Contains("long", message, StringComparison.Ordinal);
+        Assert.DoesNotContain('{', message);
+    }
+
+    [Fact]
+    public async Task Value_refused_for_clock_set_now()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(new WriteCosemObjectCommand(Target, ClockSetNow, null, "5"), profile);
+
+        AssertRefused(started, nameof(WriteCosemObjectCommand.Value));
+    }
+
+    [Fact]
     public async Task Free_form_get_with_value_is_invalid()
     {
         (Guid profile, _) = await ReadyProfileAsync();
@@ -201,6 +234,41 @@ public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> fac
 
         ErrorOr<TaskRunStartedResponse> started =
             await StartAsync(new ReadCosemObjectCommand(Target, ClockGet), profile, caller, tree.North);
+
+        Assert.True(started.IsError);
+        Assert.Equal(ErrorType.Forbidden, started.FirstError.Type);
+    }
+
+    [Fact]
+    public async Task Read_attribute_of_unlisted_object_is_accepted()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(new ReadCosemAttributeCommand(Target, 1, "0-0:96.1.0.255", 2), profile);
+
+        Assert.False(started.IsError, started.IsError ? started.FirstError.Description : null);
+    }
+
+    [Fact]
+    public async Task Read_attribute_refuses_profile_buffer()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(new ReadCosemAttributeCommand(Target, 7, "1-0:99.1.0.255", 2), profile);
+
+        AssertRefused(started, CosemErrorCodes.NeedsSelectiveAccess);
+    }
+
+    [Fact]
+    public async Task Read_attribute_refused_without_cosem_read()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid profile, _) = await ReadyProfileAsync(tree.Feeder1);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(
+            tree.North, RbacScenario.Read, DeviceProfilePermissions.CosemWrite.Permission);
+
+        ErrorOr<TaskRunStartedResponse> started =
+            await StartAsync(new ReadCosemAttributeCommand(Target, 8, "0-0:1.0.0.255", 3), profile, caller, tree.North);
 
         Assert.True(started.IsError);
         Assert.Equal(ErrorType.Forbidden, started.FirstError.Type);

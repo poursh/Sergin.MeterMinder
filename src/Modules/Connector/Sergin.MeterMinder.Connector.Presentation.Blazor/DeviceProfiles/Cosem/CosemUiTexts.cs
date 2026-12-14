@@ -24,19 +24,49 @@ public static class CosemUiTexts
 
     public static readonly TextDefinition Title = category.Text("Title", "COSEM commands");
 
-    public static readonly TextDefinition Guided = category.Text("Guided", "Guided");
-
     public static readonly TextDefinition FreeForm = category.Text("FreeForm", "Free-form");
 
     public static readonly TextDefinition Request = category.Text("Request", "Request");
 
     public static readonly TextDefinition Send = category.Text("Send", "Send");
 
+    public static readonly TextDefinition Get = category.Text("Get", "Get");
+
+    public static readonly TextDefinition Set = category.Text("Set", "Set");
+
+    public static readonly TextDefinition Run = category.Text("Run", "Run");
+
+    public static readonly TextDefinition GetScaled = category.Text("GetScaled", "Get scaled");
+
+    public static readonly TextDefinition SyncToHes = category.Text("SyncToHes", "Sync to HES");
+
+    public static readonly TextDefinition RowCount = results.Text("RowCount", "{Count} rows");
+
+    public static readonly TextDefinition AccessRightsCount = results.Text(
+        "AccessRightsCount", "{Attributes} attributes, {Methods} methods");
+
+    public static readonly TextDefinition ScalerUnit = results.Text(
+        "ScalerUnit", "{Scaler}, {Unit}", "A scaler and unit, shown in braces: the scaler is a power of ten.");
+
+    public static readonly TextDefinition HeaderClassId = results.Text("HeaderClassId", "class_id");
+
+    public static readonly TextDefinition HeaderVersion = results.Text("HeaderVersion", "version");
+
+    public static readonly TextDefinition HeaderLogicalName = results.Text("HeaderLogicalName", "logical_name");
+
+    public static readonly TextDefinition HeaderAccessRights = results.Text("HeaderAccessRights", "access_rights");
+
+    public static readonly TextDefinition HeaderAttributeIndex = results.Text("HeaderAttributeIndex", "attribute_index");
+
+    public static readonly TextDefinition HeaderDataIndex = results.Text("HeaderDataIndex", "data_index");
+
     public static readonly TextDefinition SendTitle = category.Text("SendTitle", "Send to the meter");
 
     // What the task pages name each COSEM task by. The tasks are hidden in the device profile view, which would otherwise
     // name all three by the aggregate ("Device profile").
     public static readonly TextDefinition ReadTask = category.Text("ReadTask", "Read COSEM object");
+
+    public static readonly TextDefinition ReadAttributeTask = category.Text("ReadAttributeTask", "Read COSEM attribute");
 
     public static readonly TextDefinition WriteTask = category.Text("WriteTask", "Write COSEM object");
 
@@ -65,15 +95,7 @@ public static class CosemUiTexts
     public static readonly TextDefinition DeviationOffset = category.Text(
         "DeviationOffset", "deviation {Deviation} = UTC{Offset}", "{Offset} is a sign and hh:mm, such as +03:30.");
 
-    public static readonly TextDefinition CurrentRequest = category.Text("CurrentRequest", "Current request");
-
-    public static readonly TextDefinition NoRequest = category.Text("NoRequest", "No request has been sent to this device yet.");
-
-    public static readonly TextDefinition Queued = category.Text("Queued", "Queued");
-
     public static readonly TextDefinition Sent = category.Text("Sent", "sent {Time}");
-
-    public static readonly TextDefinition Took = category.Text("Took", "{Seconds} s", "How long the meter took to answer.");
 
     public static readonly TextDefinition MeterAnswered = category.Text(
         "MeterAnswered", "The meter refused: {ResultCode}.", "{ResultCode} is the meter's data-access or action result, translated.");
@@ -128,8 +150,6 @@ public static class CosemUiTexts
 
     /// <summary>A result name no text is declared for: the name as the meter's library gave it.</summary>
     public static readonly TextDefinition ResultUnknown = resultCodes.Text("Unknown", "result {ResultCode}");
-
-    public static readonly TextDefinition RawResponse = category.Text("RawResponse", "Raw response");
 
     public static readonly TextDefinition History = category.Text("History", "History");
 
@@ -188,6 +208,10 @@ public static class CosemUiTexts
 
     public static readonly TextDefinition RemoteReconnect = entries.Text("DisconnectRemoteReconnect", "Disconnect control — reconnect");
 
+    public static readonly TextDefinition TimeZoneSet = entries.Text("ClockTimeZoneSet", "Clock — set time zone");
+
+    public static readonly TextDefinition LoadProfileCapture = entries.Text("ProfileLoadProfile1Capture", "Load profile 1 — capture now");
+
     public static readonly TextDefinition ConfirmClockSetNow = confirms.Text(
         "ClockTimeSetNow", "Set the meter's clock to the HES time (UTC, deviation 0)?");
 
@@ -200,6 +224,12 @@ public static class CosemUiTexts
     public static readonly TextDefinition ConfirmRemoteReconnect = confirms.Text(
         "DisconnectRemoteReconnect", "Reconnect the supply at this meter?");
 
+    public static readonly TextDefinition ConfirmTimeZoneSet = confirms.Text(
+        "ClockTimeZoneSet", "Set the meter's time zone to {Value}?");
+
+    public static readonly TextDefinition ConfirmLoadProfileCapture = confirms.Text(
+        "ProfileLoadProfile1Capture", "Add one row to load profile 1 now?");
+
     private static readonly Dictionary<string, (TextDefinition Label, TextDefinition? Confirm)> byKey = new(StringComparer.Ordinal)
     {
         ["clock.time.get"] = (ClockGet, null),
@@ -209,6 +239,8 @@ public static class CosemUiTexts
         ["disconnect.control-state.get"] = (ControlStateGet, null),
         ["disconnect.remote-disconnect"] = (RemoteDisconnect, ConfirmRemoteDisconnect),
         ["disconnect.remote-reconnect"] = (RemoteReconnect, ConfirmRemoteReconnect),
+        ["clock.time-zone.set"] = (TimeZoneSet, ConfirmTimeZoneSet),
+        ["profile.load-profile-1.capture"] = (LoadProfileCapture, ConfirmLoadProfileCapture),
     };
 
     private static readonly Dictionary<string, TextDefinition> byResultCode = new(StringComparer.Ordinal)
@@ -231,6 +263,130 @@ public static class CosemUiTexts
         ["DataBlockNumberInvalid"] = ResultDataBlockNumberInvalid,
         ["OtherReason"] = ResultOtherReason,
     };
+
+    private static readonly TextCategory classNames = category.Child("Classes");
+
+    private static readonly TextCategory objectNames = category.Child("Objects");
+
+    private static readonly TextCategory methodHelps = category.Child("Methods");
+
+    public static readonly TextDefinition Attribute = category.Text("Attribute", "Attribute");
+
+    public static readonly TextDefinition Value = category.Text("Value", "Value");
+
+    public static readonly TextDefinition Commands = category.Text("Commands", "Commands");
+
+    public static readonly TextDefinition Method = category.Text("Method", "Method");
+
+    public static readonly TextDefinition WhatItDoes = category.Text("WhatItDoes", "What it does");
+
+    public static readonly TextDefinition GetAll = category.Text("GetAll", "Get all");
+
+    public static readonly TextDefinition View = category.Text("View", "View");
+
+    public static readonly TextDefinition Result = category.Text("Result", "Result");
+
+    public static readonly TextDefinition ResultTable = category.Text("ResultTable", "Table");
+
+    public static readonly TextDefinition RawXml = category.Text("RawXml", "Raw XML");
+
+    public static readonly TextDefinition NoResult = category.Text("NoResult", "This request has no result.");
+
+    public static readonly TextDefinition Filter = category.Text("Filter", "Filter objects");
+
+    public static readonly TextDefinition AnyObject = category.Text("AnyObject", "Any object…");
+
+    public static readonly TextDefinition AnyObjectHelp = category.Text(
+        "AnyObjectHelp", "Send a request to an object that is not listed, by class id, OBIS code and index.");
+
+    public static readonly TextDefinition NotRead = category.Text("NotRead", "Not read");
+
+    public static readonly TextDefinition ReadAt = category.Text("ReadAt", "read {Time}");
+
+    public static readonly TextDefinition RawValue = category.Text("RawValue", "raw {Value}");
+
+    public static readonly TextDefinition BufferLater = category.Text("BufferLater", "Comes with date and entry reads");
+
+    public static readonly TextDefinition NoMethods = category.Text("NoMethods", "{Class} has no methods.");
+
+    public static readonly TextDefinition Static = category.Text("Static", "static");
+
+    public static readonly TextDefinition Dynamic = category.Text("Dynamic", "dynamic");
+
+    public static readonly TextDefinition ClassId = category.Text("ClassId", "class {ClassId}");
+
+    public static readonly TextDefinition ClassVersion = category.Text("ClassVersion", "{Class} v{Version}");
+
+    public static readonly TextDefinition TypedValueLabel = category.Text("TypedValueLabel", "Value ({DataType})");
+
+    public static readonly TextDefinition UnknownClass = classNames.Text("Unknown", "Class {ClassId}");
+
+    public static readonly TextDefinition ClassData = classNames.Text("Data", "Data");
+
+    public static readonly TextDefinition ClassRegister = classNames.Text("Register", "Register");
+
+    public static readonly TextDefinition ClassProfile = classNames.Text("ProfileGeneric", "Profile generic");
+
+    public static readonly TextDefinition ClassClock = classNames.Text("Clock", "Clock");
+
+    public static readonly TextDefinition ClassAssociation = classNames.Text("AssociationLn", "Association LN");
+
+    public static readonly TextDefinition ClassDisconnect = classNames.Text("DisconnectControl", "Disconnect control");
+
+    private static readonly Dictionary<ushort, TextDefinition> byClass = new()
+    {
+        [1] = ClassData,
+        [3] = ClassRegister,
+        [7] = ClassProfile,
+        [8] = ClassClock,
+        [15] = ClassAssociation,
+        [70] = ClassDisconnect,
+    };
+
+    private static readonly Dictionary<string, TextDefinition> byObject = new(StringComparer.Ordinal)
+    {
+        ["association.current"] = objectNames.Text("AssociationCurrent", "Current association"),
+        ["data.demand-integration-period"] = objectNames.Text("DemandIntegrationPeriod", "Demand integration period"),
+        ["data.load-profile-interval"] = objectNames.Text("LoadProfileInterval", "Load profile interval"),
+        ["register.active-energy-import"] = objectNames.Text("ActiveEnergyImport", "Active energy import"),
+        ["register.active-energy-export"] = objectNames.Text("ActiveEnergyExport", "Active energy export"),
+        ["register.active-power-import"] = objectNames.Text("ActivePowerImport", "Active power import"),
+        ["register.voltage-l1"] = objectNames.Text("VoltageL1", "Voltage L1"),
+        ["profile.load-profile-1"] = objectNames.Text("LoadProfile1", "Load profile 1"),
+        ["profile.standard-event-log"] = objectNames.Text("StandardEventLog", "Standard event log"),
+        ["clock"] = objectNames.Text("Clock", "Clock"),
+        ["disconnector"] = objectNames.Text("Disconnector", "Disconnector"),
+    };
+
+    private static readonly Dictionary<(ushort ClassId, byte Index), TextDefinition> byMethod = new()
+    {
+        [(3, 1)] = methodHelps.Text("M3x1", "Sets the register back to its start value."),
+        [(7, 1)] = methodHelps.Text("M7x1", "Empties the buffer."),
+        [(7, 2)] = methodHelps.Text("M7x2", "Adds one row to the buffer now."),
+        [(8, 1)] = methodHelps.Text("M8x1", "Rounds the clock to the nearest quarter of an hour."),
+        [(8, 2)] = methodHelps.Text("M8x2", "Rounds the clock to the nearest measuring period."),
+        [(8, 3)] = methodHelps.Text("M8x3", "Rounds the clock to the nearest minute."),
+        [(8, 4)] = methodHelps.Text("M8x4", "Sets the clock to the preset time."),
+        [(8, 5)] = methodHelps.Text("M8x5", "Stores the time the clock jumps to when it is adjusted to the preset time."),
+        [(8, 6)] = methodHelps.Text("M8x6", "Moves the clock by a number of seconds."),
+        [(15, 1)] = methodHelps.Text("M15x1", "Answers the meter's authentication challenge."),
+        [(15, 2)] = methodHelps.Text("M15x2", "Changes the high-level security secret."),
+        [(15, 3)] = methodHelps.Text("M15x3", "Adds an object to the association."),
+        [(15, 4)] = methodHelps.Text("M15x4", "Removes an object from the association."),
+        [(15, 5)] = methodHelps.Text("M15x5", "Adds a user to the association."),
+        [(15, 6)] = methodHelps.Text("M15x6", "Removes a user from the association."),
+        [(70, 1)] = methodHelps.Text("M70x1", "Opens the switch: the customer loses power."),
+        [(70, 2)] = methodHelps.Text("M70x2", "Closes the switch again: the supply is back."),
+    };
+
+    /// <summary>The name of interface class <paramref name="classId"/>, or null for a class none is declared for.</summary>
+    public static TextDefinition? ClassName(ushort classId) => byClass.GetValueOrDefault(classId);
+
+    /// <summary>The name of the object the standard lists as <paramref name="key"/>, or null for a key none is declared for.</summary>
+    public static TextDefinition? ObjectName(string key) => byObject.GetValueOrDefault(key);
+
+    /// <summary>What method <paramref name="index"/> of class <paramref name="classId"/> does, or null when none is declared.</summary>
+    public static TextDefinition? MethodHelp(ushort classId, byte index) => byMethod.GetValueOrDefault((classId, index));
 
     /// <summary>The text of a stored data-access or action result name, or null for a name none is declared for.</summary>
     public static TextDefinition? ResultCodeText(string resultCode) => byResultCode.GetValueOrDefault(resultCode);

@@ -17,5 +17,7 @@ public static class Fid2CosemCatalog
         new("disconnect.control-state.get", DisconnectClass, DisconnectObis, CosemOperation.Get, 3, CosemValueKind.None, false),
         new("disconnect.remote-disconnect", DisconnectClass, DisconnectObis, CosemOperation.Action, 1, CosemValueKind.ActionZero, true),
         new("disconnect.remote-reconnect", DisconnectClass, DisconnectObis, CosemOperation.Action, 2, CosemValueKind.ActionZero, true),
+        new("clock.time-zone.set", ClockClass, ClockObis, CosemOperation.Set, 3, CosemValueKind.TypedValue, true),
+        new("profile.load-profile-1.capture", 7, "1-0:99.1.0.255", CosemOperation.Action, 2, CosemValueKind.ActionZero, true),
     ]);
 }

@@ -54,6 +54,109 @@ public class CosemRequestSenderTests
         Assert.Equal("C301C10046000060030AFF01010F00", Encode(CosemRequestSender.BuildRequest(work, SentAt)));
     }
 
+    [Fact]
+    public void Get_answered_in_two_blocks_is_one_answer()
+    {
+        // The data 01 02 02 11 05 02 02 11 06 (an array of two structures) split after the sixth byte.
+        string[] blocks = [Block(lastBlock: false, 1, "010202110502"), Block(lastBlock: true, 2, "021106")];
+
+        CosemSendResult result = CosemRequestSender.Interpret(CosemOperation.Get, blocks);
+
+        Assert.True(result.Succeeded, result.Error);
+        var data = System.Xml.Linq.XElement.Parse(result.ResultXml!);
+        Assert.Equal("Array", data.Name.LocalName);
+        Assert.Equal("02", data.Attribute("Qty")!.Value);
+    }
+
+    [Fact]
+    public void Get_with_a_block_chain_that_never_ends_is_incomplete()
+    {
+        CosemSendResult result = CosemRequestSender.Interpret(CosemOperation.Get, [Block(lastBlock: false, 1, "0102021105"), Block(lastBlock: false, 2, "0211")]);
+
+        Assert.False(result.Succeeded);
+        Assert.Null(result.ResultCode);
+        Assert.Equal("The meter's block answer was incomplete.", result.Error);
+    }
+
+    [Fact]
+    public void Get_answered_in_one_block_is_joined()
+    {
+        CosemSendResult result = CosemRequestSender.Interpret(CosemOperation.Get, [Block(lastBlock: true, 1, "0102021105021106")]);
+
+        Assert.True(result.Succeeded, result.Error);
+        Assert.Equal("Array", System.Xml.Linq.XElement.Parse(result.ResultXml!).Name.LocalName);
+    }
+
+    [Fact]
+    public void Get_with_a_malformed_block_is_incomplete()
+    {
+        CosemSendResult result = CosemRequestSender.Interpret(CosemOperation.Get, ["<GetResponse><GetResponseWithDataBlock /></GetResponse>", "not xml"]);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("The meter's block answer was incomplete.", result.Error);
+    }
+
+    [Fact]
+    public void Get_with_an_unreadable_single_answer_is_not_called_a_block_answer()
+    {
+        CosemSendResult result = CosemRequestSender.Interpret(CosemOperation.Get, ["not xml"]);
+
+        Assert.False(result.Succeeded);
+        Assert.Null(result.ResultCode);
+        Assert.Equal("The meter's answer could not be read.", result.Error);
+    }
+
+    // A block that carries a data access result: the chain ends there and the refusal is the answer, not an error.
+    [Fact]
+    public void Get_block_chain_ending_in_a_data_access_error_is_a_refusal()
+    {
+        const string refusal = """
+            <GetResponse>
+              <GetResponseWithDataBlock>
+                <InvokeIdAndPriority Value="C1" />
+                <Result>
+                  <LastBlock Value="01" />
+                  <BlockNumber Value="00000002" />
+                  <Result>
+                    <DataAccessError Value="HardwareFault" />
+                  </Result>
+                </Result>
+              </GetResponseWithDataBlock>
+            </GetResponse>
+            """;
+
+        CosemSendResult result = CosemRequestSender.Interpret(CosemOperation.Get, [Block(lastBlock: false, 1, "010202110502"), refusal]);
+
+        Assert.False(result.Succeeded);
+        Assert.Null(result.Error);
+        Assert.Equal("HardwareFault", result.ResultCode);
+    }
+
+    [Fact]
+    public void Set_with_several_answers_is_refused()
+    {
+        CosemSendResult result = CosemRequestSender.Interpret(CosemOperation.Set, [Block(lastBlock: false, 1, "01"), Block(lastBlock: true, 2, "00")]);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("2 parts to a Set request", result.Error, StringComparison.Ordinal);
+    }
+
+    private static string Block(bool lastBlock, int number, string rawHex)
+        => $"""
+            <GetResponse>
+              <GetResponseWithDataBlock>
+                <InvokeIdAndPriority Value="C1" />
+                <Result>
+                  <LastBlock Value="{(lastBlock ? "01" : "00")}" />
+                  <BlockNumber Value="{number:X8}" />
+                  <Result>
+                    <RawData Value="{rawHex}" />
+                  </Result>
+                </Result>
+              </GetResponseWithDataBlock>
+            </GetResponse>
+            """;
+
     private static string Encode(string xml)
         => Convert.ToHexString(new GXDLMSTranslator(TranslatorOutputType.SimpleXml) { Hex = true }.XmlToPdu(xml));
 }

@@ -2,6 +2,7 @@ using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
 using Sergin.SharedKernel.Application.Commands;
 using Sergin.SharedKernel.Domain.Localizations;
 
@@ -42,6 +43,7 @@ internal sealed class WriteCosemObjectCommandHandler(CosemRequestRunner runner) 
             CosemValueKind.ClockValue => null,
             CosemValueKind.HesTimeNow => CosemRequestRunner.HesTimeNowMarker,
             CosemValueKind.ActionZero => CosemData.Integer(0),
+            CosemValueKind.TypedValue => request.Value is null ? null : TypedXml(entry, request.Value),
             _ => null,
         };
 
@@ -53,6 +55,41 @@ internal sealed class WriteCosemObjectCommandHandler(CosemRequestRunner runner) 
                 ErrorText.Of(DeviceProfileTexts.CosemClockRequired.Key.Value));
         }
 
+        if (entry.ValueKind == CosemValueKind.TypedValue)
+        {
+            if (string.IsNullOrWhiteSpace(request.Value))
+            {
+                return Error.Validation(
+                    nameof(WriteCosemObjectCommand.Value),
+                    DeviceProfileTexts.CosemValueRequired.Default,
+                    ErrorText.Of(DeviceProfileTexts.CosemValueRequired.Key.Value));
+            }
+
+            if (value is null)
+            {
+                return Error.Validation(
+                    nameof(WriteCosemObjectCommand.Value),
+                    DeviceProfileTexts.CosemValueFormat.Default.Replace("{DataType}", DataTypeOf(entry) ?? string.Empty, StringComparison.Ordinal),
+                    ErrorText.Of(DeviceProfileTexts.CosemValueFormat.Key.Value));
+            }
+        }
+
         return new CosemTarget(entry.Operation, entry.ClassId, entry.Obis, entry.Index, entry.Key, value);
     }
+
+    // The attribute's data type comes from the interface class table; the validator has already proved the text converts.
+    private static string? TypedXml(CosemCatalogEntry entry, string? text)
+    {
+        string? dataType = DataTypeOf(entry);
+        if (dataType is null || text is null)
+        {
+            return null;
+        }
+
+        ErrorOr<string> xml = CosemTypedValue.ToXml(dataType, text);
+        return xml.IsError ? null : xml.Value;
+    }
+
+    internal static string? DataTypeOf(CosemCatalogEntry entry)
+        => CosemInterfaceClasses.Find(entry.ClassId)?.Attributes.FirstOrDefault(a => a.Index == entry.Index)?.DataType;
 }

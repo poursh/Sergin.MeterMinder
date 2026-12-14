@@ -1,4 +1,5 @@
 using System.Data.Common;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.SharedKernel.Infrastracture.Data;
@@ -98,4 +99,33 @@ internal sealed class CosemRequestQueryRepository(IDbConnectionFactory connectio
 
         return new CosemRequestPage(items, count, current, latestFinished);
     }
+
+    public async Task<IReadOnlyList<CosemAttributeValue>> GetLatestValuesAsync(
+        DeviceProfileId id, string obis, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+
+        // Rows hold the OBIS as it was requested: the dashed form or the all-dots one.
+        string[] spellings = [obis, obis.Replace('-', '.').Replace(':', '.').Replace('*', '.')];
+
+        using DbConnection connection = await connectionFactory.CreateConnectionAsync();
+
+        const string query =
+            """
+            SELECT DISTINCT ON (r."index") r."index" AS index, r.result_xml AS resultXml, r.completed_at_utc AS completedAtUtc
+            FROM cn.cosem_request r
+            JOIN cn.device_profile p ON p.id = r.device_profile_id AND p.deleted_at_utc IS NULL
+            WHERE r.device_profile_id = @Id AND r.obis = ANY(@Obis) AND r.operation = 'get'
+              AND r.status = 'succeeded' AND r.result_xml IS NOT NULL
+            ORDER BY r."index", r.completed_at_utc DESC, r.id DESC;
+            """;
+
+        // The index column is an integer; the contract's index is a byte.
+        IEnumerable<ValueRow> rows = await connection.QueryAsync<ValueRow>(
+            new CommandDefinition(query, new { Id = id.Value, Obis = spellings }, cancellationToken: cancellationToken));
+
+        return [.. rows.Select(row => new CosemAttributeValue((byte)row.Index, row.ResultXml, row.CompletedAtUtc))];
+    }
+
+    private sealed record ValueRow(int Index, string ResultXml, DateTime CompletedAtUtc);
 }

@@ -2,12 +2,15 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
 using MudBlazor;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.CosemRequests;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Domain.CosemRequests;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
+using Sergin.SharedKernel.Application.Commands.Types;
 using Sergin.SharedKernel.Application.Securities.Authorization;
 using Sergin.SharedKernel.Application.Tasks.Commands;
 using Sergin.SharedKernel.Application.Tasks.Queries;
@@ -22,11 +25,13 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 /// <summary>
 /// The COSEM commands page of one DeviceManagement device (the route's id is DM's, so DM links here knowing no Connector id).
 /// It loads <see cref="GetCosemPageQueryCommand"/> (not found for a device out of the caller's reach) and, for a device with
-/// a live profile, offers the Guided tab (the standard's catalog: reads always, sets and actions with
-/// <c>permission.cn.devices.cosem-write</c>) and the Free-form tab (only with <c>permission.cn.devices.cosem-free-form</c>);
-/// a Generic device without free-form says it has no guided commands. Send asks first where the form says so, starts the
-/// task on the profile and follows its run: the card shows "Queued" until the run writes its row, or until the run's item
-/// ends without writing one (refused when it ran), when the card shows why. The page re-reads the requests on the result
+/// a live profile, offers the standard's objects as a tree and the selected object's attribute and method rows (reads always,
+/// curated sets and actions with <c>permission.cn.devices.cosem-write</c>, any other with <c>permission.cn.devices.cosem-free-form</c>,
+/// which also shows the "Any object" link); a Generic device without free-form says it has no guided commands. Send asks first where the form says so, starts the
+/// task on the profile and follows its run: the sending button spins until the run's request is final (a run whose item
+/// ends without writing a request is refused: the page says why). "Get scaled" and "Get all" are sequences of such runs under
+/// one key, so the button keeps spinning between their steps. The history lists the requests, each with its result in a dialog.
+/// The page re-reads the requests on the result
 /// signal and every 2 seconds while the current request is unfinished; both stop when it is disposed. Read, write and
 /// free-form rights are all held on the current scope: the page's query checks read there, so the forms follow the same rule.
 /// The header's connection is <see cref="CosemOnline"/>'s.
@@ -48,8 +53,15 @@ public sealed partial class CosemPage : IAsyncDisposable
     private bool canWrite;
     private bool canFreeForm;
     private bool busy;
+    private string? sendingKey;
+    private string? loadedObis;
+    private IReadOnlyList<CosemAttributeValue> values = [];
     private Guid? runId;
-    private Guid? opened;
+    private bool sequence;
+    private TaskCompletionSource<bool>? runEnd;
+
+    // Counts the runs (and the device switches): a re-read that began under an older count is stale and writes only the history.
+    private int runGeneration;
     private bool queued;
     private CosemRequestItem? current;
     private CosemRequestItem? latestFinished;
@@ -65,6 +77,13 @@ public sealed partial class CosemPage : IAsyncDisposable
     /// <summary>The DeviceManagement device's id.</summary>
     [Parameter]
     public Guid DeviceId { get; set; }
+
+    /// <summary>The OBIS code of the selected object (the <c>obis</c> query parameter); the first listed object when absent or unknown.</summary>
+    [SupplyParameterFromQuery(Name = "obis")]
+    public string? Obis { get; set; }
+
+    [Inject]
+    private NavigationManager Navigation { get; set; } = default!;
 
     [Inject]
     private ISerginDispatcher Dispatcher { get; set; } = default!;
@@ -99,31 +118,36 @@ public sealed partial class CosemPage : IAsyncDisposable
     /// <summary>Whether the current request is still waiting for its row or for the meter.</summary>
     internal bool Unfinished => queued || current is { Status: CosemRequestStatus.Pending or CosemRequestStatus.Claimed };
 
+    // A request, or a sequence of them, is under way: no other command may be sent.
+    private bool Working => busy || sequence || Unfinished;
+
     private IReadOnlyList<SerginBreadcrumb> Trail =>
     [
         SerginBreadcrumb.Data(header?.DeviceIdText ?? DeviceId.ToString(), $"/dm/devices/{DeviceId}"),
         new(CosemUiTexts.Title),
     ];
 
-    // The catalog's entries the person may send: reads with the page's read right, sets and actions with the write right.
-    private IReadOnlyList<CosemCatalogEntry> GuidedEntries
+    // The objects the device standard lists, the tree's content; none for a standard that lists none (Generic).
+    private IReadOnlyList<CosemObjectDefinition> Objects =>
+        header?.Standard is { } standard ? DeviceStandards.Get(standard).Objects.Objects : [];
+
+    private CosemCatalog? Catalog => header?.Standard is { } standard ? DeviceStandards.Get(standard).Catalog : null;
+
+    // Reads are always allowed here (the page's query checked the read right); sets and actions follow the other two.
+    private CosemRights Rights => new(true, canWrite, canFreeForm);
+
+    // The object the query's obis names, else the first one listed.
+    private CosemObjectDefinition? Selected
     {
         get
         {
-            if (header?.Standard is not { } standard)
+            if (Obis is { Length: > 0 } code && header?.Standard is { } standard
+                && DeviceStandards.Get(standard).Objects.Find(code) is { } named)
             {
-                return [];
+                return named;
             }
 
-            CosemCatalog catalog = DeviceStandards.Get(standard).Catalog;
-
-            return
-            [
-                .. header.CatalogKeys
-                    .Select(catalog.Find)
-                    .OfType<CosemCatalogEntry>()
-                    .Where(entry => entry.Operation == CosemOperation.Get || canWrite),
-            ];
+            return Objects.Count > 0 ? Objects[0] : null;
         }
     }
 
@@ -155,12 +179,21 @@ public sealed partial class CosemPage : IAsyncDisposable
     {
         if (loadedDevice == DeviceId)
         {
+            // Another object was selected: its latest values are read.
+            if (Selected?.Obis != loadedObis)
+            {
+                await LoadValuesAsync(quietly: false);
+            }
+
             return;
         }
 
         loadedDevice = DeviceId;
+
+        // A sequence of the previous device goes no further: its wait ends, and the generation makes any re-read under way stale.
+        runGeneration++;
+        runEnd?.TrySetResult(false);
         runId = null;
-        opened = null;
         queued = false;
         current = null;
         latestFinished = null;
@@ -171,6 +204,9 @@ public sealed partial class CosemPage : IAsyncDisposable
 
         await LoadAsync();
     }
+
+    /// <summary>Re-reads the requests now, as a result signal or a poll tick does.</summary>
+    internal Task RefreshNowAsync() => RefreshFromOutsideAsync();
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -195,28 +231,126 @@ public sealed partial class CosemPage : IAsyncDisposable
         subscription = null;
         poller?.Dispose();
         poller = null;
+        runEnd?.TrySetResult(false);
 
         return ValueTask.CompletedTask;
     }
 
-    /// <summary>Sends what a form asks for, after the person confirms where it must; the card then follows the new run.</summary>
+    /// <summary>Sends what a form asks for, after the person confirms where it must, and follows the new run.</summary>
     internal async Task SendAsync(CosemSend send)
     {
         ArgumentNullException.ThrowIfNull(send);
 
-        if (busy || header?.ProfileId is not { } profileId)
+        await StartRunAsync(send);
+    }
+
+    /// <summary>Sends what a row asked for: the editor already confirmed it, so no dialog asks again.</summary>
+    internal async Task<bool> SendRowAsync(CosemRowSend row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+
+        // The first request is still under way (its button spins): a second click sends nothing.
+        if (Working)
+        {
+            return false;
+        }
+
+        CosemObjectDefinition obj = row.CosemObject;
+        sendingKey = row.Command.Key;
+
+        // The row's callback does not render this page for it: the spinner shows now and goes when the send ends.
+        StateHasChanged();
+
+        try
+        {
+            if (row.Command.Key == CosemRowCommands.ScaledKey(obj.Obis))
+            {
+                // The scaler first, so that the value read after it shows with its unit.
+                await SendSequenceAsync(row.Command.Key, [ReadAttribute(obj, 3), ReadAttribute(obj, row.Command.Index)]);
+                return true;
+            }
+
+            bool started = await StartRunAsync(new CosemSend(Template(row), null));
+
+            // A send that did not start (busy, refused) leaves nothing to follow.
+            if (!Unfinished)
+            {
+                sendingKey = null;
+            }
+
+            return started;
+        }
+        finally
+        {
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>Reads every attribute of the selected object one after another, stopping at the first that fails.</summary>
+    internal async Task GetAllAsync()
+    {
+        if (Working || Selected is not { } obj || Catalog is null)
         {
             return;
         }
+
+        // The attributes that have a plain Get button: the one rule of the rows.
+        ITaskCommand[] steps =
+        [
+            .. CosemInterfaceClasses.Find(obj.ClassId)?.Attributes
+                .SelectMany(attribute => CosemRowCommands.ForAttribute(obj, attribute, Catalog, Rights))
+                .Where(command => command.Sends == CosemSendKind.Read && !command.Extra)
+                .Select(command => ReadAttribute(obj, command.Index)) ?? [],
+        ];
+
+        await SendSequenceAsync(CosemRowCommands.AllKey(obj.Obis), steps);
+    }
+
+    // The steps run one after another under one key: the key is cleared only when the whole sequence ends, never between steps.
+    private async Task SendSequenceAsync(string key, IReadOnlyList<ITaskCommand> steps)
+    {
+        Guid device = loadedDevice ?? Guid.Empty;
+        sequence = true;
+        sendingKey = key;
+
+        try
+        {
+            foreach (ITaskCommand step in steps)
+            {
+                if (disposed || loadedDevice != device || !await StartRunAsync(new CosemSend(step, null)) || !await runEnd!.Task)
+                {
+                    return;
+                }
+            }
+        }
+        finally
+        {
+            sequence = false;
+            sendingKey = null;
+        }
+    }
+
+    // Starts the task, after the confirmation where there is one; false when nothing started. The run's end is awaited
+    // through runEnd, which the requests' re-read completes (true when the request succeeded).
+    private async Task<bool> StartRunAsync(CosemSend send)
+    {
+        if (busy || header?.ProfileId is not { } profileId)
+        {
+            return false;
+        }
+
+        // The profile and its device are taken together, before the confirm can take its time.
+        Guid device = DeviceId;
 
         // Busy before the confirm: a second click while the first one's dialog is open sends nothing.
         busy = true;
 
         try
         {
-            if (send.Confirm is { } confirm && !await ConfirmAsync(confirm))
+            // The page moved to another device while the person confirmed: that meter is no longer on screen.
+            if (send.Confirm is { } confirm && (!await ConfirmAsync(confirm) || device != DeviceId))
             {
-                return;
+                return false;
             }
 
             ErrorOr<TaskRunStartedResponse> started =
@@ -225,14 +359,21 @@ public sealed partial class CosemPage : IAsyncDisposable
             if (started.IsError)
             {
                 ErrorPresenter.Notify(started.Errors);
-                return;
+                return false;
             }
 
+            // The page moved to another device while the task was starting: its run is not followed here.
+            if (device != DeviceId)
+            {
+                return false;
+            }
+
+            runGeneration++;
             runId = started.Value.Run.RunId;
-            opened = null;
             current = null;
             runFailure = null;
             queued = true;
+            runEnd = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         }
         finally
         {
@@ -240,6 +381,126 @@ public sealed partial class CosemPage : IAsyncDisposable
         }
 
         await RefreshAsync(quietly: false);
+        return true;
+    }
+
+    // The task command of a row, on the page's profile (the send fills in its id).
+    private static ITaskCommand Template(CosemRowSend row)
+    {
+        var target = new DeviceProfileId(Guid.Empty);
+        CosemRowCommand command = row.Command;
+        CosemObjectDefinition obj = row.CosemObject;
+
+        return command.Sends switch
+        {
+            CosemSendKind.Read => ReadAttribute(obj, command.Index),
+            CosemSendKind.Write => new WriteCosemObjectCommand(
+                target, command.CatalogEntry!, row.Clock, command.ValueKind == CosemValueKind.TypedValue ? row.Value : null),
+            _ => new SendCosemRequestCommand(target, command.Operation, obj.ClassId, obj.Obis, command.Index, FreeFormValue(row)),
+        };
+    }
+
+    private static ReadCosemAttributeCommand ReadAttribute(CosemObjectDefinition obj, byte index) =>
+        new(new DeviceProfileId(Guid.Empty), obj.ClassId, obj.Obis, index);
+
+    // A free-form Set sends the element the editor built; an Action sends integer 0, or nothing when it takes none.
+    private static string? FreeFormValue(CosemRowSend row)
+    {
+        if (row.Command.ValueKind == CosemValueKind.ActionZero)
+        {
+            return CosemData.Integer(0);
+        }
+
+        return row.Command.Operation == CosemOperation.Get ? null : row.Value;
+    }
+
+    private void SelectObject(CosemObjectDefinition item) =>
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("obis", item.Obis));
+
+    private async Task OpenFreeFormAsync()
+    {
+        IDialogReference dialog = await Dialogs.ShowAsync<CosemFreeFormDialog>(
+            Localizer.Text(CosemUiTexts.FreeForm),
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true });
+
+        DialogResult? result = await dialog.Result;
+        if (result is { Canceled: false, Data: CosemSend send } && !Working)
+        {
+            await SendAsync(send);
+        }
+    }
+
+    // A large value of the selected object's attribute, in the result dialog.
+    private async Task ViewAsync(CosemValueView view)
+    {
+        CosemObjectDefinition? selected = Selected;
+        string title = Localizer.Text(CosemUiTexts.View);
+        if (selected is not null)
+        {
+            title = CosemUiTexts.ObjectName(selected.Key) is { } name ? Localizer.Text(name) : selected.Key;
+        }
+
+        await ShowResultAsync(title, selected?.Obis ?? string.Empty, view);
+    }
+
+    // A request's result in the dialog: its value formatted by its data type, else why it has none.
+    private async Task OpenResultAsync(CosemRequestItem item)
+    {
+        string subtitle = Localizer.Text(CosemUiTexts.Sent, new { Time = Time(item.RequestedAtUtc) })
+            + " · " + Localizer.Text(CosemUiTexts.StatusText(item.Status));
+
+        await ShowResultAsync(CosemRequestText.Label(Localizer, item), subtitle, CosemRequestText.ResultView(Localizer, item));
+    }
+
+    private string Time(DateTime utc) =>
+        Formatter.DateTime(new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)), timeZone);
+
+    private async Task ShowResultAsync(string title, string subtitle, CosemValueView view)
+    {
+        DialogParameters<CosemResultDialog> parameters = new()
+        {
+            { dialog => dialog.Subtitle, subtitle },
+            { dialog => dialog.View, view },
+        };
+
+        await Dialogs.ShowAsync<CosemResultDialog>(
+            title, parameters, new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true });
+    }
+
+    private async Task LoadValuesAsync(bool quietly)
+    {
+        CosemObjectDefinition? selected = Selected;
+        loadedObis = selected?.Obis;
+
+        if (selected is null || header?.ProfileId is not { } profileId)
+        {
+            values = [];
+            return;
+        }
+
+        Guid device = DeviceId;
+        ErrorOr<CosemObjectValuesResponse> read =
+            await Dispatcher.SendAsync(new GetCosemObjectValuesQueryCommand(profileId, selected.Obis));
+
+        // Another object (or device) was selected while this was read: its values are not these.
+        if (Selected?.Obis != selected.Obis || device != DeviceId)
+        {
+            return;
+        }
+
+        if (read.IsError)
+        {
+            // Every row would read "Not read": the person is told why, except by a quiet re-read, which tries again.
+            if (!quietly)
+            {
+                ErrorPresenter.Notify(read.FirstError);
+            }
+
+            values = [];
+            return;
+        }
+
+        values = read.Value.Values;
     }
 
     private async Task LoadAsync()
@@ -259,7 +520,7 @@ public sealed partial class CosemPage : IAsyncDisposable
         canWrite = await Authorization.CurrentUserHasAsync(DeviceProfilePermissions.CosemWrite);
         canFreeForm = await Authorization.CurrentUserHasAsync(DeviceProfilePermissions.CosemFreeForm);
 
-        await RefreshAsync(quietly: false);
+        await RefreshAsync(quietly: false, reloadValues: true);
     }
 
     private Task ReloadAsync()
@@ -268,13 +529,20 @@ public sealed partial class CosemPage : IAsyncDisposable
         return OnParametersSetAsync();
     }
 
-    // Reads the requests again: the history page, and the card's request (the run's, else the opened row, else the newest).
-    private async Task RefreshAsync(bool quietly)
+    // Reads the requests again: the history page, the run's request (else the newest) and, once a run has ended (or when asked
+    // to), the selected object's latest values. A re-read that was under way when another run began is stale: it writes the
+    // history it read and nothing about the run.
+    private async Task RefreshAsync(bool quietly, bool reloadValues = false)
     {
         if (disposed || header?.ProfileId is not { } profileId)
         {
             return;
         }
+
+        int asked = runGeneration;
+        Guid device = DeviceId;
+        TaskCompletionSource<bool>? waiting = runEnd;
+        bool wasUnfinished = Unfinished;
 
         ErrorOr<CosemRequestsResponse> result =
             await Dispatcher.SendAsync(new GetCosemRequestsQueryCommand(profileId, runId, historyPage, PageSize));
@@ -289,30 +557,71 @@ public sealed partial class CosemPage : IAsyncDisposable
             return;
         }
 
-        history = result.Value.Items;
-        total = result.Value.TotalCount;
-        latestFinished = result.Value.LatestFinished;
-
-        if (runFailure is not null)
+        // Another device was opened while this was read: the requests are that other device's, so nothing is written.
+        if (device != DeviceId || header?.ProfileId != profileId)
         {
-            // The run ended without a request: the card keeps saying why until the next send, open or reload.
             return;
         }
 
-        current = runId is null && opened is { } id
-            ? history.FirstOrDefault(item => item.Id == id) ?? current
-            : result.Value.Current;
-        queued = runId is not null && current is null;
+        history = result.Value.Items;
+        total = result.Value.TotalCount;
 
-        if (queued && runId is { } run)
+        // A re-read that throws must still settle the run, or a sequence waiting for its end would wait for ever.
+        try
         {
-            await FollowRunAsync(profileId, run);
+            if (asked != runGeneration)
+            {
+                return;
+            }
+
+            latestFinished = result.Value.LatestFinished;
+
+            // A run that ended without a request keeps saying why until the next send or reload.
+            if (runFailure is null)
+            {
+                current = result.Value.Current;
+                queued = runId is not null && current is null;
+
+                if (queued && runId is { } run)
+                {
+                    await FollowRunAsync(profileId, run, asked);
+                }
+            }
+
+            if (!Unfinished && (reloadValues || wasUnfinished))
+            {
+                await LoadValuesAsync(quietly);
+            }
         }
+        finally
+        {
+            if (asked == runGeneration)
+            {
+                Settle(waiting);
+            }
+        }
+    }
+
+    // The run is over (its request final, or its item ended without one): the spinner goes unless a sequence goes on, and
+    // whoever awaits the run's end is told whether its request succeeded.
+    private void Settle(TaskCompletionSource<bool>? waiting)
+    {
+        if (Unfinished)
+        {
+            return;
+        }
+
+        if (!sequence)
+        {
+            sendingKey = null;
+        }
+
+        waiting?.TrySetResult(runFailure is null && current is { Status: CosemRequestStatus.Succeeded });
     }
 
     // Still no request for the run: once its item is final it will write none, so "Queued" ends (and with it the poll) and
     // the card says why. The item may have written its row just after the requests were read, so they are read once more.
-    private async Task FollowRunAsync(DeviceProfileId profileId, Guid run)
+    private async Task FollowRunAsync(DeviceProfileId profileId, Guid run, int asked)
     {
         ErrorOr<IReadOnlyCollection<TaskRunItemListItem>> items = await Dispatcher.SendAsync(new GetTaskRunItemsQuery(Schema, run));
         if (items.IsError || CosemRunItems.Finished(items.Value) is not { } item)
@@ -322,6 +631,13 @@ public sealed partial class CosemPage : IAsyncDisposable
 
         ErrorOr<CosemRequestsResponse> again =
             await Dispatcher.SendAsync(new GetCosemRequestsQueryCommand(profileId, run, historyPage, PageSize));
+
+        // Another run began while this one was read: nothing of this one is written.
+        if (asked != runGeneration)
+        {
+            return;
+        }
+
         if (!again.IsError && again.Value.Current is { } written)
         {
             history = again.Value.Items;
@@ -334,15 +650,6 @@ public sealed partial class CosemPage : IAsyncDisposable
 
         queued = false;
         runFailure = CosemRequestText.RunItemFailure(Localizer, item.ErrorCode, item.ErrorDescription);
-    }
-
-    private void Open(CosemRequestItem item)
-    {
-        runId = null;
-        queued = false;
-        runFailure = null;
-        opened = item.Id;
-        current = item;
     }
 
     private async Task ChangePageAsync(int selected)

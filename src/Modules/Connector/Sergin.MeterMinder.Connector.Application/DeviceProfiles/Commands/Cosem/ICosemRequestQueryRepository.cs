@@ -1,3 +1,5 @@
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
+
 namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem;
 
 /// <summary>The COSEM commands page's reads, in raw SQL. Every read skips retired (soft-deleted) profiles.</summary>
@@ -15,4 +17,11 @@ public interface ICosemRequestQueryRepository
     /// </summary>
     Task<CosemRequestPage> GetRequestsAsync(
         DeviceProfileId id, Guid? runId, int page, int pageSize, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The newest successful Get of each attribute of the object <paramref name="obis"/> (<c>A-B:C.D.E.F</c>), by attribute
+    /// index. Rows stored with the dotted spelling of the code are found too.
+    /// </summary>
+    Task<IReadOnlyList<CosemAttributeValue>> GetLatestValuesAsync(
+        DeviceProfileId id, string obis, CancellationToken cancellationToken = default);
 }

@@ -14,6 +14,9 @@ public interface IDeviceStandard
     /// <summary>The COSEM requests this standard offers; empty when it offers none.</summary>
     CosemCatalog Catalog { get; }
 
+    /// <summary>The COSEM objects this standard lists; empty when it lists none.</summary>
+    CosemObjectList Objects { get; }
+
     /// <summary>True when the title follows from the name, so an entered one is ignored.</summary>
     bool DerivesSystemTitle { get; }
 

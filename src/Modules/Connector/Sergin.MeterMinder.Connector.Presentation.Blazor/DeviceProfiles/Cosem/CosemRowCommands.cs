@@ -1,0 +1,133 @@
+using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
+
+namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
+
+/// <summary>What the operator may do on a request: read, write a curated request, or write anything.</summary>
+public sealed record CosemRights(bool Read, bool Write, bool FreeForm);
+
+/// <summary>How a row command is sent.</summary>
+public enum CosemSendKind
+{
+    /// <summary>The open read of the attribute.</summary>
+    Read,
+
+    /// <summary>A curated catalog request.</summary>
+    Write,
+
+    /// <summary>A free-form request.</summary>
+    FreeForm,
+}
+
+/// <summary>One button on an attribute or method row.</summary>
+/// <param name="Key">Identifies the button on its page: <c>{obis}:a{index}:{get|set|x-entry}</c> or <c>{obis}:m{index}:run</c>.</param>
+/// <param name="Operation">Get, Set or Action.</param>
+/// <param name="Index">The attribute or method index.</param>
+/// <param name="Sends">How it is sent.</param>
+/// <param name="CatalogEntry">The curated entry's key, or null for an open read and a free-form request.</param>
+/// <param name="ValueKind">Where the value to send comes from.</param>
+/// <param name="Confirm">True when the operator must confirm first.</param>
+/// <param name="Extra">True for a secondary button.</param>
+/// <param name="Label">The button's text.</param>
+public sealed record CosemRowCommand(
+    string Key,
+    CosemOperation Operation,
+    byte Index,
+    CosemSendKind Sends,
+    string? CatalogEntry,
+    CosemValueKind ValueKind,
+    bool Confirm,
+    bool Extra,
+    TextDefinition Label);
+
+/// <summary>The buttons an attribute or method row offers, from the operator's rights and the device standard's catalog.</summary>
+internal static class CosemRowCommands
+{
+    private const ushort RegisterClass = 3;
+
+    /// <summary>The key of the "Get scaled" button of the object's value attribute.</summary>
+    public static string ScaledKey(string obis) => $"{obis}:a2:scaled";
+
+    /// <summary>The key a "Get all" run goes by.</summary>
+    public static string AllKey(string obis) => $"{obis}:all";
+
+    public static IReadOnlyList<CosemRowCommand> ForAttribute(
+        CosemObjectDefinition obj, CosemAttributeDefinition attribute, CosemCatalog catalog, CosemRights rights)
+    {
+        ArgumentNullException.ThrowIfNull(obj);
+        ArgumentNullException.ThrowIfNull(attribute);
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(rights);
+
+        byte index = attribute.Index;
+        string prefix = $"{obj.Obis}:a{index}";
+        var commands = new List<CosemRowCommand>();
+
+        if (rights.Read && !attribute.NeedsSelectiveAccess)
+        {
+            commands.Add(new($"{prefix}:get", CosemOperation.Get, index, CosemSendKind.Read, null, CosemValueKind.None, false, false, CosemUiTexts.Get));
+        }
+
+        if (index != 1)
+        {
+            CosemCatalogEntry? curated = Entries(catalog, obj, CosemOperation.Set, index)
+                .FirstOrDefault(e => e.ValueKind != CosemValueKind.HesTimeNow);
+
+            if (rights.Write && curated is not null)
+            {
+                commands.Add(new($"{prefix}:set", CosemOperation.Set, index, CosemSendKind.Write, curated.Key, curated.ValueKind, curated.Confirm, false, CosemUiTexts.Set));
+            }
+            else if (rights.FreeForm)
+            {
+                CosemValueKind kind = CosemTypedValue.IsSupported(attribute.DataType) ? CosemValueKind.TypedValue : CosemValueKind.None;
+                commands.Add(new($"{prefix}:set", CosemOperation.Set, index, CosemSendKind.FreeForm, null, kind, true, false, CosemUiTexts.Set));
+            }
+        }
+
+        if (rights.Write)
+        {
+            foreach (CosemCatalogEntry now in Entries(catalog, obj, CosemOperation.Set, index).Where(e => e.ValueKind == CosemValueKind.HesTimeNow))
+            {
+                commands.Add(new($"{prefix}:x-{now.Key}", CosemOperation.Set, index, CosemSendKind.Write, now.Key, now.ValueKind, now.Confirm, true, CosemUiTexts.SyncToHes));
+            }
+        }
+
+        if (rights.Read && obj.ClassId == RegisterClass && index == 2)
+        {
+            commands.Add(new(ScaledKey(obj.Obis), CosemOperation.Get, index, CosemSendKind.Read, null, CosemValueKind.None, false, true, CosemUiTexts.GetScaled));
+        }
+
+        return commands;
+    }
+
+    public static IReadOnlyList<CosemRowCommand> ForMethod(
+        CosemObjectDefinition obj, CosemMethodDefinition method, CosemCatalog catalog, CosemRights rights)
+    {
+        ArgumentNullException.ThrowIfNull(obj);
+        ArgumentNullException.ThrowIfNull(method);
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(rights);
+
+        string key = $"{obj.Obis}:m{method.Index}:run";
+        CosemCatalogEntry? curated = Entries(catalog, obj, CosemOperation.Action, method.Index).FirstOrDefault();
+
+        if (rights.Write && curated is not null)
+        {
+            return [new(key, CosemOperation.Action, method.Index, CosemSendKind.Write, curated.Key, curated.ValueKind, curated.Confirm, false, CosemUiTexts.Run)];
+        }
+
+        if (rights.FreeForm)
+        {
+            return [new(key, CosemOperation.Action, method.Index, CosemSendKind.FreeForm, null, CosemValueKind.ActionZero, true, false, CosemUiTexts.Run)];
+        }
+
+        return [];
+    }
+
+    private static IEnumerable<CosemCatalogEntry> Entries(CosemCatalog catalog, CosemObjectDefinition obj, CosemOperation operation, byte index) =>
+        catalog.Entries.Where(e => e.ClassId == obj.ClassId
+            && e.Operation == operation
+            && e.Index == index
+            && string.Equals(e.Obis, obj.Obis, StringComparison.Ordinal));
+}

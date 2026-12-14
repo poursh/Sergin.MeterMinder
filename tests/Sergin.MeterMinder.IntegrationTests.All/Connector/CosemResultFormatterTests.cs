@@ -59,5 +59,124 @@ public sealed class CosemResultFormatterTests
         Assert.Equal("""<OctetString Value="00" />""", CosemResultFormatter.Format(ClockGet, """<OctetString Value="00" />"""));
     }
 
+    // The value formatter: by data type, not by catalog entry.
+    [Fact]
+    public void Long_shows_decimal()
+    {
+        Assert.Equal("-210", Value(3, 2, """<Int16 Value="FF2E" />""").Text);
+        Assert.Equal("42", Value(1, 2, """<UInt32 Value="0000002A" />""").Text);
+    }
+
+    [Fact]
+    public void Scal_unit_shows_scaler_and_unit_name()
+    {
+        Assert.Equal("{0, Wh}", Value(3, 3, """<Structure Qty="02"><Int8 Value="00" /><Enum Value="1E" /></Structure>""").Text);
+        Assert.Equal("{-3, 231}", Value(3, 3, """<Structure Qty="02"><Int8 Value="FD" /><Enum Value="E7" /></Structure>""").Text);
+    }
+
+    [Fact]
+    public void Register_value_is_scaled()
+    {
+        string? scaled = CosemValueFormatter.Scaled(
+            """<UInt32 Value="00BE7D3E" />""", """<Structure Qty="02"><Int8 Value="FD" /><Enum Value="1E" /></Structure>""", Localizer);
+
+        Assert.Equal("12483.902 Wh", scaled);
+    }
+
+    [Fact]
+    public void Object_list_becomes_table_with_headers()
+    {
+        const string xml = """
+            <Array Qty="01"><Structure Qty="04"><UInt16 Value="0008" /><UInt8 Value="00" /><OctetString Value="0000010000FF" />
+            <Structure Qty="02"><Array Qty="02"><Structure Qty="02"><Int8 Value="01" /><Enum Value="01" /></Structure>
+            <Structure Qty="02"><Int8 Value="02" /><Enum Value="03" /></Structure></Array><Array Qty="01"><Structure Qty="02"><Int8 Value="01" /><Enum Value="01" /></Structure></Array></Structure></Structure></Array>
+            """;
+
+        CosemValueView view = Value(15, 2, xml);
+
+        Assert.NotNull(view.Table);
+        Assert.Equal(["class_id", "version", "logical_name", "access_rights"], view.Table.Headers);
+        Assert.Equal(["8", "0", "0-0:1.0.0.255", "2 attributes, 1 methods"], view.Table.Rows[0]);
+        Assert.True(view.Large);
+    }
+
+    [Fact]
+    public void Capture_objects_become_table()
+    {
+        const string xml = """
+            <Array Qty="01"><Structure Qty="04"><UInt16 Value="0008" /><OctetString Value="0000010000FF" /><Int8 Value="02" /><UInt16 Value="0000" /></Structure></Array>
+            """;
+
+        CosemValueView view = Value(7, 3, xml);
+
+        Assert.Equal(["class_id", "logical_name", "attribute_index", "data_index"], view.Table!.Headers);
+        Assert.Equal(["8", "0-0:1.0.0.255", "2", "0"], view.Table.Rows[0]);
+    }
+
+    [Fact]
+    public void Logical_name_shows_obis()
+    {
+        Assert.Equal("1-0:1.8.0.255", Value(3, 1, """<OctetString Value="0100010800FF" />""").Text);
+    }
+
+    [Fact]
+    public void Malformed_xml_falls_back_to_raw()
+    {
+        CosemValueView view = Value(3, 2, "<UInt32 Value=");
+
+        Assert.Equal("<UInt32 Value=", view.Text);
+        Assert.Null(view.Table);
+        Assert.Equal("<UInt32 Value=", view.RawXml);
+    }
+
+    [Fact]
+    public void Scaled_applies_positive_and_negative_scalers_and_bounds_large_ones()
+    {
+        static string Su(string scaler) => $"""<Structure Qty="02"><Int8 Value="{scaler}" /><Enum Value="1E" /></Structure>""";
+
+        Assert.Equal("500 Wh", CosemValueFormatter.Scaled("""<UInt8 Value="05" />""", Su("02"), Localizer));
+        Assert.Equal("-12.3 Wh", CosemValueFormatter.Scaled("""<Int32 Value="FFFFFF85" />""", Su("FF"), Localizer));
+        Assert.Null(CosemValueFormatter.Scaled("""<UInt8 Value="05" />""", Su("64"), Localizer));
+        Assert.Null(CosemValueFormatter.Scaled("""<UInt32 Value="FFFFFFFF" />""", Su("1C"), Localizer));
+    }
+
+    [Fact]
+    public void Scaler_and_unit_outside_int_range_do_not_read()
+    {
+        const string Huge = """<Structure Qty="02"><UInt64 Value="FFFFFFFFFFFFFFFF" /><Enum Value="1E" /></Structure>""";
+
+        Assert.Null(CosemValueFormatter.Scaled("""<UInt8 Value="05" />""", Huge, Localizer));
+        Assert.StartsWith("{18446744073709551615", Value(3, 3, Huge).Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Unsigned_64_is_not_shown_negative_and_wrong_width_is_raw()
+    {
+        Assert.Equal("18446744073709551615", Value(1, 2, """<UInt64 Value="FFFFFFFFFFFFFFFF" />""").Text);
+        Assert.Equal("""<UInt16 Value="01" />""", Value(1, 2, """<UInt16 Value="01" />""").Text);
+    }
+
+    [Fact]
+    public void Clock_attribute_2_shows_clock_text()
+    {
+        string xml = Clock(new CosemDateTime(new DateTime(2026, 12, 13, 10, 42, 2, DateTimeKind.Unspecified), 0, 0x00));
+
+        Assert.StartsWith("2026-12-13 10:42:02", Value(8, 2, xml).Text, StringComparison.Ordinal);
+    }
+
+    private static readonly IStringLocalizer Localizer = new Defaults();
+
+    private static CosemValueView Value(ushort classId, byte index, string xml) =>
+        CosemValueFormatter.Format(classId, index, xml, Localizer);
+
+    private sealed class Defaults : IStringLocalizer
+    {
+        public LocalizedString this[string name] => new(name, name, resourceNotFound: true);
+
+        public LocalizedString this[string name, params object[] arguments] => this[name];
+
+        public IEnumerable<LocalizedString> GetAllStrings(bool includeParentCultures) => [];
+    }
+
     private static string Clock(CosemDateTime value) => CosemData.OctetString(value.ToBytes());
 }

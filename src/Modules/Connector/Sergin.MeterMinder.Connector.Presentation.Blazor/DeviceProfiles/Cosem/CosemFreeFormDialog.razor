@@ -1,0 +1,9 @@
+@* The free-form request in a dialog: any Get, Set or Action by class id, OBIS code and index. *@
+<MudDialog>
+    <DialogContent>
+        <CosemFreeFormForm Busy="false" OnSend="Done" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">@Localizer.Text(CommonTexts.Cancel)</MudButton>
+    </DialogActions>
+</MudDialog>

@@ -51,6 +51,23 @@ public sealed class CosemTaskTests(SerginWebApiFactory<Program> factory)
         Assert.Equal(ended.ItemId, row.TaskRunItemId);
     }
 
+    [Fact]
+    public async Task Read_attribute_queues_a_get_without_catalog_entry()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+        await using var connector = FakeConnectorWorker.Succeeding(profile);
+
+        Ended ended = await RunAsync(new ReadCosemAttributeCommand(Target, 8, "0-0:1.0.0.255", 3), profile);
+
+        Assert.Equal("Succeeded", ended.ItemStatus);
+        Row row = Assert.Single(await RowsAsync(profile));
+        Assert.Equal("succeeded", row.Status);
+        Assert.Equal("get", row.Operation);
+        Assert.Equal(8, row.ClassId);
+        Assert.Equal(3, row.Index);
+        Assert.Null(row.CatalogEntry);
+    }
+
     // Review Focus 4: the meter's refusal is a final failure, never retried.
     [Fact]
     public async Task Device_error_fails_with_result_code()
@@ -229,6 +246,18 @@ public sealed class CosemTaskTests(SerginWebApiFactory<Program> factory)
         Row row = Assert.Single(await RowsAsync(profile));
         Assert.Equal("set", row.Operation);
         Assert.Equal("<OctetString Value=\"07EA0C0D070E0C0300FF2E00\" />", row.ValueXml);
+    }
+
+    [Fact]
+    public async Task Time_zone_set_stores_int16()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+        await using var connector = FakeConnectorWorker.Succeeding(profile);
+
+        Ended ended = await RunAsync(new WriteCosemObjectCommand(Target, "clock.time-zone.set", null, "-210"), profile);
+
+        Assert.Equal("Succeeded", ended.ItemStatus);
+        Assert.Equal("<Int16 Value=\"FF2E\" />", Assert.Single(await RowsAsync(profile)).ValueXml);
     }
 
     [Fact]

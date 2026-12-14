@@ -1,0 +1,31 @@
+@* The left panel: the standard's objects grouped by interface class, a filter, and the link to any other object. *@
+<div class="cosem-tree">
+    <MudTextField T="string" @bind-Value="filter" Label="@Localizer.Text(CosemUiTexts.Filter)" Immediate="true"
+                  Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+    @foreach (CosemObjectGroup group in Groups)
+    {
+        <div class="cosem-tree-class d-flex align-center mt-2" data-class-id="@group.ClassId">
+            <MudText Typo="Typo.subtitle2">@ClassText(group.ClassId)</MudText>
+            <MudText Typo="Typo.caption" Class="ml-2">@Localizer.Text(CosemUiTexts.ClassId, new { group.ClassId })</MudText>
+            <MudChip T="string" Size="Size.Small" Class="ml-2">@group.Objects.Count</MudChip>
+        </div>
+        @foreach (CosemObjectDefinition item in group.Objects)
+        {
+            <MudButton Variant="@(IsSelected(item) ? Variant.Filled : Variant.Text)" Color="@(IsSelected(item) ? Color.Primary : Color.Default)"
+                       FullWidth="true" Size="Size.Small" Class="cosem-tree-item justify-start" data-obis="@item.Obis"
+                       OnClick="() => OnSelect.InvokeAsync(item)">
+                <span class="d-flex flex-column align-start">
+                    <span>@ObjectText(item)</span>
+                    <span class="mud-typography-caption">@item.Obis</span>
+                </span>
+            </MudButton>
+        }
+    }
+    @if (CanFreeForm)
+    {
+        <div class="mt-3">
+            <MudLink OnClick="OnAnyObject" Typo="Typo.body2" Disabled="Busy">@Localizer.Text(CosemUiTexts.AnyObject)</MudLink>
+            <MudText Typo="Typo.caption">@Localizer.Text(CosemUiTexts.AnyObjectHelp)</MudText>
+        </div>
+    }
+</div>

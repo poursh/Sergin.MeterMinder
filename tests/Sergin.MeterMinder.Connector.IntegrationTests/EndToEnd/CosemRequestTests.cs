@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Sergin.Dlms.Connections;
 using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
 using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.MeterMinder.Connector.IntegrationTests.Support;
@@ -36,6 +37,21 @@ public class CosemRequestTests
         byte[] dateTime = Convert.FromHexString(data.Attribute("Value")!.Value);
         Assert.Equal(12, dateTime.Length);
         Assert.InRange((dateTime[0] << 8) | dateTime[1], DateTime.UtcNow.Year - 1, DateTime.UtcNow.Year + 1);
+    }
+
+    [Fact]
+    public async Task Object_list_answered_in_blocks_returns_one_array()
+    {
+        await using ConnectorAndFleet system = await StartWithOneMeterAsync();
+
+        Guid id = system.Requests.Add(Meter, CosemOperation.Get, 15, "0-0:40.0.0.255", 2);
+        RowState row = await system.Requests.WaitForFinalAsync(id, Wait);
+
+        Assert.Equal(Status.Succeeded, row.Status);
+        Assert.Null(row.Error);
+        var data = XElement.Parse(row.ResultXml!);
+        Assert.Equal("Array", data.Name.LocalName);
+        Assert.True(Convert.ToInt32(data.Attribute("Qty")!.Value, 16) >= 11);
     }
 
     [Fact]
@@ -231,6 +247,52 @@ public class CosemRequestTests
         Assert.Equal("true", XElement.Parse(outputOn.ResultXml!).Attribute("Value")!.Value);
     }
 
+    // The curated clock.time-zone.set: attribute 3 of the clock takes minutes as an Int16 and gives them back.
+    [Fact]
+    public async Task Set_time_zone_then_get_returns_the_minutes()
+    {
+        await using ConnectorAndFleet system = await StartWithOneMeterAsync();
+
+        Guid set = system.Requests.Add(Meter, CosemOperation.Set, 8, "0-0:1.0.0.255", 3, """<Int16 Value="FF2E" />""");
+        RowState setRow = await system.Requests.WaitForFinalAsync(set, Wait);
+        Guid get = system.Requests.Add(Meter, CosemOperation.Get, 8, "0-0:1.0.0.255", 3);
+        RowState getRow = await system.Requests.WaitForFinalAsync(get, Wait);
+
+        Assert.Equal(Status.Succeeded, setRow.Status);
+        Assert.Null(setRow.ResultCode);
+        Assert.Null(setRow.Error);
+        Assert.Equal(Status.Succeeded, getRow.Status);
+        var data = XElement.Parse(getRow.ResultXml!);
+        Assert.Equal("Int16", data.Name.LocalName);
+        Assert.Equal("FF2E", data.Attribute("Value")!.Value);
+    }
+
+    // The curated profile.load-profile-1.capture: method 2 of the load profile appends one row now.
+    [Fact]
+    public async Task Capture_adds_one_entry_to_the_load_profile()
+    {
+        await using ConnectorAndFleet system = await StartWithOneMeterAsync();
+
+        int before = await EntriesInUseAsync(system);
+        Guid capture = system.Requests.Add(Meter, CosemOperation.Action, 7, "1-0:99.1.0.255", 2, CosemData.Integer(0));
+        RowState captured = await system.Requests.WaitForFinalAsync(capture, Wait);
+        int after = await EntriesInUseAsync(system);
+
+        Assert.Equal(Status.Succeeded, captured.Status);
+        Assert.Null(captured.ResultCode);
+        Assert.Null(captured.Error);
+        Assert.Equal(before + 1, after);
+    }
+
+    private static async Task<int> EntriesInUseAsync(ConnectorAndFleet system)
+    {
+        Guid id = system.Requests.Add(Meter, CosemOperation.Get, 7, "1-0:99.1.0.255", 7);
+        RowState row = await system.Requests.WaitForFinalAsync(id, Wait);
+        Assert.Equal(Status.Succeeded, row.Status);
+
+        return Convert.ToInt32(XElement.Parse(row.ResultXml!).Attribute("Value")!.Value, 16);
+    }
+
     // A write the meter refuses parses to the meter's own error code.
     [Fact]
     public async Task Write_to_a_read_only_attribute_returns_the_meters_result_code()
@@ -243,6 +305,41 @@ public class CosemRequestTests
         Assert.Equal(Status.Failed, row.Status);
         Assert.Equal("ReadWriteDenied", row.ResultCode);
         Assert.Null(row.Error);
+    }
+
+    // Attributes a plain Get does not serve here: selective access is needed, or the meter keeps the value back.
+    private static readonly HashSet<string> NotPlainReadable = ["secret", "user_list", "current_user"];
+
+    [Fact]
+    public async Task Every_fid2_object_answers_get_of_each_readable_attribute()
+    {
+        await using ConnectorAndFleet system = await StartWithOneMeterAsync();
+        var queued = new List<(string Obis, byte Index, Guid Id)>();
+        foreach (CosemObjectDefinition item in Fid2CosemObjects.Instance.Objects)
+        {
+            CosemInterfaceClass cosemClass = CosemInterfaceClasses.Find(item.ClassId)!;
+            foreach (CosemAttributeDefinition attribute in cosemClass.Attributes)
+            {
+                if (attribute.NeedsSelectiveAccess || NotPlainReadable.Contains(attribute.Name))
+                {
+                    continue;
+                }
+
+                queued.Add((item.Obis, attribute.Index, system.Requests.Add(Meter, CosemOperation.Get, item.ClassId, item.Obis, attribute.Index)));
+            }
+        }
+
+        var failures = new List<string>();
+        foreach ((string obis, byte index, Guid id) in queued)
+        {
+            RowState row = await system.Requests.WaitForFinalAsync(id, Wait);
+            if (row.Status != Status.Succeeded || row.ResultXml is null)
+            {
+                failures.Add($"{obis}/{index}: {row.ResultCode ?? row.Error ?? "no result"}");
+            }
+        }
+
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
     }
 
     private static async Task<ConnectorAndFleet> StartWithOneMeterAsync()

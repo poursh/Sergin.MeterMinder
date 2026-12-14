@@ -11,6 +11,8 @@ internal sealed class GenericStandard : IDeviceStandard
 
     public CosemCatalog Catalog => CosemCatalog.Empty;
 
+    public CosemObjectList Objects => CosemObjectList.Empty;
+
     public bool DerivesSystemTitle => false;
 
     public ErrorOr<LogicalDeviceName> ValidateName(string value)
