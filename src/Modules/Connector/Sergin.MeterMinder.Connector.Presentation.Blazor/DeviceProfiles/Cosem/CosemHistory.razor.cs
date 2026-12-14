@@ -45,18 +45,14 @@ public sealed partial class CosemHistory
     // A request still waiting for the meter has no result yet.
     private static bool Running(CosemRequestItem item) => item.Status is CosemRequestStatus.Pending or CosemRequestStatus.Claimed;
 
-    // The Request cell's operation color: Get reads, Set writes, Action invokes a method.
-    private static string OperationColor(CosemOperation operation) => operation switch
+    // The same colors as the command buttons: Get primary, Set warning, Action error.
+    private static Color OperationColor(CosemOperation operation) => operation switch
     {
-        CosemOperation.Get => "var(--mud-palette-primary)",
-        CosemOperation.Set => "var(--mud-palette-warning)",
-        CosemOperation.Action => "var(--mud-palette-tertiary)",
-        _ => "var(--mud-palette-lines-default)",
+        CosemOperation.Get => Color.Primary,
+        CosemOperation.Set => Color.Warning,
+        CosemOperation.Action => Color.Error,
+        _ => Color.Default,
     };
-
-    // A tint of the operation color behind the Request cell, readable in light and dark themes.
-    private static string RequestStyle(CosemOperation operation) =>
-        $"background-color: color-mix(in srgb, {OperationColor(operation)} 18%, transparent);";
 
     private static Color StatusColor(CosemRequestStatus status) => status switch
     {

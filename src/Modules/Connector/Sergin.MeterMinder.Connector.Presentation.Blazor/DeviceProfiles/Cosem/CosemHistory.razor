@@ -1,5 +1,5 @@
 @* The device's earlier requests, newest first, paged; each row has a Result button.
-   The Request cell's tint shows its operation (Get, Set, Action); its status is a colored chip. *@
+   The Request is a text chip in its operation's color (Get, Set, Action); its status is a colored chip. *@
 <section class="cosem-history border border-solid mud-border-lines-default rounded pa-3 mb-3" aria-label="@Localizer.Text(CosemUiTexts.History)">
     <MudText Typo="Typo.h6" Class="mb-2">@Localizer.Text(CosemUiTexts.History)</MudText>
     @if (Items.Count == 0)
@@ -23,7 +23,10 @@
                 {
                     <tr @key="item.Id" class="cosem-history-row" data-operation="@item.Operation">
                         <td style="white-space: nowrap;">@Time(item.RequestedAtUtc)</td>
-                        <td class="cosem-history-request" style="@RequestStyle(item.Operation)">@CosemRequestText.Label(Localizer, item, TimeZone)</td>
+                        <td class="cosem-history-request">
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="OperationColor(item.Operation)"
+                                     Class="cosem-operation">@CosemRequestText.Label(Localizer, item, TimeZone)</MudChip>
+                        </td>
                         <td>
                             <MudChip T="string" Size="Size.Small" Variant="Variant.Filled" Color="StatusColor(item.Status)"
                                      Class="cosem-status" data-status="@item.Status">
