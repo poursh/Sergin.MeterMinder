@@ -19,9 +19,7 @@ public sealed partial class CosemAttributeRow
 
     [Parameter]
     [EditorRequired]
-#pragma warning disable CA1720 // the COSEM object, named as the components' contract names it
-    public CosemObjectDefinition Object { get; set; } = default!;
-#pragma warning restore CA1720
+    public CosemObjectDefinition CosemObject { get; set; } = default!;
 
     [Parameter]
     [EditorRequired]
@@ -69,8 +67,8 @@ public sealed partial class CosemAttributeRow
 
     protected override void OnParametersSet()
     {
-        commands = CosemRowCommands.ForAttribute(Object, Attribute, Catalog, Rights);
-        view = Value is { } latest ? CosemValueFormatter.Format(Object.ClassId, Attribute.Index, latest.ResultXml, Localizer) : null;
+        commands = CosemRowCommands.ForAttribute(CosemObject, Attribute, Catalog, Rights);
+        view = Value is { } latest ? CosemValueFormatter.Format(CosemObject.ClassId, Attribute.Index, latest.ResultXml, Localizer) : null;
 
         // The editor closes when its command is no longer offered (the object changed).
         if (open is { } editing && !commands.Any(command => command.Key == editing.Key))
@@ -81,9 +79,15 @@ public sealed partial class CosemAttributeRow
 
     private async Task ClickAsync(CosemRowCommand command)
     {
+        // The sending button stays enabled to show its spinner: pressing it again sends nothing.
+        if (command.Key == SendingKey)
+        {
+            return;
+        }
+
         if (!CosemRowEditor.Needed(command))
         {
-            await OnSend.InvokeAsync(new CosemRowSend(command, Object, null, null));
+            await OnSend.InvokeAsync(new CosemRowSend(command, CosemObject, null, null));
             return;
         }
 

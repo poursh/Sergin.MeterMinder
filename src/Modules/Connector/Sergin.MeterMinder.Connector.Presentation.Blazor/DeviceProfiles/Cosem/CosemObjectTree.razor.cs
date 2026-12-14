@@ -21,6 +21,10 @@ public sealed partial class CosemObjectTree
     [Parameter]
     public bool CanFreeForm { get; set; }
 
+    /// <summary>True while a request is under way: "Any object…" is disabled.</summary>
+    [Parameter]
+    public bool Busy { get; set; }
+
     [Parameter]
     public EventCallback<CosemObjectDefinition> OnSelect { get; set; }
 

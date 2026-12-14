@@ -4,7 +4,7 @@
     <div class="d-flex justify-space-between align-center mb-2">
         <div>
             <MudText Typo="Typo.h6">@ObjectText</MudText>
-            <MudText Typo="Typo.body2">@Object.Obis, @ClassLine</MudText>
+            <MudText Typo="Typo.body2">@CosemObject.Obis, @ClassLine</MudText>
         </div>
         @if (OnGetAll.HasDelegate && Rights.Read)
         {
@@ -26,7 +26,7 @@
             <tbody>
                 @foreach (CosemAttributeDefinition attribute in definition.Attributes)
                 {
-                    <CosemAttributeRow @key="attribute.Index" Object="Object" Attribute="attribute" Catalog="Catalog" Rights="Rights"
+                    <CosemAttributeRow @key="attribute.Index" CosemObject="CosemObject" Attribute="attribute" Catalog="Catalog" Rights="Rights"
                                        Value="@ValueOf(attribute.Index)" SendingKey="@SendingKey" Busy="Busy" TimeZone="TimeZone"
                                        OnSend="OnSend" OnView="OnView" />
                 }
@@ -49,7 +49,7 @@
                 <tbody>
                     @foreach (CosemMethodDefinition method in definition.Methods)
                     {
-                        <CosemMethodRow @key="method.Index" Object="Object" Method="method" Catalog="Catalog" Rights="Rights"
+                        <CosemMethodRow @key="method.Index" CosemObject="CosemObject" Method="method" Catalog="Catalog" Rights="Rights"
                                         SendingKey="@SendingKey" Busy="Busy" OnSend="OnSend" />
                     }
                 </tbody>

@@ -13,9 +13,7 @@ public sealed partial class CosemObjectPanel
 {
     [Parameter]
     [EditorRequired]
-#pragma warning disable CA1720 // the COSEM object, named as the components' contract names it
-    public CosemObjectDefinition Object { get; set; } = default!;
-#pragma warning restore CA1720
+    public CosemObjectDefinition CosemObject { get; set; } = default!;
 
     [Parameter]
     [EditorRequired]
@@ -53,15 +51,15 @@ public sealed partial class CosemObjectPanel
     [Inject]
     private IStringLocalizer Localizer { get; set; } = default!;
 
-    private CosemInterfaceClass? Class => CosemInterfaceClasses.Find(Object.ClassId);
+    private CosemInterfaceClass? Class => CosemInterfaceClasses.Find(CosemObject.ClassId);
 
-    private string ObjectText => CosemUiTexts.ObjectName(Object.Key) is { } name ? Localizer.Text(name) : Object.Key;
+    private string ObjectText => CosemUiTexts.ObjectName(CosemObject.Key) is { } name ? Localizer.Text(name) : CosemObject.Key;
 
-    private string ClassText => CosemUiTexts.ClassName(Object.ClassId) is { } name
+    private string ClassText => CosemUiTexts.ClassName(CosemObject.ClassId) is { } name
         ? Localizer.Text(name)
-        : Localizer.Text(CosemUiTexts.UnknownClass, new { Object.ClassId });
+        : Localizer.Text(CosemUiTexts.UnknownClass, new { CosemObject.ClassId });
 
-    private string ClassLine => Localizer.Text(CosemUiTexts.ClassVersion, new { Class = ClassText, Object.Version });
+    private string ClassLine => Localizer.Text(CosemUiTexts.ClassVersion, new { Class = ClassText, CosemObject.Version });
 
     private CosemAttributeValue? ValueOf(byte index) => Values.FirstOrDefault(value => value.Index == index);
 }

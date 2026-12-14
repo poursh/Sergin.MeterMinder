@@ -159,7 +159,9 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
         Assert.Contains("class 3", html, StringComparison.Ordinal);
         Assert.Contains("class 8", html, StringComparison.Ordinal);
         Assert.Contains("class 70", html, StringComparison.Ordinal);
-        Assert.Contains(">4<", html, StringComparison.Ordinal);
+        int registers = html.IndexOf("data-class-id=\"3\"", StringComparison.Ordinal);
+        Assert.True(registers >= 0, "The tree has no register group.");
+        Assert.Contains(">4<", html[registers..html.IndexOf("data-class-id=\"7\"", registers, StringComparison.Ordinal)], StringComparison.Ordinal);
         Assert.Contains("Active energy import", html, StringComparison.Ordinal);
         Assert.Contains("1-0:1.8.0.255", html, StringComparison.Ordinal);
         Assert.Contains("Any object…", html, StringComparison.Ordinal);
@@ -238,8 +240,38 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
         string html = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device) + $"?obis={ClockObis}"));
 
         Assert.Contains("-210", html, StringComparison.Ordinal);
-        Assert.Contains("read ", html, StringComparison.Ordinal);
+        int row = html.IndexOf("data-attribute=\"3\"", StringComparison.Ordinal);
+        Assert.True(row >= 0, "The panel has no time_zone row.");
+        string cells = html[row..html.IndexOf("data-attribute=\"4\"", row, StringComparison.Ordinal)];
+        Assert.Contains("-210", cells, StringComparison.Ordinal);
+        Assert.Contains("read ", cells, StringComparison.Ordinal);
         Assert.Contains("Not read", html, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("?obis=9-9:9.9.9.9")]
+    [InlineData("")]
+    public async Task Unknown_or_missing_obis_selects_the_first_object(string query)
+    {
+        (_, Guid device) = await profiles.ReadyProfileAsync();
+        HttpClient client = factory.CreateClient();
+
+        string html = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device) + query));
+
+        Assert.Contains("data-command=\"0-0:40.0.0.255:a2:get\"", html, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("0-0:1.0.0.255")]
+    [InlineData("0.0.1.0.0.255")]
+    public async Task Dashed_or_dotted_obis_selects_the_object(string obis)
+    {
+        (_, Guid device) = await profiles.ReadyProfileAsync();
+        HttpClient client = factory.CreateClient();
+
+        string html = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device) + "?obis=" + obis));
+
+        Assert.Contains($"data-command=\"{ClockObis}:a3:get\"", html, StringComparison.Ordinal);
     }
 
     [Fact]

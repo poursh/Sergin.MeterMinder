@@ -267,6 +267,12 @@ public sealed partial class CosemPage : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(row);
 
+        // The first request is still under way (its button spins): a second click sends nothing.
+        if (busy || Unfinished)
+        {
+            return;
+        }
+
         sendingKey = row.Command.Key;
         await SendAsync(new CosemSend(Template(row), null));
 
@@ -282,7 +288,7 @@ public sealed partial class CosemPage : IAsyncDisposable
     {
         var target = new DeviceProfileId(Guid.Empty);
         CosemRowCommand command = row.Command;
-        CosemObjectDefinition obj = row.Object;
+        CosemObjectDefinition obj = row.CosemObject;
 
         return command.Sends switch
         {
@@ -314,7 +320,7 @@ public sealed partial class CosemPage : IAsyncDisposable
             new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true });
 
         DialogResult? result = await dialog.Result;
-        if (result is { Canceled: false, Data: CosemSend send })
+        if (result is { Canceled: false, Data: CosemSend send } && !busy && !Unfinished)
         {
             await SendAsync(send);
         }

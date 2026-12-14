@@ -24,7 +24,7 @@
     @if (CanFreeForm)
     {
         <div class="mt-3">
-            <MudLink OnClick="OnAnyObject" Typo="Typo.body2">@Localizer.Text(CosemUiTexts.AnyObject)</MudLink>
+            <MudLink OnClick="OnAnyObject" Typo="Typo.body2" Disabled="Busy">@Localizer.Text(CosemUiTexts.AnyObject)</MudLink>
             <MudText Typo="Typo.caption">@Localizer.Text(CosemUiTexts.AnyObjectHelp)</MudText>
         </div>
     }

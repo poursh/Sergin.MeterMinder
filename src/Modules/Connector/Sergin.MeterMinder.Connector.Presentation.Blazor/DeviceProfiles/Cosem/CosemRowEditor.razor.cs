@@ -30,9 +30,7 @@ public sealed partial class CosemRowEditor
 
     [Parameter]
     [EditorRequired]
-#pragma warning disable CA1720 // the COSEM object, named as the components' contract names it
-    public CosemObjectDefinition Object { get; set; } = default!;
-#pragma warning restore CA1720
+    public CosemObjectDefinition CosemObject { get; set; } = default!;
 
     /// <summary>The Blue Book data type of the attribute; the typed value is built as this type. Null for a method.</summary>
     [Parameter]
@@ -111,14 +109,14 @@ public sealed partial class CosemRowEditor
                 return null;
             }
 
-            string request = Command.Sends == CosemSendKind.FreeForm || Command.CatalogEntry is null
-                ? CosemRequestText.FreeForm(Localizer, Command.Operation, Object.ClassId, Object.Obis, Command.Index)
-                : EntryLabel(Command.CatalogEntry);
-
             if (Command.CatalogEntry is { } key && Command.Sends != CosemSendKind.FreeForm && CosemUiTexts.EntryConfirm(key) is { } confirm)
             {
                 return Localizer.Text(confirm, new { Value = EnteredValue() });
             }
+
+            string request = Command.Sends == CosemSendKind.FreeForm || Command.CatalogEntry is null
+                ? CosemRequestText.FreeForm(Localizer, Command.Operation, CosemObject.ClassId, CosemObject.Obis, Command.Index)
+                : EntryLabel(Command.CatalogEntry);
 
             return Localizer.Text(CosemUiTexts.FreeFormConfirm, new { Request = request });
         }
@@ -172,6 +170,6 @@ public sealed partial class CosemRowEditor
                 break;
         }
 
-        await OnSend.InvokeAsync(new CosemRowSend(Command, Object, value, clock));
+        await OnSend.InvokeAsync(new CosemRowSend(Command, CosemObject, value, clock));
     }
 }

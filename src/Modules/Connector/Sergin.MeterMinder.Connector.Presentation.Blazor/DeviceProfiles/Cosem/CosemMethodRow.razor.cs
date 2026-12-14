@@ -12,9 +12,7 @@ public sealed partial class CosemMethodRow
 
     [Parameter]
     [EditorRequired]
-#pragma warning disable CA1720 // the COSEM object, named as the components' contract names it
-    public CosemObjectDefinition Object { get; set; } = default!;
-#pragma warning restore CA1720
+    public CosemObjectDefinition CosemObject { get; set; } = default!;
 
     [Parameter]
     [EditorRequired]
@@ -40,11 +38,11 @@ public sealed partial class CosemMethodRow
     [Inject]
     private IStringLocalizer Localizer { get; set; } = default!;
 
-    private string? HelpText => CosemUiTexts.MethodHelp(Object.ClassId, Method.Index) is { } help ? Localizer.Text(help) : null;
+    private string? HelpText => CosemUiTexts.MethodHelp(CosemObject.ClassId, Method.Index) is { } help ? Localizer.Text(help) : null;
 
     protected override void OnParametersSet()
     {
-        commands = CosemRowCommands.ForMethod(Object, Method, Catalog, Rights);
+        commands = CosemRowCommands.ForMethod(CosemObject, Method, Catalog, Rights);
 
         if (open is { } editing && !commands.Any(command => command.Key == editing.Key))
         {
@@ -54,9 +52,15 @@ public sealed partial class CosemMethodRow
 
     private async Task ClickAsync(CosemRowCommand command)
     {
+        // The sending button stays enabled to show its spinner: pressing it again sends nothing.
+        if (command.Key == SendingKey)
+        {
+            return;
+        }
+
         if (!CosemRowEditor.Needed(command))
         {
-            await OnSend.InvokeAsync(new CosemRowSend(command, Object, null, null));
+            await OnSend.InvokeAsync(new CosemRowSend(command, CosemObject, null, null));
             return;
         }
 
