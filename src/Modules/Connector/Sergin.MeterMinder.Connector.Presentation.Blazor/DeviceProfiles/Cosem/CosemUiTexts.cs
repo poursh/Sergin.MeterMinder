@@ -34,7 +34,15 @@ public static class CosemUiTexts
 
     public static readonly TextDefinition SendTitle = category.Text("SendTitle", "Send to the meter");
 
-    public static readonly TextDefinition NoProfile = category.Text("NoProfile", "This device has no Connector profile.");
+    // What the task pages name each COSEM task by. The tasks are hidden in the device profile view, which would otherwise
+    // name all three by the aggregate ("Device profile").
+    public static readonly TextDefinition ReadTask = category.Text("ReadTask", "Read COSEM object");
+
+    public static readonly TextDefinition WriteTask = category.Text("WriteTask", "Write COSEM object");
+
+    public static readonly TextDefinition SendTask = category.Text("SendTask", "Send COSEM request");
+
+    public static readonly TextDefinition NoProfile =category.Text("NoProfile", "This device has no Connector profile.");
 
     public static readonly TextDefinition NoGuided = category.Text("NoGuided", "No guided commands for this device standard.");
 
