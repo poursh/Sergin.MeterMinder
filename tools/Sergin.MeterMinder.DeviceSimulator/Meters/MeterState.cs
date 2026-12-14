@@ -31,6 +31,9 @@ public sealed class MeterState
     /// </summary>
     public short? ClockDeviationMinutes { get; set; } = 0;
 
+    /// <summary>The clock's time_zone attribute in minutes from UTC (Blue Book sign), as last written; 0 until then.</summary>
+    public short ClockTimeZoneMinutes { get; set; }
+
     /// <summary>Energy is computed from elapsed time, so a meter does no work between reads.</summary>
     public double EnergyWhAt(DateTimeOffset now) => StartEnergyWh + LoadWatts * (now - StartedAt).TotalHours;
 

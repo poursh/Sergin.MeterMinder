@@ -36,6 +36,7 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
     private readonly GXDLMSAssociationLogicalName management;
     private readonly GXDLMSAssociationLogicalName publicAssociation;
     private readonly GXDLMSClock clock = new("0.0.1.0.0.255");
+    private readonly GXDLMSProfileGeneric loadProfile;
     private readonly GXDLMSDisconnectControl disconnectControl = new("0.0.96.3.10.255");
     private readonly GXDLMSRegister activeEnergyImport = new("1.0.1.8.0.255");
     private readonly GXDLMSRegister activeEnergyExport = new("1.0.2.8.0.255");
@@ -79,7 +80,7 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
         var activePower = new GXDLMSRegister("1.0.1.7.0.255") { Scaler = 1, Unit = Unit.ActivePower, Value = (uint)Math.Round(state.LoadWatts) };
         var voltage = new GXDLMSRegister("1.0.32.7.0.255") { Scaler = 0.1, Unit = Unit.Voltage, Value = (ushort)2300 };
         var eventCode = new GXDLMSData("0.0.96.11.0.255") { Value = (ushort)0 };
-        GXDLMSProfileGeneric loadProfile = BuildLoadProfile();
+        loadProfile = BuildLoadProfile();
         GXDLMSProfileGeneric eventLog = BuildEventLog(eventCode);
         receiveFrameCounter.Value = state.ReceivedInvocationCounter;
 
@@ -159,7 +160,9 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
             CapturePeriod = 900,
             SortMethod = SortMethod.FiFo,
             SortObject = clock,
-            ProfileEntries = 96,
+
+            // Room for two days, so a capture adds a row to the day already stored.
+            ProfileEntries = 192,
         };
         profile.CaptureObjects.Add(new(clock, new GXDLMSCaptureObject(2, 0)));
         profile.CaptureObjects.Add(new(activeEnergyImport, new GXDLMSCaptureObject(2, 0)));
@@ -269,6 +272,13 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
                 continue;
             }
 
+            if (e.Target == clock && e.Index == 3)
+            {
+                e.Value = state.ClockTimeZoneMinutes;
+                e.Handled = true;
+                continue;
+            }
+
             if (e.Index != 2)
             {
                 continue;
@@ -299,7 +309,7 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
             return AccessMode.NoAccess;
         }
 
-        return IsClockTime(arg) ? AccessMode.ReadWrite : AccessMode.Read;
+        return IsWritable(arg) ? AccessMode.ReadWrite : AccessMode.Read;
     }
 
     protected override AccessMode3 GetAttributeAccess3(ValueEventArgs arg)
@@ -309,7 +319,7 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
             return AccessMode3.NoAccess;
         }
 
-        return IsClockTime(arg) ? AccessMode3.Read | AccessMode3.Write : AccessMode3.Read;
+        return IsWritable(arg) ? AccessMode3.Read | AccessMode3.Write : AccessMode3.Read;
     }
 
     protected override MethodAccessMode GetMethodAccess(ValueEventArgs arg)
@@ -320,10 +330,17 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
 
     private bool IsClockTime(ValueEventArgs arg) => arg.Target == clock && arg.Index == 2 && AssignedAssociation == management;
 
-    // The management association's own methods, and the disconnect control's remote_disconnect and remote_reconnect.
+    private bool IsClockTimeZone(ValueEventArgs arg) => arg.Target == clock && arg.Index == 3 && AssignedAssociation == management;
+
+    // The clock's time and time zone are the attributes the management association may write.
+    private bool IsWritable(ValueEventArgs arg) => IsClockTime(arg) || IsClockTimeZone(arg);
+
+    // The management association's own methods, the disconnect control's remote_disconnect and remote_reconnect, and the load
+    // profile's capture.
     private bool IsCallable(ValueEventArgs arg)
         => arg.Target is GXDLMSAssociationLogicalName
-            || arg.Target == disconnectControl && arg.Index is 1 or 2 && AssignedAssociation == management;
+            || arg.Target == disconnectControl && arg.Index is 1 or 2 && AssignedAssociation == management
+            || arg.Target == loadProfile && arg.Index == 2 && AssignedAssociation == management;
 
     private bool IsVisible(ValueEventArgs arg)
         => AssignedAssociation is GXDLMSAssociationLogicalName association && association.ObjectList.Contains(arg.Target);
@@ -345,6 +362,11 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
                 state.ClockDeviationMinutes = deviation;
                 e.Handled = true;
             }
+            else if (IsClockTimeZone(e) && e.Value is short zone && zone is >= MinDeviation and <= MaxDeviation)
+            {
+                state.ClockTimeZoneMinutes = zone;
+                e.Handled = true;
+            }
             else
             {
                 e.Error = ErrorCode.ReadWriteDenied;
@@ -356,6 +378,13 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
     {
         foreach (ValueEventArgs e in args)
         {
+            if (e.Target == loadProfile && e.Index == 2 && AssignedAssociation == management)
+            {
+                Capture();
+                e.Handled = true;
+                continue;
+            }
+
             if (e.Target != disconnectControl)
             {
                 continue;
@@ -372,6 +401,20 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
             state.ControlState = connect ? (byte)1 : (byte)0;
             e.Handled = true;
         }
+    }
+
+    // The load profile's capture method: one row now, the way the interval rows are built, dropping the oldest when it is full.
+    private void Capture()
+    {
+        DateTimeOffset now = time.GetUtcNow();
+        uint imported = (uint)Math.Max(0, Math.Floor(state.EnergyWhAt(now)));
+        loadProfile.Buffer.Add([new GXDateTime(state.ClockAt(now).UtcDateTime), imported, 0U]);
+        while (loadProfile.Buffer.Count > loadProfile.ProfileEntries)
+        {
+            loadProfile.Buffer.RemoveAt(0);
+        }
+
+        loadProfile.EntriesInUse = (uint)loadProfile.Buffer.Count;
     }
 
     /// <summary>The clock as the meter reports it: its own UTC time shown in the zone of the last deviation set.</summary>
