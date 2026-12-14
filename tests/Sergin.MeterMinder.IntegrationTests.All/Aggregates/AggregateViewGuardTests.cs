@@ -145,6 +145,23 @@ public sealed class AggregateViewGuardTests
             nameof(PageModeEditScheduledProbeViewConfiguration), nameof(UpdateEditScheduledProbeCommand), "PageRoute");
 
     [Fact]
+    public void Refuses_HiddenTaskWithoutLabel() =>
+        AssertRefused(
+            () => AggregateViewTestRegistry.Build(typeof(HiddenUnlabelledEditScheduledProbeViewConfiguration)),
+            nameof(HiddenUnlabelledEditScheduledProbeViewConfiguration), nameof(UpdateEditScheduledProbeCommand),
+            "hidden", "no label");
+
+    [Fact]
+    public void Accepts_HiddenTaskWithLabel()
+    {
+        CommandView update = AggregateViewTestRegistry.Build(typeof(HiddenLabelledEditScheduledProbeViewConfiguration))
+            .For<EditScheduledProbe>().Commands.Single(command => command.Request == typeof(UpdateEditScheduledProbeCommand));
+
+        Assert.True(update.Hidden);
+        Assert.Equal(EditScheduledProbeTexts.Singular, update.Label);
+    }
+
+    [Fact]
     public void Guard_CreateRouteWithoutCreateCommand_Refuses() =>
         AssertRefused(
             () => AggregateViewTestRegistry.Build(typeof(CreateRouteWithoutCommandViewConfiguration)),
