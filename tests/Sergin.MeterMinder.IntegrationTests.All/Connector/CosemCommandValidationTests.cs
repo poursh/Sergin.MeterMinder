@@ -117,6 +117,19 @@ public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> fac
     }
 
     [Fact]
+    public async Task Unparsable_typed_value_names_its_data_type()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(new WriteCosemObjectCommand(Target, "clock.time-zone.set", null, "abc"), profile);
+
+        AssertRefused(started, nameof(WriteCosemObjectCommand.Value));
+        string message = started.Errors.First(e => e.Code == nameof(WriteCosemObjectCommand.Value)).Description;
+        Assert.Contains("long", message, StringComparison.Ordinal);
+        Assert.DoesNotContain('{', message);
+    }
+
+    [Fact]
     public async Task Value_refused_for_clock_set_now()
     {
         (Guid profile, _) = await ReadyProfileAsync();

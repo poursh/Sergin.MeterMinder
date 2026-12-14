@@ -43,17 +43,9 @@ internal sealed class WriteCosemObjectCommandHandler(CosemRequestRunner runner) 
             CosemValueKind.ClockValue => null,
             CosemValueKind.HesTimeNow => CosemRequestRunner.HesTimeNowMarker,
             CosemValueKind.ActionZero => CosemData.Integer(0),
-            CosemValueKind.TypedValue => TypedXml(entry, request.Value),
+            CosemValueKind.TypedValue => request.Value is null ? null : TypedXml(entry, request.Value),
             _ => null,
         };
-
-        if (entry.ValueKind == CosemValueKind.TypedValue && value is null)
-        {
-            return Error.Validation(
-                nameof(WriteCosemObjectCommand.Value),
-                DeviceProfileTexts.CosemValueRequired.Default,
-                ErrorText.Of(DeviceProfileTexts.CosemValueRequired.Key.Value));
-        }
 
         if (entry.ValueKind == CosemValueKind.ClockValue && value is null)
         {
@@ -61,6 +53,25 @@ internal sealed class WriteCosemObjectCommandHandler(CosemRequestRunner runner) 
                 nameof(WriteCosemObjectCommand.Clock),
                 DeviceProfileTexts.CosemClockRequired.Default,
                 ErrorText.Of(DeviceProfileTexts.CosemClockRequired.Key.Value));
+        }
+
+        if (entry.ValueKind == CosemValueKind.TypedValue)
+        {
+            if (string.IsNullOrWhiteSpace(request.Value))
+            {
+                return Error.Validation(
+                    nameof(WriteCosemObjectCommand.Value),
+                    DeviceProfileTexts.CosemValueRequired.Default,
+                    ErrorText.Of(DeviceProfileTexts.CosemValueRequired.Key.Value));
+            }
+
+            if (value is null)
+            {
+                return Error.Validation(
+                    nameof(WriteCosemObjectCommand.Value),
+                    DeviceProfileTexts.CosemValueFormat.Default.Replace("{DataType}", DataTypeOf(entry) ?? string.Empty, StringComparison.Ordinal),
+                    ErrorText.Of(DeviceProfileTexts.CosemValueFormat.Key.Value));
+            }
         }
 
         return new CosemTarget(entry.Operation, entry.ClassId, entry.Obis, entry.Index, entry.Key, value);

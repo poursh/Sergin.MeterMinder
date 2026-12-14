@@ -53,7 +53,7 @@ public static class CosemTypedValue
 
     private static ErrorOr<string> Unsigned(string dataType, string element, string text, ulong max, int digits)
     {
-        if (!ulong.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out ulong value) || value > max)
+        if (!ulong.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out ulong value) || value > max)
         {
             return Format(dataType);
         }

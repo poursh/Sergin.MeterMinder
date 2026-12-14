@@ -51,37 +51,35 @@ internal sealed class WriteCosemObjectCommandValidator : AbstractValidator<Write
                     clock is null || await TakesClockAsync(check, command, cancellationToken))
                 .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.CosemValueNotExpected));
 
-            RuleFor(x => x.Value)
-                .MustAsync(async (command, value, cancellationToken) =>
-                    !string.IsNullOrWhiteSpace(value) || !await TakesValueAsync(check, command, cancellationToken))
-                .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.CosemValueRequired));
+            RuleFor(x => x.Value).CustomAsync(async (value, context, cancellationToken) =>
+            {
+                CosemCatalogEntry? entry = await check.FindEntryAsync(context.InstanceToValidate.Id, context.InstanceToValidate.CatalogEntry, cancellationToken);
+                if (entry is null)
+                {
+                    return; // the entry rules report it
+                }
 
-            RuleFor(x => x.Value)
-                .MustAsync(async (command, value, cancellationToken) =>
-                    string.IsNullOrEmpty(value) || await TakesValueAsync(check, command, cancellationToken))
-                .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.CosemValueRefused));
-
-            RuleFor(x => x.Value)
-                .MustAsync(async (command, value, cancellationToken) =>
-                    await FitsAsync(check, command, value, cancellationToken))
-                .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.CosemValueFormat));
+                if (entry.ValueKind != CosemValueKind.TypedValue)
+                {
+                    if (!string.IsNullOrEmpty(value))
+                    {
+                        context.AddFailure(ValidationTexts.Template(DeviceProfileTexts.CosemValueRefused));
+                    }
+                }
+                else if (string.IsNullOrWhiteSpace(value))
+                {
+                    context.AddFailure(ValidationTexts.Template(DeviceProfileTexts.CosemValueRequired));
+                }
+                else
+                {
+                    string dataType = WriteCosemObjectCommandHandler.DataTypeOf(entry) ?? string.Empty;
+                    if (CosemTypedValue.ToXml(dataType, value).IsError)
+                    {
+                        context.AddFailure(ValidationTexts.Template(DeviceProfileTexts.CosemValueFormat).Replace("{DataType}", dataType, StringComparison.Ordinal));
+                    }
+                }
+            });
         });
-
-    private static async Task<bool> TakesValueAsync(CosemRequestCheck check, WriteCosemObjectCommand command, CancellationToken cancellationToken)
-        => (await check.FindEntryAsync(command.Id, command.CatalogEntry, cancellationToken))?.ValueKind == CosemValueKind.TypedValue;
-
-    // A typed entry whose text is present must convert to its attribute's data type (an absent text is the required rule's).
-    private static async Task<bool> FitsAsync(CosemRequestCheck check, WriteCosemObjectCommand command, string? value, CancellationToken cancellationToken)
-    {
-        CosemCatalogEntry? entry = await check.FindEntryAsync(command.Id, command.CatalogEntry, cancellationToken);
-        if (entry?.ValueKind != CosemValueKind.TypedValue || string.IsNullOrWhiteSpace(value))
-        {
-            return true;
-        }
-
-        string? dataType = WriteCosemObjectCommandHandler.DataTypeOf(entry);
-        return dataType is not null && !CosemTypedValue.ToXml(dataType, value).IsError;
-    }
 
     private static async Task<bool> TakesClockAsync(CosemRequestCheck check, WriteCosemObjectCommand command, CancellationToken cancellationToken)
         => (await check.FindEntryAsync(command.Id, command.CatalogEntry, cancellationToken))?.ValueKind == CosemValueKind.ClockValue;
