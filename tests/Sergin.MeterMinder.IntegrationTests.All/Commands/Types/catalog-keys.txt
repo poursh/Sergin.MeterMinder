@@ -548,6 +548,7 @@ connector.device-profiles.cosem.connection
 connector.device-profiles.cosem.deviation
 connector.device-profiles.cosem.deviation-not-specified
 connector.device-profiles.cosem.deviation-offset
+connector.device-profiles.cosem.discover-task
 connector.device-profiles.cosem.dynamic
 connector.device-profiles.cosem.entries.clock-time-get
 connector.device-profiles.cosem.entries.clock-time-set
