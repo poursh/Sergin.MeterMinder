@@ -130,7 +130,8 @@ An operator sends a GET, SET or ACTION to one meter from `/cn/devices/{dmDeviceI
 Design: `docs/superpowers/specs/2026-12-13-cosem-object-commands-design.md`.
 
 - **Tasks** (one record each, `ITaskCommand<DeviceProfile, …>`): `cn.device-profile.read-cosem-object` (a guided GET),
-  `cn.device-profile.write-cosem-object` (a guided SET or ACTION), `cn.device-profile.send-cosem-request` (free-form).
+  `cn.device-profile.write-cosem-object` (a guided SET or ACTION), `cn.device-profile.send-cosem-request` (free-form),
+  `cn.device-profile.read-cosem-object-list` (Discover, see "Discover and `cn.cosem_object`").
   Hidden in the generated device profile view; the COSEM page starts them.
 - **Permissions**: `permission.cn.devices.cosem-read` (guided GET, and the page and its history), `permission.cn.devices.cosem-write` (guided SET and
   ACTION), `permission.cn.devices.cosem-free-form` (free-form, any operation). Four segments on purpose: the permission
@@ -222,16 +223,27 @@ finds its row and waits for it again: a request is queued and sent once. At most
 - **First-contact clock**: read as `CosemDateTime` (UTC = local + deviation). Deviation `0x8000` (not specified) is not
   UTC: the read event still needs an instant, so the meter's wall time is recorded at offset zero and a warning is logged.
 
+### Discover and `cn.cosem_object`
+
+`ReadCosemObjectListCommand` (`cosem-read`, one unfinished run per profile, not schedulable) queues a Get of `15/0-0:40.0.0.255/2`.
+`CosemRequestQueue.CompleteAsync` parses a succeeded answer (`CosemObjectListParser`) and replaces the profile's rows in
+`cn.cosem_object` in the same transaction as the completion. An empty list clears the rows. A malformed answer keeps the old rows.
+A duplicate (class, OBIS) is kept once. `GetCosemObjectListQueryCommand` reads the rows (class id, OBIS, version, per-attribute and
+per-method access modes) for the page.
+
 ### The page
 
 Route `/cn/devices/{deviceId}/cosem`; `?obis=` selects an object (`CosemPage`, `Presentation.Blazor/DeviceProfiles/Cosem/`).
 
 - **Header**: `CosemOnline` (Online when the meter answered in the last 15 minutes, a read or a request, and no later request expired; Offline after an expired request).
-- **Left, `CosemObjectTree`**: the standard's `CosemObjectList` grouped by interface class. FID2 lists 11 objects; Generic lists none (only "Any object").
+- **Left, `CosemObjectTree`**: the stored object list when the profile has one (caption "From the meter, read yyyy-MM-dd HH:mm"), else the standard's `CosemObjectList` ("FID2 standard list"; FID2 lists 11 objects, Generic none, only "Any object"), grouped by interface class. `CosemTreeSource` picks which.
 - **Right, `CosemObjectPanel`**: the object's attribute rows and method rows, with the latest value per attribute (`GetCosemObjectValuesQueryCommand`).
   - Attribute row: Get, Set, and extras (Sync to HES, Get scaled). Method row: Run. "Get all" reads every attribute of the object.
   - `CosemRowEditor` opens under a row for a value (clock, typed value, XML) or a confirm.
   - A large value (such as `object_list`) shows a View link that opens `CosemResultDialog` (Table / Raw XML).
+- **Discover**: the header has Discover, then Reload (`data-command="discover"`). The Association object_list row has a "Refresh tree" extra (`0-0:40.0.0.255:a2:discover`). Both start `ReadCosemObjectListCommand`. The page reloads the stored list once per newly succeeded object_list request, and drops the reload if the device changed meanwhile.
+- **Access-mode rule** (stored list only): an attribute the meter marks no-read loses its Get (`CosemAccess`: Association LN v0 to 2 enumeration, v3 bit set). An index the meter did not list keeps its Get. Write rows come only from a catalog match, never from the meter's modes.
+- **Fallback class**: an object whose class is not in `CosemInterfaceClasses` shows numbered attributes up to the highest the meter listed, with Get only (`CosemInterfaceClasses.Fallback`).
 - **Below, `CosemHistory`** (full width): the requests, with a Result button that opens the same dialog.
 - **Which right and command** (`CosemRowCommands`): Get is `cosem-read` (`ReadCosemAttributeCommand`, open to any object). A Set or Run on a catalog entry is
   `cosem-write` (`WriteCosemObjectCommand`, which also carries a `TypedValue`). Any other Set or Run is `cosem-free-form` (`SendCosemRequestCommand`).
