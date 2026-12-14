@@ -24,4 +24,10 @@ public interface ICosemRequestQueryRepository
     /// </summary>
     Task<IReadOnlyList<CosemAttributeValue>> GetLatestValuesAsync(
         DeviceProfileId id, string obis, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The object list stored for the live profile, ordered by class id then OBIS, with when it was read; empty with a null
+    /// time when nothing is stored.
+    /// </summary>
+    Task<CosemObjectListResponse> GetObjectListAsync(DeviceProfileId id, CancellationToken cancellationToken = default);
 }

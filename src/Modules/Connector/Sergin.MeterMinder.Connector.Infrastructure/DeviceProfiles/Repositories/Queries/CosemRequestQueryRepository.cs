@@ -1,7 +1,9 @@
 using System.Data.Common;
+using System.Text.Json;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Discovery;
 using Sergin.SharedKernel.Infrastracture.Data;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.DeviceProfiles.Repositories.Queries;
@@ -126,6 +128,38 @@ internal sealed class CosemRequestQueryRepository(IDbConnectionFactory connectio
 
         return [.. rows.Select(row => new CosemAttributeValue((byte)row.Index, row.ResultXml, row.CompletedAtUtc))];
     }
+
+    public async Task<CosemObjectListResponse> GetObjectListAsync(DeviceProfileId id, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+
+        using DbConnection connection = await connectionFactory.CreateConnectionAsync();
+
+        // The access lists are jsonb; Dapper reads them as text, [{"index":1,"mode":1}].
+        const string query =
+            """
+            SELECT o.class_id AS classId, o.version, o.obis, o.attribute_access::text AS attributeAccess,
+                   o.method_access::text AS methodAccess, o.read_at_utc AS readAtUtc
+            FROM cn.cosem_object o
+            JOIN cn.device_profile p ON p.id = o.device_profile_id AND p.deleted_at_utc IS NULL
+            WHERE o.device_profile_id = @Id
+            ORDER BY o.class_id, o.obis;
+            """;
+
+        IReadOnlyList<ObjectRow> rows = [.. await connection.QueryAsync<ObjectRow>(
+            new CommandDefinition(query, new { Id = id.Value }, cancellationToken: cancellationToken))];
+
+        return new CosemObjectListResponse(
+            rows.Count == 0 ? null : rows.Max(row => row.ReadAtUtc),
+            [.. rows.Select(row => new CosemDiscoveredObject(
+                (ushort)row.ClassId,
+                (byte)row.Version,
+                row.Obis,
+                JsonSerializer.Deserialize<CosemAccessItem[]>(row.AttributeAccess, JsonSerializerOptions.Web) ?? [],
+                JsonSerializer.Deserialize<CosemAccessItem[]>(row.MethodAccess, JsonSerializerOptions.Web) ?? []))]);
+    }
+
+    private sealed record ObjectRow(int ClassId, short Version, string Obis, string AttributeAccess, string MethodAccess, DateTime ReadAtUtc);
 
     private sealed record ValueRow(int Index, string ResultXml, DateTime CompletedAtUtc);
 }
