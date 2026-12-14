@@ -249,6 +249,18 @@ public sealed class CosemTaskTests(SerginWebApiFactory<Program> factory)
     }
 
     [Fact]
+    public async Task Time_zone_set_stores_int16()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+        await using var connector = FakeConnectorWorker.Succeeding(profile);
+
+        Ended ended = await RunAsync(new WriteCosemObjectCommand(Target, "clock.time-zone.set", null, "-210"), profile);
+
+        Assert.Equal("Succeeded", ended.ItemStatus);
+        Assert.Equal("<Int16 Value=\"FF2E\" />", Assert.Single(await RowsAsync(profile)).ValueXml);
+    }
+
+    [Fact]
     public async Task Hes_time_now_is_stored_as_its_marker()
     {
         (Guid profile, _) = await ReadyProfileAsync();

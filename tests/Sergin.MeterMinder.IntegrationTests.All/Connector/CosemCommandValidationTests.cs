@@ -107,6 +107,26 @@ public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> fac
     }
 
     [Fact]
+    public async Task Typed_value_required_for_time_zone()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(new WriteCosemObjectCommand(Target, "clock.time-zone.set", null), profile);
+
+        AssertRefused(started, nameof(WriteCosemObjectCommand.Value));
+    }
+
+    [Fact]
+    public async Task Value_refused_for_clock_set_now()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(new WriteCosemObjectCommand(Target, ClockSetNow, null, "5"), profile);
+
+        AssertRefused(started, nameof(WriteCosemObjectCommand.Value));
+    }
+
+    [Fact]
     public async Task Free_form_get_with_value_is_invalid()
     {
         (Guid profile, _) = await ReadyProfileAsync();

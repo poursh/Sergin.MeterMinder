@@ -83,6 +83,8 @@ public static class DeviceProfileTexts
 
     public static readonly FieldText Clock = Category.Field("Clock", "Clock value");
 
+    public static readonly FieldText Value = Category.Field("Value", "Value");
+
     public static readonly FieldText Operation = Category.Field("Operation", "Operation");
 
     /// <summary>A COSEM request's operation, as the free-form request and the request history show it.</summary>
@@ -188,6 +190,18 @@ public static class DeviceProfileTexts
     /// <summary>The COSEM request validators: a clock value is required for this catalog entry.</summary>
     public static readonly TextDefinition CosemClockRequired = errors.Text(
         "CosemClockRequired", "Enter the date, time and deviation to set.");
+
+    /// <summary>The COSEM request validators: a typed value is required for this catalog entry.</summary>
+    public static readonly TextDefinition CosemValueRequired = errors.Text(
+        "CosemValueRequired", "Enter a value.");
+
+    /// <summary>The COSEM request validators: this catalog entry takes no typed value.</summary>
+    public static readonly TextDefinition CosemValueRefused = errors.Text(
+        "CosemValueRefused", "This command takes no typed value.");
+
+    /// <summary>The COSEM request validators: a typed value does not fit the attribute's data type.</summary>
+    public static readonly TextDefinition CosemValueFormat = errors.Text(
+        "CosemValueFormat", "Enter a {DataType} value.");
 
     /// <summary>The COSEM request validators: a clock deviation outside -720 to +840 minutes.</summary>
     public static readonly TextDefinition CosemDeviationRange = errors.Text(
