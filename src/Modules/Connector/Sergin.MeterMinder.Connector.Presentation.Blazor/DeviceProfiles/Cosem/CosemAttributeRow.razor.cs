@@ -41,6 +41,10 @@ public sealed partial class CosemAttributeRow
     [Parameter]
     public CosemAttributeValue? ScalerUnit { get; set; }
 
+    /// <summary>False when the meter's association lists this attribute without read access: no Get is offered.</summary>
+    [Parameter]
+    public bool MeterAllowsRead { get; set; } = true;
+
     [Parameter]
     public string? SendingKey { get; set; }
 
@@ -61,6 +65,13 @@ public sealed partial class CosemAttributeRow
 
     [Inject]
     private ICultureFormatter Formatter { get; set; } = default!;
+
+    // An attribute of a class the page does not know has no Blue Book name or type: its index and "unknown type" instead.
+    private string NameText => Attribute.Name.Length > 0
+        ? Attribute.Name
+        : Localizer.Text(CosemUiTexts.UnnamedAttribute, new { Attribute.Index });
+
+    private string DataTypeText => Attribute.DataType.Length > 0 ? Attribute.DataType : Localizer.Text(CosemUiTexts.UnknownType);
 
     // A register's value (class 3, attribute 2) shows with its scaler and unit once the scaler has been read.
     private string? Scaled => Value is { } read && ScalerUnit is { } scalerUnit && CosemObject.ClassId == 3 && Attribute.Index == 2
@@ -87,7 +98,7 @@ public sealed partial class CosemAttributeRow
 
     protected override void OnParametersSet()
     {
-        commands = CosemRowCommands.ForAttribute(CosemObject, Attribute, Catalog, Rights);
+        commands = CosemRowCommands.ForAttribute(CosemObject, Attribute, Catalog, Rights, MeterAllowsRead);
         view = Value is { } latest ? CosemValueFormatter.Format(CosemObject.ClassId, Attribute.Index, latest.ResultXml, Localizer) : null;
 
 

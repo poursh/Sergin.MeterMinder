@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 using Sergin.MeterMinder.IntegrationTests.All.Authorization;
@@ -375,7 +376,148 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
         }
     }
 
+    [Fact]
+    public async Task Tree_uses_stored_list_with_caption()
+    {
+        (Guid profile, Guid device) = await profiles.ReadyProfileAsync();
+        await InsertObjectAsync(profile, 8, 0, ClockObis, """[{"index":1,"mode":1},{"index":2,"mode":1}]""");
+        await InsertObjectAsync(profile, 3, 0, "1-0:99.99.99.255", """[{"index":1,"mode":1},{"index":2,"mode":1}]""");
+        HttpClient client = factory.CreateClient();
+
+        string html = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device)));
+
+        Assert.Contains("From the meter, read", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("FID2 standard list", html, StringComparison.Ordinal);
+        Assert.Contains("data-obis=\"1-0:99.99.99.255\"", html, StringComparison.Ordinal);
+
+        // The clock the standard knows keeps its name; the registers only the standard lists are gone.
+        int clock = html.IndexOf($"data-obis=\"{ClockObis}\"", StringComparison.Ordinal);
+        Assert.True(clock >= 0, "The tree has no clock.");
+        Assert.Contains("<span>Clock</span>", html[clock..html.IndexOf("</button>", clock, StringComparison.Ordinal)], StringComparison.Ordinal);
+        Assert.DoesNotContain("Active energy import", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("1-0:1.8.0.255", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Tree_without_stored_list_says_standard()
+    {
+        (_, Guid device) = await profiles.ReadyProfileAsync();
+        HttpClient client = factory.CreateClient();
+
+        string html = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device)));
+
+        Assert.Contains("FID2 standard list", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("From the meter, read", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Header_has_discover_button()
+    {
+        (_, Guid device) = await profiles.ReadyProfileAsync();
+        HttpClient client = factory.CreateClient();
+
+        string html = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device)));
+
+        int discover = html.IndexOf("data-command=\"discover\"", StringComparison.Ordinal);
+        int reload = html.IndexOf("aria-label=\"Reload\"", StringComparison.Ordinal);
+        Assert.True(discover >= 0, "The header has no Discover button.");
+        Assert.True(reload > discover, $"Expected Discover before Reload (discover at {discover}, reload at {reload}).");
+        Assert.Contains(">Discover<", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task No_access_attribute_has_no_get()
+    {
+        (Guid profile, Guid device) = await profiles.ReadyProfileAsync();
+        await InsertObjectAsync(profile, 8, 0, ClockObis, """[{"index":1,"mode":1},{"index":2,"mode":0}]""");
+        await InsertObjectAsync(profile, 15, 2, "0-0:40.0.0.255", """[{"index":1,"mode":1},{"index":2,"mode":1}]""");
+        HttpClient client = factory.CreateClient();
+
+        string html = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device) + $"?obis={ClockObis}"));
+
+        Assert.Contains($"data-command=\"{ClockObis}:a1:get\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain($"data-command=\"{ClockObis}:a2:get\"", html, StringComparison.Ordinal);
+
+        // An attribute the meter lists no right for is not refused.
+        Assert.Contains($"data-command=\"{ClockObis}:a3:get\"", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Unknown_class_falls_back_to_numbered_attributes()
+    {
+        const string unknownObis = "0-0:128.0.0.255";
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid profile, Guid device) = await profiles.ReadyProfileAsync(tree.Feeder1);
+        await InsertObjectAsync(
+            profile, 9999, 0, unknownObis, """[{"index":1,"mode":1},{"index":2,"mode":1},{"index":3,"mode":1}]""");
+        TestCaller caller = await tree.CreateGrantedCallerAsync(
+            tree.North, RbacScenario.Read, DeviceProfilePermissions.CosemRead.Permission, DeviceProfilePermissions.CosemWrite.Permission);
+
+        string html = await RenderAsync(device, caller, tree.North, unknownObis);
+
+        Assert.Contains("attribute 1", html, StringComparison.Ordinal);
+        Assert.Contains("attribute 2", html, StringComparison.Ordinal);
+        Assert.Contains("attribute 3", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-attribute=\"4\"", html, StringComparison.Ordinal);
+        Assert.Contains("unknown type", html, StringComparison.Ordinal);
+        for (int index = 1; index <= 3; index++)
+        {
+            Assert.Contains($"data-command=\"{unknownObis}:a{index}:get\"", html, StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain(":set\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(":run\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(":x-", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Generic_device_with_stored_list_shows_objects_without_writes()
+    {
+        const string disconnectorObis = "0-0:96.3.10.255";
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid profile, Guid device) = await profiles.ReadyProfileAsync(tree.Feeder1, DeviceStandardCode.Generic);
+        await InsertObjectAsync(
+            profile, 70, 0, disconnectorObis, """[{"index":1,"mode":1},{"index":2,"mode":1},{"index":3,"mode":1}]""", """[{"index":1,"mode":1}]""");
+        TestCaller caller = await tree.CreateGrantedCallerAsync(
+            tree.North, RbacScenario.Read, DeviceProfilePermissions.CosemRead.Permission, DeviceProfilePermissions.CosemWrite.Permission);
+
+        string html = await RenderAsync(device, caller, tree.North, disconnectorObis);
+
+        Assert.DoesNotContain("No guided commands for this device standard", html, StringComparison.Ordinal);
+        Assert.Contains($"data-command=\"{disconnectorObis}:a2:get\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(":set\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(":run\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(":x-", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Object_list_row_has_refresh_tree()
+    {
+        (_, Guid device) = await profiles.ReadyProfileAsync();
+        HttpClient client = factory.CreateClient();
+
+        string html = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device) + "?obis=0-0:40.0.0.255"));
+
+        Assert.Contains("data-command=\"0-0:40.0.0.255:a2:discover\"", html, StringComparison.Ordinal);
+        Assert.Contains("Refresh tree", html, StringComparison.Ordinal);
+    }
+
     private static string Route(Guid device) => $"/cn/devices/{device}/cosem";
+
+    /// <summary>An object the meter listed, written straight to <c>cn.cosem_object</c> as a successful Discover stores it.</summary>
+    private async Task InsertObjectAsync(
+        Guid profile, int classId, int version, string obis, string attributeAccess, string methodAccess = "[]")
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO cn.cosem_object (device_profile_id, class_id, version, obis, attribute_access, method_access, read_at_utc)
+            VALUES (@Profile, @ClassId, @Version, @Obis, CAST(@AttributeAccess AS jsonb), CAST(@MethodAccess AS jsonb), now());
+            """,
+            new { Profile = profile, ClassId = classId, Version = (short)version, Obis = obis, AttributeAccess = attributeAccess, MethodAccess = methodAccess });
+    }
 
     /// <summary>Renders the page as <paramref name="caller"/> in <paramref name="scopeId"/>, as a circuit holding them would.</summary>
     private async Task<string> RenderAsync(Guid device, IUserContext caller, Guid scopeId, string? obis = null)

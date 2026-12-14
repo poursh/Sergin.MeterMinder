@@ -1,5 +1,9 @@
-@* The left panel: the standard's objects grouped by interface class, a filter, and the link to any other object. *@
+@* The left panel: the meter's or the standard's objects, with where they come from, grouped by interface class, a filter, and the link to any other object. *@
 <div class="cosem-tree">
+    @if (!string.IsNullOrEmpty(Caption))
+    {
+        <MudText Typo="Typo.caption" Class="cosem-tree-caption d-block mb-2">@Caption</MudText>
+    }
     <MudTextField T="string" @bind-Value="filter" Label="@Localizer.Text(CosemUiTexts.Filter)" Immediate="true"
                   Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
     @foreach (CosemObjectGroup group in Groups)

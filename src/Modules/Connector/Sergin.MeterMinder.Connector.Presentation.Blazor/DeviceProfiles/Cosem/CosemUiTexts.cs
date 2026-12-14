@@ -40,6 +40,23 @@ public static class CosemUiTexts
 
     public static readonly TextDefinition SyncToHes = category.Text("SyncToHes", "Sync to HES");
 
+    /// <summary>The header's button: reads the meter's association object_list, which then becomes the tree.</summary>
+    public static readonly TextDefinition Discover = category.Text("Discover", "Discover");
+
+    /// <summary>The object_list row's extra: the same read as Discover.</summary>
+    public static readonly TextDefinition RefreshTree = category.Text("RefreshTree", "Refresh tree");
+
+    public static readonly TextDefinition FromMeter = category.Text(
+        "FromMeter", "From the meter, read {ReadAt}", "The tree's caption when it lists the objects the meter reported; {ReadAt} is yyyy-MM-dd HH:mm.");
+
+    public static readonly TextDefinition StandardList = category.Text(
+        "StandardList", "{Standard} standard list", "The tree's caption when no object list was read from the meter; {Standard} is the device standard.");
+
+    /// <summary>An attribute of a class the page does not know: its index only.</summary>
+    public static readonly TextDefinition UnnamedAttribute = category.Text("UnnamedAttribute", "attribute {Index}");
+
+    public static readonly TextDefinition UnknownType = category.Text("UnknownType", "unknown type");
+
     public static readonly TextDefinition RowCount = results.Text("RowCount", "{Count} rows");
 
     public static readonly TextDefinition AccessRightsCount = results.Text(
