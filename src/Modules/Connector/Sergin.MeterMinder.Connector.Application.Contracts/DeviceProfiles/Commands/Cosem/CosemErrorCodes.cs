@@ -18,6 +18,9 @@ public static class CosemErrorCodes
     /// <summary>The catalog entry's operation is not the command's (a Set entry sent as a read, or the other way round).</summary>
     public const string WrongOperation = "Cosem.WrongOperation";
 
+    /// <summary>The attribute is read by date or by entry (a profile generic buffer), which a plain Get does not do.</summary>
+    public const string NeedsSelectiveAccess = "Cosem.NeedsSelectiveAccess";
+
     /// <summary>The device profile is Pending.</summary>
     public const string ProfileNotReady = "Cosem.ProfileNotReady";
 

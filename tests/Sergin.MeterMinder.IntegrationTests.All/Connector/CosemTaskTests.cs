@@ -51,6 +51,23 @@ public sealed class CosemTaskTests(SerginWebApiFactory<Program> factory)
         Assert.Equal(ended.ItemId, row.TaskRunItemId);
     }
 
+    [Fact]
+    public async Task Read_attribute_queues_a_get_without_catalog_entry()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+        await using var connector = FakeConnectorWorker.Succeeding(profile);
+
+        Ended ended = await RunAsync(new ReadCosemAttributeCommand(Target, 8, "0-0:1.0.0.255", 3), profile);
+
+        Assert.Equal("Succeeded", ended.ItemStatus);
+        Row row = Assert.Single(await RowsAsync(profile));
+        Assert.Equal("succeeded", row.Status);
+        Assert.Equal("get", row.Operation);
+        Assert.Equal(8, row.ClassId);
+        Assert.Equal(3, row.Index);
+        Assert.Null(row.CatalogEntry);
+    }
+
     // Review Focus 4: the meter's refusal is a final failure, never retried.
     [Fact]
     public async Task Device_error_fails_with_result_code()

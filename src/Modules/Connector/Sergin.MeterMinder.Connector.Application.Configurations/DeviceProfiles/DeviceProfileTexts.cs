@@ -149,6 +149,10 @@ public static class DeviceProfileTexts
     public static readonly ErrorTextPair WrongOperation = Pair(
         "WrongOperation", "Wrong operation", "This object does not allow this operation.");
 
+    /// <summary><c>Cosem.NeedsSelectiveAccess</c>: the attribute is read by date or by entry, not by a plain Get.</summary>
+    public static readonly ErrorTextPair NeedsSelectiveAccess = Pair(
+        "NeedsSelectiveAccess", "Needs selective access", "This attribute is read by date or by entry, which comes later.");
+
     /// <summary><c>Cosem.ProfileNotReady</c>: the device profile is Pending.</summary>
     public static readonly ErrorTextPair ProfileNotReady = Pair(
         "ProfileNotReady", "Device not ready", "The device profile is not Ready, so the meter cannot be reached.");

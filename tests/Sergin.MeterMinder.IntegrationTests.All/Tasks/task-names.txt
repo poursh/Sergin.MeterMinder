@@ -1,3 +1,4 @@
+cn.device-profile.read-cosem-attribute
 cn.device-profile.read-cosem-object
 cn.device-profile.send-cosem-request
 cn.device-profile.sync-from-device-management

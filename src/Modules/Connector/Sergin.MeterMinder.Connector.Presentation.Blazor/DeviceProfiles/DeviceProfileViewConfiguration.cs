@@ -38,6 +38,7 @@ internal sealed class DeviceProfileViewConfiguration : IAggregateViewConfigurati
         view.Command<SetDeviceKeysCommand>().Hidden();
         view.Command<ClearDeviceKeyCommand>().Hidden();
         view.Command<ReadCosemObjectCommand>().Hidden().Label(CosemUiTexts.ReadTask);
+        view.Command<ReadCosemAttributeCommand>().Hidden().Label(CosemUiTexts.ReadAttributeTask);
         view.Command<WriteCosemObjectCommand>().Hidden().Label(CosemUiTexts.WriteTask);
         view.Command<SendCosemRequestCommand>().Hidden().Label(CosemUiTexts.SendTask);
         view.Command<ClearDeviceConnectionProfileCommand>()

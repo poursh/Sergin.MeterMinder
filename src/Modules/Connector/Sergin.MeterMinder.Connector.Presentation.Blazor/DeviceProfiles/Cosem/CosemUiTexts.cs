@@ -38,6 +38,8 @@ public static class CosemUiTexts
     // name all three by the aggregate ("Device profile").
     public static readonly TextDefinition ReadTask = category.Text("ReadTask", "Read COSEM object");
 
+    public static readonly TextDefinition ReadAttributeTask = category.Text("ReadAttributeTask", "Read COSEM attribute");
+
     public static readonly TextDefinition WriteTask = category.Text("WriteTask", "Write COSEM object");
 
     public static readonly TextDefinition SendTask = category.Text("SendTask", "Send COSEM request");
