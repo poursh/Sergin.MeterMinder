@@ -237,7 +237,7 @@ Route `/cn/devices/{deviceId}/cosem`; `?obis=` selects an object (`CosemPage`, `
   `cosem-write` (`WriteCosemObjectCommand`, which also carries a `TypedValue`). Any other Set or Run is `cosem-free-form` (`SendCosemRequestCommand`).
   The catalog entry wins. A free-form row always confirms.
 - **Class table** (`CosemInterfaceClasses`): keyed by class id only, never by version. It holds each class's attributes and methods.
-- **Buffer rule**: the Profile generic buffer (class 7, attribute 2) has no plain Get until selective access (step 3). Its row offers Set only.
+- **Buffer rule**: the Profile generic buffer (class 7, attribute 2) has no plain Get until selective access is built. Its row offers Set only for a free-form holder.
 - **One run at a time per meter**: every button is disabled while a run is active, and the spinner follows the current run (the page follows only the run it started).
 - A run item that failed before writing a row shows the item's error.
 
