@@ -258,22 +258,32 @@ public sealed partial class CosemPage : IAsyncDisposable
         CosemObjectDefinition obj = row.CosemObject;
         sendingKey = row.Command.Key;
 
-        if (row.Command.Key == CosemRowCommands.ScaledKey(obj.Obis))
+        // The row's callback does not render this page for it: the spinner shows now and goes when the send ends.
+        StateHasChanged();
+
+        try
         {
-            // The scaler first, so that the value read after it shows with its unit.
-            await SendSequenceAsync(row.Command.Key, [ReadAttribute(obj, 3), ReadAttribute(obj, row.Command.Index)]);
-            return true;
+            if (row.Command.Key == CosemRowCommands.ScaledKey(obj.Obis))
+            {
+                // The scaler first, so that the value read after it shows with its unit.
+                await SendSequenceAsync(row.Command.Key, [ReadAttribute(obj, 3), ReadAttribute(obj, row.Command.Index)]);
+                return true;
+            }
+
+            bool started = await StartRunAsync(new CosemSend(Template(row), null));
+
+            // A send that did not start (busy, refused) leaves nothing to follow.
+            if (!Unfinished)
+            {
+                sendingKey = null;
+            }
+
+            return started;
         }
-
-        bool started = await StartRunAsync(new CosemSend(Template(row), null));
-
-        // A send that did not start (busy, refused) leaves nothing to follow.
-        if (!Unfinished)
+        finally
         {
-            sendingKey = null;
+            StateHasChanged();
         }
-
-        return started;
     }
 
     /// <summary>Reads every attribute of the selected object one after another, stopping at the first that fails.</summary>
