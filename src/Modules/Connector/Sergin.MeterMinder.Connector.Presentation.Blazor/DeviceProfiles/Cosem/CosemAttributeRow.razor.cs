@@ -37,6 +37,10 @@ public sealed partial class CosemAttributeRow
     [Parameter]
     public CosemAttributeValue? Value { get; set; }
 
+    /// <summary>The latest scaler and unit of the object (attribute 3); a register's value shows scaled with it.</summary>
+    [Parameter]
+    public CosemAttributeValue? ScalerUnit { get; set; }
+
     [Parameter]
     public string? SendingKey { get; set; }
 
@@ -58,17 +62,34 @@ public sealed partial class CosemAttributeRow
     [Inject]
     private ICultureFormatter Formatter { get; set; } = default!;
 
-    private string? ReadText => Value is { } latest
-        ? Localizer.Text(CosemUiTexts.ReadAt, new
-        {
-            Time = Formatter.DateTime(new DateTimeOffset(DateTime.SpecifyKind(latest.CompletedAtUtc, DateTimeKind.Utc)), TimeZone),
-        })
+    // A register's value (class 3, attribute 2) shows with its scaler and unit once the scaler has been read.
+    private string? Scaled => Value is { } read && ScalerUnit is { } scalerUnit && CosemObject.ClassId == 3 && Attribute.Index == 2
+        ? CosemValueFormatter.Scaled(read.ResultXml, scalerUnit.ResultXml, Localizer)
         : null;
+
+    private string? ReadText
+    {
+        get
+        {
+            if (Value is not { } latest)
+            {
+                return null;
+            }
+
+            string text = Localizer.Text(CosemUiTexts.ReadAt, new
+            {
+                Time = Formatter.DateTime(new DateTimeOffset(DateTime.SpecifyKind(latest.CompletedAtUtc, DateTimeKind.Utc)), TimeZone),
+            });
+
+            return Scaled is null ? text : text + " · " + Localizer.Text(CosemUiTexts.RawValue, new { Value = view?.Text });
+        }
+    }
 
     protected override void OnParametersSet()
     {
         commands = CosemRowCommands.ForAttribute(CosemObject, Attribute, Catalog, Rights);
         view = Value is { } latest ? CosemValueFormatter.Format(CosemObject.ClassId, Attribute.Index, latest.ResultXml, Localizer) : null;
+
 
         // The editor closes when its command is no longer offered (the object changed).
         if (open is { } editing && !commands.Any(command => command.Key == editing.Key))

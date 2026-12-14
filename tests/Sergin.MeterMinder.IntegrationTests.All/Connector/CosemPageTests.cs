@@ -291,6 +291,27 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
         Assert.Contains("Not read", html, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Register_value_shows_scaled_with_its_unit()
+    {
+        const string registerObis = "1-0:1.8.0.255";
+        (Guid profile, Guid device) = await profiles.ReadyProfileAsync();
+        await InsertFinishedAsync(
+            profile, device, "register.get", 3, registerObis, 2, DateTime.UtcNow.AddMinutes(-1), """<UInt32 Value="00BE7D3E" />""");
+        await InsertFinishedAsync(
+            profile, device, "register.get", 3, registerObis, 3, DateTime.UtcNow.AddMinutes(-1),
+            """<Structure Qty="02"><Int8 Value="FD" /><Enum Value="1E" /></Structure>""");
+        HttpClient client = factory.CreateClient();
+
+        string html = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device) + $"?obis={registerObis}"));
+
+        int row = html.IndexOf("data-attribute=\"2\"", StringComparison.Ordinal);
+        Assert.True(row >= 0, "The panel has no value row.");
+        string cells = html[row..html.IndexOf("data-attribute=\"3\"", row, StringComparison.Ordinal)];
+        Assert.Contains("12483.902 Wh", cells, StringComparison.Ordinal);
+        Assert.Contains("12483902", cells, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("?obis=9-9:9.9.9.9")]
     [InlineData("")]

@@ -17,7 +17,7 @@
             }
             else
             {
-                <MudText Typo="Typo.body2">@view.Text</MudText>
+                <MudText Typo="Typo.body2">@(Scaled ?? view.Text)</MudText>
             }
             <MudText Typo="Typo.caption">@ReadText</MudText>
         }

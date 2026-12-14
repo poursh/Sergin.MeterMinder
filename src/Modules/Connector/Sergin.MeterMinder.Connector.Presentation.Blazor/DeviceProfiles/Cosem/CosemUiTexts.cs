@@ -303,6 +303,8 @@ public static class CosemUiTexts
 
     public static readonly TextDefinition ReadAt = category.Text("ReadAt", "read {Time}");
 
+    public static readonly TextDefinition RawValue = category.Text("RawValue", "raw {Value}");
+
     public static readonly TextDefinition BufferLater = category.Text("BufferLater", "Comes with date and entry reads");
 
     public static readonly TextDefinition NoMethods = category.Text("NoMethods", "{Class} has no methods.");

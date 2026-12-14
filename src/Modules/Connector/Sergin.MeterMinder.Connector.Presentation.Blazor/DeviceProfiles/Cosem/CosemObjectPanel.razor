@@ -35,7 +35,7 @@
                 @foreach (CosemAttributeDefinition attribute in definition.Attributes)
                 {
                     <CosemAttributeRow @key="attribute.Index" CosemObject="CosemObject" Attribute="attribute" Catalog="Catalog" Rights="Rights"
-                                       Value="@ValueOf(attribute.Index)" SendingKey="@SendingKey" Busy="Busy" TimeZone="TimeZone"
+                                       Value="@ValueOf(attribute.Index)" ScalerUnit="@ValueOf(3)" SendingKey="@SendingKey" Busy="Busy" TimeZone="TimeZone"
                                        OnSend="OnSend" OnView="OnView" />
                 }
             </tbody>
