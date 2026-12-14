@@ -5,6 +5,12 @@ namespace Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 /// <summary>Turns text a person typed into the data element for a COSEM attribute of a given data type.</summary>
 public static class CosemTypedValue
 {
+    private static readonly string[] supported =
+        ["boolean", "integer", "long", "double-long", "unsigned", "long-unsigned", "double-long-unsigned", "enum"];
+
+    /// <summary>True when <see cref="ToXml"/> can build a value of <paramref name="dataType"/>.</summary>
+    public static bool IsSupported(string dataType) => Array.IndexOf(supported, dataType) >= 0;
+
     /// <summary>
     /// The data element for <paramref name="text"/> as COSEM <paramref name="dataType"/> (invariant culture), in the form
     /// <see cref="CosemData"/> builds: the value as upper-case two's-complement hex of the type's width.

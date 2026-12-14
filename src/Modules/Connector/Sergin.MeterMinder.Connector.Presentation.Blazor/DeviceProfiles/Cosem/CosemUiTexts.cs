@@ -32,6 +32,36 @@ public static class CosemUiTexts
 
     public static readonly TextDefinition Send = category.Text("Send", "Send");
 
+    public static readonly TextDefinition Get = category.Text("Get", "Get");
+
+    public static readonly TextDefinition Set = category.Text("Set", "Set");
+
+    public static readonly TextDefinition Run = category.Text("Run", "Run");
+
+    public static readonly TextDefinition GetScaled = category.Text("GetScaled", "Get scaled");
+
+    public static readonly TextDefinition SyncToHes = category.Text("SyncToHes", "Sync to HES");
+
+    public static readonly TextDefinition RowCount = results.Text("RowCount", "{Count} rows");
+
+    public static readonly TextDefinition AccessRightsCount = results.Text(
+        "AccessRightsCount", "{Attributes} attributes, {Methods} methods");
+
+    public static readonly TextDefinition ScalerUnit = results.Text(
+        "ScalerUnit", "{Scaler}, {Unit}", "A scaler and unit, shown in braces: the scaler is a power of ten.");
+
+    public static readonly TextDefinition HeaderClassId = results.Text("HeaderClassId", "class_id");
+
+    public static readonly TextDefinition HeaderVersion = results.Text("HeaderVersion", "version");
+
+    public static readonly TextDefinition HeaderLogicalName = results.Text("HeaderLogicalName", "logical_name");
+
+    public static readonly TextDefinition HeaderAccessRights = results.Text("HeaderAccessRights", "access_rights");
+
+    public static readonly TextDefinition HeaderAttributeIndex = results.Text("HeaderAttributeIndex", "attribute_index");
+
+    public static readonly TextDefinition HeaderDataIndex = results.Text("HeaderDataIndex", "data_index");
+
     public static readonly TextDefinition SendTitle = category.Text("SendTitle", "Send to the meter");
 
     // What the task pages name each COSEM task by. The tasks are hidden in the device profile view, which would otherwise
