@@ -97,6 +97,42 @@ public class CosemRequestSenderTests
     }
 
     [Fact]
+    public void Get_with_an_unreadable_single_answer_is_not_called_a_block_answer()
+    {
+        CosemSendResult result = CosemRequestSender.Interpret(CosemOperation.Get, ["not xml"]);
+
+        Assert.False(result.Succeeded);
+        Assert.Null(result.ResultCode);
+        Assert.Equal("The meter's answer could not be read.", result.Error);
+    }
+
+    // A block that carries a data access result: the chain ends there and the refusal is the answer, not an error.
+    [Fact]
+    public void Get_block_chain_ending_in_a_data_access_error_is_a_refusal()
+    {
+        const string refusal = """
+            <GetResponse>
+              <GetResponseWithDataBlock>
+                <InvokeIdAndPriority Value="C1" />
+                <Result>
+                  <LastBlock Value="01" />
+                  <BlockNumber Value="00000002" />
+                  <Result>
+                    <DataAccessError Value="HardwareFault" />
+                  </Result>
+                </Result>
+              </GetResponseWithDataBlock>
+            </GetResponse>
+            """;
+
+        CosemSendResult result = CosemRequestSender.Interpret(CosemOperation.Get, [Block(lastBlock: false, 1, "010202110502"), refusal]);
+
+        Assert.False(result.Succeeded);
+        Assert.Null(result.Error);
+        Assert.Equal("HardwareFault", result.ResultCode);
+    }
+
+    [Fact]
     public void Set_with_several_answers_is_refused()
     {
         CosemSendResult result = CosemRequestSender.Interpret(CosemOperation.Set, [Block(lastBlock: false, 1, "01"), Block(lastBlock: true, 2, "00")]);

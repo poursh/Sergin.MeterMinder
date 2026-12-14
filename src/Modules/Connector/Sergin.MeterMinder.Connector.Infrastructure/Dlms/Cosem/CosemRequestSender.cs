@@ -76,7 +76,10 @@ internal sealed class CosemRequestSender(IDeviceConfigurationProvider configurat
             }
             catch (ArgumentException)
             {
-                return new CosemSendResult(false, null, null, "The meter's block answer was incomplete.");
+                // Only a block transfer can be incomplete: a single answer that is not one is simply unreadable.
+                bool block = responses.Length > 1 || responses[0].Contains("GetResponseWithDataBlock", StringComparison.Ordinal);
+
+                return new CosemSendResult(false, null, null, block ? "The meter's block answer was incomplete." : "The meter's answer could not be read.");
             }
         }
 
