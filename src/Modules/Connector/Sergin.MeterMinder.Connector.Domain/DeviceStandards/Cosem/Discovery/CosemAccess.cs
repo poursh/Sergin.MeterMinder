@@ -3,9 +3,6 @@ namespace Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Discovery;
 /// <summary>Reads the access modes an association's object list reports.</summary>
 public static class CosemAccess
 {
-    private const ushort AssociationLnClassId = 15;
-    private const string AssociationLnObis = "0-0:40.0.0.255";
-
     /// <summary>
     /// True when the mode allows a Get. Association LN version 0 to 2 uses the <c>attribute_access_mode</c> enumeration
     /// (read-only 1, read-write 3, authenticated-read-only 4, authenticated-read-write 6); version 3 uses the
@@ -23,5 +20,5 @@ public static class CosemAccess
     /// </summary>
     /// <param name="objects">The meter's object list.</param>
     public static byte VersionOf(IReadOnlyList<CosemDiscoveredObject> objects) =>
-        objects.FirstOrDefault(o => o.ClassId == AssociationLnClassId && o.Obis == AssociationLnObis)?.Version ?? 0;
+        objects.FirstOrDefault(o => o.ClassId == AssociationObjectList.ClassId && o.Obis == AssociationObjectList.Obis)?.Version ?? 0;
 }

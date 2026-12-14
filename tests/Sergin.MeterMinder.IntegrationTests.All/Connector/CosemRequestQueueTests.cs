@@ -316,6 +316,26 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
     }
 
     [Fact]
+    public async Task Empty_list_clears_rows()
+    {
+        CosemRequest first = await CompleteObjectListAsync(TwoObjects);
+        CosemRequest second = await CompleteObjectListAsync("<Array Qty=\"00\" />", first.DeviceProfileId);
+
+        Assert.Equal("0", await ScalarAsync($"SELECT count(*)::text FROM cn.cosem_object WHERE device_profile_id = '{first.DeviceProfileId.Value}';"));
+        Assert.Equal("succeeded", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{second.Id}';"));
+    }
+
+    [Fact]
+    public async Task Failed_object_list_get_keeps_rows()
+    {
+        CosemRequest first = await CompleteObjectListAsync(TwoObjects);
+        await CompleteObjectListAsync(TwoObjects, first.DeviceProfileId, succeeded: false);
+        await CompleteObjectListAsync(OneObject, first.DeviceProfileId, classId: 8, obis: "0-0:1.0.0.255", index: 2);
+
+        Assert.Equal("2", await ScalarAsync($"SELECT count(*)::text FROM cn.cosem_object WHERE device_profile_id = '{first.DeviceProfileId.Value}';"));
+    }
+
+    [Fact]
     public async Task Other_gets_store_nothing()
     {
         CosemRequest other = await CompleteObjectListAsync(TwoObjects, classId: 8, obis: "0-0:1.0.0.255", index: 2);

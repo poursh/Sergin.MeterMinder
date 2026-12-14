@@ -1,5 +1,6 @@
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Discovery;
 using Sergin.SharedKernel.Application.Commands;
 
 namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem;
@@ -13,7 +14,7 @@ internal sealed class ReadCosemObjectListCommandHandler(CosemRequestRunner runne
 
         return runner.RunAsync(
             request.Id,
-            _ => new CosemTarget(CosemOperation.Get, 15, "0-0:40.0.0.255", 2, CatalogEntry: null, ValueXml: null),
+            _ => new CosemTarget(CosemOperation.Get, AssociationObjectList.ClassId, AssociationObjectList.Obis, AssociationObjectList.Index, CatalogEntry: null, ValueXml: null),
             cancellationToken);
     }
 }

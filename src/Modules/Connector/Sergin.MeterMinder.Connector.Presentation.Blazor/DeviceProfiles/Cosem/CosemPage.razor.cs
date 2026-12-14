@@ -11,6 +11,7 @@ using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Discovery;
 using Sergin.SharedKernel.Application.Commands.Types;
 using Sergin.SharedKernel.Application.Securities.Authorization;
 using Sergin.SharedKernel.Application.Tasks.Commands;
@@ -50,9 +51,6 @@ public sealed partial class CosemPage : IAsyncDisposable
     private const string DiscoverKey = "discover";
 
     // The association's object_list: a succeeded Get of it means the Connector stored a new list.
-    private const ushort AssociationLnClass = 15;
-    private const byte ObjectListIndex = 2;
-    private const string AssociationObis = "0-0:40.0.0.255";
 
     // The Connector's schema, where its task runs live (ConnectorDbContext.Schema, which Presentation cannot reference).
     private const string Schema = "cn";
@@ -591,21 +589,28 @@ public sealed partial class CosemPage : IAsyncDisposable
 
     // The meter's stored object list becomes the tree; a failed read leaves the tree as it is (the standard's on a first load).
     // Written only while the same device is loaded: a read that outlived a device switch is that other device's.
-    private async Task LoadObjectListAsync(DeviceProfileId profileId)
+    // False when the stored list could not be read (the query failed); a stale answer to a device switch is not a failure.
+    private async Task<bool> LoadObjectListAsync(DeviceProfileId profileId)
     {
         Guid? asked = loadedDevice;
         ErrorOr<CosemObjectListResponse> stored = await Dispatcher.SendAsync(new GetCosemObjectListQueryCommand(profileId));
 
-        if (stored.IsError || loadedDevice != asked || header?.ProfileId != profileId || header.Standard is not { } standard)
+        if (stored.IsError)
         {
-            return;
+            return false;
+        }
+
+        if (loadedDevice != asked || header?.ProfileId != profileId || header.Standard is not { } standard)
+        {
+            return true;
         }
 
         source = CosemTreeSource.From(stored.Value, DeviceStandards.Get(standard).Objects);
+        return true;
     }
 
     private static bool IsAssociation(string obis) =>
-        string.Equals(CosemTreeSource.Normalize(obis), AssociationObis, StringComparison.Ordinal);
+        string.Equals(CosemTreeSource.Normalize(obis), AssociationObjectList.Obis, StringComparison.Ordinal);
 
     private Task ReloadAsync()
     {
@@ -674,12 +679,17 @@ public sealed partial class CosemPage : IAsyncDisposable
 
             // A Discover (or any Get of the object_list) succeeded since the tree was read: the Connector stored a new
             // list. After following the run, which may have read the request that ended it. The values follow the selection.
-            if (latestFinished is { Operation: CosemOperation.Get, ClassId: AssociationLnClass, Index: ObjectListIndex, Status: CosemRequestStatus.Succeeded } listRead
+            if (latestFinished is { Operation: CosemOperation.Get, ClassId: AssociationObjectList.ClassId, Index: AssociationObjectList.Index, Status: CosemRequestStatus.Succeeded } listRead
                 && listRead.Id != objectListLoadedFor
                 && IsAssociation(listRead.Obis))
             {
+                Guid? previous = objectListLoadedFor;
                 objectListLoadedFor = listRead.Id;
-                await LoadObjectListAsync(profileId);
+                if (!await LoadObjectListAsync(profileId) && objectListLoadedFor == listRead.Id)
+                {
+                    // The query failed: give the claim back, so the next refresh tries again.
+                    objectListLoadedFor = previous;
+                }
             }
 
             if (!Unfinished && (reloadValues || wasUnfinished || Selected?.Obis != loadedObis))

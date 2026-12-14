@@ -243,7 +243,7 @@ Route `/cn/devices/{deviceId}/cosem`; `?obis=` selects an object (`CosemPage`, `
   - A large value (such as `object_list`) shows a View link that opens `CosemResultDialog` (Table / Raw XML).
 - **Discover**: the header has Discover, then Reload (`data-command="discover"`). The Association object_list row has a "Refresh tree" extra (`0-0:40.0.0.255:a2:discover`). Both start `ReadCosemObjectListCommand`. The page reloads the stored list once per newly succeeded object_list request, and drops the reload if the device changed meanwhile.
 - **Access-mode rule** (stored list only): an attribute the meter marks no-read loses its Get (`CosemAccess`: Association LN v0 to 2 enumeration, v3 bit set). An index the meter did not list keeps its Get. Write rows come only from a catalog match, never from the meter's modes.
-- **Fallback class**: an object whose class is not in `CosemInterfaceClasses` shows numbered attributes up to the highest the meter listed, with Get only (`CosemInterfaceClasses.Fallback`).
+- **Fallback class**: an object whose class is not in `CosemInterfaceClasses` shows numbered attributes up to the highest the meter listed, with Get only, plus a free-form Set for a free-form holder, and no method rows (`CosemInterfaceClasses.Fallback`).
 - **Below, `CosemHistory`** (full width): the requests, with a Result button that opens the same dialog.
 - **Which right and command** (`CosemRowCommands`): Get is `cosem-read` (`ReadCosemAttributeCommand`, open to any object). A Set or Run on a catalog entry is
   `cosem-write` (`WriteCosemObjectCommand`, which also carries a `TypedValue`). Any other Set or Run is `cosem-free-form` (`SendCosemRequestCommand`).

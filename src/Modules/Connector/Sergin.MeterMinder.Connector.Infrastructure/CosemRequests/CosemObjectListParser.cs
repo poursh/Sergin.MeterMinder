@@ -129,13 +129,11 @@ internal static class CosemObjectListParser
 /// <summary>Tells whether a request reads the association's <c>object_list</c>.</summary>
 internal static class CosemObjectListAddress
 {
-    private const ushort AssociationLnClass = 15;
-    private const byte ObjectListIndex = 2;
     private static readonly byte[] AssociationName = [0, 0, 40, 0, 0, 255];
 
     public static bool Matches(ushort classId, string obis, byte index)
     {
-        if (classId != AssociationLnClass || index != ObjectListIndex)
+        if (classId != AssociationObjectList.ClassId || index != AssociationObjectList.Index)
         {
             return false;
         }

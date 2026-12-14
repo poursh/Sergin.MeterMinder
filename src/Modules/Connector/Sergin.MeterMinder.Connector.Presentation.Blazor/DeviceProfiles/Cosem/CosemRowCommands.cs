@@ -1,6 +1,7 @@
 using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Discovery;
 
 namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 
@@ -48,8 +49,6 @@ public sealed record CosemRowCommand(
 internal static class CosemRowCommands
 {
     private const ushort RegisterClass = 3;
-    private const ushort AssociationLnClass = 15;
-    private const string AssociationObis = "0-0:40.0.0.255";
 
     /// <summary>The key of the "Get scaled" button of the object's value attribute.</summary>
     public static string ScaledKey(string obis) => $"{obis}:a2:scaled";
@@ -108,7 +107,7 @@ internal static class CosemRowCommands
         }
 
         // The association's object_list: read it as Discover does, so the tree follows it.
-        if (rights.Read && obj.ClassId == AssociationLnClass && index == 2 && string.Equals(obj.Obis, AssociationObis, StringComparison.Ordinal))
+        if (rights.Read && obj.ClassId == AssociationObjectList.ClassId && index == AssociationObjectList.Index && string.Equals(obj.Obis, AssociationObjectList.Obis, StringComparison.Ordinal))
         {
             commands.Add(new($"{prefix}:discover", CosemOperation.Get, 2, CosemSendKind.Discover, null, CosemValueKind.None, false, true, CosemUiTexts.RefreshTree));
         }
