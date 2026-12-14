@@ -40,6 +40,25 @@ public static class CosemUiTexts
 
     public static readonly TextDefinition SyncToHes = category.Text("SyncToHes", "Sync to HES");
 
+    /// <summary>A profile buffer row's read of the rows captured between two date-times.</summary>
+    public static readonly TextDefinition ByDate = category.Text("ByDate", "By date");
+
+    /// <summary>A profile buffer row's read of the newest rows.</summary>
+    public static readonly TextDefinition LastRows = category.Text("LastRows", "Last rows");
+
+    public static readonly TextDefinition From = category.Text("From", "From");
+
+    public static readonly TextDefinition To = category.Text("To", "To");
+
+    public static readonly TextDefinition Rows = category.Text("Rows", "Rows");
+
+    public static readonly TextDefinition NoRows = category.Text("NoRows", "The profile has no rows.");
+
+    public static readonly TextDefinition RangeOrder = category.Text("RangeOrder", "From must be before To, at most 31 days apart.");
+
+    public static readonly TextDefinition RangeFormat = category.Text(
+        "RangeFormat", "Enter the date and time as yyyy-MM-dd HH:mm.", "From and To are in the page's time zone.");
+
     /// <summary>The header's button: reads the meter's association object_list, which then becomes the tree.</summary>
     public static readonly TextDefinition Discover = category.Text("Discover", "Discover");
 
@@ -329,8 +348,6 @@ public static class CosemUiTexts
     public static readonly TextDefinition ReadAt = category.Text("ReadAt", "read {Time}");
 
     public static readonly TextDefinition RawValue = category.Text("RawValue", "raw {Value}");
-
-    public static readonly TextDefinition BufferLater = category.Text("BufferLater", "Comes with date and entry reads");
 
     public static readonly TextDefinition NoMethods = category.Text("NoMethods", "{Class} has no methods.");
 

@@ -1,6 +1,27 @@
-@* The editor under a row: the value a command needs (the clock, a typed value or free-form XML), what the person confirms, Send and Cancel. *@
+@* The editor under a row: the value a command needs (the clock, a typed value, free-form XML, a buffer's date range or its
+   number of newest rows), what the person confirms, Send and Cancel. *@
 <MudPaper Outlined="true" Class="pa-3 cosem-row-editor">
-    @if (Command.ValueKind == CosemValueKind.ClockValue)
+    @if (Command.Sends == CosemSendKind.ReadByDate)
+    {
+        <MudGrid Spacing="3">
+            <MudItem xs="12" sm="6">
+                <MudTextField T="string" @bind-Value="fromText" Label="@Localizer.Text(CosemUiTexts.From)" Placeholder="@RangePlaceholder"
+                              Error="@(!FromValid)" ErrorText="@Localizer.Text(CosemUiTexts.RangeFormat)"
+                              Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" data-field="from" />
+            </MudItem>
+            <MudItem xs="12" sm="6">
+                <MudTextField T="string" @bind-Value="toText" Label="@Localizer.Text(CosemUiTexts.To)" Placeholder="@RangePlaceholder"
+                              Error="@(ToError is not null)" ErrorText="@ToError"
+                              Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" data-field="to" />
+            </MudItem>
+        </MudGrid>
+    }
+    else if (Command.Sends == CosemSendKind.ReadLastRows)
+    {
+        <MudNumericField T="int" @bind-Value="rows" Label="@Localizer.Text(CosemUiTexts.Rows)" Min="1" Max="MaxRows"
+                         Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" data-field="rows" />
+    }
+    else if (Command.ValueKind == CosemValueKind.ClockValue)
     {
         <MudGrid Spacing="3">
             <MudItem xs="12" sm="5">
@@ -36,7 +57,8 @@
         <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true" Class="mt-2 cosem-confirm">@confirm</MudAlert>
     }
     <div class="mt-2">
-        <MudButton Variant="Variant.Filled" Size="Size.Small" Color="@ColorOf(Command)" Disabled="@(Busy || !CanSend)" OnClick="SendAsync">
+        <MudButton Variant="Variant.Filled" Size="Size.Small" Color="@ColorOf(Command)" Disabled="@(Busy || !CanSend)" OnClick="SendAsync"
+                   data-command="@($"{Command.Key}:send")">
             @Localizer.Text(CosemUiTexts.Send)
         </MudButton>
         <MudButton Variant="Variant.Text" Size="Size.Small" Class="ml-1" OnClick="OnCancel">@Localizer.Text(CommonTexts.Cancel)</MudButton>

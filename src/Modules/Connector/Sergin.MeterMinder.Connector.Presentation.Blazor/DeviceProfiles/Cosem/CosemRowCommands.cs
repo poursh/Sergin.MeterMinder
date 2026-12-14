@@ -22,10 +22,16 @@ public enum CosemSendKind
 
     /// <summary>The Discover task: reads the association's object_list, which the Connector stores as the meter's objects.</summary>
     Discover,
+
+    /// <summary>A read of the profile buffer's rows captured between two date-times.</summary>
+    ReadByDate,
+
+    /// <summary>A read of the profile buffer's newest rows: entries_in_use first, then the entries that end at it.</summary>
+    ReadLastRows,
 }
 
 /// <summary>One button on an attribute or method row.</summary>
-/// <param name="Key">Identifies the button on its page: <c>{obis}:a{index}:{get|set|scaled|discover|x-entry}</c> or <c>{obis}:m{index}:run</c>.</param>
+/// <param name="Key">Identifies the button on its page: <c>{obis}:a{index}:{get|set|scaled|discover|by-date|last-rows|x-entry}</c> or <c>{obis}:m{index}:run</c>.</param>
 /// <param name="Operation">Get, Set or Action.</param>
 /// <param name="Index">The attribute or method index.</param>
 /// <param name="Sends">How it is sent.</param>
@@ -58,7 +64,8 @@ internal static class CosemRowCommands
 
     /// <summary>
     /// The attribute row's buttons. <paramref name="meterAllowsRead"/> false (the meter's association grants no read) removes
-    /// Get and "Get scaled", and so the attribute from "Get all"; writes follow the catalog and the rights alone.
+    /// Get, "Get scaled", "By date" and "Last rows", and so the attribute from "Get all"; writes follow the catalog and the
+    /// rights alone. An attribute that needs selective access has "By date" and "Last rows" in place of Get.
     /// </summary>
     public static IReadOnlyList<CosemRowCommand> ForAttribute(
         CosemObjectDefinition obj, CosemAttributeDefinition attribute, CosemCatalog catalog, CosemRights rights, bool meterAllowsRead = true)
@@ -75,6 +82,13 @@ internal static class CosemRowCommands
         if (rights.Read && meterAllowsRead && !attribute.NeedsSelectiveAccess)
         {
             commands.Add(new($"{prefix}:get", CosemOperation.Get, index, CosemSendKind.Read, null, CosemValueKind.None, false, false, CosemUiTexts.Get));
+        }
+
+        // A buffer is never read whole: by a date range, or as its newest rows.
+        if (rights.Read && meterAllowsRead && attribute.NeedsSelectiveAccess)
+        {
+            commands.Add(new($"{prefix}:by-date", CosemOperation.Get, index, CosemSendKind.ReadByDate, null, CosemValueKind.None, false, false, CosemUiTexts.ByDate));
+            commands.Add(new($"{prefix}:last-rows", CosemOperation.Get, index, CosemSendKind.ReadLastRows, null, CosemValueKind.None, false, false, CosemUiTexts.LastRows));
         }
 
         if (index != 1)

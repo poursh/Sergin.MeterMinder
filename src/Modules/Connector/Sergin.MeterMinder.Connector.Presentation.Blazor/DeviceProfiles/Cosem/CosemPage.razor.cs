@@ -32,7 +32,9 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 /// which also shows the "Any object" link); a Generic device without free-form says it has no guided commands. Send asks first where the form says so, starts the
 /// task on the profile and follows its run: the sending button spins until the run's request is final (a run whose item
 /// ends without writing a request is refused: the page says why). "Get scaled" and "Get all" are sequences of such runs under
-/// one key, so the button keeps spinning between their steps. The history lists the requests, each with its result in a dialog.
+/// one key, so the button keeps spinning between their steps. "Last rows" is such a sequence too: it reads the profile's
+/// entries_in_use, then the newest rows up to it, a step worked out only once the first has ended. "By date" is one read.
+/// The history lists the requests, each with its result in a dialog.
 /// The page re-reads the requests on the result
 /// signal and every 2 seconds while the current request is unfinished; both stop when it is disposed. Read, write and
 /// free-form rights are all held on the current scope: the page's query checks read there, so the forms follow the same rule.
@@ -52,6 +54,9 @@ public sealed partial class CosemPage : IAsyncDisposable
 
     // The Connector's schema, where its task runs live (ConnectorDbContext.Schema, which Presentation cannot reference).
     private const string Schema = "cn";
+
+    // A profile generic's entries_in_use (class 7): how many rows its buffer holds.
+    private const byte EntriesInUseIndex = 7;
 
     private static readonly TimeSpan pollInterval = TimeSpan.FromSeconds(2);
 
@@ -111,6 +116,9 @@ public sealed partial class CosemPage : IAsyncDisposable
 
     [Inject]
     private IDialogService Dialogs { get; set; } = default!;
+
+    [Inject]
+    private ISnackbar Snackbar { get; set; } = default!;
 
     [Inject]
     private IUiTimeZoneStore TimeZones { get; set; } = default!;
@@ -292,7 +300,14 @@ public sealed partial class CosemPage : IAsyncDisposable
             if (row.Command.Key == CosemRowCommands.ScaledKey(obj.Obis))
             {
                 // The scaler first, so that the value read after it shows with its unit.
-                await SendSequenceAsync(row.Command.Key, [ReadAttribute(obj, 3), ReadAttribute(obj, row.Command.Index)]);
+                ITaskCommand[] steps = [ReadAttribute(obj, 3), ReadAttribute(obj, row.Command.Index)];
+                await SendSequenceAsync(row.Command.Key, steps.ToAsyncEnumerable());
+                return true;
+            }
+
+            if (row.Command.Sends == CosemSendKind.ReadLastRows)
+            {
+                await SendSequenceAsync(row.Command.Key, LastRowsSteps(obj, row.Command.Index, row.Rows ?? CosemAccessSelection.DefaultLastRows));
                 return true;
             }
 
@@ -329,7 +344,7 @@ public sealed partial class CosemPage : IAsyncDisposable
                 .Select(command => ReadAttribute(obj, command.Index)),
         ];
 
-        await SendSequenceAsync(CosemRowCommands.AllKey(obj.Obis), steps);
+        await SendSequenceAsync(CosemRowCommands.AllKey(obj.Obis), steps.ToAsyncEnumerable());
     }
 
     /// <summary>Starts the Discover task: it reads the meter's association object_list, which the tree shows once stored.</summary>
@@ -360,7 +375,8 @@ public sealed partial class CosemPage : IAsyncDisposable
     }
 
     // The steps run one after another under one key: the key is cleared only when the whole sequence ends, never between steps.
-    private async Task SendSequenceAsync(string key, IReadOnlyList<ITaskCommand> steps)
+    // The next step is asked for only once the one before it succeeded, so a step may be worked out from what that one read.
+    private async Task SendSequenceAsync(string key, IAsyncEnumerable<ITaskCommand> steps)
     {
         Guid device = loadedDevice ?? Guid.Empty;
         sequence = true;
@@ -368,7 +384,7 @@ public sealed partial class CosemPage : IAsyncDisposable
 
         try
         {
-            foreach (ITaskCommand step in steps)
+            await foreach (ITaskCommand step in steps)
             {
                 if (disposed || loadedDevice != device || !await StartRunAsync(new CosemSend(step, null)) || !await runEnd!.Task)
                 {
@@ -381,6 +397,47 @@ public sealed partial class CosemPage : IAsyncDisposable
             sequence = false;
             sendingKey = null;
         }
+    }
+
+    // "Last rows": entries_in_use (n) first, then entries max(1, n - rows + 1) to n, so never past the buffer's last row (a meter
+    // refuses that). Nothing more for an empty buffer, a value that does not read, or a page that moved to another device.
+    private async IAsyncEnumerable<ITaskCommand> LastRowsSteps(CosemObjectDefinition obj, byte index, int rows)
+    {
+        Guid? device = loadedDevice;
+        yield return ReadAttribute(obj, EntriesInUseIndex);
+
+        if (header?.ProfileId is not { } profileId)
+        {
+            yield break;
+        }
+
+        ErrorOr<CosemObjectValuesResponse> read = await Dispatcher.SendAsync(new GetCosemObjectValuesQueryCommand(profileId, obj.Obis));
+        if (disposed || loadedDevice != device)
+        {
+            yield break;
+        }
+
+        if (read.IsError)
+        {
+            ErrorPresenter.Notify(read.FirstError);
+            yield break;
+        }
+
+        if (read.Value.Values.FirstOrDefault(value => value.Index == EntriesInUseIndex) is not { } entries
+            || CosemValueFormatter.UInt32(entries.ResultXml) is not { } inUse)
+        {
+            yield break;
+        }
+
+        if (inUse == 0)
+        {
+            Snackbar.Add(Localizer.Text(CosemUiTexts.NoRows), Severity.Info);
+            yield break;
+        }
+
+        uint wanted = (uint)Math.Clamp(rows, 1, CosemAccessSelection.MaxEntries);
+        uint from = inUse > wanted ? inUse - wanted + 1 : 1;
+        yield return ReadAttribute(obj, index) with { Selection = CosemSelection.ByEntry(from, inUse) };
     }
 
     // Starts the task, after the confirmation where there is one; false when nothing started. The run's end is awaited
@@ -447,6 +504,8 @@ public sealed partial class CosemPage : IAsyncDisposable
         return command.Sends switch
         {
             CosemSendKind.Read => ReadAttribute(obj, command.Index),
+            CosemSendKind.ReadByDate => ReadAttribute(obj, command.Index) with { Selection = row.Selection },
+            CosemSendKind.ReadLastRows => throw new InvalidOperationException("Last rows is a sequence of reads, not one task."),
             CosemSendKind.Discover => Discover(),
             CosemSendKind.Write => new WriteCosemObjectCommand(
                 target, command.CatalogEntry!, row.Clock, command.ValueKind == CosemValueKind.TypedValue ? row.Value : null),

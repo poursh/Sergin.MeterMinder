@@ -20,15 +20,17 @@ internal sealed class FakeConnectorWorker : IAsyncDisposable
     private readonly TimeSpan answerAfter;
     private readonly bool stampClaim;
     private readonly SemaphoreSlim? answers;
+    private readonly Func<int, string>? results;
     private readonly CancellationTokenSource stop = new();
     private readonly Task loop;
     private int claims;
 
     private FakeConnectorWorker(
         Guid profile, Outcome outcome, string? resultCode, bool notify, TimeSpan answerAfter = default, bool stampClaim = true,
-        SemaphoreSlim? answers = null)
+        SemaphoreSlim? answers = null, Func<int, string>? results = null)
     {
         this.answers = answers;
+        this.results = results;
         this.profile = profile;
         this.outcome = outcome;
         this.resultCode = resultCode;
@@ -51,6 +53,10 @@ internal sealed class FakeConnectorWorker : IAsyncDisposable
     /// <summary>Answers every request with a success; <paramref name="notify"/> false writes it without <c>pg_notify</c>.</summary>
     public static FakeConnectorWorker Succeeding(Guid profile, bool notify = true) => new(profile, Outcome.Succeed, null, notify);
 
+    /// <summary>Answers every request with a success whose value <paramref name="results"/> gives for the request's attribute index.</summary>
+    public static FakeConnectorWorker Answering(Guid profile, Func<int, string> results) =>
+        new(profile, Outcome.Succeed, null, notify: true, results: results);
+
     /// <summary>Answers every request with the meter's error <paramref name="resultCode"/>.</summary>
     public static FakeConnectorWorker Refusing(Guid profile, string resultCode) => new(profile, Outcome.DeviceError, resultCode, notify: true);
 
@@ -58,7 +64,8 @@ internal sealed class FakeConnectorWorker : IAsyncDisposable
     public static FakeConnectorWorker Slow(Guid profile, TimeSpan answerAfter) => new(profile, Outcome.Succeed, null, notify: true, answerAfter);
 
     /// <summary>Claims every request and answers it with a success only when <paramref name="answers"/> has a permit for it: each Release lets one answer go.</summary>
-    public static FakeConnectorWorker Gated(Guid profile, SemaphoreSlim answers) => new(profile, Outcome.Succeed, null, notify: true, answers: answers);
+    public static FakeConnectorWorker Gated(Guid profile, SemaphoreSlim answers, Func<int, string>? results = null) =>
+        new(profile, Outcome.Succeed, null, notify: true, answers: answers, results: results);
 
     /// <summary>Claims every request and never answers; <paramref name="stampClaim"/> false leaves <c>claimed_at_utc</c> null.</summary>
     public static FakeConnectorWorker Silent(Guid profile, bool stampClaim = true)
@@ -94,17 +101,17 @@ internal sealed class FakeConnectorWorker : IAsyncDisposable
         await using var connection = new NpgsqlConnection(Environment.GetEnvironmentVariable("Sergin__ConnectionStrings__Database"));
         await connection.OpenAsync(cancellationToken);
 
-        IEnumerable<Guid> claimed = await connection.QueryAsync<Guid>(new CommandDefinition(
+        IEnumerable<(Guid Id, int Index)> claimed = await connection.QueryAsync<(Guid Id, int Index)>(new CommandDefinition(
             """
             UPDATE cn.cosem_request
             SET status = 'claimed', claimed_at_utc = CASE WHEN @Stamp THEN now() END, claimed_by = 'fake'
             WHERE device_profile_id = @Profile AND status = 'pending'
-            RETURNING id;
+            RETURNING id, "index";
             """,
             new { Profile = profile, Stamp = stampClaim },
             cancellationToken: cancellationToken));
 
-        foreach (Guid id in claimed)
+        foreach ((Guid id, int index) in claimed)
         {
             Interlocked.Increment(ref claims);
 
@@ -137,7 +144,7 @@ internal sealed class FakeConnectorWorker : IAsyncDisposable
                     Status = outcome == Outcome.Succeed ? "succeeded" : "failed",
                     // As the real worker writes it: no result code on success, and the bare data element.
                     ResultCode = outcome == Outcome.Succeed ? null : resultCode,
-                    ResultXml = outcome == Outcome.Succeed ? "<OctetString Value=\"00\" />" : null,
+                    ResultXml = outcome == Outcome.Succeed ? results?.Invoke(index) ?? "<OctetString Value=\"00\" />" : null,
                 },
                 transaction,
                 cancellationToken: cancellationToken));

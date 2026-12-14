@@ -1,3 +1,4 @@
+using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 
@@ -11,4 +12,7 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 /// into XML, or the raw XML typed); null when the command takes no value.
 /// </param>
 /// <param name="Clock">The clock value of a command that takes one; null otherwise.</param>
-public sealed record CosemRowSend(CosemRowCommand Command, CosemObjectDefinition CosemObject, string? Value, CosemClockValue? Clock);
+/// <param name="Selection">The date range of a "By date" read; null otherwise.</param>
+/// <param name="Rows">How many of the newest rows a "Last rows" read asks for; null otherwise.</param>
+public sealed record CosemRowSend(
+    CosemRowCommand Command, CosemObjectDefinition CosemObject, string? Value, CosemClockValue? Clock, CosemSelection? Selection = null, int? Rows = null);

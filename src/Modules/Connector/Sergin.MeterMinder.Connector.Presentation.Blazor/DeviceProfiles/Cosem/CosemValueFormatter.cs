@@ -60,6 +60,14 @@ internal static class CosemValueFormatter
         return new CosemValueView(Cell(data, index == 1, localizer), null, resultXml);
     }
 
+    /// <summary>The value of a <c>UInt32</c> element (such as a profile's entries_in_use), or null for anything else.</summary>
+    public static uint? UInt32(string resultXml)
+    {
+        ErrorOr<XElement> parsed = CosemData.ParseSingle(resultXml);
+
+        return !parsed.IsError && parsed.Value.Name.LocalName == "UInt32" && Integer(parsed.Value) is { } value ? (uint)value : null;
+    }
+
     /// <summary>The register's value with its scaler applied and its unit, for example <c>12483.902 Wh</c>, or null when either does not read.</summary>
     public static string? Scaled(string valueXml, string scalerUnitXml, IStringLocalizer localizer)
     {

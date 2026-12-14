@@ -524,7 +524,7 @@ connector.device-profiles.clear-master-key
 connector.device-profiles.cosem.any-object
 connector.device-profiles.cosem.any-object-help
 connector.device-profiles.cosem.attribute
-connector.device-profiles.cosem.buffer-later
+connector.device-profiles.cosem.by-date
 connector.device-profiles.cosem.class-id
 connector.device-profiles.cosem.class-version
 connector.device-profiles.cosem.classes.association-ln
@@ -564,6 +564,7 @@ connector.device-profiles.cosem.filter
 connector.device-profiles.cosem.free-form
 connector.device-profiles.cosem.free-form-confirm
 connector.device-profiles.cosem.free-form-label
+connector.device-profiles.cosem.from
 connector.device-profiles.cosem.from-meter
 connector.device-profiles.cosem.get
 connector.device-profiles.cosem.get-all
@@ -571,6 +572,7 @@ connector.device-profiles.cosem.get-scaled
 connector.device-profiles.cosem.history
 connector.device-profiles.cosem.history-by-date
 connector.device-profiles.cosem.history-rows
+connector.device-profiles.cosem.last-rows
 connector.device-profiles.cosem.meter-answered
 connector.device-profiles.cosem.method
 connector.device-profiles.cosem.no-guided
@@ -578,10 +580,13 @@ connector.device-profiles.cosem.no-history
 connector.device-profiles.cosem.no-methods
 connector.device-profiles.cosem.no-profile
 connector.device-profiles.cosem.no-result
+connector.device-profiles.cosem.no-rows
 connector.device-profiles.cosem.not-read
 connector.device-profiles.cosem.not-ready
 connector.device-profiles.cosem.offline
 connector.device-profiles.cosem.online
+connector.device-profiles.cosem.range-format
+connector.device-profiles.cosem.range-order
 connector.device-profiles.cosem.raw-value
 connector.device-profiles.cosem.raw-xml
 connector.device-profiles.cosem.read-at
@@ -623,6 +628,7 @@ connector.device-profiles.cosem.results.header-version
 connector.device-profiles.cosem.results.ready-for-reconnection
 connector.device-profiles.cosem.results.row-count
 connector.device-profiles.cosem.results.scaler-unit
+connector.device-profiles.cosem.rows
 connector.device-profiles.cosem.run
 connector.device-profiles.cosem.send
 connector.device-profiles.cosem.send-task
@@ -641,6 +647,7 @@ connector.device-profiles.cosem.statuses.pending
 connector.device-profiles.cosem.statuses.succeeded
 connector.device-profiles.cosem.sync-to-hes
 connector.device-profiles.cosem.title
+connector.device-profiles.cosem.to
 connector.device-profiles.cosem.typed-value-label
 connector.device-profiles.cosem.unknown-type
 connector.device-profiles.cosem.unnamed-attribute

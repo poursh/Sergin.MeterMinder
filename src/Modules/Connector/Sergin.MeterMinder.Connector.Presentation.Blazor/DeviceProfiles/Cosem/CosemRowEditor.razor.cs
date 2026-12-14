@@ -10,8 +10,9 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 /// <summary>
 /// The editor that opens under a row for a command that needs a value or a confirmation: the clock date-time and deviation
 /// (the deviation shows as a UTC offset while typed; Blue Book sign: UTC = local + deviation), a typed value checked with
-/// <see cref="CosemTypedValue"/>, or the raw XML of a free-form Set. A command that asks first shows what it asks (the
-/// catalog entry's own text with the value filled in, else the free-form text); Send is the confirmation.
+/// <see cref="CosemTypedValue"/>, the raw XML of a free-form Set, a buffer's date range (From and To in <see cref="TimeZone"/>,
+/// yesterday 00:00 to today 00:00 at first, sent in UTC) or the number of its newest rows. A command that asks first shows
+/// what it asks (the catalog entry's own text with the value filled in, else the free-form text); Send is the confirmation.
 /// </summary>
 public sealed partial class CosemRowEditor
 {
@@ -19,8 +20,14 @@ public sealed partial class CosemRowEditor
     private const int MinDeviation = -720;
     private const int MaxDeviation = 840;
     private const string ClockPlaceholder = "2026-01-31 12:00:00";
+    private const string RangeFormat = "yyyy-MM-dd HH:mm";
+    private const string RangePlaceholder = "2026-01-31 00:00";
+    private const int MaxRows = CosemAccessSelection.MaxEntries;
 
     private string? clockText = DateTime.UtcNow.ToString(ClockFormat, CultureInfo.InvariantCulture);
+    private string? fromText;
+    private string? toText;
+    private int rows = CosemAccessSelection.DefaultLastRows;
     private int deviation;
     private bool notSpecified;
     private string? valueText;
@@ -41,6 +48,10 @@ public sealed partial class CosemRowEditor
     [Parameter]
     public bool Busy { get; set; }
 
+    /// <summary>The page's time zone: a date range is typed in it.</summary>
+    [Parameter]
+    public TimeZoneInfo TimeZone { get; set; } = TimeZoneInfo.Utc;
+
     [Parameter]
     public EventCallback<CosemRowSend> OnSend { get; set; }
 
@@ -56,6 +67,7 @@ public sealed partial class CosemRowEditor
         ArgumentNullException.ThrowIfNull(command);
 
         return command.Confirm
+            || command.Sends is CosemSendKind.ReadByDate or CosemSendKind.ReadLastRows
             || command.ValueKind is CosemValueKind.ClockValue or CosemValueKind.TypedValue
             || IsFreeFormSet(command);
     }
@@ -86,11 +98,34 @@ public sealed partial class CosemRowEditor
 
     private string? TypedError => Typed.IsError ? Localizer.Text(DeviceProfileTexts.CosemValueFormat, new { DataType }) : null;
 
-    private bool CanSend => Command.ValueKind switch
+    private bool FromValid => TryUtc(fromText, out _);
+
+    // The range is checked as the server checks it, in UTC: From before To, at most MaxRangeDays apart.
+    private bool RangeValid => Range() is not null;
+
+    private string? ToError
     {
-        CosemValueKind.ClockValue => ClockValid,
-        CosemValueKind.TypedValue => TypedValid,
-        _ => !TakesXml || !string.IsNullOrWhiteSpace(valueText),
+        get
+        {
+            if (!TryUtc(toText, out _))
+            {
+                return Localizer.Text(CosemUiTexts.RangeFormat);
+            }
+
+            return FromValid && !RangeValid ? Localizer.Text(CosemUiTexts.RangeOrder) : null;
+        }
+    }
+
+    private bool CanSend => Command.Sends switch
+    {
+        CosemSendKind.ReadByDate => RangeValid,
+        CosemSendKind.ReadLastRows => rows is >= 1 and <= MaxRows,
+        _ => Command.ValueKind switch
+        {
+            CosemValueKind.ClockValue => ClockValid,
+            CosemValueKind.TypedValue => TypedValid,
+            _ => !TakesXml || !string.IsNullOrWhiteSpace(valueText),
+        },
     };
 
     private string? DeviationText => notSpecified
@@ -123,10 +158,43 @@ public sealed partial class CosemRowEditor
         }
     }
 
+    protected override void OnInitialized()
+    {
+        // Yesterday 00:00 to today 00:00, in the page's time zone.
+        DateTime today = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZone).Date;
+        fromText = today.AddDays(-1).ToString(RangeFormat, CultureInfo.InvariantCulture);
+        toText = today.ToString(RangeFormat, CultureInfo.InvariantCulture);
+    }
+
     private string EntryLabel(string key) => CosemUiTexts.EntryLabel(key) is { } label ? Localizer.Text(label) : key;
 
     private bool TryClock(out DateTime value) =>
         DateTime.TryParseExact(clockText?.Trim(), ClockFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out value);
+
+    // A From or To typed in the page's time zone, in UTC; false for a text that does not read or a time the zone skips.
+    private bool TryUtc(string? text, out DateTime utc)
+    {
+        utc = default;
+        if (!DateTime.TryParseExact(text?.Trim(), RangeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime local)
+            || TimeZone.IsInvalidTime(local))
+        {
+            return false;
+        }
+
+        utc = TimeZoneInfo.ConvertTimeToUtc(local, TimeZone);
+        return true;
+    }
+
+    private CosemSelection? Range()
+    {
+        if (!TryUtc(fromText, out DateTime from) || !TryUtc(toText, out DateTime to)
+            || from >= to || to - from > TimeSpan.FromDays(CosemAccessSelection.MaxRangeDays))
+        {
+            return null;
+        }
+
+        return CosemSelection.ByRange(from, to);
+    }
 
     // The entered value as the confirmation shows it, filled into the entry's {Value} placeholder.
     private string EnteredValue()
@@ -151,6 +219,14 @@ public sealed partial class CosemRowEditor
     {
         if (Busy || !CanSend)
         {
+            return;
+        }
+
+        if (Command.Sends is CosemSendKind.ReadByDate or CosemSendKind.ReadLastRows)
+        {
+            await OnSend.InvokeAsync(Command.Sends == CosemSendKind.ReadByDate
+                ? new CosemRowSend(Command, CosemObject, null, null, Selection: Range())
+                : new CosemRowSend(Command, CosemObject, null, null, Rows: rows));
             return;
         }
 
