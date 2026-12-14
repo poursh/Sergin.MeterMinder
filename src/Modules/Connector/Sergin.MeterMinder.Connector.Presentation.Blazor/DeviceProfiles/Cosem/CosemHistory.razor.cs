@@ -45,7 +45,7 @@ public sealed partial class CosemHistory
     // A request still waiting for the meter has no result yet.
     private static bool Running(CosemRequestItem item) => item.Status is CosemRequestStatus.Pending or CosemRequestStatus.Claimed;
 
-    // The row's operation color: Get reads, Set writes, Action invokes a method.
+    // The Request cell's operation color: Get reads, Set writes, Action invokes a method.
     private static string OperationColor(CosemOperation operation) => operation switch
     {
         CosemOperation.Get => "var(--mud-palette-primary)",
@@ -54,13 +54,9 @@ public sealed partial class CosemHistory
         _ => "var(--mud-palette-lines-default)",
     };
 
-    // A light tint of the operation color, so the row stays readable in light and dark themes.
-    private static string RowStyle(CosemOperation operation) =>
-        $"background-color: color-mix(in srgb, {OperationColor(operation)} 10%, transparent);";
-
-    // A solid stripe on the row's first cell repeats the operation color.
-    private static string FirstCellStyle(CosemOperation operation) =>
-        $"white-space: nowrap; border-left: 4px solid {OperationColor(operation)};";
+    // A tint of the operation color behind the Request cell, readable in light and dark themes.
+    private static string RequestStyle(CosemOperation operation) =>
+        $"background-color: color-mix(in srgb, {OperationColor(operation)} 18%, transparent);";
 
     private static Color StatusColor(CosemRequestStatus status) => status switch
     {
