@@ -8,8 +8,16 @@
         </div>
         @if (OnGetAll.HasDelegate && Rights.Read)
         {
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" Disabled="Busy" OnClick="OnGetAll">
-                @Localizer.Text(CosemUiTexts.GetAll)
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" Disabled="@(Busy && SendingKey != CosemRowCommands.AllKey(CosemObject.Obis))" OnClick="OnGetAll"
+                       data-command="@CosemRowCommands.AllKey(CosemObject.Obis)">
+                @if (SendingKey == CosemRowCommands.AllKey(CosemObject.Obis))
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                }
+                else
+                {
+                    @Localizer.Text(CosemUiTexts.GetAll)
+                }
             </MudButton>
         }
     </div>

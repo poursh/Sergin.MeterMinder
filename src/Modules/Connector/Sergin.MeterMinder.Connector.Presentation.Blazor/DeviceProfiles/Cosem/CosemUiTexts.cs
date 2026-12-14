@@ -24,8 +24,6 @@ public static class CosemUiTexts
 
     public static readonly TextDefinition Title = category.Text("Title", "COSEM commands");
 
-    public static readonly TextDefinition Guided = category.Text("Guided", "Guided");
-
     public static readonly TextDefinition FreeForm = category.Text("FreeForm", "Free-form");
 
     public static readonly TextDefinition Request = category.Text("Request", "Request");
@@ -97,15 +95,7 @@ public static class CosemUiTexts
     public static readonly TextDefinition DeviationOffset = category.Text(
         "DeviationOffset", "deviation {Deviation} = UTC{Offset}", "{Offset} is a sign and hh:mm, such as +03:30.");
 
-    public static readonly TextDefinition CurrentRequest = category.Text("CurrentRequest", "Current request");
-
-    public static readonly TextDefinition NoRequest = category.Text("NoRequest", "No request has been sent to this device yet.");
-
-    public static readonly TextDefinition Queued = category.Text("Queued", "Queued");
-
     public static readonly TextDefinition Sent = category.Text("Sent", "sent {Time}");
-
-    public static readonly TextDefinition Took = category.Text("Took", "{Seconds} s", "How long the meter took to answer.");
 
     public static readonly TextDefinition MeterAnswered = category.Text(
         "MeterAnswered", "The meter refused: {ResultCode}.", "{ResultCode} is the meter's data-access or action result, translated.");
@@ -160,8 +150,6 @@ public static class CosemUiTexts
 
     /// <summary>A result name no text is declared for: the name as the meter's library gave it.</summary>
     public static readonly TextDefinition ResultUnknown = resultCodes.Text("Unknown", "result {ResultCode}");
-
-    public static readonly TextDefinition RawResponse = category.Text("RawResponse", "Raw response");
 
     public static readonly TextDefinition History = category.Text("History", "History");
 
@@ -295,6 +283,14 @@ public static class CosemUiTexts
     public static readonly TextDefinition GetAll = category.Text("GetAll", "Get all");
 
     public static readonly TextDefinition View = category.Text("View", "View");
+
+    public static readonly TextDefinition Result = category.Text("Result", "Result");
+
+    public static readonly TextDefinition ResultTable = category.Text("ResultTable", "Table");
+
+    public static readonly TextDefinition RawXml = category.Text("RawXml", "Raw XML");
+
+    public static readonly TextDefinition NoResult = category.Text("NoResult", "This request has no result.");
 
     public static readonly TextDefinition Filter = category.Text("Filter", "Filter objects");
 

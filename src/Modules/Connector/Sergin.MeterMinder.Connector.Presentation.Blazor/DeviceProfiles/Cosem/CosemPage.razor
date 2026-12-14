@@ -1,7 +1,7 @@
 @page "/cn/devices/{DeviceId:guid}/cosem"
 @layout SerginPageLayout
 @* The COSEM commands page of one DeviceManagement device: the profile's header, the object tree and panel, the current
-   request (live) and the history. *@
+   history with each request's result. *@
 <SerginAggregateDetailView TitleText="CosemUiTexts.Title" Trail="Trail" Problem="problem" Ready="@(header is not null)"
                            FieldsTitleData="@header?.DeviceIdText">
     <HeaderActions>
@@ -42,21 +42,24 @@
             {
                 <MudGrid Spacing="3" Class="mb-3">
                     <MudItem xs="12" md="4">
-                        <CosemObjectTree Objects="Objects" Busy="@(busy || Unfinished)" SelectedObis="@Selected?.Obis" CanFreeForm="canFreeForm"
+                        <CosemObjectTree Objects="Objects" Busy="Working" SelectedObis="@Selected?.Obis" CanFreeForm="canFreeForm"
                                          OnSelect="SelectObject" OnAnyObject="OpenFreeFormAsync" />
                     </MudItem>
                     <MudItem xs="12" md="8">
                         @if (Selected is { } selected && Catalog is { } catalog)
                         {
                             <CosemObjectPanel CosemObject="selected" Catalog="catalog" Rights="Rights" Values="values" SendingKey="@sendingKey"
-                                              Busy="@(busy || Unfinished)" TimeZone="timeZone" OnSend="SendRowAsync" OnView="ViewAsync" />
+                                              Busy="Working" TimeZone="timeZone" OnSend="SendRowAsync" OnView="ViewAsync" OnGetAll="GetAllAsync" />
                         }
                     </MudItem>
                 </MudGrid>
             }
-            <CosemRequestCard Item="current" Queued="queued" RunFailure="@runFailure" TimeZone="timeZone" />
+            @if (runFailure is { } failure)
+            {
+                <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-3 cosem-failure">@failure</MudAlert>
+            }
             <CosemHistory Items="history" TotalCount="total" Page="historyPage" PageSize="PageSize" TimeZone="timeZone"
-                          OnOpen="Open" OnPageChanged="ChangePageAsync" />
+                          OnResult="OpenResultAsync" OnPageChanged="ChangePageAsync" />
         }
     </Entities>
 </SerginAggregateDetailView>

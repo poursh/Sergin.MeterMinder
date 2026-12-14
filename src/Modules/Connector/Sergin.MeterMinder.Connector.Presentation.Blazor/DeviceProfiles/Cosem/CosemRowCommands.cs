@@ -46,6 +46,12 @@ internal static class CosemRowCommands
 {
     private const ushort RegisterClass = 3;
 
+    /// <summary>The key of the "Get scaled" button of the object's value attribute.</summary>
+    public static string ScaledKey(string obis) => $"{obis}:a2:scaled";
+
+    /// <summary>The key a "Get all" run goes by.</summary>
+    public static string AllKey(string obis) => $"{obis}:all";
+
     public static IReadOnlyList<CosemRowCommand> ForAttribute(
         CosemObjectDefinition obj, CosemAttributeDefinition attribute, CosemCatalog catalog, CosemRights rights)
     {
@@ -89,7 +95,7 @@ internal static class CosemRowCommands
 
         if (rights.Read && obj.ClassId == RegisterClass && index == 2)
         {
-            commands.Add(new($"{prefix}:scaled", CosemOperation.Get, index, CosemSendKind.Read, null, CosemValueKind.None, false, true, CosemUiTexts.GetScaled));
+            commands.Add(new(ScaledKey(obj.Obis), CosemOperation.Get, index, CosemSendKind.Read, null, CosemValueKind.None, false, true, CosemUiTexts.GetScaled));
         }
 
         return commands;

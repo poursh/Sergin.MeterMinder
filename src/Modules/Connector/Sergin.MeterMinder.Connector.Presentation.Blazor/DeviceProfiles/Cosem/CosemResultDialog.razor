@@ -1,0 +1,52 @@
+@* A result in a dialog: a table of rows as a Table and the XML as stored, any other value as its text. *@
+<MudDialog>
+    <DialogContent>
+        @if (Subtitle.Length > 0)
+        {
+            <MudText Typo="Typo.caption" Class="mb-2">@Subtitle</MudText>
+        }
+        @if (View.Table is { } table)
+        {
+            <MudTabs Elevation="0" Class="cosem-result-tabs">
+                <MudTabPanel Text="@Localizer.Text(CosemUiTexts.ResultTable)">
+                    <MudSimpleTable Dense="true" Hover="true" Style="max-height: 60vh; overflow: auto;">
+                        <thead>
+                            <tr>
+                                @foreach (string header in table.Headers)
+                                {
+                                    <th>@header</th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (IReadOnlyList<string> row in table.Rows)
+                            {
+                                <tr>
+                                    @foreach (string cell in row)
+                                    {
+                                        <td>@cell</td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                </MudTabPanel>
+                <MudTabPanel Text="@Localizer.Text(CosemUiTexts.RawXml)">
+                    <pre class="ma-0 cosem-raw-xml" style="white-space: pre-wrap; user-select: text;">@View.RawXml</pre>
+                </MudTabPanel>
+            </MudTabs>
+        }
+        else
+        {
+            <MudText Typo="Typo.body1" Class="cosem-result-text" Style="white-space: pre-wrap; word-break: break-word;">@View.Text</MudText>
+            @if (View.RawXml.Length > 0 && View.RawXml != View.Text)
+            {
+                <MudText Typo="Typo.caption" Class="mt-3">@Localizer.Text(CosemUiTexts.RawXml)</MudText>
+                <pre class="ma-0 cosem-raw-xml" style="white-space: pre-wrap; user-select: text;">@View.RawXml</pre>
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close">@Localizer.Text(CommonTexts.Close)</MudButton>
+    </DialogActions>
+</MudDialog>

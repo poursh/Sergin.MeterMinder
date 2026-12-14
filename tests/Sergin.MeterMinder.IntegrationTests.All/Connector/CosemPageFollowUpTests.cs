@@ -39,6 +39,12 @@ public sealed class CosemPageFollowUpTests(SerginWebApiFactory<Program> factory)
 {
     private static readonly IStringLocalizer keys = new KeyLocalizer();
 
+    private static readonly int[] ScaledOrder = [3, 2];
+
+    private static readonly int[] ClockAttributes = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+    private static readonly TimeSpan RunTimeout = TimeSpan.FromSeconds(60);
+
     private readonly CosemCommandValidationTests profiles = new(factory);
 
     [Fact]
@@ -189,6 +195,141 @@ public sealed class CosemPageFollowUpTests(SerginWebApiFactory<Program> factory)
         Assert.False(result.IsError);
         Assert.Null(result.Value.Current);
         Assert.Empty(result.Value.Items);
+    }
+
+    [Fact]
+    public async Task Spinner_follows_the_run_across_object_switch()
+    {
+        const string ClockGet = "0-0:1.0.0.255:a2:get";
+        const string Register = "1-0:1.8.0.255";
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid profile, Guid device) = await profiles.ReadyProfileAsync(tree.Feeder1);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read, DeviceProfilePermissions.CosemRead.Permission);
+        await using var connector = FakeConnectorWorker.Slow(profile, TimeSpan.FromSeconds(2));
+        await using LiveCosemPage page = await LiveCosemPage.OpenAsync(factory.Services, device, caller, tree.North, "0-0:1.0.0.255");
+
+        await page.ClickAsync(ClockGet);
+        await WaitForSpinnerAsync(page, ClockGet);
+
+        // Away to another object and back: the run is still under way, and its button still spins.
+        await page.SelectAsync(Register);
+        Assert.Contains("data-command=\"1-0:1.8.0.255:a2:get\"", await page.HtmlAsync(), StringComparison.Ordinal);
+        await page.SelectAsync("0-0:1.0.0.255");
+
+        string? button = await page.ButtonAsync(ClockGet);
+        Assert.NotNull(button);
+        Assert.Contains("mud-progress-circular", button, StringComparison.Ordinal);
+
+        await WaitForNoSpinnerAsync(page, ClockGet);
+        Assert.Equal(1, connector.Claims);
+        Assert.Empty(page.Errors);
+    }
+
+    [Fact]
+    public async Task Get_scaled_keeps_spinning_between_its_two_reads()
+    {
+        const string Register = "1-0:1.8.0.255";
+        string scaled = $"{Register}:a2:scaled";
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid profile, Guid device) = await profiles.ReadyProfileAsync(tree.Feeder1);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read, DeviceProfilePermissions.CosemRead.Permission);
+        await using var connector = FakeConnectorWorker.Slow(profile, TimeSpan.FromMilliseconds(700));
+        await using LiveCosemPage page = await LiveCosemPage.OpenAsync(factory.Services, device, caller, tree.North, Register);
+
+        await page.ClickAsync(scaled);
+        await WaitForSpinnerAsync(page, scaled);
+
+        // The spinner goes only when the whole sequence is over: both reads are in, none dropped it between them.
+        await WaitForNoSpinnerAsync(page, scaled);
+        Assert.Equal(2, connector.Claims);
+        Assert.Equal(ScaledOrder, await IndexesAsync(profile));
+        Assert.Equal(2, await FinishedAsync(profile));
+        Assert.Empty(page.Errors);
+    }
+
+    [Fact]
+    public async Task Get_all_reads_every_readable_attribute_in_order()
+    {
+        const string Clock = "0-0:1.0.0.255";
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid profile, Guid device) = await profiles.ReadyProfileAsync(tree.Feeder1);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read, DeviceProfilePermissions.CosemRead.Permission);
+        await using var connector = FakeConnectorWorker.Succeeding(profile);
+        await using LiveCosemPage page = await LiveCosemPage.OpenAsync(factory.Services, device, caller, tree.North, Clock);
+
+        await page.ClickAsync($"{Clock}:all");
+        await WaitForSpinnerAsync(page, $"{Clock}:all");
+        await WaitForNoSpinnerAsync(page, $"{Clock}:all");
+
+        Assert.Equal(ClockAttributes, await IndexesAsync(profile));
+        Assert.Empty(page.Errors);
+    }
+
+    [Fact]
+    public async Task Get_all_stops_at_the_first_failure()
+    {
+        const string Clock = "0-0:1.0.0.255";
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid profile, Guid device) = await profiles.ReadyProfileAsync(tree.Feeder1);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read, DeviceProfilePermissions.CosemRead.Permission);
+        await using var connector = FakeConnectorWorker.Refusing(profile, "ReadWriteDenied");
+        await using LiveCosemPage page = await LiveCosemPage.OpenAsync(factory.Services, device, caller, tree.North, Clock);
+
+        await page.ClickAsync($"{Clock}:all");
+        await WaitForSpinnerAsync(page, $"{Clock}:all");
+        await WaitForNoSpinnerAsync(page, $"{Clock}:all");
+
+        Assert.Equal(1, connector.Claims);
+        Assert.Single(await IndexesAsync(profile));
+        Assert.DoesNotContain("mud-progress-circular", await page.ButtonAsync($"{Clock}:all") ?? string.Empty, StringComparison.Ordinal);
+    }
+
+    private static async Task WaitForSpinnerAsync(LiveCosemPage page, string command)
+    {
+        DateTime until = DateTime.UtcNow + RunTimeout;
+        while (true)
+        {
+            string? button = await page.ButtonAsync(command);
+            if (button?.Contains("mud-progress-circular", StringComparison.Ordinal) == true)
+            {
+                return;
+            }
+
+            Assert.True(
+                DateTime.UtcNow < until,
+                $"The button never spun. Button: {button ?? "none"}. Errors: {string.Join(" | ", page.Errors.Select(e => e.Message))}");
+            await Task.Delay(25);
+        }
+    }
+
+    private static async Task WaitForNoSpinnerAsync(LiveCosemPage page, string command)
+    {
+        DateTime until = DateTime.UtcNow + RunTimeout;
+        while ((await page.ButtonAsync(command))?.Contains("mud-progress-circular", StringComparison.Ordinal) == true)
+        {
+            Assert.True(DateTime.UtcNow < until, "The button never stopped spinning.");
+            await Task.Delay(25);
+        }
+    }
+
+    // How many of the profile's requests are final.
+    private async Task<int> FinishedAsync(Guid profile)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+
+        return await connection.ExecuteScalarAsync<int>(
+            "SELECT count(*) FROM cn.cosem_request WHERE device_profile_id = @Profile AND status = 'succeeded';", new { Profile = profile });
+    }
+
+    // The attribute indexes the profile's requests read, in the order they were sent.
+    private async Task<int[]> IndexesAsync(Guid profile)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+
+        return [.. await connection.QueryAsync<int>(
+            "SELECT \"index\" FROM cn.cosem_request WHERE device_profile_id = @Profile ORDER BY requested_at_utc, id;", new { Profile = profile })];
     }
 
     private static CosemRequestItem Item(

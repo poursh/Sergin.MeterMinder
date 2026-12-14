@@ -138,12 +138,55 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
         int older = rows.IndexOf("Clock — read time", StringComparison.Ordinal);
         Assert.True(newer >= 0 && older > newer, $"Expected the newer request first (newer at {newer}, older at {older}).");
 
-        // The current-request card opens on the newest request, with its result read.
-        Assert.Contains("Disconnected", html, StringComparison.Ordinal);
-
         // The meter answered a minute ago: the header says it is online.
         Assert.Contains("Connection", html, StringComparison.Ordinal);
         Assert.Contains("Online", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Current_request_card_is_gone()
+    {
+        (Guid profile, Guid device) = await profiles.ReadyProfileAsync();
+        await InsertFinishedAsync(profile, device, "clock.time.get", 8, ClockObis, 2, DateTime.UtcNow.AddMinutes(-1));
+        HttpClient client = factory.CreateClient();
+
+        string html = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device)));
+
+        Assert.DoesNotContain("Current request", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("No request has been sent", html, StringComparison.Ordinal);
+        Assert.Contains("cosem-history", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task History_rows_have_result_button()
+    {
+        (Guid profile, Guid device) = await profiles.ReadyProfileAsync();
+        await InsertFinishedAsync(profile, device, "clock.time.get", 8, ClockObis, 2, DateTime.UtcNow.AddMinutes(-2));
+        await InsertFinishedAsync(profile, device, "clock.time.get", 8, ClockObis, 2, DateTime.UtcNow.AddMinutes(-1));
+        HttpClient client = factory.CreateClient();
+
+        string html = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device)));
+
+        string history = html[html.IndexOf("cosem-history", StringComparison.Ordinal)..];
+        Assert.Equal(2, history.Split("data-result=\"", StringSplitOptions.None).Length - 1);
+        Assert.Contains(">Result<", history, StringComparison.Ordinal);
+        Assert.DoesNotContain("mud-progress-circular", history, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Running_request_shows_spinner_in_history()
+    {
+        (Guid profile, Guid device) = await profiles.ReadyProfileAsync();
+        await InsertFinishedAsync(profile, device, "clock.time.get", 8, ClockObis, 2, DateTime.UtcNow.AddSeconds(-1), status: "claimed");
+        HttpClient client = factory.CreateClient();
+
+        string html = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device)));
+
+        string history = html[html.IndexOf("cosem-history", StringComparison.Ordinal)..];
+        Assert.Contains("mud-progress-circular", history, StringComparison.Ordinal);
+        int button = history.IndexOf("data-result=", StringComparison.Ordinal);
+        Assert.True(button >= 0, "The running row has no Result button.");
+        Assert.Contains("disabled", history[button..history.IndexOf("</button>", button, StringComparison.Ordinal)], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -337,7 +380,7 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
     /// <summary>A request the meter already answered, written straight to the table: the history and the card only read it.</summary>
     private async Task InsertFinishedAsync(
         Guid profile, Guid device, string entry, int classId, string obis, int index, DateTime requestedAtUtc,
-        string resultXml = "<Boolean Value=\"false\" />")
+        string resultXml = "<Boolean Value=\"false\" />", string status = "succeeded")
     {
         (Guid runId, Guid itemId) = await CosemTestRuns.CreateItemAsync(factory.Services);
 
@@ -350,8 +393,8 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
                 (id, device_profile_id, dm_device_id, logical_device_name, task_run_id, task_run_item_id, operation, class_id,
                  obis, "index", catalog_entry, status, result_xml, requested_by_user_id, requested_at_utc, completed_at_utc)
             VALUES
-                (@Id, @Profile, @Device, 'LDN-1', @RunId, @ItemId, 'get', @ClassId, @Obis, @Index, @Entry, 'succeeded',
-                 @ResultXml, @User, @RequestedAt, @RequestedAt);
+                (@Id, @Profile, @Device, 'LDN-1', @RunId, @ItemId, 'get', @ClassId, @Obis, @Index, @Entry, @Status,
+                 @ResultXml, @User, @RequestedAt, CASE WHEN @Status = 'succeeded' THEN @RequestedAt END);
             """,
             new
             {
@@ -366,7 +409,8 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
                 Entry = entry,
                 User = Guid.CreateVersion7(),
                 RequestedAt = requestedAtUtc,
-                ResultXml = resultXml,
+                ResultXml = status == "succeeded" ? resultXml : null,
+                Status = status,
             });
     }
 

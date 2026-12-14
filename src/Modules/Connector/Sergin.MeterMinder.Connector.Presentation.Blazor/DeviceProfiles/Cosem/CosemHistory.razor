@@ -1,4 +1,4 @@
-@* The device's earlier requests, newest first, paged; a row opens in the current-request card. *@
+@* The device's earlier requests, newest first, paged; each row has a Result button. *@
 <section class="cosem-history border border-solid mud-border-lines-default rounded pa-3 mb-3" aria-label="@Localizer.Text(CosemUiTexts.History)">
     <MudText Typo="Typo.h6" Class="mb-2">@Localizer.Text(CosemUiTexts.History)</MudText>
     @if (Items.Count == 0)
@@ -14,16 +14,33 @@
                     <th>@Localizer.Text(CosemUiTexts.Request)</th>
                     <th>@Localizer.Text(CosemUiTexts.Status)</th>
                     <th>@Localizer.Text(CosemUiTexts.RequestedBy)</th>
+                    <th></th>
                 </tr>
             </thead>
             <tbody>
                 @foreach (CosemRequestItem item in Items)
                 {
-                    <tr @key="item.Id" class="cosem-history-row" style="cursor: pointer;" @onclick="@(() => OpenAsync(item))">
+                    <tr @key="item.Id" class="cosem-history-row">
                         <td style="white-space: nowrap;">@Time(item.RequestedAtUtc)</td>
                         <td>@CosemRequestText.Label(Localizer, item)</td>
-                        <td>@Localizer.Text(CosemUiTexts.StatusText(item.Status))</td>
+                        <td>
+                            @if (Running(item))
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="Color.Info" Class="cosem-status">
+                                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-1" />
+                                    @Localizer.Text(CosemUiTexts.StatusText(item.Status))
+                                </MudChip>
+                            }
+                            else
+                            {
+                                @Localizer.Text(CosemUiTexts.StatusText(item.Status))
+                            }
+                        </td>
                         <td>@item.RequestedBy</td>
+                        <td>
+                            <MudButton data-result="@item.Id" Size="Size.Small" Variant="Variant.Outlined" Disabled="Running(item)"
+                                       OnClick="() => OpenAsync(item)">@Localizer.Text(CosemUiTexts.Result)</MudButton>
+                        </td>
                     </tr>
                 }
             </tbody>
