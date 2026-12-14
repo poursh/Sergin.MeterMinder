@@ -1,0 +1,55 @@
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Microsoft.AspNetCore.Components;
+
+namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
+
+/// <summary>The left panel of the COSEM page: the objects of the device standard grouped by interface class, with a filter by name or OBIS code.</summary>
+public sealed partial class CosemObjectTree
+{
+    private string? filter;
+
+    /// <summary>The objects the standard lists, in its order.</summary>
+    [Parameter]
+    [EditorRequired]
+    public IReadOnlyList<CosemObjectDefinition> Objects { get; set; } = [];
+
+    /// <summary>The OBIS code of the selected object, as the standard lists it.</summary>
+    [Parameter]
+    public string? SelectedObis { get; set; }
+
+    /// <summary>True when the person may send a free-form request: the "Any object…" link shows.</summary>
+    [Parameter]
+    public bool CanFreeForm { get; set; }
+
+    [Parameter]
+    public EventCallback<CosemObjectDefinition> OnSelect { get; set; }
+
+    [Parameter]
+    public EventCallback OnAnyObject { get; set; }
+
+    [Inject]
+    private IStringLocalizer Localizer { get; set; } = default!;
+
+    private IEnumerable<CosemObjectGroup> Groups => Objects
+        .Where(Matches)
+        .GroupBy(item => item.ClassId)
+        .Select(group => new CosemObjectGroup(group.Key, [.. group]));
+
+    private bool IsSelected(CosemObjectDefinition item) => string.Equals(item.Obis, SelectedObis, StringComparison.Ordinal);
+
+    private string ClassText(ushort classId) => CosemUiTexts.ClassName(classId) is { } name
+        ? Localizer.Text(name)
+        : Localizer.Text(CosemUiTexts.UnknownClass, new { ClassId = classId });
+
+    private string ObjectText(CosemObjectDefinition item) => CosemUiTexts.ObjectName(item.Key) is { } name ? Localizer.Text(name) : item.Key;
+
+    private bool Matches(CosemObjectDefinition item)
+    {
+        string? term = filter?.Trim();
+        return string.IsNullOrEmpty(term)
+            || ObjectText(item).Contains(term, StringComparison.OrdinalIgnoreCase)
+            || item.Obis.Contains(term, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private sealed record CosemObjectGroup(ushort ClassId, IReadOnlyList<CosemObjectDefinition> Objects);
+}

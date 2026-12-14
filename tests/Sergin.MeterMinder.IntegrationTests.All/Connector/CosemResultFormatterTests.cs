@@ -141,6 +141,15 @@ public sealed class CosemResultFormatterTests
     }
 
     [Fact]
+    public void Scaler_and_unit_outside_int_range_do_not_read()
+    {
+        const string Huge = """<Structure Qty="02"><UInt64 Value="FFFFFFFFFFFFFFFF" /><Enum Value="1E" /></Structure>""";
+
+        Assert.Null(CosemValueFormatter.Scaled("""<UInt8 Value="05" />""", Huge, Localizer));
+        Assert.StartsWith("{18446744073709551615", Value(3, 3, Huge).Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Unsigned_64_is_not_shown_negative_and_wrong_width_is_raw()
     {
         Assert.Equal("18446744073709551615", Value(1, 2, """<UInt64 Value="FFFFFFFFFFFFFFFF" />""").Text);

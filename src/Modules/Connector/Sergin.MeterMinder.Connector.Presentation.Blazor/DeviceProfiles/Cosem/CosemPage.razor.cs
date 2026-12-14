@@ -2,12 +2,14 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
 using MudBlazor;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.CosemRequests;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Domain.CosemRequests;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.SharedKernel.Application.Commands.Types;
 using Sergin.SharedKernel.Application.Securities.Authorization;
 using Sergin.SharedKernel.Application.Tasks.Commands;
 using Sergin.SharedKernel.Application.Tasks.Queries;
@@ -22,9 +24,9 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 /// <summary>
 /// The COSEM commands page of one DeviceManagement device (the route's id is DM's, so DM links here knowing no Connector id).
 /// It loads <see cref="GetCosemPageQueryCommand"/> (not found for a device out of the caller's reach) and, for a device with
-/// a live profile, offers the Guided tab (the standard's catalog: reads always, sets and actions with
-/// <c>permission.cn.devices.cosem-write</c>) and the Free-form tab (only with <c>permission.cn.devices.cosem-free-form</c>);
-/// a Generic device without free-form says it has no guided commands. Send asks first where the form says so, starts the
+/// a live profile, offers the standard's objects as a tree and the selected object's attribute and method rows (reads always,
+/// curated sets and actions with <c>permission.cn.devices.cosem-write</c>, any other with <c>permission.cn.devices.cosem-free-form</c>,
+/// which also shows the "Any object" link); a Generic device without free-form says it has no guided commands. Send asks first where the form says so, starts the
 /// task on the profile and follows its run: the card shows "Queued" until the run writes its row, or until the run's item
 /// ends without writing one (refused when it ran), when the card shows why. The page re-reads the requests on the result
 /// signal and every 2 seconds while the current request is unfinished; both stop when it is disposed. Read, write and
@@ -48,6 +50,9 @@ public sealed partial class CosemPage : IAsyncDisposable
     private bool canWrite;
     private bool canFreeForm;
     private bool busy;
+    private string? sendingKey;
+    private string? loadedObis;
+    private IReadOnlyList<CosemAttributeValue> values = [];
     private Guid? runId;
     private Guid? opened;
     private bool queued;
@@ -65,6 +70,13 @@ public sealed partial class CosemPage : IAsyncDisposable
     /// <summary>The DeviceManagement device's id.</summary>
     [Parameter]
     public Guid DeviceId { get; set; }
+
+    /// <summary>The OBIS code of the selected object (the <c>obis</c> query parameter); the first listed object when absent or unknown.</summary>
+    [SupplyParameterFromQuery(Name = "obis")]
+    public string? Obis { get; set; }
+
+    [Inject]
+    private NavigationManager Navigation { get; set; } = default!;
 
     [Inject]
     private ISerginDispatcher Dispatcher { get; set; } = default!;
@@ -105,25 +117,27 @@ public sealed partial class CosemPage : IAsyncDisposable
         new(CosemUiTexts.Title),
     ];
 
-    // The catalog's entries the person may send: reads with the page's read right, sets and actions with the write right.
-    private IReadOnlyList<CosemCatalogEntry> GuidedEntries
+    // The objects the device standard lists, the tree's content; none for a standard that lists none (Generic).
+    private IReadOnlyList<CosemObjectDefinition> Objects =>
+        header?.Standard is { } standard ? DeviceStandards.Get(standard).Objects.Objects : [];
+
+    private CosemCatalog? Catalog => header?.Standard is { } standard ? DeviceStandards.Get(standard).Catalog : null;
+
+    // Reads are always allowed here (the page's query checked the read right); sets and actions follow the other two.
+    private CosemRights Rights => new(true, canWrite, canFreeForm);
+
+    // The object the query's obis names, else the first one listed.
+    private CosemObjectDefinition? Selected
     {
         get
         {
-            if (header?.Standard is not { } standard)
+            if (Obis is { Length: > 0 } code && header?.Standard is { } standard
+                && DeviceStandards.Get(standard).Objects.Find(code) is { } named)
             {
-                return [];
+                return named;
             }
 
-            CosemCatalog catalog = DeviceStandards.Get(standard).Catalog;
-
-            return
-            [
-                .. header.CatalogKeys
-                    .Select(catalog.Find)
-                    .OfType<CosemCatalogEntry>()
-                    .Where(entry => entry.Operation == CosemOperation.Get || canWrite),
-            ];
+            return Objects.Count > 0 ? Objects[0] : null;
         }
     }
 
@@ -155,6 +169,12 @@ public sealed partial class CosemPage : IAsyncDisposable
     {
         if (loadedDevice == DeviceId)
         {
+            // Another object was selected: its latest values are read.
+            if (Selected?.Obis != loadedObis)
+            {
+                await LoadValuesAsync();
+            }
+
             return;
         }
 
@@ -242,6 +262,84 @@ public sealed partial class CosemPage : IAsyncDisposable
         await RefreshAsync(quietly: false);
     }
 
+    /// <summary>Sends what a row asked for: the editor already confirmed it, so no dialog asks again.</summary>
+    internal async Task SendRowAsync(CosemRowSend row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+
+        sendingKey = row.Command.Key;
+        await SendAsync(new CosemSend(Template(row), null));
+
+        // A send that did not start (busy, refused) leaves nothing to follow.
+        if (!Unfinished)
+        {
+            sendingKey = null;
+        }
+    }
+
+    // The task command of a row, on the page's profile (the send fills in its id).
+    private static ITaskCommand Template(CosemRowSend row)
+    {
+        var target = new DeviceProfileId(Guid.Empty);
+        CosemRowCommand command = row.Command;
+        CosemObjectDefinition obj = row.Object;
+
+        return command.Sends switch
+        {
+            CosemSendKind.Read => new ReadCosemAttributeCommand(target, obj.ClassId, obj.Obis, command.Index),
+            CosemSendKind.Write => new WriteCosemObjectCommand(
+                target, command.CatalogEntry!, row.Clock, command.ValueKind == CosemValueKind.TypedValue ? row.Value : null),
+            _ => new SendCosemRequestCommand(target, command.Operation, obj.ClassId, obj.Obis, command.Index, FreeFormValue(row)),
+        };
+    }
+
+    // A free-form Set sends the element the editor built; an Action sends integer 0, or nothing when it takes none.
+    private static string? FreeFormValue(CosemRowSend row)
+    {
+        if (row.Command.ValueKind == CosemValueKind.ActionZero)
+        {
+            return CosemData.Integer(0);
+        }
+
+        return row.Command.Operation == CosemOperation.Get ? null : row.Value;
+    }
+
+    private void SelectObject(CosemObjectDefinition item) =>
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("obis", item.Obis));
+
+    private async Task OpenFreeFormAsync()
+    {
+        IDialogReference dialog = await Dialogs.ShowAsync<CosemFreeFormDialog>(
+            Localizer.Text(CosemUiTexts.FreeForm),
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true });
+
+        DialogResult? result = await dialog.Result;
+        if (result is { Canceled: false, Data: CosemSend send })
+        {
+            await SendAsync(send);
+        }
+    }
+
+    // A large value in a message box: the XML as stored.
+    private async Task ViewAsync(CosemValueView view) =>
+        await Dialogs.ShowMessageBoxAsync(Localizer.Text(CosemUiTexts.View), view.RawXml);
+
+    private async Task LoadValuesAsync()
+    {
+        CosemObjectDefinition? selected = Selected;
+        loadedObis = selected?.Obis;
+
+        if (selected is null || header?.ProfileId is not { } profileId)
+        {
+            values = [];
+            return;
+        }
+
+        ErrorOr<CosemObjectValuesResponse> read =
+            await Dispatcher.SendAsync(new GetCosemObjectValuesQueryCommand(profileId, selected.Obis));
+        values = read.IsError ? [] : read.Value.Values;
+    }
+
     private async Task LoadAsync()
     {
         ErrorOr<CosemPageResponse> loaded = await Dispatcher.SendAsync(new GetCosemPageQueryCommand(DeviceId));
@@ -292,6 +390,7 @@ public sealed partial class CosemPage : IAsyncDisposable
         history = result.Value.Items;
         total = result.Value.TotalCount;
         latestFinished = result.Value.LatestFinished;
+        await LoadValuesAsync();
 
         if (runFailure is not null)
         {
@@ -307,6 +406,11 @@ public sealed partial class CosemPage : IAsyncDisposable
         if (queued && runId is { } run)
         {
             await FollowRunAsync(profileId, run);
+        }
+
+        if (!Unfinished)
+        {
+            sendingKey = null;
         }
     }
 

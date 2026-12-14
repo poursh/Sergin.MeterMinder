@@ -151,6 +151,12 @@ internal static class CosemValueFormatter
             return null;
         }
 
+        // A malformed pair can hold a number outside int: it does not read, rather than throw while the page renders.
+        if (scaler is < int.MinValue or > int.MaxValue || unit is < int.MinValue or > int.MaxValue)
+        {
+            return null;
+        }
+
         return ((int)scaler, (int)unit);
     }
 

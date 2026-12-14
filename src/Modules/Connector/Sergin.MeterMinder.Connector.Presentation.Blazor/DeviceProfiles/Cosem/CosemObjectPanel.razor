@@ -1,0 +1,59 @@
+@using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes
+@* The right panel: the selected object's header, its attributes with their latest values and commands, and its methods. *@
+<MudPaper Outlined="true" Class="pa-3 cosem-object-panel">
+    <div class="d-flex justify-space-between align-center mb-2">
+        <div>
+            <MudText Typo="Typo.h6">@ObjectText</MudText>
+            <MudText Typo="Typo.body2">@Object.Obis, @ClassLine</MudText>
+        </div>
+        @if (OnGetAll.HasDelegate && Rights.Read)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" Disabled="Busy" OnClick="OnGetAll">
+                @Localizer.Text(CosemUiTexts.GetAll)
+            </MudButton>
+        }
+    </div>
+    @if (Class is { } definition)
+    {
+        <MudSimpleTable Dense="true" Class="cosem-attributes">
+            <thead>
+                <tr>
+                    <th>@Localizer.Text(CosemUiTexts.Attribute)</th>
+                    <th>@Localizer.Text(CosemUiTexts.Value)</th>
+                    <th>@Localizer.Text(CosemUiTexts.Commands)</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (CosemAttributeDefinition attribute in definition.Attributes)
+                {
+                    <CosemAttributeRow @key="attribute.Index" Object="Object" Attribute="attribute" Catalog="Catalog" Rights="Rights"
+                                       Value="@ValueOf(attribute.Index)" SendingKey="@SendingKey" Busy="Busy" TimeZone="TimeZone"
+                                       OnSend="OnSend" OnView="OnView" />
+                }
+            </tbody>
+        </MudSimpleTable>
+        @if (definition.Methods.Count == 0)
+        {
+            <MudText Typo="Typo.body2" Class="mt-3">@Localizer.Text(CosemUiTexts.NoMethods, new { Class = ClassText })</MudText>
+        }
+        else
+        {
+            <MudSimpleTable Dense="true" Class="cosem-methods mt-3">
+                <thead>
+                    <tr>
+                        <th>@Localizer.Text(CosemUiTexts.Method)</th>
+                        <th>@Localizer.Text(CosemUiTexts.WhatItDoes)</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (CosemMethodDefinition method in definition.Methods)
+                    {
+                        <CosemMethodRow @key="method.Index" Object="Object" Method="method" Catalog="Catalog" Rights="Rights"
+                                        SendingKey="@SendingKey" Busy="Busy" OnSend="OnSend" />
+                    }
+                </tbody>
+            </MudSimpleTable>
+        }
+    }
+</MudPaper>

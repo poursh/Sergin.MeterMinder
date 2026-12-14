@@ -20,20 +20,22 @@ using Sergin.SharedKernel.IntegrationTests;
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 
 /// <summary>
-/// The COSEM commands page, <c>/cn/devices/{dmDeviceId}/cosem</c>, prerendered: the guided list of a FID2 device's catalog,
-/// the Free-form tab only for its permission, the messages for a Generic device without free-form and for a device without
+/// The COSEM commands page, <c>/cn/devices/{dmDeviceId}/cosem</c>, prerendered: the tree of a FID2 device's objects grouped by
+/// class, the selected object's attribute and method rows by the caller's rights, the "Any object" link only for the
+/// free-form permission, the messages for a Generic device without free-form and for a device without
 /// a profile, not found for a device out of reach, the history newest first, and the link from DeviceManagement's device.
 /// A page rendered for another caller goes through <see cref="HtmlRenderer"/> in a scope holding that caller.
 /// </summary>
 [Collection(nameof(IntegrationTestCollection))]
 public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
 {
-    private const string FreeForm = "Free-form";
+    private const string AnyObject = "Any object";
+    private const string ClockObis = "0-0:1.0.0.255";
 
     private readonly CosemCommandValidationTests profiles = new(factory);
 
     [Fact]
-    public async Task Page_renders_guided_for_fid2()
+    public async Task Page_renders_objects_for_fid2()
     {
         (_, Guid device) = await profiles.ReadyProfileAsync();
         HttpClient client = factory.CreateClient();
@@ -44,17 +46,15 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("COSEM commands", html, StringComparison.Ordinal);
         Assert.Contains(">FID2<", html, StringComparison.Ordinal);
-        Assert.Contains("Guided", html, StringComparison.Ordinal);
-        Assert.Contains("Clock — read time", html, StringComparison.Ordinal);
-        Assert.Contains("Disconnect control — disconnect", html, StringComparison.Ordinal);
-        Assert.Contains(FreeForm, html, StringComparison.Ordinal);
+        Assert.Contains("Disconnect control", html, StringComparison.Ordinal);
+        Assert.Contains(AnyObject, html, StringComparison.Ordinal);
 
         // The trail leads back to the DeviceManagement device.
         Assert.Contains($"href=\"/dm/devices/{device}\"", html, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task Free_form_tab_hidden_without_permission()
+    public async Task Any_object_link_hidden_without_permission()
     {
         RbacScenario tree = await RbacScenario.BuildAsync(factory);
         (_, Guid device) = await profiles.ReadyProfileAsync(tree.Feeder1);
@@ -63,16 +63,16 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
         TestCaller engineer = await tree.CreateGrantedCallerAsync(
             tree.North, RbacScenario.Read, DeviceProfilePermissions.CosemRead.Permission, DeviceProfilePermissions.CosemFreeForm.Permission);
 
-        string operatorPage = await RenderAsync(device, operatorCaller, tree.North);
-        string engineerPage = await RenderAsync(device, engineer, tree.North);
+        string operatorPage = await RenderAsync(device, operatorCaller, tree.North, ClockObis);
+        string engineerPage = await RenderAsync(device, engineer, tree.North, ClockObis);
 
-        Assert.Contains("Clock — set to HES time", operatorPage, StringComparison.Ordinal);
-        Assert.DoesNotContain(FreeForm, operatorPage, StringComparison.Ordinal);
-        Assert.Contains(FreeForm, engineerPage, StringComparison.Ordinal);
+        Assert.Contains($"data-command=\"{ClockObis}:a2:x-clock.time.set-now\"", operatorPage, StringComparison.Ordinal);
+        Assert.DoesNotContain(AnyObject, operatorPage, StringComparison.Ordinal);
+        Assert.Contains(AnyObject, engineerPage, StringComparison.Ordinal);
 
-        // Without the write right, the guided list offers the reads only.
-        Assert.Contains("Clock — read time", engineerPage, StringComparison.Ordinal);
-        Assert.DoesNotContain("Clock — set to HES time", engineerPage, StringComparison.Ordinal);
+        // Without the write right, the engineer's curated sets are free-form sets: no sync button.
+        Assert.Contains($"data-command=\"{ClockObis}:a2:get\"", engineerPage, StringComparison.Ordinal);
+        Assert.DoesNotContain(":x-clock.time.set-now", engineerPage, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -86,7 +86,7 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
         string html = await RenderAsync(device, caller, tree.North);
 
         Assert.Contains("No guided commands for this device standard", html, StringComparison.Ordinal);
-        Assert.DoesNotContain(FreeForm, html, StringComparison.Ordinal);
+        Assert.DoesNotContain(AnyObject, html, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
         string html = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device)));
 
         Assert.Contains("This device has no Connector profile", html, StringComparison.Ordinal);
-        Assert.DoesNotContain("Guided", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Register", html, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -115,9 +115,9 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
         string reached = await RenderAsync(inReach, caller, tree.North);
 
         Assert.Contains("Not found", refused, StringComparison.Ordinal);
-        Assert.DoesNotContain("Clock — read time", refused, StringComparison.Ordinal);
+        Assert.DoesNotContain("Active energy import", refused, StringComparison.Ordinal);
         Assert.DoesNotContain("Not found", reached, StringComparison.Ordinal);
-        Assert.Contains("Clock — read time", reached, StringComparison.Ordinal);
+        Assert.Contains("Active energy import", reached, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -147,6 +147,118 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
     }
 
     [Fact]
+    public async Task Page_renders_tree_grouped_by_class()
+    {
+        (_, Guid device) = await profiles.ReadyProfileAsync();
+        HttpClient client = factory.CreateClient();
+
+        string html = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device)));
+
+        // The class names with their ids and counts (four registers), and an object with its name and OBIS code.
+        Assert.Contains("Register", html, StringComparison.Ordinal);
+        Assert.Contains("class 3", html, StringComparison.Ordinal);
+        Assert.Contains("class 8", html, StringComparison.Ordinal);
+        Assert.Contains("class 70", html, StringComparison.Ordinal);
+        Assert.Contains(">4<", html, StringComparison.Ordinal);
+        Assert.Contains("Active energy import", html, StringComparison.Ordinal);
+        Assert.Contains("1-0:1.8.0.255", html, StringComparison.Ordinal);
+        Assert.Contains("Any object…", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Tree_has_no_any_object_link_without_free_form()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (_, Guid device) = await profiles.ReadyProfileAsync(tree.Feeder1);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(
+            tree.North, RbacScenario.Read, DeviceProfilePermissions.CosemRead.Permission, DeviceProfilePermissions.CosemWrite.Permission);
+
+        string html = await RenderAsync(device, caller, tree.North);
+
+        Assert.Contains("Register", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Any object…", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Clock_rows_show_get_and_curated_set()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (_, Guid device) = await profiles.ReadyProfileAsync(tree.Feeder1);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(
+            tree.North, RbacScenario.Read, DeviceProfilePermissions.CosemRead.Permission, DeviceProfilePermissions.CosemWrite.Permission);
+
+        string html = await RenderAsync(device, caller, tree.North, ClockObis);
+
+        Assert.Contains($"data-command=\"{ClockObis}:a3:get\"", html, StringComparison.Ordinal);
+        Assert.Contains($"data-command=\"{ClockObis}:a3:set\"", html, StringComparison.Ordinal);
+        Assert.Contains($"data-command=\"{ClockObis}:a4:get\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain($"{ClockObis}:a4:set", html, StringComparison.Ordinal);
+
+        // The methods table: the curated clock has no curated method, so an operator without free-form has no Run.
+        Assert.Contains("adjust_to_quarter", html, StringComparison.Ordinal);
+        Assert.DoesNotContain($"{ClockObis}:m1:run", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Disconnector_methods_have_run_for_operator()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (_, Guid device) = await profiles.ReadyProfileAsync(tree.Feeder1);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(
+            tree.North, RbacScenario.Read, DeviceProfilePermissions.CosemRead.Permission, DeviceProfilePermissions.CosemWrite.Permission);
+
+        string html = await RenderAsync(device, caller, tree.North, "0-0:96.3.10.255");
+
+        Assert.Contains("data-command=\"0-0:96.3.10.255:m1:run\"", html, StringComparison.Ordinal);
+        Assert.Contains("data-command=\"0-0:96.3.10.255:m2:run\"", html, StringComparison.Ordinal);
+        Assert.Contains("the customer loses power", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Buffer_row_says_comes_later()
+    {
+        (_, Guid device) = await profiles.ReadyProfileAsync();
+        HttpClient client = factory.CreateClient();
+
+        string html = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device) + "?obis=1-0:99.1.0.255"));
+
+        Assert.Contains("Comes with date and entry reads", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("1-0:99.1.0.255:a2:get", html, StringComparison.Ordinal);
+        Assert.Contains("1-0:99.1.0.255:a3:get", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Latest_value_shows_on_row()
+    {
+        (Guid profile, Guid device) = await profiles.ReadyProfileAsync();
+        await InsertFinishedAsync(
+            profile, device, "clock.time-zone.get", 8, ClockObis, 3, DateTime.UtcNow.AddMinutes(-1), """<Int16 Value="FF2E" />""");
+        HttpClient client = factory.CreateClient();
+
+        string html = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device) + $"?obis={ClockObis}"));
+
+        Assert.Contains("-210", html, StringComparison.Ordinal);
+        Assert.Contains("read ", html, StringComparison.Ordinal);
+        Assert.Contains("Not read", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Read_only_operator_sees_no_set()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (_, Guid device) = await profiles.ReadyProfileAsync(tree.Feeder1);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(
+            tree.North, RbacScenario.Read, DeviceProfilePermissions.CosemRead.Permission);
+
+        string html = await RenderAsync(device, caller, tree.North, ClockObis);
+
+        Assert.Contains($"data-command=\"{ClockObis}:a3:get\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(":set\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(":run\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(":x-", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Dm_device_detail_has_cosem_link()
     {
         (_, Guid device) = await profiles.ReadyProfileAsync();
@@ -170,13 +282,13 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
     private static string Route(Guid device) => $"/cn/devices/{device}/cosem";
 
     /// <summary>Renders the page as <paramref name="caller"/> in <paramref name="scopeId"/>, as a circuit holding them would.</summary>
-    private async Task<string> RenderAsync(Guid device, IUserContext caller, Guid scopeId)
+    private async Task<string> RenderAsync(Guid device, IUserContext caller, Guid scopeId, string? obis = null)
     {
         await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<UserContextAccessor>().Current = caller;
         scope.ServiceProvider.GetRequiredService<IAuthorizationScopeContext>().Set(scopeId);
         ((IHostEnvironmentNavigationManager)scope.ServiceProvider.GetRequiredService<NavigationManager>())
-            .Initialize("http://localhost/", $"http://localhost{Route(device)}");
+            .Initialize("http://localhost/", $"http://localhost{Route(device)}{(obis is null ? string.Empty : "?obis=" + obis)}");
 
         await using var renderer = new HtmlRenderer(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
 
@@ -192,7 +304,8 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
 
     /// <summary>A request the meter already answered, written straight to the table: the history and the card only read it.</summary>
     private async Task InsertFinishedAsync(
-        Guid profile, Guid device, string entry, int classId, string obis, int index, DateTime requestedAtUtc)
+        Guid profile, Guid device, string entry, int classId, string obis, int index, DateTime requestedAtUtc,
+        string resultXml = "<Boolean Value=\"false\" />")
     {
         (Guid runId, Guid itemId) = await CosemTestRuns.CreateItemAsync(factory.Services);
 
@@ -206,7 +319,7 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
                  obis, "index", catalog_entry, status, result_xml, requested_by_user_id, requested_at_utc, completed_at_utc)
             VALUES
                 (@Id, @Profile, @Device, 'LDN-1', @RunId, @ItemId, 'get', @ClassId, @Obis, @Index, @Entry, 'succeeded',
-                 '<Boolean Value="false" />', @User, @RequestedAt, @RequestedAt);
+                 @ResultXml, @User, @RequestedAt, @RequestedAt);
             """,
             new
             {
@@ -221,6 +334,7 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
                 Entry = entry,
                 User = Guid.CreateVersion7(),
                 RequestedAt = requestedAtUtc,
+                ResultXml = resultXml,
             });
     }
 

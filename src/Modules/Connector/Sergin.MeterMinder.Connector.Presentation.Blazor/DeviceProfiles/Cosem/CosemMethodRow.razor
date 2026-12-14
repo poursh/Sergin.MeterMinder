@@ -1,0 +1,33 @@
+@* One method of the object: its name, what it does, and its Run command; the editor opens under the row. *@
+<tr data-method="@Method.Index">
+    <td>
+        <MudText Typo="Typo.body2"><b>@Method.Index</b> @Method.Name</MudText>
+    </td>
+    <td>
+        <MudText Typo="Typo.body2">@HelpText</MudText>
+    </td>
+    <td>
+        @foreach (CosemRowCommand command in commands)
+        {
+            <MudButton data-command="@command.Key" Size="Size.Small" Variant="Variant.Filled" Color="@CosemRowEditor.ColorOf(command)"
+                       Disabled="@(Busy && command.Key != SendingKey)" OnClick="() => ClickAsync(command)">
+                @if (command.Key == SendingKey)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                }
+                else
+                {
+                    @Localizer.Text(command.Label)
+                }
+            </MudButton>
+        }
+    </td>
+</tr>
+@if (open is { } editing)
+{
+    <tr>
+        <td colspan="3">
+            <CosemRowEditor Command="editing" Object="Object" Busy="Busy" OnSend="SendAsync" OnCancel="Close" />
+        </td>
+    </tr>
+}

@@ -1,0 +1,44 @@
+@* The editor under a row: the value a command needs (the clock, a typed value or free-form XML), what the person confirms, Send and Cancel. *@
+<MudPaper Outlined="true" Class="pa-3 cosem-row-editor">
+    @if (Command.ValueKind == CosemValueKind.ClockValue)
+    {
+        <MudGrid Spacing="3">
+            <MudItem xs="12" sm="5">
+                <MudTextField T="string" @bind-Value="clockText" Label="@Localizer.Text(CosemUiTexts.ClockDateTime)"
+                              HelperText="@Localizer.Text(CosemUiTexts.ClockDateTimeHint)" Placeholder="@ClockPlaceholder"
+                              Error="@(!ClockValid)" ErrorText="@Localizer.Text(CosemUiTexts.ClockDateTimeFormat)"
+                              Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+            <MudItem xs="12" sm="4">
+                <MudNumericField T="int" @bind-Value="deviation" Label="@Localizer.Text(CosemUiTexts.Deviation)"
+                                 HelperText="@DeviationText" Min="MinDeviation" Max="MaxDeviation" Disabled="notSpecified"
+                                 Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="cosem-deviation" />
+            </MudItem>
+            <MudItem xs="12" sm="3">
+                <MudCheckBox T="bool" @bind-Value="notSpecified" Label="@Localizer.Text(CosemUiTexts.DeviationNotSpecified)" Dense="true" />
+            </MudItem>
+        </MudGrid>
+    }
+    else if (Command.ValueKind == CosemValueKind.TypedValue)
+    {
+        <MudTextField T="string" @bind-Value="valueText" Label="@Localizer.Text(CosemUiTexts.TypedValueLabel, new { DataType })"
+                      Error="@(!TypedValid && !string.IsNullOrWhiteSpace(valueText))" ErrorText="@TypedError"
+                      Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    }
+    else if (TakesXml)
+    {
+        <MudTextField T="string" @bind-Value="valueText" Label="@Localizer.Text(DeviceProfileTexts.ValueXml.Label)"
+                      HelperText="@Localizer.Text(DeviceProfileTexts.ValueXml.Hint!)" Lines="3" Immediate="true"
+                      Variant="Variant.Outlined" Margin="Margin.Dense" />
+    }
+    @if (ConfirmText is { } confirm)
+    {
+        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true" Class="mt-2 cosem-confirm">@confirm</MudAlert>
+    }
+    <div class="mt-2">
+        <MudButton Variant="Variant.Filled" Size="Size.Small" Color="@ColorOf(Command)" Disabled="@(Busy || !CanSend)" OnClick="SendAsync">
+            @Localizer.Text(CosemUiTexts.Send)
+        </MudButton>
+        <MudButton Variant="Variant.Text" Size="Size.Small" Class="ml-1" OnClick="OnCancel">@Localizer.Text(CommonTexts.Cancel)</MudButton>
+    </div>
+</MudPaper>

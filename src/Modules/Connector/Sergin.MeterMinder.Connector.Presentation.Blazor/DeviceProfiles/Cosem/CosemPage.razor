@@ -1,6 +1,6 @@
 @page "/cn/devices/{DeviceId:guid}/cosem"
 @layout SerginPageLayout
-@* The COSEM commands page of one DeviceManagement device: the profile's header, the Guided and Free-form tabs, the current
+@* The COSEM commands page of one DeviceManagement device: the profile's header, the object tree and panel, the current
    request (live) and the history. *@
 <SerginAggregateDetailView TitleText="CosemUiTexts.Title" Trail="Trail" Problem="problem" Ready="@(header is not null)"
                            FieldsTitleData="@header?.DeviceIdText">
@@ -34,26 +34,25 @@
             {
                 <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-3">@Localizer.Text(CosemUiTexts.NotReady)</MudAlert>
             }
-            @if (GuidedEntries.Count == 0 && !canFreeForm)
+            @if (Objects.Count == 0 && !canFreeForm)
             {
                 <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-3">@Localizer.Text(CosemUiTexts.NoGuided)</MudAlert>
             }
             else
             {
-                <MudTabs Outlined="true" Border="true" TabPanelsClass="pa-4" Class="mb-3">
-                    @if (GuidedEntries.Count > 0)
-                    {
-                        <MudTabPanel Text="@Localizer.Text(CosemUiTexts.Guided)">
-                            <CosemGuidedForm Entries="GuidedEntries" Busy="busy" OnSend="SendAsync" />
-                        </MudTabPanel>
-                    }
-                    @if (canFreeForm)
-                    {
-                        <MudTabPanel Text="@Localizer.Text(CosemUiTexts.FreeForm)">
-                            <CosemFreeFormForm Busy="busy" OnSend="SendAsync" />
-                        </MudTabPanel>
-                    }
-                </MudTabs>
+                <MudGrid Spacing="3" Class="mb-3">
+                    <MudItem xs="12" md="4">
+                        <CosemObjectTree Objects="Objects" SelectedObis="@Selected?.Obis" CanFreeForm="canFreeForm"
+                                         OnSelect="SelectObject" OnAnyObject="OpenFreeFormAsync" />
+                    </MudItem>
+                    <MudItem xs="12" md="8">
+                        @if (Selected is { } selected && Catalog is { } catalog)
+                        {
+                            <CosemObjectPanel Object="selected" Catalog="catalog" Rights="Rights" Values="values" SendingKey="@sendingKey"
+                                              Busy="@(busy || Unfinished)" TimeZone="timeZone" OnSend="SendRowAsync" OnView="ViewAsync" />
+                        }
+                    </MudItem>
+                </MudGrid>
             }
             <CosemRequestCard Item="current" Queued="queued" RunFailure="@runFailure" TimeZone="timeZone" />
             <CosemHistory Items="history" TotalCount="total" Page="historyPage" PageSize="PageSize" TimeZone="timeZone"
