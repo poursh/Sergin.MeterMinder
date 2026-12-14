@@ -5,6 +5,7 @@ using Sergin.Dlms.Connections;
 using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Discovery;
 using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.MeterMinder.Connector.IntegrationTests.Support;
@@ -52,6 +53,21 @@ public class CosemRequestTests
         var data = XElement.Parse(row.ResultXml!);
         Assert.Equal("Array", data.Name.LocalName);
         Assert.True(Convert.ToInt32(data.Attribute("Qty")!.Value, 16) >= 11);
+    }
+
+    [Fact]
+    public async Task Object_list_get_parses()
+    {
+        await using ConnectorAndFleet system = await StartWithOneMeterAsync();
+
+        Guid id = system.Requests.Add(Meter, CosemOperation.Get, 15, "0-0:40.0.0.255", 2);
+        RowState row = await system.Requests.WaitForFinalAsync(id, Wait);
+
+        Assert.Equal(Status.Succeeded, row.Status);
+        IReadOnlyList<CosemDiscoveredObject> objects = CosemObjectListParser.Parse(row.ResultXml!).Value;
+        Assert.Contains(objects, o => o.ClassId == 8 && o.Obis == "0-0:1.0.0.255");
+        Assert.Contains(objects, o => o.ClassId == 15 && o.Obis == "0-0:40.0.0.255");
+        Assert.All(objects, o => Assert.NotEmpty(o.Attributes));
     }
 
     [Fact]
