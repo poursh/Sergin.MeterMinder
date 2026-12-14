@@ -217,16 +217,29 @@ finds its row and waits for it again: a request is queued and sent once. At most
   send has started, of any operation, is `failed` with "Connector stopped while the request was in flight; the meter may
   have carried it out." (`StoppedInFlight`, written within 5 s). A write is never sent twice. If that write fails, the row
   stays `claimed` until the task side fails it as silent or the next request for the meter sweeps it.
-- A multi-block answer, or a Data array of more than one element, fails the request.
+- A multi-block GET answer is joined into one (`Sergin.Dlms` `GetResponseBlocks.ToNormal`), so `object_list` works. A Data array of more than one element still fails the request.
+- `Sergin.Dlms` `ClientConnection` joins a wrapper frame split across socket reads. A frame that never completes is dropped after the receive timeout.
 - **First-contact clock**: read as `CosemDateTime` (UTC = local + deviation). Deviation `0x8000` (not specified) is not
   UTC: the read event still needs an instant, so the meter's wall time is recorded at offset zero and a warning is logged.
 
 ### The page
 
-`CosemPage` (`Presentation.Blazor/DeviceProfiles/Cosem/`): the header (`CosemOnline`: Online when the meter answered in
-the last 15 minutes, a read or a request, and no later request expired; Offline after an expired request), Guided and Free-form tabs, the current request (Queued until the row exists, then live on `cn_cosem_result`
-plus a 2 s re-read), and the history. SET and ACTION ask to confirm. A run item that failed before writing a row shows
-the item's error.
+Route `/cn/devices/{deviceId}/cosem`; `?obis=` selects an object (`CosemPage`, `Presentation.Blazor/DeviceProfiles/Cosem/`).
+
+- **Header**: `CosemOnline` (Online when the meter answered in the last 15 minutes, a read or a request, and no later request expired; Offline after an expired request).
+- **Left, `CosemObjectTree`**: the standard's `CosemObjectList` grouped by interface class. FID2 lists 11 objects; Generic lists none (only "Any object").
+- **Right, `CosemObjectPanel`**: the object's attribute rows and method rows, with the latest value per attribute (`GetCosemObjectValuesQueryCommand`).
+  - Attribute row: Get, Set, and extras (Sync to HES, Get scaled). Method row: Run. "Get all" reads every attribute of the object.
+  - `CosemRowEditor` opens under a row for a value (clock, typed value, XML) or a confirm.
+  - A large value (such as `object_list`) shows a View link that opens `CosemResultDialog` (Table / Raw XML).
+- **Below, `CosemHistory`** (full width): the requests, with a Result button that opens the same dialog.
+- **Which right and command** (`CosemRowCommands`): Get is `cosem-read` (`ReadCosemAttributeCommand`, open to any object). A Set or Run on a catalog entry is
+  `cosem-write` (`WriteCosemObjectCommand`, which also carries a `TypedValue`). Any other Set or Run is `cosem-free-form` (`SendCosemRequestCommand`).
+  The catalog entry wins. A free-form row always confirms.
+- **Class table** (`CosemInterfaceClasses`): keyed by class id only, never by version. It holds each class's attributes and methods.
+- **Buffer rule**: the Profile generic buffer (class 7, attribute 2) has no plain Get until selective access (step 3). Its row offers Set only.
+- **One run at a time per meter**: every button is disabled while a run is active, and the spinner follows the current run (the page follows only the run it started).
+- A run item that failed before writing a row shows the item's error.
 
 ## Tests
 
