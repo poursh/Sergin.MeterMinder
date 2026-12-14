@@ -153,7 +153,15 @@ public static class DeviceProfileTexts
 
     /// <summary><c>Cosem.NeedsSelectiveAccess</c>: the attribute is read by date or by entry, not by a plain Get.</summary>
     public static readonly ErrorTextPair NeedsSelectiveAccess = Pair(
-        "NeedsSelectiveAccess", "Needs selective access", "This attribute is read by date or by entry, which comes later.");
+        "NeedsSelectiveAccess", "Needs selective access", "Read this attribute by date or by rows.");
+
+    /// <summary><c>Cosem.SelectionNotAllowed</c>: a selection was given for an attribute that is not a profile buffer.</summary>
+    public static readonly ErrorTextPair SelectionNotAllowed = Pair(
+        "SelectionNotAllowed", "Selection not allowed", "Only a profile buffer is read by date or by rows.");
+
+    /// <summary><c>Cosem.SelectionInvalid</c>: the selection is not one valid date range or entry range.</summary>
+    public static readonly ErrorTextPair SelectionInvalid = Pair(
+        "SelectionInvalid", "Selection not valid", "Give a date range of at most 31 days, or at most 1000 rows, oldest first.");
 
     /// <summary><c>Cosem.ProfileNotReady</c>: the device profile is Pending.</summary>
     public static readonly ErrorTextPair ProfileNotReady = Pair(

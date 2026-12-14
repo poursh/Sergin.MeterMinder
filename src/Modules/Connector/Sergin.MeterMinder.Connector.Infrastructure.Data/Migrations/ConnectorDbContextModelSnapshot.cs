@@ -139,6 +139,14 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<byte?>("AccessSelector")
+                        .HasColumnType("smallint")
+                        .HasColumnName("access_selector");
+
+                    b.Property<string>("AccessXml")
+                        .HasColumnType("text")
+                        .HasColumnName("access_xml");
+
                     b.Property<string>("CatalogEntry")
                         .HasColumnType("text")
                         .HasColumnName("catalog_entry");

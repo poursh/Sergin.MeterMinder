@@ -33,7 +33,8 @@ internal sealed partial class CosemRequestQueue : ICosemRequestQueue, IAsyncDisp
         FROM picked
         WHERE r.id = picked.id AND r.status = 'pending'
         RETURNING r.id AS Id, r.logical_device_name AS LogicalDeviceName, r.operation AS Operation, r.class_id AS ClassId,
-                  r.obis AS Obis, r."index" AS "Index", r.value_xml AS ValueXml, r.requested_at_utc AS RequestedAtUtc;
+                  r.obis AS Obis, r."index" AS "Index", r.value_xml AS ValueXml, r.access_selector AS AccessSelector,
+                  r.access_xml AS AccessXml, r.requested_at_utc AS RequestedAtUtc;
         """;
 
     private readonly string connectionString;
@@ -307,7 +308,16 @@ internal sealed partial class CosemRequestQueue : ICosemRequestQueue, IAsyncDisp
     }
 
     private sealed record ClaimedRow(
-        Guid Id, string LogicalDeviceName, string Operation, int ClassId, string Obis, int Index, string? ValueXml, DateTime RequestedAtUtc)
+        Guid Id,
+        string LogicalDeviceName,
+        string Operation,
+        int ClassId,
+        string Obis,
+        int Index,
+        string? ValueXml,
+        short? AccessSelector,
+        string? AccessXml,
+        DateTime RequestedAtUtc)
     {
         public CosemWork ToWork() => new(
             Id,
@@ -316,6 +326,8 @@ internal sealed partial class CosemRequestQueue : ICosemRequestQueue, IAsyncDisp
             checked((ushort)ClassId),
             Obis,
             checked((byte)Index),
-            ValueXml);
+            ValueXml,
+            AccessSelector is { } selector ? checked((byte)selector) : null,
+            AccessXml);
     }
 }

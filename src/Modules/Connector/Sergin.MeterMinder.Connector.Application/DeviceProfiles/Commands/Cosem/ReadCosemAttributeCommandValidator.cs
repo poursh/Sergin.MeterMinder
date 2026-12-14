@@ -25,9 +25,45 @@ internal sealed class ReadCosemAttributeCommandValidator : AbstractValidator<Rea
             RuleFor(x => x.Index).GreaterThan((byte)0);
 
             RuleFor(x => x)
-                .Must(x => !CosemInterfaceClasses.NeedsSelectiveAccess(x.ClassId, x.Index))
+                .Must(x => x.Selection is not null || !CosemInterfaceClasses.NeedsSelectiveAccess(x.ClassId, x.Index))
                 .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.NeedsSelectiveAccess.Detail))
                 .OverridePropertyName(CosemErrorCodes.NeedsSelectiveAccess);
+
+            RuleFor(x => x)
+                .Must(x => x.Selection is null || CosemInterfaceClasses.NeedsSelectiveAccess(x.ClassId, x.Index))
+                .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.SelectionNotAllowed.Detail))
+                .OverridePropertyName(CosemErrorCodes.SelectionNotAllowed);
+
+            // Only where a selection is allowed, so a wrong attribute reports one refusal, not two.
+            RuleFor(x => x)
+                .Must(x => IsValid(x.Selection!))
+                .When(x => x.Selection is not null && CosemInterfaceClasses.NeedsSelectiveAccess(x.ClassId, x.Index))
+                .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.SelectionInvalid.Detail))
+                .OverridePropertyName(CosemErrorCodes.SelectionInvalid);
         },
         catalog: () => { });
+
+    // Exactly one pair: a range of two dates, first before last, at most MaxRangeDays; or entries from 1, first not after last,
+    // at most MaxEntries.
+    private static bool IsValid(CosemSelection selection)
+    {
+        bool anyRange = selection.FromUtc is not null || selection.ToUtc is not null;
+        bool anyEntry = selection.FromEntry is not null || selection.ToEntry is not null;
+        if (anyRange == anyEntry)
+        {
+            return false;
+        }
+
+        if (anyRange)
+        {
+            return selection is { FromUtc: { } from, ToUtc: { } to }
+                && from < to
+                && to - from <= TimeSpan.FromDays(CosemAccessSelection.MaxRangeDays);
+        }
+
+        return selection is { FromEntry: { } first, ToEntry: { } last }
+            && first >= 1
+            && first <= last
+            && last - first + 1 <= CosemAccessSelection.MaxEntries;
+    }
 }

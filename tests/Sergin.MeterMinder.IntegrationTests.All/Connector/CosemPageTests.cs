@@ -7,7 +7,9 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using MudBlazor;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
@@ -25,13 +27,19 @@ namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 /// class, the selected object's attribute and method rows by the caller's rights, the "Any object" link only for the
 /// free-form permission, the messages for a Generic device without free-form and for a device without
 /// a profile, not found for a device out of reach, the history newest first, and the link from DeviceManagement's device.
-/// A page rendered for another caller goes through <see cref="HtmlRenderer"/> in a scope holding that caller.
+/// A page rendered for another caller goes through <see cref="HtmlRenderer"/> in a scope holding that caller. The profile
+/// buffer's "By date" and "Last rows" run on a <see cref="LiveCosemPage"/> against a <see cref="FakeConnectorWorker"/>.
 /// </summary>
 [Collection(nameof(IntegrationTestCollection))]
 public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
 {
     private const string AnyObject = "Any object";
     private const string ClockObis = "0-0:1.0.0.255";
+    private const string BufferObis = "1-0:99.1.0.255";
+    private const string ByDate = BufferObis + ":a2:by-date";
+    private const string LastRows = BufferObis + ":a2:last-rows";
+
+    private static readonly TimeSpan RunTimeout = TimeSpan.FromSeconds(60);
 
     private readonly CosemCommandValidationTests profiles = new(factory);
 
@@ -261,16 +269,133 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
     }
 
     [Fact]
-    public async Task Buffer_row_says_comes_later()
+    public async Task Buffer_row_offers_by_date_and_last_rows()
     {
         (_, Guid device) = await profiles.ReadyProfileAsync();
         HttpClient client = factory.CreateClient();
 
         string html = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device) + "?obis=1-0:99.1.0.255"));
 
-        Assert.Contains("Comes with date and entry reads", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Comes with date and entry reads", html, StringComparison.Ordinal);
+        Assert.Contains($"data-command=\"{ByDate}\"", html, StringComparison.Ordinal);
+        Assert.Contains($"data-command=\"{LastRows}\"", html, StringComparison.Ordinal);
         Assert.DoesNotContain("1-0:99.1.0.255:a2:get", html, StringComparison.Ordinal);
         Assert.Contains("1-0:99.1.0.255:a3:get", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task By_date_sends_range_in_utc()
+    {
+        (Guid profile, LiveCosemPage page, FakeConnectorWorker connector) =
+            await OpenBufferAsync(index => "<OctetString Value=\"00\" />", TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran"));
+        await using (page)
+        await using (connector)
+        {
+            await page.ClickAsync(ByDate);
+            await page.TypeAsync("from", "2026-12-14 00:00");
+            await page.TypeAsync("to", "2026-12-15 00:00");
+            await (await page.ClickAsync(ByDate + ":send")).WaitAsync(RunTimeout);
+
+            // The task writes the request once its item runs.
+            await WaitUntilAsync(async () => (await SelectionsAsync(profile)).Count > 0, "The read was never queued.");
+            AssertSent(
+                2,
+                CosemSelection.ByRange(new DateTime(2026, 12, 13, 20, 30, 0, DateTimeKind.Utc), new DateTime(2026, 12, 14, 20, 30, 0, DateTimeKind.Utc)),
+                Assert.Single(await SelectionsAsync(profile)));
+            Assert.Empty(page.Errors);
+        }
+    }
+
+    [Fact]
+    public async Task Last_rows_reads_entries_in_use_then_newest_rows()
+    {
+        (IReadOnlyList<(int Index, CosemSelection? Selection)> sent, _) = await LastRowsAsync(192);
+
+        Assert.Collection(
+            sent,
+            first => AssertSent(7, null, first),
+            second => AssertSent(2, CosemSelection.ByEntry(97, 192), second));
+    }
+
+    [Fact]
+    public async Task Last_rows_clamps_to_one()
+    {
+        (IReadOnlyList<(int Index, CosemSelection? Selection)> sent, _) = await LastRowsAsync(10);
+
+        Assert.Equal(2, sent.Count);
+        AssertSent(2, CosemSelection.ByEntry(1, 10), sent[1]);
+    }
+
+    [Fact]
+    public async Task Last_rows_with_empty_profile_sends_one_read_and_says_no_rows()
+    {
+        (IReadOnlyList<(int Index, CosemSelection? Selection)> sent, IReadOnlyList<string> said) = await LastRowsAsync(0);
+
+        AssertSent(7, null, Assert.Single(sent));
+        Assert.Equal("The profile has no rows.", Assert.Single(said));
+    }
+
+    [Fact]
+    public async Task Last_rows_with_unreadable_entries_says_so_and_sends_one_read()
+    {
+        (IReadOnlyList<(int Index, CosemSelection? Selection)> sent, IReadOnlyList<string> said) =
+            await LastRowsAsync(_ => "<OctetString Value=\"00\" />");
+
+        AssertSent(7, null, Assert.Single(sent));
+        Assert.Equal("The number of rows could not be read.", Assert.Single(said));
+    }
+
+    [Fact]
+    public async Task Last_rows_device_switch_stops_second_read()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid profile, Guid device) = await profiles.ReadyProfileAsync(tree.Feeder1);
+        (_, Guid other) = await profiles.ReadyProfileAsync(tree.Feeder1);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read, DeviceProfilePermissions.CosemRead.Permission);
+        using var answers = new SemaphoreSlim(0);
+        await using var connector = FakeConnectorWorker.Gated(profile, answers, EntriesInUse(192));
+        await using LiveCosemPage page = await LiveCosemPage.OpenAsync(factory.Services, device, caller, tree.North, BufferObis);
+
+        await page.ClickAsync(LastRows);
+        Task sending = await page.ClickAsync(LastRows + ":send");
+        await WaitUntilAsync(() => connector.Claims == 1, "The first read was never claimed.");
+
+        // Another device opens while the meter has not answered entries_in_use: the sequence goes no further.
+        await page.SwitchDeviceAsync(other);
+        answers.Release();
+        await sending.WaitAsync(RunTimeout);
+        await WaitUntilAsync(async () => await SucceededAsync(profile) == 1, "The first read never ended.");
+        await Task.Delay(1000);
+
+        AssertSent(7, null, Assert.Single(await SelectionsAsync(profile)));
+        Assert.Equal(1, connector.Claims);
+        Assert.Empty(page.Errors);
+    }
+
+    [Fact]
+    public async Task Editor_refuses_reversed_range()
+    {
+        (Guid profile, LiveCosemPage page, FakeConnectorWorker connector) = await OpenBufferAsync(EntriesInUse(1));
+        await using (page)
+        await using (connector)
+        {
+            await page.ClickAsync(ByDate);
+            await page.TypeAsync("from", "2026-12-15 00:00");
+            await page.TypeAsync("to", "2026-12-14 00:00");
+
+            Assert.Contains("From must be before To, at most 31 days apart.", await page.HtmlAsync(), StringComparison.Ordinal);
+            Assert.Contains("disabled", await page.ButtonAsync(ByDate + ":send") ?? string.Empty, StringComparison.Ordinal);
+
+            // A span over the limit is refused the same way.
+            await page.TypeAsync("from", "2026-11-01 00:00");
+            await page.TypeAsync("to", "2026-12-14 00:00");
+            Assert.Contains("From must be before To, at most 31 days apart.", await page.HtmlAsync(), StringComparison.Ordinal);
+
+            await (await page.ClickAsync(ByDate + ":send")).WaitAsync(RunTimeout);
+            await Task.Delay(500);
+            Assert.Empty(await SelectionsAsync(profile));
+            Assert.Empty(page.Errors);
+        }
     }
 
     [Fact]
@@ -538,6 +663,89 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
 
             return WebUtility.HtmlDecode(root.ToHtmlString());
         });
+    }
+
+    private static void AssertSent(int index, CosemSelection? selection, (int Index, CosemSelection? Selection) sent)
+    {
+        Assert.Equal(index, sent.Index);
+        Assert.Equal(selection, sent.Selection);
+    }
+
+    // The meter's answer to each attribute: entries_in_use (attribute 7) is n, anything else an octet string.
+    private static Func<int, string> EntriesInUse(uint n) =>
+        index => index == 7 ? $"<UInt32 Value=\"{n:X8}\" />" : "<OctetString Value=\"00\" />";
+
+    // A live page on the load profile of a ready FID2 device, and a Connector that answers its requests.
+    private async Task<(Guid Profile, LiveCosemPage Page, FakeConnectorWorker Connector)> OpenBufferAsync(
+        Func<int, string> results, TimeZoneInfo? zone = null)
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid profile, Guid device) = await profiles.ReadyProfileAsync(tree.Feeder1);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read, DeviceProfilePermissions.CosemRead.Permission);
+        var connector = FakeConnectorWorker.Answering(profile, results);
+        LiveCosemPage page = await LiveCosemPage.OpenAsync(factory.Services, device, caller, tree.North, BufferObis, zone);
+
+        return (profile, page, connector);
+    }
+
+    // "Last rows" with the default row count, on a meter whose entries_in_use is n: what was sent, and what the page said.
+    private Task<(IReadOnlyList<(int Index, CosemSelection? Selection)> Sent, IReadOnlyList<string> Said)> LastRowsAsync(uint n) =>
+        LastRowsAsync(EntriesInUse(n));
+
+    private async Task<(IReadOnlyList<(int Index, CosemSelection? Selection)> Sent, IReadOnlyList<string> Said)> LastRowsAsync(
+        Func<int, string> results)
+    {
+        (Guid profile, LiveCosemPage page, FakeConnectorWorker connector) = await OpenBufferAsync(results);
+        await using (page)
+        await using (connector)
+        {
+            await page.ClickAsync(LastRows);
+            Assert.Contains($"value=\"{CosemAccessSelection.DefaultLastRows}\"", await page.HtmlAsync(), StringComparison.Ordinal);
+            await (await page.ClickAsync(LastRows + ":send")).WaitAsync(RunTimeout);
+
+            Assert.DoesNotContain("mud-progress-circular", await page.ButtonAsync(LastRows) ?? string.Empty, StringComparison.Ordinal);
+            Assert.Empty(page.Errors);
+            string[] said = [.. page.Services.GetRequiredService<ISnackbar>().ShownSnackbars.Select(shown => shown.Message ?? string.Empty)];
+
+            return (await SelectionsAsync(profile), said);
+        }
+    }
+
+    // The attribute and the selection of each of the profile's requests, in the order they were sent.
+    private async Task<IReadOnlyList<(int Index, CosemSelection? Selection)>> SelectionsAsync(Guid profile)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+
+        IEnumerable<(int Index, short? Selector, string? Xml)> rows = await connection.QueryAsync<(int, short?, string?)>(
+            """
+            SELECT "index", access_selector, access_xml FROM cn.cosem_request
+            WHERE device_profile_id = @Profile ORDER BY requested_at_utc, id;
+            """,
+            new { Profile = profile });
+
+        return [.. rows.Select(row => (row.Index, CosemAccessSelection.Read((byte?)row.Selector, row.Xml)))];
+    }
+
+    private async Task<int> SucceededAsync(Guid profile)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+
+        return await connection.ExecuteScalarAsync<int>(
+            "SELECT count(*) FROM cn.cosem_request WHERE device_profile_id = @Profile AND status = 'succeeded';", new { Profile = profile });
+    }
+
+    private static Task WaitUntilAsync(Func<bool> done, string message) => WaitUntilAsync(() => Task.FromResult(done()), message);
+
+    private static async Task WaitUntilAsync(Func<Task<bool>> done, string message)
+    {
+        DateTime until = DateTime.UtcNow + RunTimeout;
+        while (!await done())
+        {
+            Assert.True(DateTime.UtcNow < until, message);
+            await Task.Delay(25);
+        }
     }
 
     /// <summary>A request the meter already answered, written straight to the table: the history and the card only read it.</summary>

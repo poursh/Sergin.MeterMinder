@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Application.CosemRequests;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
@@ -262,6 +263,48 @@ public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> fac
 
         Assert.True(started.IsError);
         Assert.Equal(ErrorType.Forbidden, started.FirstError.Type);
+    }
+
+    private static readonly DateTime SelectionFrom = new(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    [Theory]
+    [InlineData("range", null)]
+    [InlineData("entries", null)]
+    [InlineData("buffer-without-selection", CosemErrorCodes.NeedsSelectiveAccess)]
+    [InlineData("clock-with-range", CosemErrorCodes.SelectionNotAllowed)]
+    [InlineData("from-equals-to", CosemErrorCodes.SelectionInvalid)]
+    [InlineData("range-32-days", CosemErrorCodes.SelectionInvalid)]
+    [InlineData("entries-1-to-1001", CosemErrorCodes.SelectionInvalid)]
+    [InlineData("entry-zero", CosemErrorCodes.SelectionInvalid)]
+    [InlineData("both-pairs", CosemErrorCodes.SelectionInvalid)]
+    public async Task Read_attribute_with_a_selection_is_checked(string shape, string? refusedWith)
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+        const string Buffer = "1-0:99.1.0.255";
+        ReadCosemAttributeCommand command = shape switch
+        {
+            "range" => new(Target, 7, Buffer, 2, CosemSelection.ByRange(SelectionFrom, SelectionFrom.AddDays(CosemAccessSelection.MaxRangeDays))),
+            "entries" => new(Target, 7, Buffer, 2, CosemSelection.ByEntry(1, CosemAccessSelection.MaxEntries)),
+            "buffer-without-selection" => new(Target, 7, Buffer, 2),
+            "clock-with-range" => new(Target, 8, "0-0:1.0.0.255", 2, CosemSelection.ByRange(SelectionFrom, SelectionFrom.AddDays(1))),
+            "from-equals-to" => new(Target, 7, Buffer, 2, CosemSelection.ByRange(SelectionFrom, SelectionFrom)),
+            "range-32-days" => new(Target, 7, Buffer, 2, CosemSelection.ByRange(SelectionFrom, SelectionFrom.AddDays(CosemAccessSelection.MaxRangeDays + 1))),
+            "entries-1-to-1001" => new(Target, 7, Buffer, 2, CosemSelection.ByEntry(1, CosemAccessSelection.MaxEntries + 1)),
+            "entry-zero" => new(Target, 7, Buffer, 2, CosemSelection.ByEntry(0, 5)),
+            "both-pairs" => new(Target, 7, Buffer, 2, new CosemSelection(SelectionFrom, SelectionFrom.AddDays(1), 1, 5)),
+            _ => throw new ArgumentOutOfRangeException(nameof(shape)),
+        };
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(command, profile);
+
+        if (refusedWith is null)
+        {
+            Assert.False(started.IsError, started.IsError ? started.FirstError.Description : null);
+        }
+        else
+        {
+            AssertRefused(started, refusedWith);
+        }
     }
 
     [Fact]

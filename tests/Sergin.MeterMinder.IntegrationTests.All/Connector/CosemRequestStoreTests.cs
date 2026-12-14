@@ -60,6 +60,42 @@ public sealed class CosemRequestStoreTests(SerginWebApiFactory<Program> factory)
     }
 
     [Fact]
+    public async Task Queue_keeps_access_selection()
+    {
+        (_, Guid itemId) = await CosemTestRuns.CreateItemAsync(factory.Services);
+        const string xml = "<EntryDescriptor><FromEntry Value=\"1\" /><ToEntry Value=\"10\" /></EntryDescriptor>";
+        var request = CosemRequest.Queue(
+            new DeviceProfileId(Guid.CreateVersion7()), Guid.CreateVersion7(), "LDN-1", Guid.CreateVersion7(), itemId,
+            CosemOperation.Get, 7, "1.0.99.1.0.255", 2, null, null, Guid.CreateVersion7(), DateTime.UtcNow, accessSelector: 2, accessXml: xml);
+
+        ErrorOr<CosemRequest> queued = await QueueAsync(request);
+
+        Assert.Equal((byte)2, queued.Value.AccessSelector);
+        Assert.Equal(xml, queued.Value.AccessXml);
+        CosemRequest? byId = await Store().GetAsync(request.Id, CancellationToken.None);
+        Assert.Equal((byte)2, byId?.AccessSelector);
+        Assert.Equal(xml, byId?.AccessXml);
+        CosemRequest? byItem = await Store().FindByRunItemAsync(itemId, CancellationToken.None);
+        Assert.Equal((byte)2, byItem?.AccessSelector);
+        Assert.Equal(xml, byItem?.AccessXml);
+    }
+
+    [Fact]
+    public async Task Queue_without_selection_reads_nulls()
+    {
+        (_, Guid itemId) = await CosemTestRuns.CreateItemAsync(factory.Services);
+        CosemRequest request = NewRequest(new DeviceProfileId(Guid.CreateVersion7()), itemId);
+
+        ErrorOr<CosemRequest> queued = await QueueAsync(request);
+
+        Assert.Null(queued.Value.AccessSelector);
+        Assert.Null(queued.Value.AccessXml);
+        CosemRequest? byItem = await Store().FindByRunItemAsync(itemId, CancellationToken.None);
+        Assert.Null(byItem?.AccessSelector);
+        Assert.Null(byItem?.AccessXml);
+    }
+
+    [Fact]
     public async Task Queue_second_unfinished_for_profile_is_RequestInProgress()
     {
         var profile = new DeviceProfileId(Guid.CreateVersion7());

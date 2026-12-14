@@ -16,7 +16,7 @@ using Sergin.SharedKernel.Domain.Localizations;
 namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem;
 
 /// <summary>What one COSEM request sends: the object, the attribute or method, and the value.</summary>
-internal sealed record CosemTarget(CosemOperation Operation, ushort ClassId, string Obis, byte Index, string? CatalogEntry, string? ValueXml);
+internal sealed record CosemTarget(CosemOperation Operation, ushort ClassId, string Obis, byte Index, string? CatalogEntry, string? ValueXml, byte? AccessSelector = null, string? AccessXml = null);
 
 /// <summary>
 /// The one shape of the three COSEM task handlers: queue a request row for the current run item, then wait until the
@@ -137,7 +137,9 @@ internal sealed class CosemRequestRunner(
             t.CatalogEntry,
             t.ValueXml,
             user.Id.Value,
-            clock.UtcNow);
+            clock.UtcNow,
+            t.AccessSelector,
+            t.AccessXml);
     }
 
     private async Task<ErrorOr<Success>> WaitAsync(CosemRequest request, CosemLimits limits, CancellationToken cancellationToken)

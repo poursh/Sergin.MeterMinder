@@ -300,6 +300,90 @@ public class CosemRequestTests
         Assert.Equal(before + 1, after);
     }
 
+    private const string LoadProfile = "1-0:99.1.0.255";
+
+    // The buffer holds yesterday by the meter's clock, at 15-minute steps: 06:00 to 08:00, ends included, is 9 rows.
+    [Fact]
+    public async Task Buffer_by_range_returns_rows_in_range()
+    {
+        await using ConnectorAndFleet system = await StartWithOneMeterAsync();
+        DateTime yesterday = (await MeterUtcAsync(system)).Date.AddDays(-1);
+        DateTime from = yesterday.AddHours(6);
+        DateTime to = yesterday.AddHours(8);
+
+        RowState row = await ReadBufferAsync(system, CosemSelection.ByRange(from, to));
+
+        Assert.Equal(Status.Succeeded, row.Status);
+        Assert.Null(row.Error);
+        XElement[] rows = Rows(row.ResultXml!);
+        Assert.Equal(9, rows.Length);
+        Assert.All(rows, r => Assert.InRange(CaptureTime(r), from, to));
+    }
+
+    [Fact]
+    public async Task Buffer_by_entry_returns_newest_rows()
+    {
+        await using ConnectorAndFleet system = await StartWithOneMeterAsync();
+
+        RowState newest = await ReadBufferAsync(system, CosemSelection.ByEntry(95, 96));
+        RowState all = await ReadBufferAsync(system, CosemSelection.ByEntry(1, 96));
+
+        Assert.Equal(Status.Succeeded, newest.Status);
+        Assert.Null(newest.Error);
+        XElement[] rows = Rows(newest.ResultXml!);
+        Assert.Equal(2, rows.Length);
+        Assert.Equal(Rows(all.ResultXml!).Max(CaptureTime), CaptureTime(rows[1]));
+    }
+
+    [Fact]
+    public async Task Buffer_by_entry_past_end_is_clamped_or_refused_without_exception()
+    {
+        await using ConnectorAndFleet system = await StartWithOneMeterAsync();
+
+        RowState row = await ReadBufferAsync(system, CosemSelection.ByEntry(200, 210));
+
+        Assert.Null(row.Error);
+        if (row.Status == Status.Succeeded)
+        {
+            Assert.Empty(Rows(row.ResultXml!));
+        }
+        else
+        {
+            Assert.Equal(Status.Failed, row.Status);
+            Assert.NotNull(row.ResultCode);
+        }
+    }
+
+    private static async Task<RowState> ReadBufferAsync(ConnectorAndFleet system, CosemSelection selection)
+    {
+        (byte selector, string parameters) = CosemAccessSelection.Build(selection);
+        Guid id = system.Requests.Add(Meter, CosemOperation.Get, 7, LoadProfile, 2, accessSelector: selector, accessXml: parameters);
+        return await system.Requests.WaitForFinalAsync(id, Wait);
+    }
+
+    private static async Task<DateTime> MeterUtcAsync(ConnectorAndFleet system)
+    {
+        Guid id = system.Requests.Add(Meter, CosemOperation.Get, 8, "0-0:1.0.0.255", 2);
+        RowState row = await system.Requests.WaitForFinalAsync(id, Wait);
+        Assert.Equal(Status.Succeeded, row.Status);
+        return CosemDateTime.FromBytes(Convert.FromHexString(XElement.Parse(row.ResultXml!).Attribute("Value")!.Value)).Value.ToUtc()!.Value;
+    }
+
+    private static XElement[] Rows(string resultXml)
+    {
+        var data = XElement.Parse(resultXml);
+        Assert.Equal("Array", data.Name.LocalName);
+        XElement[] rows = [.. data.Elements()];
+        Assert.All(rows, r => Assert.Equal("Structure", r.Name.LocalName));
+        return rows;
+    }
+
+    private static DateTime CaptureTime(XElement row)
+    {
+        string hex = row.Elements().First().Attribute("Value")!.Value;
+        return CosemDateTime.FromBytes(Convert.FromHexString(hex)).Value.ToUtc()!.Value;
+    }
+
     private static async Task<int> EntriesInUseAsync(ConnectorAndFleet system)
     {
         Guid id = system.Requests.Add(Meter, CosemOperation.Get, 7, "1-0:99.1.0.255", 7);

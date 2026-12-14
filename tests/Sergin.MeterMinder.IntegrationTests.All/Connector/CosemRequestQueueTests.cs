@@ -3,6 +3,7 @@ using ErrorOr;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
+using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Application.CosemRequests;
 using Sergin.MeterMinder.Connector.Domain.CosemRequests;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
@@ -46,6 +47,33 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
         Assert.Equal("claimed", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{mine.Id}';"));
         Assert.Equal("test-claimer", await ScalarAsync($"SELECT claimed_by FROM cn.cosem_request WHERE id = '{mine.Id}';"));
         Assert.Equal("pending", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{theirs.Id}';"));
+    }
+
+    // A profile buffer read by entries: the claimed work carries the selector and its parameters as queued.
+    [Fact]
+    public async Task Claim_carries_the_access_selection()
+    {
+        string name = NewName();
+        (byte selector, string parameters) = CosemAccessSelection.Build(CosemSelection.ByEntry(95, 96));
+        CosemRequest request = await QueueAsync(name, null, 7, "1-0:99.1.0.255", 2, selector, parameters);
+
+        CosemWork work = Assert.Single(await queue.ClaimAsync([name], "test-claimer", 32, CancellationToken.None));
+
+        Assert.Equal(request.Id, work.Id);
+        Assert.Equal(CosemAccessSelection.Entry, work.AccessSelector);
+        Assert.Equal(parameters, work.AccessXml);
+    }
+
+    [Fact]
+    public async Task Claim_of_a_plain_get_has_no_access_selection()
+    {
+        string name = NewName();
+        await QueueAsync(name);
+
+        CosemWork work = Assert.Single(await queue.ClaimAsync([name], "test-claimer", 32, CancellationToken.None));
+
+        Assert.Null(work.AccessSelector);
+        Assert.Null(work.AccessXml);
     }
 
     // The claim is stamped with the database's now(), the clock the task runner measures silence on.
@@ -362,12 +390,13 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
 
     private Task<CosemRequest> QueueAsync(string logicalDeviceName) => QueueAsync(logicalDeviceName, null, 8, "0-0:1.0.0.255", 2);
 
-    private async Task<CosemRequest> QueueAsync(string logicalDeviceName, DeviceProfileId? profile, ushort classId, string obis, byte index)
+    private async Task<CosemRequest> QueueAsync(
+        string logicalDeviceName, DeviceProfileId? profile, ushort classId, string obis, byte index, byte? accessSelector = null, string? accessXml = null)
     {
         (_, Guid itemId) = await CosemTestRuns.CreateItemAsync(factory.Services);
         var request = CosemRequest.Queue(
             profile ?? new DeviceProfileId(Guid.CreateVersion7()), Guid.CreateVersion7(), logicalDeviceName, Guid.CreateVersion7(), itemId,
-            CosemOperation.Get, classId, obis, index, "clock.time.get", null, Guid.CreateVersion7(), DateTime.UtcNow);
+            CosemOperation.Get, classId, obis, index, "clock.time.get", null, Guid.CreateVersion7(), DateTime.UtcNow, accessSelector, accessXml);
 
         using IServiceScope scope = factory.Services.CreateScope();
         ErrorOr<CosemRequest> queued = await scope.ServiceProvider.GetRequiredService<ICosemRequestStore>()

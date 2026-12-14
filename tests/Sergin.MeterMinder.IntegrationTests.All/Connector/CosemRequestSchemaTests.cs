@@ -21,6 +21,8 @@ public sealed class CosemRequestSchemaTests(SerginWebApiFactory<Program> factory
 
         Assert.Equal(
             [
+                "access_selector",
+                "access_xml",
                 "catalog_entry",
                 "claimed_at_utc",
                 "claimed_by",
@@ -57,6 +59,18 @@ public sealed class CosemRequestSchemaTests(SerginWebApiFactory<Program> factory
                 "pk_cosem_request",
             ],
             indexes.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Access_selection_columns_are_nullable()
+    {
+        IReadOnlyCollection<string> columns = await NamesAsync(
+            "SELECT column_name || ' ' || data_type || ' ' || is_nullable FROM information_schema.columns "
+            + "WHERE table_schema = 'cn' AND table_name = 'cosem_request' AND column_name IN ('access_selector', 'access_xml');");
+
+        Assert.Equal(
+            ["access_selector smallint YES", "access_xml text YES"],
+            columns.Order(StringComparer.Ordinal));
     }
 
     [Fact]

@@ -96,6 +96,59 @@ public sealed class CosemRowCommandsTests
     }
 
     [Fact]
+    public void Buffer_row_has_by_date_and_last_rows_without_get()
+    {
+        IReadOnlyList<CosemRowCommand> commands = Attribute("profile.load-profile-1", 2, ReadOnly);
+
+        Assert.Collection(
+            commands,
+            byDate =>
+            {
+                Assert.Equal("1-0:99.1.0.255:a2:by-date", byDate.Key);
+                Assert.Equal(CosemSendKind.ReadByDate, byDate.Sends);
+                Assert.Equal(CosemOperation.Get, byDate.Operation);
+                Assert.False(byDate.Extra);
+                Assert.Equal(CosemUiTexts.ByDate, byDate.Label);
+            },
+            lastRows =>
+            {
+                Assert.Equal("1-0:99.1.0.255:a2:last-rows", lastRows.Key);
+                Assert.Equal(CosemSendKind.ReadLastRows, lastRows.Sends);
+                Assert.Equal(CosemOperation.Get, lastRows.Operation);
+                Assert.False(lastRows.Extra);
+                Assert.Equal(CosemUiTexts.LastRows, lastRows.Label);
+            });
+    }
+
+    [Fact]
+    public void Buffer_row_without_read_right_has_no_buttons()
+    {
+        CosemObjectDefinition obj = Object("profile.load-profile-1");
+        CosemAttributeDefinition buffer = CosemInterfaceClasses.Find(obj.ClassId)!.Attributes.Single(a => a.Index == 2);
+
+        Assert.Empty(Attribute("profile.load-profile-1", 2, WriteOnly));
+        Assert.Empty(CosemRowCommands.ForAttribute(obj, buffer, Catalog, ReadOnly, meterAllowsRead: false));
+    }
+
+    [Fact]
+    public void Get_all_skips_buffer()
+    {
+        CosemObjectDefinition obj = Object("profile.load-profile-1");
+
+        // The rule "Get all" reads by: the plain Get of each attribute.
+        byte[] read =
+        [
+            .. CosemInterfaceClasses.Find(obj.ClassId)!.Attributes
+                .SelectMany(attribute => CosemRowCommands.ForAttribute(obj, attribute, Catalog, Everything))
+                .Where(command => command.Sends == CosemSendKind.Read && !command.Extra)
+                .Select(command => command.Index),
+        ];
+
+        Assert.DoesNotContain((byte)2, read);
+        Assert.Contains((byte)7, read);
+    }
+
+    [Fact]
     public void Register_value_has_get_scaled_extra()
     {
         IReadOnlyList<CosemRowCommand> commands = Attribute("register.active-energy-import", 2, ReadOnly);

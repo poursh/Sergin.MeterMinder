@@ -21,6 +21,12 @@ public static class CosemErrorCodes
     /// <summary>The attribute is read by date or by entry (a profile generic buffer), which a plain Get does not do.</summary>
     public const string NeedsSelectiveAccess = "Cosem.NeedsSelectiveAccess";
 
+    /// <summary>A selection was given for an attribute that is not read by date or by entry.</summary>
+    public const string SelectionNotAllowed = "Cosem.SelectionNotAllowed";
+
+    /// <summary>The selection is not exactly one well-formed date range or entry range within the limits.</summary>
+    public const string SelectionInvalid = "Cosem.SelectionInvalid";
+
     /// <summary>The device profile is Pending.</summary>
     public const string ProfileNotReady = "Cosem.ProfileNotReady";
 

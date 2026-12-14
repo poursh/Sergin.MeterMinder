@@ -22,7 +22,7 @@
                 {
                     <tr @key="item.Id" class="cosem-history-row">
                         <td style="white-space: nowrap;">@Time(item.RequestedAtUtc)</td>
-                        <td>@CosemRequestText.Label(Localizer, item)</td>
+                        <td>@CosemRequestText.Label(Localizer, item, TimeZone)</td>
                         <td>
                             @if (Running(item))
                             {

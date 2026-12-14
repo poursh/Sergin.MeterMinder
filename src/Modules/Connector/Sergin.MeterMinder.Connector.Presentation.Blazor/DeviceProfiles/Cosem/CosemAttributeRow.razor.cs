@@ -8,8 +8,7 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 
 /// <summary>
 /// An attribute row: the attribute (index, Blue Book name, data type, static or dynamic), its latest value with when it was
-/// read ("Not read" without one; "View" for a large value; a buffer says its rows come with the date and entry reads) and its
-/// commands. A command that needs a value or a confirmation opens <see cref="CosemRowEditor"/> under the row; any other sends at once.
+/// read ("Not read" without one; "View" for a large value) and its commands. A command that needs a value or a confirmation opens <see cref="CosemRowEditor"/> under the row; any other sends at once.
 /// </summary>
 public sealed partial class CosemAttributeRow
 {

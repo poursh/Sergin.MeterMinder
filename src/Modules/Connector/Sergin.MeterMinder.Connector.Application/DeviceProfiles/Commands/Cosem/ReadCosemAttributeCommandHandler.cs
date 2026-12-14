@@ -1,3 +1,4 @@
+using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.SharedKernel.Application.Commands;
@@ -13,7 +14,29 @@ internal sealed class ReadCosemAttributeCommandHandler(CosemRequestRunner runner
 
         return runner.RunAsync(
             request.Id,
-            _ => new CosemTarget(CosemOperation.Get, request.ClassId, request.Obis, request.Index, CatalogEntry: null, ValueXml: null),
+            _ => Target(request),
             cancellationToken);
     }
+
+    // The validator ran first, so a selection is one valid pair. Task commands round-trip through JSON, which can lose the Kind:
+    // a Local bound is converted, any other is UTC whatever it says.
+    private static CosemTarget Target(ReadCosemAttributeCommand request)
+    {
+        if (request.Selection is not { } selection)
+        {
+            return new CosemTarget(CosemOperation.Get, request.ClassId, request.Obis, request.Index, CatalogEntry: null, ValueXml: null);
+        }
+
+        (byte selector, string parametersXml) = CosemAccessSelection.Build(selection with
+        {
+            FromUtc = selection.FromUtc is { } from ? ToUtc(from) : null,
+            ToUtc = selection.ToUtc is { } to ? ToUtc(to) : null,
+        });
+
+        return new CosemTarget(
+            CosemOperation.Get, request.ClassId, request.Obis, request.Index, CatalogEntry: null, ValueXml: null, selector, parametersXml);
+    }
+
+    private static DateTime ToUtc(DateTime value) =>
+        value.Kind == DateTimeKind.Local ? value.ToUniversalTime() : DateTime.SpecifyKind(value, DateTimeKind.Utc);
 }

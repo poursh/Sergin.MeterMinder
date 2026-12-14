@@ -39,6 +39,12 @@ public sealed class CosemRequest
 
     public string? ValueXml { get; private set; }
 
+    /// <summary>The DLMS selective-access selector (1 range, 2 entry) for a profile-buffer read; null reads the whole attribute.</summary>
+    public byte? AccessSelector { get; private set; }
+
+    /// <summary>The selector's access parameters as xDLMS XML; null when there is no selector.</summary>
+    public string? AccessXml { get; private set; }
+
     public CosemRequestStatus Status { get; private set; }
 
     /// <summary>The DLMS data-access-result or action-result, as text.</summary>
@@ -72,7 +78,9 @@ public sealed class CosemRequest
         string? catalogEntry,
         string? valueXml,
         Guid requestedByUserId,
-        DateTime requestedAtUtc)
+        DateTime requestedAtUtc,
+        byte? accessSelector = null,
+        string? accessXml = null)
     {
         Guard.Against.Null(deviceProfileId);
         Guard.Against.NullOrWhiteSpace(logicalDeviceName);
@@ -92,6 +100,8 @@ public sealed class CosemRequest
             Index = index,
             CatalogEntry = catalogEntry,
             ValueXml = valueXml,
+            AccessSelector = accessSelector,
+            AccessXml = accessXml,
             Status = CosemRequestStatus.Pending,
             RequestedByUserId = requestedByUserId,
             RequestedAtUtc = requestedAtUtc,

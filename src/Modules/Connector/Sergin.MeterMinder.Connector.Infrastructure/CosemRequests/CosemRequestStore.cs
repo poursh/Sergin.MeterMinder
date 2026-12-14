@@ -25,7 +25,7 @@ internal sealed class CosemRequestStore(IDbConnectionFactory connectionFactory) 
         """
         id, device_profile_id AS deviceProfileId, dm_device_id AS dmDeviceId, logical_device_name AS logicalDeviceName,
         task_run_id AS taskRunId, task_run_item_id AS taskRunItemId, operation, class_id AS classId, obis, "index",
-        catalog_entry AS catalogEntry, value_xml AS valueXml, status, result_code AS resultCode, result_xml AS resultXml,
+        catalog_entry AS catalogEntry, value_xml AS valueXml, access_selector AS accessSelector, access_xml AS accessXml, status, result_code AS resultCode, result_xml AS resultXml,
         error, requested_by_user_id AS requestedByUserId, requested_at_utc AS requestedAtUtc, claimed_at_utc AS claimedAtUtc,
         claimed_by AS claimedBy, completed_at_utc AS completedAtUtc
         """;
@@ -95,9 +95,9 @@ internal sealed class CosemRequestStore(IDbConnectionFactory connectionFactory) 
                 """
                 INSERT INTO cn.cosem_request
                     (id, device_profile_id, dm_device_id, logical_device_name, task_run_id, task_run_item_id, operation, class_id,
-                     obis, "index", catalog_entry, value_xml, status, requested_by_user_id, requested_at_utc)
+                     obis, "index", catalog_entry, value_xml, access_selector, access_xml, status, requested_by_user_id, requested_at_utc)
                 SELECT @Id, @DeviceProfileId, @DmDeviceId, @LogicalDeviceName, i.run_id, @TaskRunItemId, @Operation, @ClassId,
-                       @Obis, @Index, @CatalogEntry, @ValueXml, 'pending', @RequestedByUserId, now()
+                       @Obis, @Index, @CatalogEntry, @ValueXml, @AccessSelector, @AccessXml, 'pending', @RequestedByUserId, now()
                 FROM cn.task_run_items i
                 WHERE i.id = @TaskRunItemId
                 RETURNING id;
@@ -119,6 +119,8 @@ internal sealed class CosemRequestStore(IDbConnectionFactory connectionFactory) 
                         request.Index,
                         request.CatalogEntry,
                         request.ValueXml,
+                        request.AccessSelector,
+                        request.AccessXml,
                         request.RequestedByUserId,
                     },
                     transaction,

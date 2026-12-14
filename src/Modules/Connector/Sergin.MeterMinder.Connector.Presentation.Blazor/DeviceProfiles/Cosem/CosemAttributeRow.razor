@@ -7,7 +7,7 @@
     <td>
         @if (view is null)
         {
-            <MudText Typo="Typo.caption">@Localizer.Text(Attribute.NeedsSelectiveAccess ? CosemUiTexts.BufferLater : CosemUiTexts.NotRead)</MudText>
+            <MudText Typo="Typo.caption">@Localizer.Text(CosemUiTexts.NotRead)</MudText>
         }
         else
         {
@@ -44,7 +44,7 @@
 {
     <tr>
         <td colspan="3">
-            <CosemRowEditor Command="editing" CosemObject="CosemObject" DataType="@Attribute.DataType" Busy="Busy" OnSend="SendAsync" OnCancel="Close" />
+            <CosemRowEditor Command="editing" CosemObject="CosemObject" DataType="@Attribute.DataType" Busy="Busy" TimeZone="TimeZone" OnSend="SendAsync" OnCancel="Close" />
         </td>
     </tr>
 }

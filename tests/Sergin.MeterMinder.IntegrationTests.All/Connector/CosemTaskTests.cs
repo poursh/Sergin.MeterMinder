@@ -7,6 +7,7 @@ using Microsoft.Extensions.Hosting;
 using Npgsql;
 using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Create;
+using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Application.CosemRequests;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
@@ -66,6 +67,71 @@ public sealed class CosemTaskTests(SerginWebApiFactory<Program> factory)
         Assert.Equal(8, row.ClassId);
         Assert.Equal(3, row.Index);
         Assert.Null(row.CatalogEntry);
+    }
+
+    [Fact]
+    public async Task Read_buffer_by_entry_queues_get_with_selector()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+        await using var connector = FakeConnectorWorker.Succeeding(profile);
+        var sent = CosemSelection.ByEntry(95, 96);
+
+        Ended ended = await RunAsync(new ReadCosemAttributeCommand(Target, 7, "1-0:99.1.0.255", 2, sent), profile);
+
+        Assert.Equal("Succeeded", ended.ItemStatus);
+        Row row = Assert.Single(await RowsAsync(profile));
+        Assert.Equal("get", row.Operation);
+        Assert.Equal(7, row.ClassId);
+        Assert.Equal(2, row.Index);
+        Assert.Equal((short)CosemAccessSelection.Entry, row.AccessSelector);
+        Assert.Equal(sent, CosemAccessSelection.Read((byte?)row.AccessSelector, row.AccessXml));
+    }
+
+    // A Local bound is the same instant in UTC, converted, never relabelled (on a machine at UTC the two agree).
+    [Fact]
+    public async Task Read_buffer_by_date_converts_a_local_bound_to_utc()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+        await using var connector = FakeConnectorWorker.Succeeding(profile);
+        var from = new DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Local);
+        var to = new DateTime(2026, 12, 2, 8, 0, 0, DateTimeKind.Local);
+
+        Ended ended = await RunAsync(
+            new ReadCosemAttributeCommand(Target, 7, "1-0:99.1.0.255", 2, CosemSelection.ByRange(from, to)), profile);
+
+        Assert.Equal("Succeeded", ended.ItemStatus);
+        Row row = Assert.Single(await RowsAsync(profile));
+        Assert.Equal(CosemSelection.ByRange(from.ToUniversalTime(), to.ToUniversalTime()), CosemAccessSelection.Read((byte?)row.AccessSelector, row.AccessXml));
+    }
+
+    [Fact]
+    public async Task History_item_carries_selection()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+        await using var connector = FakeConnectorWorker.Succeeding(profile);
+        var sent = CosemSelection.ByEntry(95, 96);
+        await RunAsync(new ReadCosemAttributeCommand(Target, 7, "1-0:99.1.0.255", 2, sent), profile);
+        using IServiceScope circuit = factory.Services.CreateScope();
+
+        ErrorOr<CosemRequestsResponse> history = await circuit.ServiceProvider.GetRequiredService<ISerginDispatcher>()
+            .SendAsync(new GetCosemRequestsQueryCommand(new DeviceProfileId(profile), null, 1));
+
+        Assert.False(history.IsError, history.IsError ? history.FirstError.Description : null);
+        Assert.Equal(sent, Assert.Single(history.Value.Items).Selection);
+    }
+
+    [Fact]
+    public async Task Selection_on_clock_queues_nothing()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+        using IServiceScope circuit = factory.Services.CreateScope();
+
+        ErrorOr<TaskRunStartedResponse> started = await circuit.ServiceProvider.GetRequiredService<ISerginDispatcher>().StartTaskAsync(
+            new ReadCosemAttributeCommand(Target, 8, "0-0:1.0.0.255", 2, CosemSelection.ByEntry(1, 2)), [new TaskTarget(profile)]);
+
+        Assert.True(started.IsError);
+        Assert.Contains(started.Errors, error => error.Code == CosemErrorCodes.SelectionNotAllowed);
+        Assert.Empty(await RowsAsync(profile));
     }
 
     [Fact]
@@ -374,7 +440,7 @@ public sealed class CosemTaskTests(SerginWebApiFactory<Program> factory)
         return [.. await connection.QueryAsync<Row>(
             """
             SELECT id AS Id, task_run_item_id AS TaskRunItemId, operation AS Operation, class_id AS ClassId, obis AS Obis, "index" AS Index,
-                   catalog_entry AS CatalogEntry, value_xml AS ValueXml, status AS Status, error AS Error,
+                   catalog_entry AS CatalogEntry, value_xml AS ValueXml, access_selector AS AccessSelector, access_xml AS AccessXml, status AS Status, error AS Error,
                    claimed_at_utc AS ClaimedAtUtc, completed_at_utc AS CompletedAtUtc
             FROM cn.cosem_request WHERE device_profile_id = @Profile;
             """,
@@ -426,6 +492,8 @@ public sealed class CosemTaskTests(SerginWebApiFactory<Program> factory)
         int Index,
         string? CatalogEntry,
         string? ValueXml,
+        short? AccessSelector,
+        string? AccessXml,
         string Status,
         string? Error,
         DateTime? ClaimedAtUtc,

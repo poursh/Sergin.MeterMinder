@@ -1,4 +1,6 @@
+using System.Globalization;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Domain.CosemRequests;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
@@ -113,15 +115,27 @@ internal static class CosemRequestText
         return new CosemValueView(reasons.Length > 0 ? string.Join(' ', reasons) : localizer.Text(CosemUiTexts.NoResult), null, string.Empty);
     }
 
-    public static string Label(IStringLocalizer localizer, CosemRequestItem item)
+    /// <summary>The request's name, followed by the part of the buffer it read when it carried a selection.</summary>
+    public static string Label(IStringLocalizer localizer, CosemRequestItem item, TimeZoneInfo timeZone)
     {
         ArgumentNullException.ThrowIfNull(localizer);
         ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(timeZone);
 
-        return item.CatalogEntry is { } key && CosemUiTexts.EntryLabel(key) is { } label
+        string name = item.CatalogEntry is { } key && CosemUiTexts.EntryLabel(key) is { } label
             ? localizer.Text(label)
             : FreeForm(localizer, item.Operation, item.ClassId, item.Obis, item.Index);
+
+        return item.Selection is { } selection ? $"{name} {Selection(localizer, selection, timeZone)}" : name;
     }
+
+    private static string Selection(IStringLocalizer localizer, CosemSelection selection, TimeZoneInfo timeZone) =>
+        selection.IsRange
+            ? localizer.Text(CosemUiTexts.HistoryByDate, new { From = Local(selection.FromUtc!.Value, timeZone), To = Local(selection.ToUtc!.Value, timeZone) })
+            : localizer.Text(CosemUiTexts.HistoryRows, new { From = selection.FromEntry, To = selection.ToEntry });
+
+    private static string Local(DateTime utc, TimeZoneInfo timeZone) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), timeZone).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 
     public static string FreeForm(IStringLocalizer localizer, CosemOperation operation, int classId, string obis, int index)
     {

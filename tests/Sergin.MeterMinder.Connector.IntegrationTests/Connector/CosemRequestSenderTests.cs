@@ -23,6 +23,49 @@ public class CosemRequestSenderTests
         Assert.Equal("C001C100010000600100FF0200", Encode(CosemRequestSender.BuildRequest(work, SentAt)));
     }
 
+    [Fact]
+    public void Build_request_get_with_selection_adds_access_selection()
+    {
+        (byte selector, string parameters) = CosemAccessSelection.Build(CosemSelection.ByEntry(95, 96));
+        var work = new CosemWork(Guid.CreateVersion7(), "M", CosemOperation.Get, 7, "1-0:99.1.0.255", 2, null, selector, parameters);
+
+        string xml = CosemRequestSender.BuildRequest(work, SentAt);
+
+        System.Xml.Linq.XElement normal = System.Xml.Linq.XElement.Parse(xml).Element("GetRequestNormal")!;
+        Assert.Equal(
+            ["InvokeIdAndPriority", "AttributeDescriptor", "AccessSelection"],
+            normal.Elements().Select(e => e.Name.LocalName));
+
+        // Access selection present (01), selector 2, then the entry structure: 95 to 96, columns 1 to 0 (all).
+        Assert.Equal(
+            "C001C10007010063" + "0100FF" + "0201" + "02" + "020406" + "0000005F" + "06" + "00000060" + "120001" + "120000",
+            Encode(xml));
+    }
+
+    [Fact]
+    public void Build_request_get_without_selection_has_none()
+    {
+        var work = new CosemWork(Guid.CreateVersion7(), "M", CosemOperation.Get, 7, "1-0:99.1.0.255", 7, null);
+
+        string xml = CosemRequestSender.BuildRequest(work, SentAt);
+
+        System.Xml.Linq.XElement normal = System.Xml.Linq.XElement.Parse(xml).Element("GetRequestNormal")!;
+        Assert.Null(normal.Element("AccessSelection"));
+        Assert.Equal("C001C10007010063" + "0100FF" + "0700", Encode(xml));
+    }
+
+    // A Get may read; a selection on a write or a method call is never sent.
+    [Theory]
+    [InlineData(CosemOperation.Set)]
+    [InlineData(CosemOperation.Action)]
+    public void Build_request_with_selection_on_a_set_or_action_throws(CosemOperation operation)
+    {
+        (byte selector, string parameters) = CosemAccessSelection.Build(CosemSelection.ByEntry(1, 2));
+        var work = new CosemWork(Guid.CreateVersion7(), "M", operation, 7, "1-0:99.1.0.255", 2, CosemData.Integer(0), selector, parameters);
+
+        Assert.Throws<InvalidOperationException>(() => CosemRequestSender.BuildRequest(work, SentAt));
+    }
+
     // Sunday 2026-12-13 10:20:30 UTC: day of week 7, hundredths 00, deviation 0, clock status 00.
     [Fact]
     public void Set_to_hes_time_sends_the_utc_time_at_send()
