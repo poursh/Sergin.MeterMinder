@@ -4,6 +4,7 @@ using ErrorOr;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Domain.CosemRequests;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
@@ -109,6 +110,37 @@ public sealed class CosemPageFollowUpTests(SerginWebApiFactory<Program> factory)
         Assert.Equal("The meter refused: access denied.", denied);
         Assert.Equal("The meter refused: result SomethingNew.", unknown);
         Assert.Null(CosemRequestText.Refusal(english, Item(CosemRequestStatus.Succeeded)));
+    }
+
+    [Fact]
+    public void Request_text_describes_range_in_ui_time_zone()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        IStringLocalizer english = scope.ServiceProvider.GetRequiredService<IStringLocalizer>();
+        CosemRequestItem item = Item(CosemRequestStatus.Succeeded) with
+        {
+            CatalogEntry = null,
+            ClassId = 7,
+            Obis = "1-0:99.1.0.255",
+            Selection = CosemSelection.ByRange(new DateTime(2026, 12, 13, 20, 30, 0, DateTimeKind.Utc), new DateTime(2026, 12, 14, 20, 30, 0, DateTimeKind.Utc)),
+        };
+
+        string label = CosemRequestText.Label(english, item, TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran"));
+
+        Assert.EndsWith("by date 2026-12-14 00:00 – 2026-12-15 00:00", label, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Request_text_describes_rows()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        IStringLocalizer english = scope.ServiceProvider.GetRequiredService<IStringLocalizer>();
+        CosemRequestItem item = Item(CosemRequestStatus.Succeeded) with { Selection = CosemSelection.ByEntry(95, 96) };
+
+        string label = CosemRequestText.Label(english, item, TimeZoneInfo.Utc);
+
+        Assert.EndsWith("rows 95–96", label, StringComparison.Ordinal);
+        Assert.Equal(CosemRequestText.Label(english, item with { Selection = null }, TimeZoneInfo.Utc) + " rows 95–96", label);
     }
 
     [Theory]
@@ -405,7 +437,7 @@ public sealed class CosemPageFollowUpTests(SerginWebApiFactory<Program> factory)
 
         return new CosemRequestItem(
             Guid.CreateVersion7(), "clock.time.get", CosemOperation.Get, 8, "0-0:1.0.0.255", 2, status, resultCode, null, error,
-            "someone", at, completed);
+            "someone", at, completed, null);
     }
 
     private async Task<ErrorOr<TResponse>> SendAsync<TResponse>(

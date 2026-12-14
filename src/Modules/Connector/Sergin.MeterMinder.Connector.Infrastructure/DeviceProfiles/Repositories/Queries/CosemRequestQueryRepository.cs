@@ -18,7 +18,8 @@ internal sealed class CosemRequestQueryRepository(IDbConnectionFactory connectio
         """
         r.id, r.catalog_entry AS catalogEntry, r.operation, r.class_id AS classId, r.obis, r."index",
         r.status, r.result_code AS resultCode, r.result_xml AS resultXml, r.error,
-        r.requested_by_user_id AS requestedByUserId, r.requested_at_utc AS requestedAtUtc, r.completed_at_utc AS completedAtUtc
+        r.requested_by_user_id AS requestedByUserId, r.requested_at_utc AS requestedAtUtc, r.completed_at_utc AS completedAtUtc,
+        r.access_selector AS accessSelector, r.access_xml AS accessXml
         """;
 
     private const string FromLiveProfile =

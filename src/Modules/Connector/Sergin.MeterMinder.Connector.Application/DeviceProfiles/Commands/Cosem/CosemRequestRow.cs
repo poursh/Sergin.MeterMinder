@@ -17,4 +17,6 @@ public sealed record CosemRequestRow(
     string? Error,
     Guid RequestedByUserId,
     DateTime RequestedAtUtc,
-    DateTime? CompletedAtUtc);
+    DateTime? CompletedAtUtc,
+    short? AccessSelector,
+    string? AccessXml);

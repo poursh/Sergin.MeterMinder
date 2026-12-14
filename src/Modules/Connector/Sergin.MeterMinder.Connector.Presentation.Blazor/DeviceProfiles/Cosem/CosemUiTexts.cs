@@ -184,6 +184,12 @@ public static class CosemUiTexts
     public static readonly TextDefinition FreeFormLabel = category.Text(
         "FreeFormLabel", "{Operation} {Obis}, class {ClassId}, index {Index}");
 
+    public static readonly TextDefinition HistoryByDate = category.Text(
+        "HistoryByDate", "by date {From} – {To}", "A profile buffer read by date range, after the attribute; {From} and {To} are yyyy-MM-dd HH:mm in the viewer time zone.");
+
+    public static readonly TextDefinition HistoryRows = category.Text(
+        "HistoryRows", "rows {From}–{To}", "A profile buffer read by entry range, after the attribute; {From} and {To} are entry numbers.");
+
     public static readonly TextDefinition FreeFormConfirm = category.Text(
         "FreeFormConfirm", "Send {Request} to the meter? The meter carries it out at once.");
 

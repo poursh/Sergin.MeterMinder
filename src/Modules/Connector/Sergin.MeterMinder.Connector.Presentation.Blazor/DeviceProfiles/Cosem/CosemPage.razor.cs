@@ -505,7 +505,7 @@ public sealed partial class CosemPage : IAsyncDisposable
         string subtitle = Localizer.Text(CosemUiTexts.Sent, new { Time = Time(item.RequestedAtUtc) })
             + " · " + Localizer.Text(CosemUiTexts.StatusText(item.Status));
 
-        await ShowResultAsync(CosemRequestText.Label(Localizer, item), subtitle, CosemRequestText.ResultView(Localizer, item));
+        await ShowResultAsync(CosemRequestText.Label(Localizer, item, timeZone), subtitle, CosemRequestText.ResultView(Localizer, item));
     }
 
     private string Time(DateTime utc) =>

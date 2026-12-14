@@ -1,4 +1,5 @@
 using MediatR;
+using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.GetOne;
 using Sergin.SharedKernel.Application.Commands.Queries;
@@ -59,5 +60,6 @@ internal sealed class GetCosemRequestsQueryCommandHandler(
         row.Error,
         names.GetValueOrDefault(row.RequestedByUserId) ?? row.RequestedByUserId.ToString("N")[..8],
         row.RequestedAtUtc,
-        row.CompletedAtUtc);
+        row.CompletedAtUtc,
+        CosemAccessSelection.Read((byte?)row.AccessSelector, row.AccessXml));
 }

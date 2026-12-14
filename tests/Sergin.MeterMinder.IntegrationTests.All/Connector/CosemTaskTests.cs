@@ -88,6 +88,22 @@ public sealed class CosemTaskTests(SerginWebApiFactory<Program> factory)
     }
 
     [Fact]
+    public async Task History_item_carries_selection()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+        await using var connector = FakeConnectorWorker.Succeeding(profile);
+        var sent = CosemSelection.ByEntry(95, 96);
+        await RunAsync(new ReadCosemAttributeCommand(Target, 7, "1-0:99.1.0.255", 2, sent), profile);
+        using IServiceScope circuit = factory.Services.CreateScope();
+
+        ErrorOr<CosemRequestsResponse> history = await circuit.ServiceProvider.GetRequiredService<ISerginDispatcher>()
+            .SendAsync(new GetCosemRequestsQueryCommand(new DeviceProfileId(profile), null, 1));
+
+        Assert.False(history.IsError, history.IsError ? history.FirstError.Description : null);
+        Assert.Equal(sent, Assert.Single(history.Value.Items).Selection);
+    }
+
+    [Fact]
     public async Task Selection_on_clock_queues_nothing()
     {
         (Guid profile, _) = await ReadyProfileAsync();

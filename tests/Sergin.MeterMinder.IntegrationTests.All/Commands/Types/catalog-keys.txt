@@ -569,6 +569,8 @@ connector.device-profiles.cosem.get
 connector.device-profiles.cosem.get-all
 connector.device-profiles.cosem.get-scaled
 connector.device-profiles.cosem.history
+connector.device-profiles.cosem.history-by-date
+connector.device-profiles.cosem.history-rows
 connector.device-profiles.cosem.meter-answered
 connector.device-profiles.cosem.method
 connector.device-profiles.cosem.no-guided
