@@ -40,8 +40,8 @@ public sealed partial class ViewHostRenderingTests(SerginWebApiFactory<Program> 
         Assert.DoesNotContain("Device models", BreadcrumbNav().Match(html).Value, StringComparison.Ordinal);
         Assert.Equal("Manufacturer", PageTitle().Match(html).Groups[1].Value.Trim());
 
-        // The model list is an embedded view: an outlined section titled with the collection.
-        Assert.Matches("<section class=\"sergin-view sergin-entity-list-section[^\"]*\" aria-label=\"Device models\"", html);
+        // The model list is an embedded view: an outlined region panel titled with the collection.
+        Assert.Matches("<div(?=[^>]*class=\"[^\"]*\\bmud-paper\\b[^\"]*\\bsergin-view sergin-entity-list-section\\b)(?=[^>]*role=\"region\")[^>]*aria-label=\"Device models\"", html);
     }
 
     [Fact]
@@ -77,8 +77,8 @@ public sealed partial class ViewHostRenderingTests(SerginWebApiFactory<Program> 
         Assert.Single(BreadcrumbNav().Matches(html));
         Assert.Equal("User", PageTitle().Match(html).Groups[1].Value.Trim());
         Assert.Contains(">Deactivate", html, StringComparison.Ordinal);
-        Assert.Matches("<section class=\"sergin-view sergin-entity-list-section[^\"]*\" aria-label=\"Assignments\"", html);
-        Assert.Matches("<section class=\"sergin-view sergin-entity-list-section[^\"]*\" aria-label=\"Effective permissions\"", html);
+        Assert.Matches("<div(?=[^>]*class=\"[^\"]*\\bmud-paper\\b[^\"]*\\bsergin-view sergin-entity-list-section\\b)(?=[^>]*role=\"region\")[^>]*aria-label=\"Assignments\"", html);
+        Assert.Matches("<div(?=[^>]*class=\"[^\"]*\\bmud-paper\\b[^\"]*\\bsergin-view sergin-entity-list-section\\b)(?=[^>]*role=\"region\")[^>]*aria-label=\"Effective permissions\"", html);
     }
 
     [Theory]

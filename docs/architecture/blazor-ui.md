@@ -40,6 +40,7 @@ ErrorOr<Versioned<DeviceQueryResponse>> versioned = await Dispatcher.SendVersion
 - A hand-written page is the last resort.
 - A view never navigates itself. It calls `await Host.LeaveAsync(href)` through `[CascadingParameter] SerginViewHost Host`.
 - A tree (scopes) is a layout. All its pages share it, so the tree keeps its state between pages.
+- A panel-like element (a framed, shaded or bordered block) is a `MudPaper`. Never a `<div>` with a CSS border, background or shadow. Use `Outlined="true"` for a framed panel, `Elevation="0"` for a flat one.
 
 ## Errors
 

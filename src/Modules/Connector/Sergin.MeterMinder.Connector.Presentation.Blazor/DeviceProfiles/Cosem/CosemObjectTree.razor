@@ -9,10 +9,10 @@
     }
     @if (CanFreeForm)
     {
-        <div class="cosem-tree-any rounded pa-2 mb-3" style="background-color: color-mix(in srgb, var(--mud-palette-primary) 14%, transparent); border-inline-start: 4px solid var(--mud-palette-primary);">
+        <MudPaper Elevation="0" Class="cosem-tree-any pa-2 mb-3" Style="background-color: color-mix(in srgb, var(--mud-palette-primary) 14%, transparent); border-inline-start: 4px solid var(--mud-palette-primary);">
             <MudLink OnClick="OnAnyObject" Typo="Typo.body2" Color="Color.Primary" Disabled="Busy" Class="font-weight-bold">@Localizer.Text(CosemUiTexts.AnyObject)</MudLink>
             <MudText Typo="Typo.caption" Class="d-block">@Localizer.Text(CosemUiTexts.AnyObjectHelp)</MudText>
-        </div>
+        </MudPaper>
     }
     @if (!string.IsNullOrEmpty(Caption))
     {
@@ -20,7 +20,7 @@
     }
     <MudTextField T="string" @bind-Value="filter" Label="@Localizer.Text(CosemUiTexts.Filter)" Immediate="true"
                   Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
-    <MudExpansionPanels MultiExpansion="true" Outlined="true" Dense="true" Elevation="0">
+    <MudExpansionPanels MultiExpansion="false" Outlined="true" Dense="true" Elevation="0">
         @foreach (CosemObjectGroup group in Groups)
         {
             <MudExpansionPanel @key="group.ClassId" Expanded="IsExpanded(group.ClassId)" KeepContentAlive="true" Gutters="false"

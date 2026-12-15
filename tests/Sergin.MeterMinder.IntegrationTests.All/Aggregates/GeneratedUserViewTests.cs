@@ -173,8 +173,8 @@ public sealed partial class GeneratedUserViewTests(SerginWebApiFactory<Program> 
 
         string html = await GetAsync($"/ua/users/{user}");
 
-        Assert.Matches("<section class=\"sergin-view sergin-entity-list-section[^\"]*\" aria-label=\"Assignments\"", html);
-        Assert.Matches("<section class=\"sergin-view sergin-entity-list-section[^\"]*\" aria-label=\"Effective permissions\"", html);
+        Assert.Matches("<div(?=[^>]*class=\"[^\"]*\\bmud-paper\\b[^\"]*\\bsergin-view sergin-entity-list-section\\b)(?=[^>]*role=\"region\")[^>]*aria-label=\"Assignments\"", html);
+        Assert.Matches("<div(?=[^>]*class=\"[^\"]*\\bmud-paper\\b[^\"]*\\bsergin-view sergin-entity-list-section\\b)(?=[^>]*role=\"region\")[^>]*aria-label=\"Effective permissions\"", html);
         Assert.Contains("No assignments yet.", html, StringComparison.Ordinal);
     }
 

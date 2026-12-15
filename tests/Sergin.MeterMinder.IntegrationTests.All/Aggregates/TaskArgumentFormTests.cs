@@ -482,13 +482,34 @@ public sealed partial class TaskArgumentFormTests(SerginWebApiFactory<Program> f
     private static Regex InputValue(string value) =>
         new($"<input[^>]*value=\"{Regex.Escape(value)}\"", RegexOptions.None, TimeSpan.FromSeconds(1));
 
-    // The section titled `title`, from its opening tag to its close.
+    // The section titled `title`: its panel div, from its opening tag to the div close that balances it.
     private static string SectionOf(string html, string title)
     {
-        int start = html.IndexOf($"aria-label=\"{title}\"", StringComparison.Ordinal);
-        Assert.True(start >= 0, $"No section titled {title}.");
+        int label = html.IndexOf($"aria-label=\"{title}\"", StringComparison.Ordinal);
+        Assert.True(label >= 0, $"No section titled {title}.");
+        int start = html.LastIndexOf("<div", label, StringComparison.Ordinal);
 
-        return html[start..html.IndexOf("</section>", start, StringComparison.Ordinal)];
+        int depth = 0;
+        int at = start;
+        while (true)
+        {
+            int open = html.IndexOf("<div", at, StringComparison.Ordinal);
+            int close = html.IndexOf("</div>", at, StringComparison.Ordinal);
+            Assert.True(close >= 0, $"Section {title} never closes.");
+            if (open >= 0 && open < close)
+            {
+                depth++;
+                at = open + 4;
+                continue;
+            }
+
+            depth--;
+            at = close + 6;
+            if (depth == 0)
+            {
+                return html[start..at];
+            }
+        }
     }
 
     private static Regex CancelTo(string href) => new($"<a[^>]*href=\"{Regex.Escape(href)}\"[^>]*>\\s*(<[^>]*>\\s*)*Cancel", RegexOptions.None, TimeSpan.FromSeconds(1));
@@ -497,7 +518,7 @@ public sealed partial class TaskArgumentFormTests(SerginWebApiFactory<Program> f
         new($"<button[^>]*>\\s*(<[^>]*>\\s*)*{Regex.Escape(text)}\\s*<", RegexOptions.None, TimeSpan.FromSeconds(1));
 
     private static Regex SectionTitled(string title) =>
-        new($"<section[^>]*aria-label=\"{Regex.Escape(title)}\"", RegexOptions.None, TimeSpan.FromSeconds(1));
+        new($"<div(?=[^>]*role=\"region\")[^>]*aria-label=\"{Regex.Escape(title)}\"", RegexOptions.None, TimeSpan.FromSeconds(1));
 
     private async Task StartHostAsync(Type viewConfiguration, bool pseudoLocale = false)
     {
