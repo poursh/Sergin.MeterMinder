@@ -18,6 +18,7 @@ using Sergin.SharedKernel.Application.Tasks.Commands;
 using Sergin.SharedKernel.Application.Tasks.Queries;
 using Sergin.SharedKernel.Application.Times;
 using Sergin.SharedKernel.Presentation.Blazor.Errors;
+using Sergin.SharedKernel.Presentation.Blazor.Modules;
 using Sergin.SharedKernel.Presentation.Blazor.TimeZones;
 using Sergin.SharedKernel.Presentation.Errors;
 using Sergin.SharedKernel.Presentation.Localizations;
@@ -134,17 +135,25 @@ public sealed partial class CosemPage : IAsyncDisposable
     [Inject]
     private ILogger<CosemPage> Logger { get; set; } = default!;
 
+    [Inject]
+    private SerginUiModuleCatalog Modules { get; set; } = default!;
+
     /// <summary>Whether the current request is still waiting for its row or for the meter.</summary>
     internal bool Unfinished => queued || current is { Status: CosemRequestStatus.Pending or CosemRequestStatus.Claimed };
 
     // A request, or a sequence of them, is under way: no other command may be sent.
     private bool Working => busy || sequence || Unfinished;
 
+    private const string DevicesPath = "/dm/devices";
+
     private bool Discovering => sendingKey == DiscoverKey;
 
+    // The device's own trail (its list, then the device), as the device page shows it, then this page. The list step
+    // comes from DeviceManagement's drawer entry, found by its path: this module does not reference that one.
     private IReadOnlyList<SerginBreadcrumb> Trail =>
     [
-        SerginBreadcrumb.Data(header?.DeviceIdText ?? DeviceId.ToString(), $"/dm/devices/{DeviceId}"),
+        .. Modules.NavItems.Where(item => string.Equals(item.Href, DevicesPath, StringComparison.OrdinalIgnoreCase)).Take(1).Select(SerginBreadcrumb.Of),
+        SerginBreadcrumb.Data(header?.DeviceIdText ?? DeviceId.ToString(), $"{DevicesPath}/{DeviceId}"),
         new(CosemUiTexts.Title),
     ];
 
