@@ -3,13 +3,13 @@
 <MudPaper Outlined="true" Class="pa-3 cosem-tree">
     @if (CanDiscover)
     {
-        <div class="d-flex justify-end mb-2">
+        <div class="d-flex justify-start mb-2">
             <CosemDiscoverButton Sending="Discovering" Disabled="@(Busy && !Discovering)" OnClick="OnDiscover" />
         </div>
     }
     @if (CanFreeForm)
     {
-        <div class="cosem-tree-any rounded pa-2 mb-3" style="background-color: color-mix(in srgb, var(--mud-palette-primary) 14%, transparent); border-left: 4px solid var(--mud-palette-primary);">
+        <div class="cosem-tree-any rounded pa-2 mb-3" style="background-color: color-mix(in srgb, var(--mud-palette-primary) 14%, transparent); border-inline-start: 4px solid var(--mud-palette-primary);">
             <MudLink OnClick="OnAnyObject" Typo="Typo.body2" Color="Color.Primary" Disabled="Busy" Class="font-weight-bold">@Localizer.Text(CosemUiTexts.AnyObject)</MudLink>
             <MudText Typo="Typo.caption" Class="d-block">@Localizer.Text(CosemUiTexts.AnyObjectHelp)</MudText>
         </div>
@@ -28,8 +28,8 @@
                 <TitleContent>
                     <div class="cosem-tree-class d-flex align-center" data-class-id="@group.ClassId">
                         <MudText Typo="Typo.subtitle2">@ClassText(group.ClassId)</MudText>
-                        <MudText Typo="Typo.caption" Class="ml-2">@Localizer.Text(CosemUiTexts.ClassId, new { group.ClassId })</MudText>
-                        <MudChip T="string" Size="Size.Small" Class="ml-2">@group.Objects.Count</MudChip>
+                        <MudText Typo="Typo.caption" Class="ms-2">@Localizer.Text(CosemUiTexts.ClassId, new { group.ClassId })</MudText>
+                        <MudChip T="string" Size="Size.Small" Class="ms-2">@group.Objects.Count</MudChip>
                     </div>
                 </TitleContent>
                 <ChildContent>
