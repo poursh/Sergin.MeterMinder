@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Npgsql;
@@ -70,6 +71,51 @@ public sealed class CosemResultListenerTests(SerginWebApiFactory<Program> factor
         signal.Raise(Guid.CreateVersion7());
 
         Assert.Equal(1, Volatile.Read(ref calls));
+    }
+
+    /// <summary>
+    /// A subscriber is called under the culture it subscribed in, not the listener's: the COSEM page subscribes in the
+    /// viewer's language, while the listener raises on a worker thread in the host's default one. Without this a Run
+    /// re-rendered the page in the default language when its result came in.
+    /// </summary>
+    [Fact]
+    public async Task Subscriber_runs_under_its_own_culture()
+    {
+        var signal = new CosemResultSignal();
+        CultureInfo heardCulture = CultureInfo.InvariantCulture;
+        CultureInfo heardUiCulture = CultureInfo.InvariantCulture;
+        CultureInfo originalCulture = CultureInfo.CurrentCulture;
+        CultureInfo originalUiCulture = CultureInfo.CurrentUICulture;
+        IDisposable subscription;
+
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fa");
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("fa");
+            subscription = signal.Subscribe(_ =>
+            {
+                heardCulture = CultureInfo.CurrentCulture;
+                heardUiCulture = CultureInfo.CurrentUICulture;
+            });
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+            CultureInfo.CurrentUICulture = originalUiCulture;
+        }
+
+        using (subscription)
+        {
+            await Task.Run(() =>
+            {
+                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en");
+                CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+                signal.Raise(Guid.CreateVersion7());
+            });
+        }
+
+        Assert.Equal("fa", heardCulture.Name);
+        Assert.Equal("fa", heardUiCulture.Name);
     }
 
     [Fact]

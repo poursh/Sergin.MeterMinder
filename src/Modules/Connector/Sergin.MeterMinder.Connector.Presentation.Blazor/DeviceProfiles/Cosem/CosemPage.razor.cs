@@ -43,8 +43,9 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 /// The tree is <see cref="CosemTreeSource"/>'s: the meter's stored object list when there is one, else the standard's.
 /// Discover (the header's button, or the object_list row's "Refresh tree") runs the task that stores a new list; the page
 /// reads the list again once it sees a newer succeeded Get of the object_list.
-/// The signal's callback runs on the listener's thread, so it only posts a re-read to the circuit. ConcurrencyContext is never
-/// read here: DM's GetOne, run by the COSEM validators, leaves DM's version in it.
+/// The signal's callback runs on the listener's thread, in the context the page subscribed in, so the circuit's culture holds;
+/// it only posts a re-read to the circuit. ConcurrencyContext is never read here: DM's GetOne, run by the COSEM validators,
+/// leaves DM's version in it.
 /// </summary>
 public sealed partial class CosemPage : IAsyncDisposable
 {
@@ -90,11 +91,6 @@ public sealed partial class CosemPage : IAsyncDisposable
     private IDisposable? subscription;
     private PeriodicTimer? poller;
     private volatile bool disposed;
-
-    // The circuit's cultures, kept on first render: a re-read posted from the listener's thread carries that thread's
-    // cultures, so without them the page would render in the default language.
-    private CultureInfo culture = CultureInfo.CurrentCulture;
-    private CultureInfo uiCulture = CultureInfo.CurrentUICulture;
 
     /// <summary>The DeviceManagement device's id.</summary>
     [Parameter]
@@ -264,8 +260,6 @@ public sealed partial class CosemPage : IAsyncDisposable
         // time zone is asked of the browser, which only answers once the circuit is up (times show in UTC until then).
         if (firstRender && !disposed)
         {
-            culture = CultureInfo.CurrentCulture;
-            uiCulture = CultureInfo.CurrentUICulture;
             subscription = Signal.Subscribe(OnResult);
             poller = new PeriodicTimer(pollInterval);
             _ = PollAsync(poller);
@@ -893,8 +887,6 @@ public sealed partial class CosemPage : IAsyncDisposable
         {
             await InvokeAsync(async () =>
             {
-                CultureInfo.CurrentCulture = culture;
-                CultureInfo.CurrentUICulture = uiCulture;
                 await RefreshAsync(quietly: true);
                 StateHasChanged();
             });
