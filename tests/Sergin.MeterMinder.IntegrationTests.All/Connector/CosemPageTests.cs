@@ -132,13 +132,12 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
     [Fact]
     public async Task History_lists_newest_first()
     {
-        (Guid profile, Guid device) = await profiles.ReadyProfileAsync();
         DateTime now = DateTime.UtcNow;
-        await InsertFinishedAsync(profile, device, "clock.time.get", 8, "0-0:1.0.0.255", 2, now.AddMinutes(-2));
-        await InsertFinishedAsync(profile, device, "disconnect.output-state.get", 70, "0-0:96.3.10.255", 2, now.AddMinutes(-1));
-        HttpClient client = factory.CreateClient();
-
-        string html = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device)));
+        string html = await LiveHistoryAsync(1, async (profile, device) =>
+        {
+            await InsertFinishedAsync(profile, device, "clock.time.get", 8, "0-0:1.0.0.255", 2, now.AddMinutes(-2));
+            await InsertFinishedAsync(profile, device, "disconnect.output-state.get", 70, "0-0:96.3.10.255", 2, now.AddMinutes(-1));
+        });
 
         int history = html.IndexOf("cosem-history", StringComparison.Ordinal);
         Assert.True(history >= 0, "The page has no history.");
@@ -169,33 +168,48 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
     [Fact]
     public async Task History_rows_have_result_button()
     {
-        (Guid profile, Guid device) = await profiles.ReadyProfileAsync();
-        await InsertFinishedAsync(profile, device, "clock.time.get", 8, ClockObis, 2, DateTime.UtcNow.AddMinutes(-2));
-        await InsertFinishedAsync(profile, device, "clock.time.get", 8, ClockObis, 2, DateTime.UtcNow.AddMinutes(-1));
-        HttpClient client = factory.CreateClient();
-
-        string html = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device)));
+        string html = await LiveHistoryAsync(2, async (profile, device) =>
+        {
+            await InsertFinishedAsync(profile, device, "clock.time.get", 8, ClockObis, 2, DateTime.UtcNow.AddMinutes(-2));
+            await InsertFinishedAsync(profile, device, "clock.time.get", 8, ClockObis, 2, DateTime.UtcNow.AddMinutes(-1));
+        });
 
         string history = html[html.IndexOf("cosem-history", StringComparison.Ordinal)..];
         Assert.Equal(2, history.Split("data-result=\"", StringSplitOptions.None).Length - 1);
-        Assert.Contains(">Result<", history, StringComparison.Ordinal);
+        Assert.Contains("aria-label=\"Result\"", history, StringComparison.Ordinal);
         Assert.DoesNotContain("mud-progress-circular", history, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task Running_request_shows_spinner_in_history()
     {
-        (Guid profile, Guid device) = await profiles.ReadyProfileAsync();
-        await InsertFinishedAsync(profile, device, "clock.time.get", 8, ClockObis, 2, DateTime.UtcNow.AddSeconds(-1), status: "claimed");
-        HttpClient client = factory.CreateClient();
-
-        string html = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device)));
+        string html = await LiveHistoryAsync(1, (profile, device) =>
+            InsertFinishedAsync(profile, device, "clock.time.get", 8, ClockObis, 2, DateTime.UtcNow.AddSeconds(-1), status: "claimed"));
 
         string history = html[html.IndexOf("cosem-history", StringComparison.Ordinal)..];
         Assert.Contains("mud-progress-circular", history, StringComparison.Ordinal);
         int button = history.IndexOf("data-result=", StringComparison.Ordinal);
         Assert.True(button >= 0, "The running row has no Result button.");
         Assert.Contains("disabled", history[button..history.IndexOf("</button>", button, StringComparison.Ordinal)], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task History_pages_ten_rows_with_table_pager()
+    {
+        DateTime now = DateTime.UtcNow;
+        string html = await LiveHistoryAsync(10, async (profile, device) =>
+        {
+            for (int minutes = 12; minutes >= 1; minutes--)
+            {
+                await InsertFinishedAsync(profile, device, "clock.time.get", 8, ClockObis, 2, now.AddMinutes(-minutes));
+            }
+        });
+
+        string history = html[html.IndexOf("cosem-history", StringComparison.Ordinal)..];
+        Assert.Equal(10, history.Split("data-result=\"", StringSplitOptions.None).Length - 1);
+        Assert.Contains("mud-table-pagination", history, StringComparison.Ordinal);
+        Assert.Contains("1-10 of 12", history, StringComparison.Ordinal);
+        Assert.DoesNotContain("mud-pagination", history.Replace("mud-table-pagination", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -536,17 +550,19 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
     }
 
     [Fact]
-    public async Task Header_has_discover_button()
+    public async Task Object_list_has_discover_button()
     {
         (_, Guid device) = await profiles.ReadyProfileAsync();
         HttpClient client = factory.CreateClient();
 
         string html = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device)));
 
+        int tree = html.IndexOf("cosem-tree", StringComparison.Ordinal);
         int discover = html.IndexOf("data-command=\"discover\"", StringComparison.Ordinal);
         int reload = html.IndexOf("aria-label=\"Reload\"", StringComparison.Ordinal);
-        Assert.True(discover >= 0, "The header has no Discover button.");
-        Assert.True(reload > discover, $"Expected Discover before Reload (discover at {discover}, reload at {reload}).");
+        Assert.True(discover >= 0, "The page has no Discover button.");
+        Assert.True(tree >= 0 && discover > tree, $"Expected Discover inside the object list (tree at {tree}, discover at {discover}).");
+        Assert.True(reload >= 0 && reload < tree, $"Expected Reload in the header, before the object list (reload at {reload}, tree at {tree}).");
         Assert.Contains(">Discover<", html, StringComparison.Ordinal);
     }
 
@@ -642,6 +658,30 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
             VALUES (@Profile, @ClassId, @Version, @Obis, CAST(@AttributeAccess AS jsonb), CAST(@MethodAccess AS jsonb), now());
             """,
             new { Profile = profile, ClassId = classId, Version = (short)version, Obis = obis, AttributeAccess = attributeAccess, MethodAccess = methodAccess });
+    }
+
+    // The history is read by the table after its first render, which a prerender never reaches: a live page on a ready device
+    // (rows written by insert), once its history shows the expected number of Result buttons.
+    private async Task<string> LiveHistoryAsync(int rows, Func<Guid, Guid, Task> insert)
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid profile, Guid device) = await profiles.ReadyProfileAsync(tree.Feeder1);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read, DeviceProfilePermissions.CosemRead.Permission);
+        await insert(profile, device);
+        await using LiveCosemPage page = await LiveCosemPage.OpenAsync(factory.Services, device, caller, tree.North, null);
+
+        DateTime until = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        string html = await page.HtmlAsync();
+        while (html.Split("data-result=\"", StringSplitOptions.None).Length - 1 < rows)
+        {
+            Assert.True(DateTime.UtcNow < until, "The history never showed its rows.");
+            await Task.Delay(25);
+            html = await page.HtmlAsync();
+        }
+
+        Assert.Empty(page.Errors);
+
+        return html;
     }
 
     /// <summary>Renders the page as <paramref name="caller"/> in <paramref name="scopeId"/>, as a circuit holding them would.</summary>

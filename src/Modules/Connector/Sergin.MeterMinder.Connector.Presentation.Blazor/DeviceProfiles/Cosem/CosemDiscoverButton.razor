@@ -1,0 +1,14 @@
+@* The Discover button: it reads the meter's object list; a spinner shows while the read runs. *@
+<MudTooltip Text="@Localizer.Text(CosemUiTexts.DiscoverHint)">
+    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@(Sending ? null : Icons.Material.Outlined.Search)"
+               Class="@Class" data-command="@Key" Disabled="Disabled" OnClick="OnClick">
+        @if (Sending)
+        {
+            <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+        }
+        else
+        {
+            @Localizer.Text(CosemUiTexts.Discover)
+        }
+    </MudButton>
+</MudTooltip>

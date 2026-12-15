@@ -1,6 +1,12 @@
-@* The left panel: the link to any other object on top, then the meter's or the standard's objects, with where they come
+@* The left panel: the Discover button and the link to any other object on top, then the meter's or the standard's objects, with where they come
    from, a filter, and one collapsible section per interface class. *@
 <MudPaper Outlined="true" Class="pa-3 cosem-tree">
+    @if (CanDiscover)
+    {
+        <div class="d-flex justify-end mb-2">
+            <CosemDiscoverButton Sending="Discovering" Disabled="@(Busy && !Discovering)" OnClick="OnDiscover" />
+        </div>
+    }
     @if (CanFreeForm)
     {
         <div class="cosem-tree-any rounded pa-2 mb-3" style="background-color: color-mix(in srgb, var(--mud-palette-primary) 14%, transparent); border-left: 4px solid var(--mud-palette-primary);">

@@ -1,8 +1,13 @@
 @* One attribute of the object: its name and type, the latest value, and its commands; the editor opens under the row. *@
 <tr data-attribute="@Attribute.Index">
+    <td class="cosem-index"><MudText Typo="Typo.body2"><b>@Attribute.Index</b></MudText></td>
     <td>
-        <MudText Typo="Typo.body2"><b>@Attribute.Index</b> @NameText</MudText>
-        <MudText Typo="Typo.caption">@DataTypeText, @Localizer.Text(Attribute.Static ? CosemUiTexts.Static : CosemUiTexts.Dynamic)</MudText>
+        <MudText Typo="Typo.body2">@NameText</MudText>
+    </td>
+    <td>
+        <MudChip T="string" Variant="Variant.Text">
+            <MudText Typo="Typo.caption">@DataTypeText, @Localizer.Text(Attribute.Static ? CosemUiTexts.Static : CosemUiTexts.Dynamic)</MudText>
+        </MudChip>
     </td>
     <td>
         @if (view is null)
@@ -11,16 +16,17 @@
         }
         else
         {
+            <MudStack Row="true" AlignItems="AlignItems.Center">
             @if (view.Large)
             {
-                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Outlined.Visibility"
-                           Class="cosem-view mb-1" OnClick="ViewAsync">@Localizer.Text(CosemUiTexts.View)</MudButton>
+                <MudChip T="string" Variant="Variant.Text" Color="Color.Info" OnClick="ViewAsync" Icon="@Icons.Material.Filled.OpenInNew" Size="Size.Small">@Localizer.Text(CosemUiTexts.View)</MudChip>
             }
             else
             {
-                <MudText Typo="Typo.body2">@(Scaled ?? view.Text)</MudText>
+                <MudChip T="string" Variant="Variant.Text" Color="Color.Info">@(Scaled ?? view.Text)</MudChip>
             }
             <MudText Typo="Typo.caption" Class="d-block">@ReadText</MudText>
+            </MudStack>
         }
     </td>
     <td>
@@ -44,7 +50,7 @@
 @if (open is { } editing)
 {
     <tr>
-        <td colspan="3">
+        <td colspan="5">
             <CosemRowEditor Command="editing" CosemObject="CosemObject" DataType="@Attribute.DataType" Busy="Busy" TimeZone="TimeZone" OnSend="SendAsync" OnCancel="Close" />
         </td>
     </tr>

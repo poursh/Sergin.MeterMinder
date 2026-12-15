@@ -1,7 +1,8 @@
 @* One method of the object: its name, what it does, and its Run command; the editor opens under the row. *@
 <tr data-method="@Method.Index">
+    <td class="cosem-index"><MudText Typo="Typo.body2"><b>@Method.Index</b></MudText></td>
     <td>
-        <MudText Typo="Typo.body2"><b>@Method.Index</b> @Method.Name</MudText>
+        <MudText Typo="Typo.body2">@Method.Name</MudText>
     </td>
     <td>
         <MudText Typo="Typo.body2">@HelpText</MudText>
@@ -26,7 +27,7 @@
 @if (open is { } editing)
 {
     <tr>
-        <td colspan="3">
+        <td colspan="4">
             <CosemRowEditor Command="editing" CosemObject="CosemObject" Busy="Busy" OnSend="SendAsync" OnCancel="Close" />
         </td>
     </tr>

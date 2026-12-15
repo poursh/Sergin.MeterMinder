@@ -5,20 +5,6 @@
 <SerginAggregateDetailView TitleText="CosemUiTexts.Title" Trail="Trail" Problem="problem" Ready="@(header is not null)"
                            FieldsTitleData="@header?.DeviceIdText">
     <HeaderActions>
-        @if (header?.ProfileId is not null)
-        {
-            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" Class="mr-2" data-command="@DiscoverKey"
-                       Disabled="@(Working && sendingKey != DiscoverKey)" OnClick="DiscoverAsync">
-                @if (sendingKey == DiscoverKey)
-                {
-                    <MudProgressCircular Size="Size.Small" Indeterminate="true" />
-                }
-                else
-                {
-                    @Localizer.Text(CosemUiTexts.Discover)
-                }
-            </MudButton>
-        }
         <SerginReloadButton OnReload="ReloadAsync" />
     </HeaderActions>
     <Fields>
@@ -51,20 +37,29 @@
             @if (Objects.Count == 0 && !canFreeForm)
             {
                 <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-3">@Localizer.Text(CosemUiTexts.NoGuided)</MudAlert>
+                @if (header.ProfileId is not null)
+                {
+                    <CosemDiscoverButton Sending="Discovering" Disabled="@(Working && !Discovering)" Class="mb-3" OnClick="DiscoverAsync" />
+                }
             }
             else
             {
                 <MudGrid Spacing="3" Class="mb-3">
                     <MudItem xs="12" md="4">
                         <CosemObjectTree Objects="Objects" Caption="@Caption" Busy="Working" SelectedObis="@Selected?.Obis" CanFreeForm="canFreeForm"
+                                         CanDiscover="@(header.ProfileId is not null)" Discovering="Discovering" OnDiscover="DiscoverAsync"
                                          OnSelect="SelectObject" OnAnyObject="OpenFreeFormAsync" />
                     </MudItem>
                     <MudItem xs="12" md="8">
-                        @if (Selected is { } selected && Catalog is { } catalog)
-                        {
-                            <CosemObjectPanel CosemObject="selected" Source="source" Catalog="catalog" Rights="Rights" Values="values" SendingKey="@sendingKey"
-                                              Busy="Working" TimeZone="timeZone" OnSend="SendRowAsync" OnView="ViewAsync" OnGetAll="GetAllAsync" />
-                        }
+                        <MudStack Spacing="3">
+                            @if (Selected is { } selected && Catalog is { } catalog)
+                            {
+                                <CosemObjectPanel CosemObject="selected" Source="source" Catalog="catalog" Rights="Rights" Values="values" SendingKey="@sendingKey"
+                                                  Busy="Working" TimeZone="timeZone" OnSend="SendRowAsync" OnView="ViewAsync" OnGetAll="GetAllAsync" />
+                            }
+                            <CosemHistory @key="DeviceId" Items="history" TotalCount="total" TimeZone="timeZone"
+                                          OnResult="OpenResultAsync" LoadPage="LoadHistoryPageAsync" />
+                        </MudStack>
                     </MudItem>
                 </MudGrid>
             }
@@ -72,8 +67,7 @@
             {
                 <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mb-3 cosem-failure">@failure</MudAlert>
             }
-            <CosemHistory Items="history" TotalCount="total" Page="historyPage" PageSize="PageSize" TimeZone="timeZone"
-                          OnResult="OpenResultAsync" OnPageChanged="ChangePageAsync" />
+            
         }
     </Entities>
 </SerginAggregateDetailView>

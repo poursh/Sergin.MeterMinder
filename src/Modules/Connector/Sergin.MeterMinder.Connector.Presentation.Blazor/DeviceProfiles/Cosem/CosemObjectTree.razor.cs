@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 
-/// <summary>The left panel of the COSEM page: the "Any object…" link on top, then the objects (the meter's stored list, else the device standard's) in one collapsible section per interface class, with a filter by name or OBIS code.</summary>
+/// <summary>The left panel of the COSEM page: the Discover button and the "Any object…" link on top, then the objects (the meter's stored list, else the device standard's) in one collapsible section per interface class, with a filter by name or OBIS code.</summary>
 public sealed partial class CosemObjectTree
 {
     private readonly HashSet<ushort> expanded = [];
@@ -36,6 +36,17 @@ public sealed partial class CosemObjectTree
 
     [Parameter]
     public EventCallback OnAnyObject { get; set; }
+
+    /// <summary>True when the device has a profile: the Discover button shows.</summary>
+    [Parameter]
+    public bool CanDiscover { get; set; }
+
+    /// <summary>True while the Discover read runs: the button shows a spinner.</summary>
+    [Parameter]
+    public bool Discovering { get; set; }
+
+    [Parameter]
+    public EventCallback OnDiscover { get; set; }
 
     [Inject]
     private IStringLocalizer Localizer { get; set; } = default!;

@@ -47,10 +47,8 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 /// </summary>
 public sealed partial class CosemPage : IAsyncDisposable
 {
-    private const int PageSize = 50;
-
     // The header's Discover button and its spinner.
-    private const string DiscoverKey = "discover";
+    private const string DiscoverKey = CosemDiscoverButton.Key;
 
     // The Connector's schema, where its task runs live (ConnectorDbContext.Schema, which Presentation cannot reference).
     private const string Schema = "cn";
@@ -86,6 +84,7 @@ public sealed partial class CosemPage : IAsyncDisposable
     private IReadOnlyList<CosemRequestItem> history = [];
     private int total;
     private int historyPage = 1;
+    private int historyPageSize = CosemHistory.DefaultPageSize;
     private TimeZoneInfo timeZone = TimeZoneInfo.Utc;
     private IDisposable? subscription;
     private PeriodicTimer? poller;
@@ -140,6 +139,8 @@ public sealed partial class CosemPage : IAsyncDisposable
 
     // A request, or a sequence of them, is under way: no other command may be sent.
     private bool Working => busy || sequence || Unfinished;
+
+    private bool Discovering => sendingKey == DiscoverKey;
 
     private IReadOnlyList<SerginBreadcrumb> Trail =>
     [
@@ -235,6 +236,7 @@ public sealed partial class CosemPage : IAsyncDisposable
         history = [];
         total = 0;
         historyPage = 1;
+        historyPageSize = CosemHistory.DefaultPageSize;
 
         await LoadAsync();
     }
@@ -692,7 +694,7 @@ public sealed partial class CosemPage : IAsyncDisposable
         bool wasUnfinished = Unfinished;
 
         ErrorOr<CosemRequestsResponse> result =
-            await Dispatcher.SendAsync(new GetCosemRequestsQueryCommand(profileId, runId, historyPage, PageSize));
+            await Dispatcher.SendAsync(new GetCosemRequestsQueryCommand(profileId, runId, historyPage, historyPageSize));
 
         if (result.IsError)
         {
@@ -792,7 +794,7 @@ public sealed partial class CosemPage : IAsyncDisposable
         }
 
         ErrorOr<CosemRequestsResponse> again =
-            await Dispatcher.SendAsync(new GetCosemRequestsQueryCommand(profileId, run, historyPage, PageSize));
+            await Dispatcher.SendAsync(new GetCosemRequestsQueryCommand(profileId, run, historyPage, historyPageSize));
 
         // Another run began while this one was read: nothing of this one is written.
         if (asked != runGeneration)
@@ -814,10 +816,15 @@ public sealed partial class CosemPage : IAsyncDisposable
         runFailure = CosemRequestText.RunItemFailure(Localizer, item.ErrorCode, item.ErrorDescription);
     }
 
-    private async Task ChangePageAsync(int selected)
+    // The history table asks for another page or page size (1-based page): the requests are read again for it.
+    private async Task<TableData<CosemRequestItem>> LoadHistoryPageAsync(int page, int pageSize)
     {
-        historyPage = selected;
+        historyPage = page;
+        historyPageSize = pageSize;
         await RefreshAsync(quietly: false);
+        StateHasChanged();
+
+        return new TableData<CosemRequestItem> { Items = history, TotalItems = total };
     }
 
     private async Task<bool> ConfirmAsync(string message)

@@ -61,8 +61,12 @@ public static class CosemUiTexts
     public static readonly TextDefinition RangeFormat = category.Text(
         "RangeFormat", "Enter the date and time as yyyy-MM-dd HH:mm.", "From and To are in the page's time zone.");
 
-    /// <summary>The header's button: reads the meter's association object_list, which then becomes the tree.</summary>
+    /// <summary>The object list panel's button: reads the meter's association object_list, which then becomes the tree.</summary>
     public static readonly TextDefinition Discover = category.Text("Discover", "Discover");
+
+    /// <summary>The Discover button's tooltip: what the read does.</summary>
+    public static readonly TextDefinition DiscoverHint = category.Text(
+        "DiscoverHint", "Read the object list from the meter and show its objects here.");
 
     /// <summary>The object_list row's extra: the same read as Discover.</summary>
     public static readonly TextDefinition RefreshTree = category.Text("RefreshTree", "Refresh tree");
@@ -316,7 +320,11 @@ public static class CosemUiTexts
 
     private static readonly TextCategory methodHelps = category.Child("Methods");
 
+    public static readonly TextDefinition Index = category.Text("Index", "#");
+
     public static readonly TextDefinition Attribute = category.Text("Attribute", "Attribute");
+    
+    public static readonly TextDefinition Type = category.Text("Type", "Type");
 
     public static readonly TextDefinition Value = category.Text("Value", "Value");
 

@@ -1,54 +1,50 @@
-@* The device's earlier requests, newest first, paged; each row has a Result button.
+@* The device's earlier requests, newest first, paged on the server by MudTable's own pager; each row has a Result icon button (OpenInNew).
    The Request is a text chip in its operation's color (Get, Set, Action); its status is a colored chip. *@
-<section class="cosem-history border border-solid mud-border-lines-default rounded pa-3 mb-3" aria-label="@Localizer.Text(CosemUiTexts.History)">
+<MudPaper Outlined="true" Class="pa-3 cosem-history" role="region" aria-label="@Localizer.Text(CosemUiTexts.History)">
     <MudText Typo="Typo.h6" Class="mb-2">@Localizer.Text(CosemUiTexts.History)</MudText>
-    @if (Items.Count == 0)
+    @if (TotalCount == 0)
     {
         <MudText Typo="Typo.body2">@Localizer.Text(CosemUiTexts.NoHistory)</MudText>
     }
     else
     {
-        <MudSimpleTable Dense="true" Hover="true">
-            <thead>
-                <tr>
-                    <th>@Localizer.Text(CosemUiTexts.SentAt)</th>
-                    <th>@Localizer.Text(CosemUiTexts.Request)</th>
-                    <th>@Localizer.Text(CosemUiTexts.Status)</th>
-                    <th>@Localizer.Text(CosemUiTexts.RequestedBy)</th>
-                    <th></th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (CosemRequestItem item in Items)
-                {
-                    <tr @key="item.Id" class="cosem-history-row" data-operation="@item.Operation">
-                        <td style="white-space: nowrap;">@Time(item.RequestedAtUtc)</td>
-                        <td class="cosem-history-request">
-                            <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="OperationColor(item.Operation)"
-                                     Class="cosem-operation">@CosemRequestText.Label(Localizer, item, TimeZone)</MudChip>
-                        </td>
-                        <td>
-                            <MudChip T="string" Size="Size.Small" Variant="Variant.Filled" Color="StatusColor(item.Status)"
-                                     Class="cosem-status" data-status="@item.Status">
-                                @if (Running(item))
-                                {
-                                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-1" />
-                                }
-                                @Localizer.Text(CosemUiTexts.StatusText(item.Status))
-                            </MudChip>
-                        </td>
-                        <td>@item.RequestedBy</td>
-                        <td>
-                            <MudButton data-result="@item.Id" Size="Size.Small" Variant="Variant.Outlined" Disabled="Running(item)"
-                                       OnClick="() => OpenAsync(item)">@Localizer.Text(CosemUiTexts.Result)</MudButton>
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </MudSimpleTable>
-        @if (PageCount > 1)
-        {
-            <MudPagination Count="PageCount" Selected="Page" SelectedChanged="OnPageChanged" Class="mt-2" />
-        }
+        <MudTable @ref="table" T="CosemRequestItem" ServerData="LoadAsync" RowsPerPage="DefaultPageSize" Dense="true" Hover="true"
+                  Bordered="true" Striped="true" Elevation="0" RowClass="cosem-history-row">
+            <HeaderContent>
+                <MudTh>@Localizer.Text(CosemUiTexts.SentAt)</MudTh>
+                <MudTh>@Localizer.Text(CosemUiTexts.Request)</MudTh>
+                <MudTh>@Localizer.Text(CosemUiTexts.Status)</MudTh>
+                <MudTh>@Localizer.Text(CosemUiTexts.RequestedBy)</MudTh>
+                <MudTh Style="width: 1%;"></MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd Style="white-space: nowrap;">@Time(context.RequestedAtUtc)</MudTd>
+                <MudTd Class="cosem-history-request" data-operation="@context.Operation">
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="OperationColor(context.Operation)"
+                             Class="cosem-operation">@CosemRequestText.Label(Localizer, context, TimeZone)</MudChip>
+                </MudTd>
+                <MudTd>
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="StatusColor(context.Status)"
+                             Class="cosem-status" data-status="@context.Status">
+                        @if (Running(context))
+                        {
+                            <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-1" />
+                        }
+                        @Localizer.Text(CosemUiTexts.StatusText(context.Status))
+                    </MudChip>
+                </MudTd>
+                <MudTd>@context.RequestedBy</MudTd>
+                <MudTd>
+                    <MudTooltip Text="@Localizer.Text(CosemUiTexts.Result)">
+                        <MudIconButton data-result="@context.Id" Icon="@Icons.Material.Filled.OpenInNew" Size="Size.Small"
+                                       Color="Color.Primary" aria-label="@Localizer.Text(CosemUiTexts.Result)"
+                                       Disabled="Running(context)" OnClick="() => OpenAsync(context)" />
+                    </MudTooltip>
+                </MudTd>
+            </RowTemplate>
+            <PagerContent>
+                <MudTablePager PageSizeOptions="pageSizes" RowsPerPageString="@RowsPerPageText" />
+            </PagerContent>
+        </MudTable>
     }
-</section>
+</MudPaper>

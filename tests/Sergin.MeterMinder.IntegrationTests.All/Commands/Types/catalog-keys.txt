@@ -549,6 +549,7 @@ connector.device-profiles.cosem.deviation
 connector.device-profiles.cosem.deviation-not-specified
 connector.device-profiles.cosem.deviation-offset
 connector.device-profiles.cosem.discover
+connector.device-profiles.cosem.discover-hint
 connector.device-profiles.cosem.discover-task
 connector.device-profiles.cosem.dynamic
 connector.device-profiles.cosem.entries-unreadable
@@ -573,6 +574,7 @@ connector.device-profiles.cosem.get-scaled
 connector.device-profiles.cosem.history
 connector.device-profiles.cosem.history-by-date
 connector.device-profiles.cosem.history-rows
+connector.device-profiles.cosem.index
 connector.device-profiles.cosem.last-rows
 connector.device-profiles.cosem.meter-answered
 connector.device-profiles.cosem.method
@@ -649,6 +651,7 @@ connector.device-profiles.cosem.statuses.succeeded
 connector.device-profiles.cosem.sync-to-hes
 connector.device-profiles.cosem.title
 connector.device-profiles.cosem.to
+connector.device-profiles.cosem.type
 connector.device-profiles.cosem.typed-value-label
 connector.device-profiles.cosem.unknown-type
 connector.device-profiles.cosem.unnamed-attribute
