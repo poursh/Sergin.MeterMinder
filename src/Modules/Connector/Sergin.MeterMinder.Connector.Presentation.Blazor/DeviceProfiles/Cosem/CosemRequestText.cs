@@ -110,9 +110,15 @@ internal static class CosemRequestText
             return CosemValueFormatter.Format(item.ClassId, item.Index, xml, localizer);
         }
 
+        return new CosemValueView(Reason(localizer, item) ?? localizer.Text(CosemUiTexts.NoResult), null, string.Empty);
+    }
+
+    /// <summary>Why the request has no result, translated: the meter's refusal and the failure; null when it has neither.</summary>
+    public static string? Reason(IStringLocalizer localizer, CosemRequestItem item)
+    {
         string[] reasons = [.. new[] { Refusal(localizer, item), Failure(localizer, item) }.OfType<string>()];
 
-        return new CosemValueView(reasons.Length > 0 ? string.Join(' ', reasons) : localizer.Text(CosemUiTexts.NoResult), null, string.Empty);
+        return reasons.Length > 0 ? string.Join(' ', reasons) : null;
     }
 
     /// <summary>The request's name, followed by the part of the buffer it read when it carried a selection.</summary>

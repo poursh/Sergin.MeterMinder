@@ -562,6 +562,7 @@ connector.device-profiles.cosem.entries.disconnect-output-state-get
 connector.device-profiles.cosem.entries.disconnect-remote-disconnect
 connector.device-profiles.cosem.entries.disconnect-remote-reconnect
 connector.device-profiles.cosem.entries.profile-load-profile1-capture
+connector.device-profiles.cosem.failure-reason
 connector.device-profiles.cosem.filter
 connector.device-profiles.cosem.free-form
 connector.device-profiles.cosem.free-form-confirm
