@@ -10,7 +10,7 @@
     else
     {
         <MudTable @ref="table" T="CosemRequestItem" ServerData="LoadAsync" RowsPerPage="DefaultPageSize" Dense="true" Hover="true"
-                  Bordered="true" Striped="true" Elevation="0" RowClass="cosem-history-row">
+                  Bordered="true" Striped="true" Outlined="true" Elevation="0" RowClass="cosem-history-row">
             <HeaderContent>
                 <MudTh>@Localizer.Text(CosemUiTexts.SentAt)</MudTh>
                 <MudTh>@Localizer.Text(CosemUiTexts.Request)</MudTh>
