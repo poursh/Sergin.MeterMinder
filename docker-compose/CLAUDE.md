@@ -33,7 +33,7 @@ Both scripts are idempotent. Run `dev-seed.sql` first.
 - 5 manufacturers, 11 models, `device_count` devices `MTR-<n>` (default 1000).
 - The simulator's 100 meters `SRG0010710000001`..`100` on the Iran Transfo models, with the ids the Connector's dev seed uses.
 - The Connector's copy rows, if the `cn` schema exists. SQL cannot write protected keys, so start the Connector (or run Sync) after this script.
-- Languages: `fa` published (every text except `connector.*`), `de` as a draft. A text declared later needs a new `fa` row in the script.
+- Languages: `fa` published (every text), `de` as a draft. A text declared later needs a new `fa` row in the script.
 
 `dev-seed-users.sql` adds:
 

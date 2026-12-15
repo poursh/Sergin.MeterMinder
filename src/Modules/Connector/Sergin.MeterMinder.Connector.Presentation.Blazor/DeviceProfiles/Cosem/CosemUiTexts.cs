@@ -395,40 +395,96 @@ public static class CosemUiTexts
         [70] = ClassDisconnect,
     };
 
+    public static readonly TextDefinition ObjectAssociationCurrent = objectNames.Text("AssociationCurrent", "Current association");
+
+    public static readonly TextDefinition ObjectDemandIntegrationPeriod = objectNames.Text("DemandIntegrationPeriod", "Demand integration period");
+
+    public static readonly TextDefinition ObjectLoadProfileInterval = objectNames.Text("LoadProfileInterval", "Load profile interval");
+
+    public static readonly TextDefinition ObjectActiveEnergyImport = objectNames.Text("ActiveEnergyImport", "Active energy import");
+
+    public static readonly TextDefinition ObjectActiveEnergyExport = objectNames.Text("ActiveEnergyExport", "Active energy export");
+
+    public static readonly TextDefinition ObjectActivePowerImport = objectNames.Text("ActivePowerImport", "Active power import");
+
+    public static readonly TextDefinition ObjectVoltageL1 = objectNames.Text("VoltageL1", "Voltage L1");
+
+    public static readonly TextDefinition ObjectLoadProfile1 = objectNames.Text("LoadProfile1", "Load profile 1");
+
+    public static readonly TextDefinition ObjectStandardEventLog = objectNames.Text("StandardEventLog", "Standard event log");
+
+    public static readonly TextDefinition ObjectClock = objectNames.Text("Clock", "Clock");
+
+    public static readonly TextDefinition ObjectDisconnector = objectNames.Text("Disconnector", "Disconnector");
+
+    public static readonly TextDefinition HelpM3x1 = methodHelps.Text("M3x1", "Sets the register back to its start value.");
+
+    public static readonly TextDefinition HelpM7x1 = methodHelps.Text("M7x1", "Empties the buffer.");
+
+    public static readonly TextDefinition HelpM7x2 = methodHelps.Text("M7x2", "Adds one row to the buffer now.");
+
+    public static readonly TextDefinition HelpM8x1 = methodHelps.Text("M8x1", "Rounds the clock to the nearest quarter of an hour.");
+
+    public static readonly TextDefinition HelpM8x2 = methodHelps.Text("M8x2", "Rounds the clock to the nearest measuring period.");
+
+    public static readonly TextDefinition HelpM8x3 = methodHelps.Text("M8x3", "Rounds the clock to the nearest minute.");
+
+    public static readonly TextDefinition HelpM8x4 = methodHelps.Text("M8x4", "Sets the clock to the preset time.");
+
+    public static readonly TextDefinition HelpM8x5 = methodHelps.Text("M8x5", "Stores the time the clock jumps to when it is adjusted to the preset time.");
+
+    public static readonly TextDefinition HelpM8x6 = methodHelps.Text("M8x6", "Moves the clock by a number of seconds.");
+
+    public static readonly TextDefinition HelpM15x1 = methodHelps.Text("M15x1", "Answers the meter's authentication challenge.");
+
+    public static readonly TextDefinition HelpM15x2 = methodHelps.Text("M15x2", "Changes the high-level security secret.");
+
+    public static readonly TextDefinition HelpM15x3 = methodHelps.Text("M15x3", "Adds an object to the association.");
+
+    public static readonly TextDefinition HelpM15x4 = methodHelps.Text("M15x4", "Removes an object from the association.");
+
+    public static readonly TextDefinition HelpM15x5 = methodHelps.Text("M15x5", "Adds a user to the association.");
+
+    public static readonly TextDefinition HelpM15x6 = methodHelps.Text("M15x6", "Removes a user from the association.");
+
+    public static readonly TextDefinition HelpM70x1 = methodHelps.Text("M70x1", "Opens the switch: the customer loses power.");
+
+    public static readonly TextDefinition HelpM70x2 = methodHelps.Text("M70x2", "Closes the switch again: the supply is back.");
+
     private static readonly Dictionary<string, TextDefinition> byObject = new(StringComparer.Ordinal)
     {
-        ["association.current"] = objectNames.Text("AssociationCurrent", "Current association"),
-        ["data.demand-integration-period"] = objectNames.Text("DemandIntegrationPeriod", "Demand integration period"),
-        ["data.load-profile-interval"] = objectNames.Text("LoadProfileInterval", "Load profile interval"),
-        ["register.active-energy-import"] = objectNames.Text("ActiveEnergyImport", "Active energy import"),
-        ["register.active-energy-export"] = objectNames.Text("ActiveEnergyExport", "Active energy export"),
-        ["register.active-power-import"] = objectNames.Text("ActivePowerImport", "Active power import"),
-        ["register.voltage-l1"] = objectNames.Text("VoltageL1", "Voltage L1"),
-        ["profile.load-profile-1"] = objectNames.Text("LoadProfile1", "Load profile 1"),
-        ["profile.standard-event-log"] = objectNames.Text("StandardEventLog", "Standard event log"),
-        ["clock"] = objectNames.Text("Clock", "Clock"),
-        ["disconnector"] = objectNames.Text("Disconnector", "Disconnector"),
+        ["association.current"] = ObjectAssociationCurrent,
+        ["data.demand-integration-period"] = ObjectDemandIntegrationPeriod,
+        ["data.load-profile-interval"] = ObjectLoadProfileInterval,
+        ["register.active-energy-import"] = ObjectActiveEnergyImport,
+        ["register.active-energy-export"] = ObjectActiveEnergyExport,
+        ["register.active-power-import"] = ObjectActivePowerImport,
+        ["register.voltage-l1"] = ObjectVoltageL1,
+        ["profile.load-profile-1"] = ObjectLoadProfile1,
+        ["profile.standard-event-log"] = ObjectStandardEventLog,
+        ["clock"] = ObjectClock,
+        ["disconnector"] = ObjectDisconnector,
     };
 
     private static readonly Dictionary<(ushort ClassId, byte Index), TextDefinition> byMethod = new()
     {
-        [(3, 1)] = methodHelps.Text("M3x1", "Sets the register back to its start value."),
-        [(7, 1)] = methodHelps.Text("M7x1", "Empties the buffer."),
-        [(7, 2)] = methodHelps.Text("M7x2", "Adds one row to the buffer now."),
-        [(8, 1)] = methodHelps.Text("M8x1", "Rounds the clock to the nearest quarter of an hour."),
-        [(8, 2)] = methodHelps.Text("M8x2", "Rounds the clock to the nearest measuring period."),
-        [(8, 3)] = methodHelps.Text("M8x3", "Rounds the clock to the nearest minute."),
-        [(8, 4)] = methodHelps.Text("M8x4", "Sets the clock to the preset time."),
-        [(8, 5)] = methodHelps.Text("M8x5", "Stores the time the clock jumps to when it is adjusted to the preset time."),
-        [(8, 6)] = methodHelps.Text("M8x6", "Moves the clock by a number of seconds."),
-        [(15, 1)] = methodHelps.Text("M15x1", "Answers the meter's authentication challenge."),
-        [(15, 2)] = methodHelps.Text("M15x2", "Changes the high-level security secret."),
-        [(15, 3)] = methodHelps.Text("M15x3", "Adds an object to the association."),
-        [(15, 4)] = methodHelps.Text("M15x4", "Removes an object from the association."),
-        [(15, 5)] = methodHelps.Text("M15x5", "Adds a user to the association."),
-        [(15, 6)] = methodHelps.Text("M15x6", "Removes a user from the association."),
-        [(70, 1)] = methodHelps.Text("M70x1", "Opens the switch: the customer loses power."),
-        [(70, 2)] = methodHelps.Text("M70x2", "Closes the switch again: the supply is back."),
+        [(3, 1)] = HelpM3x1,
+        [(7, 1)] = HelpM7x1,
+        [(7, 2)] = HelpM7x2,
+        [(8, 1)] = HelpM8x1,
+        [(8, 2)] = HelpM8x2,
+        [(8, 3)] = HelpM8x3,
+        [(8, 4)] = HelpM8x4,
+        [(8, 5)] = HelpM8x5,
+        [(8, 6)] = HelpM8x6,
+        [(15, 1)] = HelpM15x1,
+        [(15, 2)] = HelpM15x2,
+        [(15, 3)] = HelpM15x3,
+        [(15, 4)] = HelpM15x4,
+        [(15, 5)] = HelpM15x5,
+        [(15, 6)] = HelpM15x6,
+        [(70, 1)] = HelpM70x1,
+        [(70, 2)] = HelpM70x2,
     };
 
     /// <summary>The name of interface class <paramref name="classId"/>, or null for a class none is declared for.</summary>

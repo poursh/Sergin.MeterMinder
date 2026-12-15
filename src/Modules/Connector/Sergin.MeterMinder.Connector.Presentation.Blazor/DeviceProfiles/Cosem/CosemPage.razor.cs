@@ -91,6 +91,11 @@ public sealed partial class CosemPage : IAsyncDisposable
     private PeriodicTimer? poller;
     private volatile bool disposed;
 
+    // The circuit's cultures, kept on first render: a re-read posted from the listener's thread carries that thread's
+    // cultures, so without them the page would render in the default language.
+    private CultureInfo culture = CultureInfo.CurrentCulture;
+    private CultureInfo uiCulture = CultureInfo.CurrentUICulture;
+
     /// <summary>The DeviceManagement device's id.</summary>
     [Parameter]
     public Guid DeviceId { get; set; }
@@ -259,6 +264,8 @@ public sealed partial class CosemPage : IAsyncDisposable
         // time zone is asked of the browser, which only answers once the circuit is up (times show in UTC until then).
         if (firstRender && !disposed)
         {
+            culture = CultureInfo.CurrentCulture;
+            uiCulture = CultureInfo.CurrentUICulture;
             subscription = Signal.Subscribe(OnResult);
             poller = new PeriodicTimer(pollInterval);
             _ = PollAsync(poller);
@@ -886,6 +893,8 @@ public sealed partial class CosemPage : IAsyncDisposable
         {
             await InvokeAsync(async () =>
             {
+                CultureInfo.CurrentCulture = culture;
+                CultureInfo.CurrentUICulture = uiCulture;
                 await RefreshAsync(quietly: true);
                 StateHasChanged();
             });
