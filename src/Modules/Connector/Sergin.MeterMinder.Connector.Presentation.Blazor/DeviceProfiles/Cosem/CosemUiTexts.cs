@@ -205,6 +205,8 @@ public static class CosemUiTexts
 
     public static readonly TextDefinition RequestedBy = category.Text("RequestedBy", "Sent by");
 
+    public static readonly TextDefinition FailureReason = category.Text("FailureReason", "Failure reason");
+
     /// <summary>A free-form request's name: its operation, object and index.</summary>
     public static readonly TextDefinition FreeFormLabel = category.Text(
         "FreeFormLabel", "{Operation} {Obis}, class {ClassId}, index {Index}");

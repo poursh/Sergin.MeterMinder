@@ -694,6 +694,7 @@ FROM (VALUES
  ('fa','connector.device-profiles.cosem.refresh-tree','تازه‌سازی درخت','Refresh tree'),
  ('fa','connector.device-profiles.cosem.request','درخواست','Request'),
  ('fa','connector.device-profiles.cosem.requested-by','ارسال‌کننده','Sent by'),
+ ('fa','connector.device-profiles.cosem.failure-reason','علت خطا','Failure reason'),
  ('fa','connector.device-profiles.cosem.result','نتیجه','Result'),
  ('fa','connector.device-profiles.cosem.result-codes.access-violated','دامنهٔ دسترسی نقض شد','scope of access violated'),
  ('fa','connector.device-profiles.cosem.result-codes.data-block-number-invalid','شمارهٔ بلوک داده نامعتبر است','data block number invalid'),
