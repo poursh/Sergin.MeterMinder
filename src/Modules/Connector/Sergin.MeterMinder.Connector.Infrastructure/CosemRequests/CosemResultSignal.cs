@@ -58,7 +58,7 @@ internal sealed class CosemResultSignal : ICosemResultSignal
         {
             try
             {
-                subscriber.OnResult(id);
+                subscriber.Invoke(id);
             }
 #pragma warning disable CA1031 // One subscriber's failure must not reach the others or the listener.
             catch (Exception)
@@ -77,9 +77,27 @@ internal sealed class CosemResultSignal : ICosemResultSignal
         }
     }
 
+    /// <summary>
+    /// One handler, with the execution context it was subscribed in, as <c>InProcessSubscriptions</c> keeps it. The
+    /// listener raises on a worker thread in the host's default culture; a subscriber is a Blazor circuit in the viewer's.
+    /// Called on the listener's context, the page's InvokeAsync, which runs inline when the circuit is idle, rendered the
+    /// page in the host's culture, so the handler runs in the subscriber's context.
+    /// </summary>
     private sealed class Subscription(CosemResultSignal owner, Action<Guid> onResult) : IDisposable
     {
-        public Action<Guid> OnResult { get; } = onResult;
+        private readonly ExecutionContext? context = ExecutionContext.Capture();
+
+        public void Invoke(Guid id)
+        {
+            if (context is null)
+            {
+                // Flow was suppressed when subscribing: there is no context to restore.
+                onResult(id);
+                return;
+            }
+
+            ExecutionContext.Run(context, _ => onResult(id), null);
+        }
 
         public void Dispose() => owner.Remove(this);
     }
