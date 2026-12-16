@@ -19,6 +19,9 @@
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@@400;500;600;700&display=swap" />
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@@300;400;500;700&display=swap" />
     }
+    @* The design system's faces, self-hosted (wwwroot/fonts/ibm-plex, OFL): IBM Plex Sans for the UI, IBM Plex Mono
+       for codes. Loaded for every culture: codes stay Latin in right-to-left pages too. *@
+    <link rel="stylesheet" href="@Assets["fonts/ibm-plex/ibm-plex.css"]" />
     @if (DocumentCulture.Dir == "rtl")
     {
         @* The right-to-left face, self-hosted (wwwroot/fonts/vazirmatn, OFL), applied by the [dir=rtl] rule in app.css. *@
