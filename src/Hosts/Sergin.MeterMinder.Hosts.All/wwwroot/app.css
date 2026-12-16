@@ -30,3 +30,35 @@ html[dir=rtl] {
     --mud-typography-overline-family: var(--sergin-rtl-font);
 }
 html[dir=rtl] body { font-family: var(--sergin-rtl-font); }
+
+/* ---- Meter Minder design system ------------------------------------------------------------------------------
+   The palette, type scale and layout sizes are the theme (Theming/MeterMinderTheme.cs). These rules cover what a
+   MudTheme cannot say. Every colour comes from a --mud-palette-* variable, so light and dark both follow the theme. */
+
+/* Codes (serial numbers, system titles, OBIS codes, addresses, keys) and register values: IBM Plex Mono, tabular. */
+:root { --sergin-mono-font: "IBM Plex Mono", Consolas, "Courier New", monospace; }
+.sergin-code { font-family: var(--sergin-mono-font); font-variant-numeric: tabular-nums; }
+.sergin-num, .mud-table-cell, .mud-chip { font-variant-numeric: tabular-nums; }
+
+/* Panels are outlined, not lifted. The app bar sits flat on a hairline. */
+.mud-appbar { border-bottom: 1px solid var(--mud-palette-lines-default); }
+.mud-button-filled, .mud-button-filled:hover, .mud-button-filled:active, .mud-button-filled:focus-visible { box-shadow: none; }
+
+/* Focus ring: 2px solid primary, 2px offset, on every interactive element. */
+.mud-button-root:focus-visible, .mud-nav-link:focus-visible, .mud-chip:focus-visible { outline: 2px solid var(--mud-palette-primary); outline-offset: 2px; }
+
+/* The drawer is the console frame: dark in both themes. Active entry is a tinted pill with a light icon; the theme
+   Primary is too dark to read on the drawer in light mode. */
+.mud-drawer .mud-nav-link { border-radius: var(--mud-default-borderradius); margin: 1px 8px; width: calc(100% - 16px); }
+.mud-drawer .mud-nav-link:hover:not(.mud-nav-link-disabled) { background-color: rgba(255, 255, 255, 0.06); }
+/* Doubled classes outrank MudBlazor's own active rules (.mud-navmenu-primary, -bordered and their :hover forms). */
+.mud-drawer.mud-drawer .mud-navmenu.mud-navmenu .mud-nav-link.active:not(.mud-nav-link-disabled),
+.mud-drawer.mud-drawer .mud-navmenu.mud-navmenu .mud-nav-link.active:not(.mud-nav-link-disabled):hover { background-color: #173244; color: #ffffff; font-weight: 600; border-inline-end-width: 0; }
+.mud-drawer.mud-drawer .mud-navmenu.mud-navmenu .mud-nav-link.active:not(.mud-nav-link-disabled) .mud-nav-link-icon { color: #5cc8cc; }
+.mud-drawer .mud-navmenu .mud-nav-group > .mud-nav-link { font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mud-palette-drawer-icon); }
+
+/* Tables: header on BackgroundGray in TextSecondary, semibold. */
+.mud-table-head .mud-table-cell { background-color: var(--mud-palette-background-gray); color: var(--mud-palette-text-secondary); font-weight: 600; }
+
+/* Arabic script must not be letter-spaced or uppercased: it breaks the joins. */
+html[dir=rtl] .mud-typography-overline, html[dir=rtl] .mud-drawer .mud-navmenu .mud-nav-group > .mud-nav-link { letter-spacing: 0; text-transform: none; }

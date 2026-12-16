@@ -4,9 +4,11 @@ using Sergin.Administration.UserAccess;
 using Sergin.MeterMinder.Connector;
 using Sergin.MeterMinder.DeviceManagement;
 using Sergin.MeterMinder.Hosts.All.Components;
+using Sergin.MeterMinder.Hosts.All.Theming;
 using Sergin.SharedKernel.Application.Localizations;
 using Sergin.SharedKernel.Infrastructure.Tasks.TickerQ;
 using Sergin.SharedKernel.Modules;
+using Sergin.SharedKernel.Presentation.Blazor.Theming;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
@@ -15,6 +17,9 @@ builder.AddServiceDefaults("sergin-all");
 IReadOnlyCollection<ISerginModule> modules = [new DeviceManagementModule(), new UserAccessModule(), new SettingsModule(), new NotificationsModule(), new ConnectorModule()];
 
 builder.AddSerginBlazorApp(modules, configureHome: home => home.UseComponent<MeterMinderHome>());
+
+// The Meter Minder design system: palette, type and layout sizes for the shell and every module page.
+builder.Services.Configure<SerginThemeOptions>(MeterMinderTheme.Configure);
 
 // The host's own texts (its home slot's product copy), beside the modules' and SharedKernel's in the catalog.
 builder.Services.AddSingleton(TextSource.FromTypes("MeterMinder", TextOrigin.Ui, typeof(MeterMinderTexts)));

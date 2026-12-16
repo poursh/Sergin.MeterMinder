@@ -3,6 +3,15 @@
 Applies to every `.Presentation.Blazor` project and to SharedKernel's shared components.
 Generated views in depth: `src/SharedKernel/Sergin.SharedKernel.Presentation.Blazor/CLAUDE.md`, "Generated aggregate views".
 
+## Theme and design system
+
+The look is the Meter Minder design system (the published Design System artifact). The host applies it:
+
+- `src/Hosts/Sergin.MeterMinder.Hosts.All/Theming/MeterMinderTheme.cs`: the `MudTheme` (palette light and dark, IBM Plex type on MudBlazor's `Typo` scale, layout sizes), passed to the shell through `SerginThemeOptions`. Bump `MeterMinderTheme.Version` with any change, or browsers keep the theme they stored.
+- `wwwroot/fonts/ibm-plex/`: IBM Plex Sans and Mono, self-hosted (OFL). Right-to-left cultures keep Vazirmatn (`wwwroot/fonts/vazirmatn/`).
+- `wwwroot/app.css`: what a `MudTheme` cannot say: the dark drawer's active entry, the app bar hairline, flat filled buttons, the table header, the focus ring, `.sergin-code` (mono, for serials, OBIS codes and addresses) and `.sergin-num` (tabular figures).
+- Take colours from `--mud-palette-*` variables or `Color.*`, never a literal, so light and dark both work.
+
 ## Dispatcher
 
 Inject `ISerginDispatcher`. Never `ISender` or `IMediator`.
