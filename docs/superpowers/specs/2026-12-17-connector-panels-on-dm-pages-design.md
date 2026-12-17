@@ -167,7 +167,7 @@ to close this, the same way the COSEM page does (`CosemRequestCheck`, `Cosem.Not
 `DeviceModelConnectionPanel` in `Connector.Presentation.Blazor/DeviceModelProfiles/Components/`.
 
 - Loads the model profile by DM model id (`RecordId`; `ParentId` is the manufacturer and is not needed) through a new
-  `GetDeviceModelProfileByDeviceModelIdQueryCommand`, returning `DeviceModelProfileQueryResponse`. That response already
+  `GetDeviceModelProfileByModelIdQueryCommand`, returning `DeviceModelProfileQueryResponse`. That response already
   carries `DeviceCount` (M below).
 - **Body:** standard, connection profile (or "the default"), and each default key "set"/"not set".
 - **Inherit count:** "N of M devices inherit these keys". N counts live device profiles on the model with no own key of
