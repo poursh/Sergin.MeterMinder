@@ -292,8 +292,9 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
                 .Where(name => name.Length > 0));
         }
 
-        // A device profile page shows the profiles' names, system titles and settings names: stored data, not texts.
-        if (route.StartsWith("/cn/device-profiles", StringComparison.Ordinal))
+        // A device profile page, and the Connection panel on a device's page, show the profiles' names, system titles and
+        // settings names: stored data, not texts.
+        if (route.StartsWith("/cn/device-profiles", StringComparison.Ordinal) || route.StartsWith("/dm/devices/", StringComparison.Ordinal))
         {
             values.AddRange(await NamesAsync("""
                 SELECT v FROM cn.device_profile p JOIN cn.connection_profile s ON s.id = p.connection_profile_id,

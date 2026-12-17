@@ -522,6 +522,10 @@ connector.device-profiles.clear-encryption-key
 connector.device-profiles.clear-key-confirm
 connector.device-profiles.clear-key-confirm-title
 connector.device-profiles.clear-master-key
+connector.device-profiles.comes-from
+connector.device-profiles.connection-profile-cleared
+connector.device-profiles.connection-saved
+connector.device-profiles.connection-title
 connector.device-profiles.cosem.any-object
 connector.device-profiles.cosem.any-object-help
 connector.device-profiles.cosem.attribute
@@ -689,7 +693,10 @@ connector.device-profiles.cosem.value
 connector.device-profiles.cosem.view
 connector.device-profiles.cosem.what-it-does
 connector.device-profiles.cosem.write-task
+connector.device-profiles.derived
+connector.device-profiles.edit-connection
 connector.device-profiles.edit-title
+connector.device-profiles.effective-value
 connector.device-profiles.errors.changed-meanwhile
 connector.device-profiles.errors.connector-silent.detail
 connector.device-profiles.errors.connector-silent.title
@@ -767,6 +774,9 @@ connector.device-profiles.fields.system-title-hex.label
 connector.device-profiles.fields.value-xml.hint
 connector.device-profiles.fields.value-xml.label
 connector.device-profiles.fields.value.label
+connector.device-profiles.from-connector
+connector.device-profiles.history
+connector.device-profiles.inherit-connection-profile
 connector.device-profiles.key-cleared
 connector.device-profiles.key-field-hint
 connector.device-profiles.key-not-set
@@ -775,6 +785,11 @@ connector.device-profiles.keys
 connector.device-profiles.keys-changed
 connector.device-profiles.keys-hint
 connector.device-profiles.keys-saved
+connector.device-profiles.last-push-counter
+connector.device-profiles.never-read
+connector.device-profiles.not-opened
+connector.device-profiles.not-permitted-here
+connector.device-profiles.pending-because
 connector.device-profiles.permissions.cosem-free-form
 connector.device-profiles.permissions.cosem-read
 connector.device-profiles.permissions.cosem-write
@@ -783,10 +798,12 @@ connector.device-profiles.permissions.read
 connector.device-profiles.permissions.update
 connector.device-profiles.search-placeholder
 connector.device-profiles.set-keys
+connector.device-profiles.setting
 connector.device-profiles.singular
 connector.device-profiles.statuses.pending
 connector.device-profiles.statuses.ready
 connector.device-profiles.sync
+connector.device-profiles.system-title-derived-hint
 connector.device-profiles.title
 connector.device-profiles.values.cosem-operation.action
 connector.device-profiles.values.cosem-operation.get

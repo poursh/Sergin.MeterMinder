@@ -1,0 +1,144 @@
+@* The Connection panel on DeviceManagement's device page: the device's Connector settings as the Connector reads them (effective
+   value and where it comes from), a Pending alert naming the reason, and the actions the reader holds the right for on this
+   scope. Nothing at all for a user who may read device profiles on no scope. *@
+@using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne
+@using Sergin.MeterMinder.Connector.Domain.DeviceProfiles
+@using Sergin.MeterMinder.Connector.Domain.DeviceStandards
+@if (state != PanelState.Hidden && state != PanelState.Loading)
+{
+    <MudPaper Outlined="true" Elevation="0" Class="pa-4 mb-4 cn-connection-panel" role="region" aria-label="@Localizer.Text(DeviceProfileUiTexts.ConnectionTitle)">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mb-3">
+            <MudText Typo="Typo.h6">@Localizer.Text(DeviceProfileUiTexts.ConnectionTitle)</MudText>
+            <MudText Typo="Typo.caption" Color="Color.Secondary">@Localizer.Text(DeviceProfileUiTexts.FromConnector)</MudText>
+            <MudSpacer />
+            @if (Record is { } header)
+            {
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@StatusColor(header)">@StatusText(header)</MudChip>
+            }
+        </MudStack>
+
+        @switch (state)
+        {
+            case PanelState.NotOpened:
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                    <MudText Typo="Typo.body2">@Localizer.Text(DeviceProfileUiTexts.NotOpened)</MudText>
+                    <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Outlined.Refresh" OnClick="ReloadAsync">@Localizer.Text(CommonTexts.Reload)</MudButton>
+                </MudStack>
+                break;
+            case PanelState.NotPermitted:
+                <MudText Typo="Typo.body2">@Localizer.Text(DeviceProfileUiTexts.NotPermittedHere)</MudText>
+                break;
+            case PanelState.Failed:
+                <SerginProblemPanel Problem="problem" />
+                break;
+            case PanelState.Loaded when Record is { } profile:
+                @if (PendingText(profile) is { } reason)
+                {
+                    <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true" Class="mb-3">
+                        @Localizer.Text(DeviceProfileUiTexts.PendingBecause): @reason
+                    </MudAlert>
+                }
+
+                <MudSimpleTable Dense="true" Elevation="0" Outlined="true" Class="mb-3">
+                    <thead>
+                        <tr>
+                            <th>@Localizer.Text(DeviceProfileUiTexts.Setting)</th>
+                            <th>@Localizer.Text(DeviceProfileUiTexts.EffectiveValue)</th>
+                            <th>@Localizer.Text(DeviceProfileUiTexts.ComesFrom)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>@Localizer.Text(DeviceProfileTexts.Standard.Label)</td>
+                            <td>@Localizer.Text(DeviceProfileTexts.StandardValues.For(profile.Standard))</td>
+                            <td>@SourceText(ValueSource.FromModel)</td>
+                        </tr>
+                        <tr>
+                            <td>@Localizer.Text(DeviceProfileTexts.LogicalDeviceName.Label)</td>
+                            <td><span style="font-family: monospace;">@profile.LogicalDeviceName</span></td>
+                            <td>@SourceText(profile.LogicalDeviceName is null ? ValueSource.NotSet : ValueSource.Own)</td>
+                        </tr>
+                        <tr>
+                            <td>@Localizer.Text(DeviceProfileTexts.SystemTitleHex.Label)</td>
+                            <td><span style="font-family: monospace;">@profile.SystemTitleHex</span></td>
+                            <td>@SystemTitleSource(profile)</td>
+                        </tr>
+                        <tr>
+                            <td>@Localizer.Text(DeviceProfileTexts.ConnectionProfileId.Label)</td>
+                            <td>
+                                @if (profile.EffectiveConnectionProfileId is { } connectionProfile)
+                                {
+                                    <MudLink Href="@($"/cn/connection-profiles/{connectionProfile}")">@profile.ConnectionProfileName</MudLink>
+                                }
+                            </td>
+                            <td>@SourceText(profile.ConnectionProfileSource)</td>
+                        </tr>
+                        <tr>
+                            <td>@Localizer.Text(DeviceProfileTexts.EncryptionKeySet.Label)</td>
+                            <td>@KeyText(profile.EncryptionKeySource)</td>
+                            <td>@SourceText(profile.EncryptionKeySource)</td>
+                        </tr>
+                        <tr>
+                            <td>@Localizer.Text(DeviceProfileTexts.AuthenticationKeySet.Label)</td>
+                            <td>@KeyText(profile.AuthenticationKeySource)</td>
+                            <td>@SourceText(profile.AuthenticationKeySource)</td>
+                        </tr>
+                        <tr>
+                            <td>@Localizer.Text(DeviceProfileTexts.MasterKeySet.Label)</td>
+                            <td>@KeyText(profile.MasterKeySource)</td>
+                            <td>@SourceText(profile.MasterKeySource)</td>
+                        </tr>
+                        <tr>
+                            <td>@Localizer.Text(DeviceProfileUiTexts.LastPushCounter)</td>
+                            <td>@PushCounterText(profile)</td>
+                            <td></td>
+                        </tr>
+                        <tr>
+                            <td>@Localizer.Text(DeviceProfileTexts.LastReadAtUtc.Label)</td>
+                            <td>@LastReadText(profile)</td>
+                            <td></td>
+                        </tr>
+                    </tbody>
+                </MudSimpleTable>
+
+                <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2">
+                    @if (canUpdate)
+                    {
+                        <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="busy" StartIcon="@Icons.Material.Outlined.Edit"
+                                   OnClick="EditAsync">@Localizer.Text(DeviceProfileUiTexts.EditConnection)</MudButton>
+                    }
+                    @if (canKeys)
+                    {
+                        <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="busy" StartIcon="@Icons.Material.Outlined.Key"
+                                   OnClick="SetKeysAsync">@Localizer.Text(DeviceProfileUiTexts.SetKeys)</MudButton>
+                        @if (profile.EncryptionKeySource == ValueSource.Own)
+                        {
+                            <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="busy" StartIcon="@Icons.Material.Outlined.KeyOff"
+                                       OnClick="@(() => ClearKeyAsync(DeviceKeyKind.Encryption))">@Localizer.Text(DeviceProfileUiTexts.ClearEncryptionKey)</MudButton>
+                        }
+                        @if (profile.AuthenticationKeySource == ValueSource.Own)
+                        {
+                            <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="busy" StartIcon="@Icons.Material.Outlined.KeyOff"
+                                       OnClick="@(() => ClearKeyAsync(DeviceKeyKind.Authentication))">@Localizer.Text(DeviceProfileUiTexts.ClearAuthenticationKey)</MudButton>
+                        }
+                        @if (profile.MasterKeySource == ValueSource.Own)
+                        {
+                            <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="busy" StartIcon="@Icons.Material.Outlined.KeyOff"
+                                       OnClick="@(() => ClearKeyAsync(DeviceKeyKind.Master))">@Localizer.Text(DeviceProfileUiTexts.ClearMasterKey)</MudButton>
+                        }
+                    }
+                    @if (canUpdate && profile.ConnectionProfileSource == ValueSource.Own)
+                    {
+                        <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="busy" StartIcon="@Icons.Material.Outlined.LinkOff"
+                                   OnClick="ClearConnectionProfileAsync">@Localizer.Text(DeviceProfileUiTexts.ClearConnectionProfile)</MudButton>
+                    }
+                    @if (canRead)
+                    {
+                        <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Outlined.History"
+                                   OnClick="HistoryAsync">@Localizer.Text(DeviceProfileUiTexts.History)</MudButton>
+                    }
+                </MudStack>
+                break;
+        }
+    </MudPaper>
+}
