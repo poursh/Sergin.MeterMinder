@@ -51,6 +51,17 @@ ErrorOr<Versioned<DeviceQueryResponse>> versioned = await Dispatcher.SendVersion
 - A tree (scopes) is a layout. All its pages share it, so the tree keeps its state between pages.
 - A panel-like element (a framed, shaded or bordered block) is a `MudPaper`. Never a `<div>` with a CSS border, background or shadow. Use `Outlined="true"` for a framed panel, `Elevation="0"` for a flat one.
 
+## Detail panels
+
+A module adds a block to another module's generated detail page without that module knowing it.
+
+- **Key.** The owner's view declares `PanelKey("dm.device")` on a root view, or on a child view (`child.PanelKey(...)`). A key names exactly one detail view.
+- **Configuration.** The adding module writes an `IDetailPanelConfiguration` with a parameterless constructor: `panels.For("dm.device").Add<DeviceProfilePanel>(order: 100)`. The assembly scan that finds view configurations finds it.
+- **Component.** It takes `[Parameter, EditorRequired] public SerginDetailPanelContext Context { get; set; }`: `RecordId`, `ParentId` (the root's id on a child page, else null) and `Generation`. `Generation` moves on the header's Reload and after a write that keeps the page open, so a panel that loads its own data reads it again.
+- **Where.** The root detail view draws its panels after the entities slot and before its sections. The child detail view draws them after its fields. Nothing renders before the record has loaded.
+- **Guard.** A panel for a key no view declares, or one key declared by two views, stops the host at start.
+- **Failure.** Each panel sits in its own `ErrorBoundary`. A panel that throws becomes one `MudAlert` line (`ShellTexts.Pages.PanelFailed`) and the page keeps its fields and the other panels.
+
 ## Errors
 
 Both go through `IUiErrorPresenter`, so UI and API show the same text:
