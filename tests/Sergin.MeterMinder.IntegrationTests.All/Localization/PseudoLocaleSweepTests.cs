@@ -300,6 +300,15 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
                     LATERAL (VALUES (p.logical_device_name), (upper(encode(p.system_title, 'hex'))), (s.name), (p.device_id::text)) AS t(v)
                 WHERE p.deleted_at_utc IS NULL AND v IS NOT NULL;
                 """));
+
+            // And the device's id text, model and manufacturer, as DeviceManagement named them.
+            values.AddRange(await NamesAsync("""
+                SELECT v FROM cn.device d
+                    LEFT JOIN cn.device_model m ON m.device_model_id = d.device_model_id
+                    LEFT JOIN cn.manufacturer f ON f.manufacturer_id = m.manufacturer_id,
+                    LATERAL (VALUES (d.device_id_text), (m.name), (f.name)) AS t(v)
+                WHERE v IS NOT NULL;
+                """));
         }
 
         // The device model profile pages show the models', manufacturers' and connection profiles' names: stored data.

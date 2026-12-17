@@ -458,12 +458,32 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
     {
         Guid settings = await DefaultSettingsIdAsync();
         using IServiceScope scope = factory.Services.CreateScope();
-        var profile = DeviceProfile.Open(new DeviceReference(deviceId ?? Guid.CreateVersion7()), deviceModelId: null, name);
+        var profile = DeviceProfile.Open(new DeviceReference(deviceId ?? await ReachableDeviceAsync()), deviceModelId: null, name);
         profile.UseConnectionProfile(new ConnectionProfileId(settings));
         scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>().Insert(profile);
         await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
 
         return profile.Id.Value;
+    }
+
+    /// <summary>
+    /// A DeviceManagement device in the root scope, which the development user reaches, with the profile its event opened
+    /// retired, so a test may open its own profile for it. The device profile commands judge a device's reach and scope
+    /// through DeviceManagement, so a profile seeded for a device DM does not know could not be edited.
+    /// </summary>
+    internal async Task<Guid> ReachableDeviceAsync()
+    {
+        Guid device;
+
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+            device = await CreateDeviceAsync(dispatcher, await CreateModelAsync(dispatcher), $"device-{Guid.CreateVersion7()}");
+        }
+
+        await RetireProfileAsync((await WaitForLiveProfileAsync(device)).Id.Value);
+
+        return device;
     }
 
     internal async Task SetKeysAsync(Guid profile, string? encryption, string? authentication, string? master)

@@ -12,19 +12,25 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Updat
 // among the other live profiles; a title given must be 16 hex digits, is refused where the standard derives it from the name
 // unless it is the title the profile already holds (the edit form sends the stored title back as it was read), and must be
 // free otherwise (both "free" rules advisory: the live-row unique indexes are the guarantee); a connection profile
-// chosen must exist. Not-found of the profile is the handler's.
+// chosen must exist. Before those, the profile's device must be in the caller's reach and the caller must hold the update
+// right on the current scope (DeviceProfileScopeCheck).
 internal sealed class UpdateDeviceProfileCommandValidator : AbstractValidator<UpdateDeviceProfileCommand>
 {
     private readonly IDeviceProfileRepository profiles;
     private readonly IDeviceModelProfileRepository modelProfiles;
 
     public UpdateDeviceProfileCommandValidator(
-        IDeviceProfileRepository profiles, IDeviceModelProfileRepository modelProfiles, IConnectionProfileRepository connectionProfiles)
+        IDeviceProfileRepository profiles,
+        IDeviceModelProfileRepository modelProfiles,
+        IConnectionProfileRepository connectionProfiles,
+        DeviceProfileScopeCheck scope)
     {
         this.profiles = profiles;
         this.modelProfiles = modelProfiles;
 
         RuleFor(x => x.Id.Value).NotEmpty().OverridePropertyName(nameof(UpdateDeviceProfileCommand.Id));
+
+        scope.Apply(this, DeviceProfilePermissions.Update);
 
         RuleFor(x => x.LogicalDeviceName)
             .MustAsync(async (command, name, cancellationToken) =>

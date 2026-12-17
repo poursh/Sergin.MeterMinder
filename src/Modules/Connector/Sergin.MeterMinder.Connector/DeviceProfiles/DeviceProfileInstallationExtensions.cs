@@ -46,6 +46,7 @@ internal static class DeviceProfileInstallationExtensions
         services.AddTransient<IDeviceProfileRepository, DeviceProfileRepository>();
         services.AddScoped<DeviceProfileReassessor>();
         services.AddScoped<DeviceProfileNameFiller>();
+        services.AddScoped<DeviceProfileScopeCheck>();
         services.AddScoped<CosemRequestCheck>();
         services.AddScoped<CosemLimitsReader>();
         services.AddScoped<CosemRequestRunner>();

@@ -242,6 +242,7 @@ common.navigation.page-actions
 common.pages.copy-refused
 common.pages.link-copied
 common.pages.overview
+common.pages.panel-failed
 common.permissions.groups.other
 common.permissions.groups.platform
 common.permissions.platform-all
@@ -713,6 +714,8 @@ connector.device-profiles.errors.not-connected.detail
 connector.device-profiles.errors.not-connected.title
 connector.device-profiles.errors.not-permitted-on-scope.detail
 connector.device-profiles.errors.not-permitted-on-scope.title
+connector.device-profiles.errors.profile-not-permitted-on-scope.detail
+connector.device-profiles.errors.profile-not-permitted-on-scope.title
 connector.device-profiles.errors.profile-not-ready.detail
 connector.device-profiles.errors.profile-not-ready.title
 connector.device-profiles.errors.request-failed.detail

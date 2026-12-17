@@ -1,15 +1,11 @@
 using FluentValidation;
-using MediatR;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Application.CosemRequests;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
-using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.GetOne;
-using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
 using Sergin.SharedKernel.Application.Commands.Types;
 using Sergin.SharedKernel.Application.Localizations.Validation;
-using Sergin.SharedKernel.Application.Securities.Authorization;
 using Sergin.SharedKernel.Application.Tasks;
 using Sergin.SharedKernel.Application.Validations;
 using Sergin.SharedKernel.Domain.Securities;
@@ -18,9 +14,9 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem
 
 /// <summary>
 /// The rules the three COSEM request validators share, in order, each stopping the rest: the target id is given, the command's
-/// own shape, the profile is live and its DeviceManagement device is in the caller's reach (DM's GetOne query, which applies
-/// the caller's scope; out of reach reads as a profile that does not exist, and any other DM error is thrown, not
-/// refused), the caller holds the command's COSEM right on that same current scope, the profile is Ready, the command's
+/// own shape, the profile is live and its DeviceManagement device is in the caller's reach (<see cref="DeviceProfileScopeCheck"/>:
+/// DM's GetOne query, which applies the caller's scope; out of reach reads as a profile that does not exist, and any other
+/// DM error is thrown, not refused), the caller holds the command's COSEM right on that same current scope, the profile is Ready, the command's
 /// catalog rules, and the profile has no unfinished request (after its stale rows are swept). All advisory: the request
 /// table's partial unique index is the guarantee for the last one.
 /// <para>
@@ -39,13 +35,11 @@ internal sealed class CosemRequestCheck(
     IDeviceModelProfileRepository modelProfiles,
     ICosemRequestStore requests,
     CosemLimitsReader limits,
-    IScopeAuthorization authorization,
-    IRunItemContext runItem,
-    ISender sender)
+    DeviceProfileScopeCheck scope,
+    IRunItemContext runItem)
 {
     private readonly Dictionary<DeviceProfileId, DeviceProfile?> loaded = [];
     private bool? retry;
-    private bool deviceManagementUnavailable;
 
     /// <summary>
     /// Adds the shared rules to <paramref name="validator"/>, with <paramref name="shape"/> (rules on the command alone) and
@@ -67,16 +61,16 @@ internal sealed class CosemRequestCheck(
 
             shape();
 
-            validator.RuleFor(x => x.Id).MustExistIn(IsInReachAsync, DeviceProfileTexts.Singular);
+            validator.RuleFor(x => x.Id).MustExistIn(scope.IsInReachAsync, DeviceProfileTexts.Singular);
 
-            // Set by IsInReachAsync at the start only (no run item): DeviceManagement did not answer, so reach is unknown.
+            // Set by the scope check at the start only (no run item): DeviceManagement did not answer, so reach is unknown.
             validator.RuleFor(x => x.Id)
-                .Must(_ => !deviceManagementUnavailable)
+                .Must(_ => !scope.DeviceManagementUnavailable)
                 .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.CosemDeviceManagementUnavailable));
 
             // The scope DM's read just reached the device through.
             validator.RuleFor(x => x.Id)
-                .MustAsync(async (_, cancellationToken) => await authorization.CurrentUserHasAsync(permission, cancellationToken))
+                .MustAsync(async (_, cancellationToken) => await scope.HoldsOnCurrentScopeAsync(permission, cancellationToken))
                 .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.NotPermittedOnScope.Detail))
                 .OverridePropertyName(CosemErrorCodes.NotPermittedOnScope);
 
@@ -116,41 +110,6 @@ internal sealed class CosemRequestCheck(
         retry ??= runItem.RunItemId is { } itemId && await requests.FindByRunItemAsync(itemId, cancellationToken) is not null;
 
         return retry.Value;
-    }
-
-    private async Task<bool> IsInReachAsync(DeviceProfileId id, CancellationToken cancellationToken)
-    {
-        if (await LoadAsync(id, cancellationToken) is not { } profile)
-        {
-            return false;
-        }
-
-        // In process, through the whole pipeline: DM checks its read permission on the caller's current scope and answers
-        // NotFound for a device outside the caller's reach. Either refusal hides the profile. Any other error (DM failing
-        // for a moment) is not an answer about reach. Inside a run item it is thrown, so the item retries rather than
-        // failing for good on a validation error. At the start (a page's circuit, where a throw would end the circuit)
-        // it refuses on Id with its own message: try again.
-        ErrorOr<DeviceQueryResponse> device =
-            await sender.Send(new GetDeviceByIdQueryCommand(new DeviceIntenralId(profile.DeviceId.Value)), cancellationToken);
-
-        if (!device.IsError)
-        {
-            return true;
-        }
-
-        if (device.FirstError.Type is ErrorType.NotFound or ErrorType.Forbidden)
-        {
-            return false;
-        }
-
-        if (runItem.RunItemId is null)
-        {
-            deviceManagementUnavailable = true;
-            return true;
-        }
-
-        throw new InvalidOperationException(
-            $"DeviceManagement could not say whether device {profile.DeviceId.Value} is in reach: {device.FirstError.Code} {device.FirstError.Description}");
     }
 
     private async Task<bool> IsReadyAsync(DeviceProfileId id, CancellationToken cancellationToken)
