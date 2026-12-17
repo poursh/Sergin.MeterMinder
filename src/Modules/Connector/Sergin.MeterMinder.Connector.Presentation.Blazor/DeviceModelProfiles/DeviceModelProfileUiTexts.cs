@@ -40,4 +40,26 @@ public static class DeviceModelProfileUiTexts
     public static readonly TextDefinition Clear = category.Text("Clear", "Clear");
 
     public static readonly TextDefinition KeyCleared = category.Text("KeyCleared", "Default key cleared.");
+
+    public static readonly TextDefinition ConnectionTitle = category.Text("ConnectionTitle", "Connection");
+
+    public static readonly TextDefinition FromConnector = category.Text("FromConnector", "From Connector");
+
+    public static readonly TextDefinition EditConnection = category.Text("EditConnection", "Edit connection");
+
+    public static readonly TextDefinition History = category.Text("History", "History");
+
+    public static readonly TextDefinition NotOpened = category.Text(
+        "NotOpened",
+        "Connector profile not opened yet. Until it opens, the model's devices follow the Generic standard with no default keys.");
+
+    public static readonly TextDefinition Inherit = category.Text(
+        "Inherit", "{Inheriting} of {Devices} devices inherit these keys. Changing a key resets their push counters.");
+
+    public static readonly TextDefinition DefaultConnectionProfile = category.Text("DefaultConnectionProfile", "The default");
+
+    public static readonly TextDefinition ConnectionSaved = category.Text("ConnectionSaved", "Connection saved.");
+
+    public static readonly TextDefinition DefaultConnectionProfileOption = category.Text(
+        "DefaultConnectionProfileOption", "Use the default connection profile");
 }
