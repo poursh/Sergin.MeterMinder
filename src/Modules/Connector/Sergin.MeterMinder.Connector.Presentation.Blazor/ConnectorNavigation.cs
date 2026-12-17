@@ -21,19 +21,19 @@ public static class ConnectorNavigation
         Order: 100,
         RequiredPermission: ConnectionProfilePermissions.Read);
 
-    public static SerginNavItem DeviceProfiles { get; } = new(
-        DeviceProfileUiTexts.Title,
-        "/cn/device-profiles",
-        Icons.Material.Filled.ElectricMeter,
-        Order: 110,
-        RequiredPermission: DeviceProfilePermissions.Read);
-
     public static SerginNavItem DeviceModelProfiles { get; } = new(
         DeviceModelProfileUiTexts.Title,
         "/cn/device-model-profiles",
         Icons.Material.Filled.Category,
-        Order: 120,
+        Order: 110,
         RequiredPermission: DeviceModelProfilePermissions.Read);
 
-    public static IReadOnlyCollection<SerginNavItem> Items { get; } = [ConnectionProfile, DeviceProfiles, DeviceModelProfiles];
+    public static SerginNavItem DeviceProfiles { get; } = new(
+        DeviceProfileUiTexts.Title,
+        "/cn/device-profiles",
+        Icons.Material.Filled.ElectricMeter,
+        Order: 120,
+        RequiredPermission: DeviceProfilePermissions.Read);
+
+    public static IReadOnlyCollection<SerginNavItem> Items { get; } = [ConnectionProfile, DeviceModelProfiles, DeviceProfiles];
 }
