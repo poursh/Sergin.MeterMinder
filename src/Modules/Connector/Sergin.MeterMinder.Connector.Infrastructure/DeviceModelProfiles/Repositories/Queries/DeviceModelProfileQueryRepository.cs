@@ -1,4 +1,5 @@
 using System.Data.Common;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetByModel;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetList;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.DeviceModelProfiles;
@@ -69,6 +70,37 @@ internal sealed class DeviceModelProfileQueryRepository(IDbConnectionFactory con
                 (profile, rowVersion) => new Versioned<DeviceModelProfileQueryResponse>(profile, RowVersion.Create(rowVersion)),
                 new { Id = id.Value },
                 splitOn: "rowVersion");
+
+        return rows.SingleOrDefault();
+    }
+
+    public async Task<Versioned<DeviceModelConnectionResponse>?> GetDeviceModelProfileByModel(
+        Guid dmDeviceModelId, CancellationToken cancellationToken = default)
+    {
+        using DbConnection connection = await connectionFactory.CreateConnectionAsync();
+
+        // The inheriting devices are the live device profiles on the model that lack an own key of at least one kind.
+        const string query =
+            $"""
+            SELECT {Columns},
+                   (SELECT count(*)::int FROM cn.device_profile d
+                    WHERE d.device_model_id = p.device_model_id AND d.deleted_at_utc IS NULL) AS deviceCount,
+                   (SELECT count(*)::int FROM cn.device_profile d
+                    WHERE d.device_model_id = p.device_model_id AND d.deleted_at_utc IS NULL
+                      AND (d.encryption_key IS NULL OR d.authentication_key IS NULL OR d.master_key IS NULL)) AS inheritingDeviceCount,
+                   p.row_version AS rowVersion
+            FROM cn.device_model_profile p
+            {Joins}
+            WHERE p.device_model_id = @ModelId AND p.deleted_at_utc IS NULL;
+            """;
+
+        IEnumerable<Versioned<DeviceModelConnectionResponse>> rows =
+            await connection.QueryAsync<DeviceModelProfileQueryResponse, int, Guid, Versioned<DeviceModelConnectionResponse>>(
+                query,
+                (profile, inheriting, rowVersion) => new Versioned<DeviceModelConnectionResponse>(
+                    new DeviceModelConnectionResponse(profile, inheriting), RowVersion.Create(rowVersion)),
+                new { ModelId = dmDeviceModelId },
+                splitOn: "inheritingDeviceCount,rowVersion");
 
         return rows.SingleOrDefault();
     }
