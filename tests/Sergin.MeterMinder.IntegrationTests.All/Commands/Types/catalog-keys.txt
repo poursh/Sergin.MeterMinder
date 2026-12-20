@@ -833,6 +833,7 @@ device-management.devices.delete-many-confirm
 device-management.devices.delete-many-title
 device-management.devices.delete-title
 device-management.devices.edit-title
+device-management.devices.errors.firmware-of-other-model
 device-management.devices.fields.created-at-utc.label
 device-management.devices.fields.device-id.label
 device-management.devices.fields.device-model-id.label
@@ -875,6 +876,7 @@ device-management.manufacturers.device-models.errors.in-use
 device-management.manufacturers.device-models.errors.name-in-use
 device-management.manufacturers.device-models.fields.manufacturer-name.label
 device-management.manufacturers.device-models.fields.name.label
+device-management.manufacturers.device-models.firmware-versions.errors.in-use
 device-management.manufacturers.device-models.firmware-versions.errors.version-in-use
 device-management.manufacturers.device-models.firmware-versions.fields.note.label
 device-management.manufacturers.device-models.firmware-versions.fields.release-date.label

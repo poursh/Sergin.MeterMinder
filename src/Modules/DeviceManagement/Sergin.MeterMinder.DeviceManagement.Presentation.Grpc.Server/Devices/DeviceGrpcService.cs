@@ -1,3 +1,4 @@
+using System.Globalization;
 using Grpc.Core;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.GetOne;
 using Sergin.MeterMinder.DeviceManagement.Presentation.Grpc.Contracts;
@@ -37,16 +38,39 @@ public sealed class DeviceGrpcService(ISender sender) : DeviceService.DeviceServ
         return result.Match(
             response => new GetDeviceByIdReply
             {
-                Success = new DeviceData
-                {
-                    Id = response.Id.ToString(),
-                    DeviceId = response.DeviceId,
-                    DeviceModelId = response.DeviceModelId.ToString(),
-                    DeviceModelName = response.DeviceModelName,
-                    ManufacturerId = response.ManufacturerId.ToString(),
-                    ManufacturerName = response.ManufacturerName,
-                },
+                Success = ToData(response),
             },
             errors => new GetDeviceByIdReply { Error = errors[0].ToErrorReply() });
+    }
+
+    // The generated setters of an optional string refuse null, so an absent expected firmware is simply not set.
+    private static DeviceData ToData(DeviceQueryResponse response)
+    {
+        var data = new DeviceData
+        {
+            Id = response.Id.ToString(),
+            DeviceId = response.DeviceId,
+            DeviceModelId = response.DeviceModelId.ToString(),
+            DeviceModelName = response.DeviceModelName,
+            ManufacturerId = response.ManufacturerId.ToString(),
+            ManufacturerName = response.ManufacturerName,
+        };
+
+        if (response.ExpectedFirmwareId is { } firmwareId)
+        {
+            data.ExpectedFirmwareId = firmwareId.ToString();
+        }
+
+        if (response.ExpectedFirmwareVersion is { } firmwareVersion)
+        {
+            data.ExpectedFirmwareVersion = firmwareVersion;
+        }
+
+        if (response.ExpectedFirmwareReleaseDate is { } releaseDate)
+        {
+            data.ExpectedFirmwareReleaseDate = releaseDate.ToString("O", CultureInfo.InvariantCulture);
+        }
+
+        return data;
     }
 }

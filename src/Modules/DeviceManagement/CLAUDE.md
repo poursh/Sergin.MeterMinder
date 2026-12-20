@@ -21,6 +21,10 @@ Cross-module rules are in the root `.claude/CLAUDE.md` and `docs/architecture/`.
 - The foreign key `dm.device.device_model_id` is `ON DELETE RESTRICT`. A reference across aggregates never cascades.
 - `DeviceId` is an alternate key: `IUniqueKeyRepository<DeviceId>`, backed by the unique index `ix_device_device_id` (partial, live rows).
 
+- A device holds `ExpectedFirmwareId` (`dm.device.expected_firmware_id`, nullable, FK `ON DELETE RESTRICT`). `SetDeviceExpectedFirmwareCommand` (a `ITransitionCommand` with the version `NotShown`, hidden in the views for now) sets or clears it; its validator needs a live version of the device's model (`FirmwareBelongsToModelAsync`). `Device.Update` clears it when the model changes.
+- `RemoveFirmwareVersionCommandValidator` refuses while a live device in any scope expects the version (`AnyDeviceExpectingFirmwareAsync`). A soft delete fires no foreign key.
+- `DeviceQueryResponse` carries the expected version's id, text and release date; they ride the gRPC `DeviceData` as optional fields.
+
 ### Manufacturer and DeviceModel
 
 - `Manufacturer`: `Name` required, `Address` optional. `ManufacturerAddressConverter` is the reference for a nullable converter.
@@ -39,7 +43,7 @@ Cross-module rules are in the root `.claude/CLAUDE.md` and `docs/architecture/`.
 
 - `FirmwareVersion` is an entity inside `DeviceModel` (`Domain/Manufacturers/DeviceModels/`), written only through `Manufacturer.AddFirmware`, `UpdateFirmware` and `RemoveFirmware`. Version text (at most 100) is trimmed and unique per model among live rows (`ix_firmware_version_device_model_id_version`); note at most 500.
 - `GetWithModelsAsync` also loads each model's firmware: a model or manufacturer removal raises one `FirmwareVersionRemovedDomainEvent` per version.
-- Commands carry `RootId` and `DeviceModelId` and use the manufacturer's permission and version. The list query is unpaged; `DevicesExpecting` is 0 until a device can expect a version.
+- Commands carry `RootId` and `DeviceModelId` and use the manufacturer's permission and version. The list query is unpaged; `DevicesExpecting` counts live devices of every scope.
 - Generated manufacturer views need `FirmwareVersion` declared: `FirmwareVersionsSection` draws nothing. The model page's panel is added by key.
 - The model-to-firmware foreign key is `DeleteBehavior.ClientCascade` (database `ON DELETE RESTRICT`). `Restrict` would null a dropped version's key and the row-version interceptor could not find its manufacturer.
 

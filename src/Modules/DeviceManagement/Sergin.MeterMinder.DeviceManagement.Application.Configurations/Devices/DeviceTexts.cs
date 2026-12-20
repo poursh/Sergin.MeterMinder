@@ -28,4 +28,10 @@ public static class DeviceTexts
 
     public static readonly TextDefinition Singular = Category.Text("Singular", "Device");
 
+    private static readonly TextCategory errors = Category.Child("Errors");
+
+    /// <summary><c>SetDeviceExpectedFirmwareCommandValidator</c>: the version is not a live one of the device's model.</summary>
+    public static readonly TextDefinition FirmwareOfOtherModel =
+        errors.Text("FirmwareOfOtherModel", "The firmware version is not one of the device's model.");
+
 }

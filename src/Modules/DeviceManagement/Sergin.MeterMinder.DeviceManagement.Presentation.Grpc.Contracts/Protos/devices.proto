@@ -33,4 +33,8 @@ message DeviceData {
   string device_model_name = 4;
   string manufacturer_id = 5;
   string manufacturer_name = 6;
+  // Absent when the device expects no firmware. The release date is ISO 8601 (yyyy-MM-dd).
+  optional string expected_firmware_id = 7;
+  optional string expected_firmware_version = 8;
+  optional string expected_firmware_release_date = 9;
 }

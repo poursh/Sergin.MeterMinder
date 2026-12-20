@@ -17,4 +17,17 @@ public interface IManufacturerRepository : IRepository<Manufacturer, Manufacture
     /// loaded. The one place a model is looked up from outside its aggregate: <c>CreateDeviceCommandValidator</c>.
     /// </summary>
     Task<bool> ModelExistsAsync(DeviceModelInternalId id, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Whether the firmware version is a live version of the live model — a <c>SELECT EXISTS</c>, nothing loaded. What
+    /// <c>SetDeviceExpectedFirmwareCommandValidator</c> checks a device's expected firmware against.
+    /// </summary>
+    Task<bool> FirmwareBelongsToModelAsync(
+        FirmwareVersionId firmwareId, DeviceModelInternalId modelId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Whether any live device, in any scope, expects the firmware version — what <c>RemoveFirmwareVersionCommandValidator</c>
+    /// refuses a removal over. A device the caller cannot see still expects it; a deleted device does not.
+    /// </summary>
+    Task<bool> AnyDeviceExpectingFirmwareAsync(FirmwareVersionId firmwareId, CancellationToken cancellationToken = default);
 }

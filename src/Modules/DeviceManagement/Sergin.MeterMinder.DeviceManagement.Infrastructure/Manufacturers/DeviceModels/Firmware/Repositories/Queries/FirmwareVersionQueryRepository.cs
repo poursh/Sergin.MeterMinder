@@ -17,7 +17,8 @@ internal sealed class FirmwareVersionQueryRepository(IDbConnectionFactory connec
     // filter. Keyed by both ids, so a model addressed under the wrong manufacturer lists nothing. The newest release
     // comes first and a version with no date last, then by text for a stable order.
     //
-    // devicesExpecting is 0 until a device can expect a firmware version.
+    // devicesExpecting counts live devices of every scope, not only the caller's reach: it is the figure that decides
+    // whether the version can be removed, which no scope narrows.
     public async Task<IReadOnlyList<FirmwareVersionListItem>> GetListAsync(
         ManufacturerId manufacturerId, DeviceModelInternalId deviceModelId, CancellationToken cancellationToken = default)
     {
@@ -25,7 +26,8 @@ internal sealed class FirmwareVersionQueryRepository(IDbConnectionFactory connec
 
         const string query =
             """
-            SELECT f.id, f.version, f.release_date AS releaseDate, f.note, 0 AS devicesExpecting
+            SELECT f.id, f.version, f.release_date AS releaseDate, f.note, (SELECT count(*) FROM dm.device d
+                    WHERE d.expected_firmware_id = f.id AND d.deleted_at_utc IS NULL)::int AS devicesExpecting
             FROM dm.firmware_version f
             JOIN dm.device_model dm_ ON dm_.id = f.device_model_id
             WHERE f.device_model_id = @DeviceModelId AND dm_.manufacturer_id = @ManufacturerId

@@ -1,6 +1,7 @@
 using MudBlazor;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.ReadProfile;
+using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.SetExpectedFirmware;
 using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
 using Sergin.MeterMinder.DeviceManagement.Presentation.Blazor.Devices.Components;
@@ -19,6 +20,9 @@ internal sealed class DeviceViewConfiguration : IAggregateViewConfiguration<Devi
         view.PanelKey(DeviceManagementPanelKeys.Device);
 
         view.Command<CreateDeviceCommand>().Label(DeviceUiTexts.New);
+
+        // Dispatched from code until the device's pages have a picker of the model's firmware versions.
+        view.Command<SetDeviceExpectedFirmwareCommand>().Hidden();
 
         view.Command<ReadDeviceProfileCommand>()
             .Label(DeviceUiTexts.ReadProfile)

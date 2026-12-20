@@ -55,6 +55,10 @@ namespace Sergin.MeterMinder.DeviceManagement.Infrastructure.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("device_model_id");
 
+                    b.Property<Guid?>("ExpectedFirmwareId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("expected_firmware_id");
+
                     b.Property<DateTime?>("ModifiedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("modified_at_utc");
@@ -87,6 +91,9 @@ namespace Sergin.MeterMinder.DeviceManagement.Infrastructure.Data.Migrations
 
                     b.HasIndex("DeviceModelId")
                         .HasDatabaseName("ix_device_device_model_id");
+
+                    b.HasIndex("ExpectedFirmwareId")
+                        .HasDatabaseName("ix_device_expected_firmware_id");
 
                     b.HasIndex("ScopeId")
                         .HasDatabaseName("ix_device_scope_id");
@@ -665,6 +672,12 @@ namespace Sergin.MeterMinder.DeviceManagement.Infrastructure.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_device_device_model_device_model_id");
+
+                    b.HasOne("Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels.FirmwareVersion", null)
+                        .WithMany()
+                        .HasForeignKey("ExpectedFirmwareId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_device_firmware_version_expected_firmware_id");
                 });
 
             modelBuilder.Entity("Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels.DeviceModel", b =>

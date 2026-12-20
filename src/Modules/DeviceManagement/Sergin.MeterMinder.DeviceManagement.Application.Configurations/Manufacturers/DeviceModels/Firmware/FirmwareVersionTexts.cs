@@ -21,6 +21,10 @@ public static class FirmwareVersionTexts
 
     public static readonly TextDefinition Singular = Category.Text("Singular", "Firmware version");
 
+    /// <summary><c>RemoveFirmwareVersionCommandValidator</c>: a device still expects the version.</summary>
+    public static readonly TextDefinition InUse =
+        errors.Text("InUse", "A device still expects this firmware version; change those devices first.");
+
     /// <summary>The model already has a firmware version of that text (<c>ManufacturerErrorKeys.FirmwareVersionInUse</c>).</summary>
     public static readonly TextDefinition VersionInUse = errors.Text("VersionInUse", "'Version' is already in use.");
 }

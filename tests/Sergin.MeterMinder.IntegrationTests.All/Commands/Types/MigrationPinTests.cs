@@ -21,12 +21,12 @@ public sealed class MigrationPinTests(SerginWebApiFactory<Program> factory)
     [
         "AddDeviceModel", "AddFirmwareVersion", "ChangeTranslation", "ClearDefaultKey", "ClearDeviceConnectionProfile", "ClearDeviceKey", "DeleteConnectionProfile", "DeleteDevice", "DeleteLanguage", "DeleteManufacturer", "DeleteRole",
         "DeleteTranslation", "GrantRolePermission", "PublishLanguage", "RemoveDeviceModel", "RemoveFirmwareVersion", "RenameDeviceModel",
-        "RenameLanguage", "RenameRole", "RenameScope", "RevokeRolePermission", "SetDefaultKeys", "SetLanguageDirection", "SetDeviceKeys",
+        "RenameLanguage", "RenameRole", "RenameScope", "RevokeRolePermission", "SetDefaultKeys", "SetDeviceExpectedFirmware", "SetLanguageDirection", "SetDeviceKeys",
         "SetRoleInheritable", "UnpublishLanguage", "UpdateConnectionProfile", "UpdateDevice", "UpdateFirmwareVersion", "UpdateManufacturer", "UpdateDeviceModelProfile", "UpdateDeviceProfile",
     ];
 
     [Fact]
-    public void GuardedSet_IsExactlyTheThirtyTwoCommands()
+    public void GuardedSet_IsExactlyTheThirtyThreeCommands()
     {
         CommandConfigurationRegistry registry = factory.Services.GetRequiredService<CommandConfigurationRegistry>();
 

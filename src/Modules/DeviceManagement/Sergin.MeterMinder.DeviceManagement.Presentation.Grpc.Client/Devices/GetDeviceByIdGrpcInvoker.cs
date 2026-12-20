@@ -1,3 +1,4 @@
+using System.Globalization;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.GetOne;
 using Sergin.MeterMinder.DeviceManagement.Presentation.Grpc.Contracts;
 using Sergin.SharedKernel.Presentation.Grpc.Dispatching;
@@ -22,12 +23,27 @@ public sealed class GetDeviceByIdGrpcInvoker(DeviceService.DeviceServiceClient c
 
         return reply.ResultCase == GetDeviceByIdReply.ResultOneofCase.Error
             ? reply.Error.ToErrorOr<DeviceQueryResponse>()
-            : new DeviceQueryResponse(
-                Guid.Parse(reply.Success.Id),
-                reply.Success.DeviceId,
-                Guid.Parse(reply.Success.DeviceModelId),
-                reply.Success.DeviceModelName,
-                Guid.Parse(reply.Success.ManufacturerId),
-                reply.Success.ManufacturerName);
+            : ToResponse(reply.Success);
+    }
+
+    // The three expected-firmware fields are optional on the wire: absent means the device expects none.
+    private static DeviceQueryResponse ToResponse(DeviceData data)
+    {
+        Guid? firmwareId = data.HasExpectedFirmwareId ? Guid.Parse(data.ExpectedFirmwareId) : null;
+        string? firmwareVersion = data.HasExpectedFirmwareVersion ? data.ExpectedFirmwareVersion : null;
+        DateOnly? releaseDate = data.HasExpectedFirmwareReleaseDate
+            ? DateOnly.ParseExact(data.ExpectedFirmwareReleaseDate, "O", CultureInfo.InvariantCulture)
+            : null;
+
+        return new DeviceQueryResponse(
+            Guid.Parse(data.Id),
+            data.DeviceId,
+            Guid.Parse(data.DeviceModelId),
+            data.DeviceModelName,
+            Guid.Parse(data.ManufacturerId),
+            data.ManufacturerName,
+            firmwareId,
+            firmwareVersion,
+            releaseDate);
     }
 }
