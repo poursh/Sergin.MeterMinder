@@ -15,7 +15,7 @@ using Sergin.SharedKernel.Infrastructure.Data.EFCore.Queries;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.DeviceModelProfiles.Repositories.Queries;
 
-// The key columns are never selected: each read says only whether a default key is set (encryption_key IS NOT NULL). Every
+// The single reads also carry the manufacturer's id (the list item has no such field). The key columns are never selected: each read says only whether a default key is set (encryption_key IS NOT NULL). Every
 // read filters deleted_at_utc IS NULL on cn.device_model_profile (raw SQL is not reached by EF's soft-delete filter); the
 // model and manufacturer come from the copy of DeviceManagement's names, and the connection profile is read whether or not
 // it is deleted, all by LEFT JOINs: a model profile whose model the copy lacks, or that names no connection profile, is still
@@ -58,6 +58,7 @@ internal sealed class DeviceModelProfileQueryRepository(IDbConnectionFactory con
             SELECT {Columns},
                    (SELECT count(*)::int FROM cn.device_profile d
                     WHERE d.device_model_id = p.device_model_id AND d.deleted_at_utc IS NULL) AS deviceCount,
+                   m.manufacturer_id AS manufacturerId,
                    p.row_version AS rowVersion
             FROM cn.device_model_profile p
             {Joins}
@@ -85,6 +86,7 @@ internal sealed class DeviceModelProfileQueryRepository(IDbConnectionFactory con
             SELECT {Columns},
                    (SELECT count(*)::int FROM cn.device_profile d
                     WHERE d.device_model_id = p.device_model_id AND d.deleted_at_utc IS NULL) AS deviceCount,
+                   m.manufacturer_id AS manufacturerId,
                    (SELECT count(*)::int FROM cn.device_profile d
                     WHERE d.device_model_id = p.device_model_id AND d.deleted_at_utc IS NULL
                       AND (d.encryption_key IS NULL OR d.authentication_key IS NULL OR d.master_key IS NULL)) AS inheritingDeviceCount,

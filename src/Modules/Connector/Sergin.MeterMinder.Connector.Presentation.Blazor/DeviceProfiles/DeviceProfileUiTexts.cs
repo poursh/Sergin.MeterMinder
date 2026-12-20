@@ -20,14 +20,6 @@ public static class DeviceProfileUiTexts
 
     public static readonly TextDefinition KeyNotSet = category.Text("KeyNotSet", "Not set");
 
-    public static readonly TextDefinition Keys = category.Text("Keys", "Keys");
-
-    public static readonly TextDefinition KeysHint =
-        category.Text(
-            "KeysHint",
-            "Keys are write-only: they are stored encrypted and never shown. A key the device does not hold is its model's default. "
-            + "Set keys replaces the ones you enter; Clear returns a key to the model's default.");
-
     public static readonly TextDefinition SetKeys = category.Text("SetKeys", "Set keys");
 
     /// <summary>The detail page's action that returns a profile to its model's connection profile.</summary>

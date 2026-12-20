@@ -512,8 +512,7 @@ connector.device-model-profiles.from-connector
 connector.device-model-profiles.history
 connector.device-model-profiles.inherit
 connector.device-model-profiles.key-cleared
-connector.device-model-profiles.keys
-connector.device-model-profiles.keys-hint
+connector.device-model-profiles.model-unknown
 connector.device-model-profiles.not-opened
 connector.device-model-profiles.permissions.keys
 connector.device-model-profiles.permissions.read
@@ -790,9 +789,7 @@ connector.device-profiles.key-cleared
 connector.device-profiles.key-field-hint
 connector.device-profiles.key-not-set
 connector.device-profiles.key-set
-connector.device-profiles.keys
 connector.device-profiles.keys-changed
-connector.device-profiles.keys-hint
 connector.device-profiles.keys-saved
 connector.device-profiles.last-push-counter
 connector.device-profiles.never-read

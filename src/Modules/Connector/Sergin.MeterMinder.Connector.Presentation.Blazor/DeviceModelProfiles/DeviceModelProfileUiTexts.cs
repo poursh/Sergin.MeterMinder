@@ -17,12 +17,8 @@ public static class DeviceModelProfileUiTexts
 
     public static readonly TextDefinition SearchPlaceholder = category.Text("SearchPlaceholder", "Search model or manufacturer…");
 
-    public static readonly TextDefinition Keys = category.Text("Keys", "Default keys");
-
-    public static readonly TextDefinition KeysHint = category.Text(
-        "KeysHint",
-        "The model's devices that hold no key of their own use these. Keys are write-only: they are stored encrypted and never "
-        + "shown. Changing the encryption or authentication key makes those devices accept their counter from zero again.");
+    public static readonly TextDefinition ModelUnknown = category.Text(
+        "ModelUnknown", "The Connector does not know this model's manufacturer yet. Run Sync to fix it.");
 
     public static readonly TextDefinition SetKeys = category.Text("SetKeys", "Set default keys");
 
