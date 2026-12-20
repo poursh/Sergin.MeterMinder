@@ -141,6 +141,41 @@ public sealed class DetailPanelRenderingTests(SerginWebApiFactory<Program> facto
         });
     }
 
+    [Fact]
+    public async Task Failed_panel_recovers_when_the_view_reloads()
+    {
+        Guid root = store.AddRoot("Panel root epsilon");
+        Guid child = store.AddChild(root, "Panel child epsilon");
+        panelSwitch.Fail = true;
+        SerginGeneratedChildDetailView<PanelRoot, PanelChild>? view = null;
+
+        await using AsyncServiceScope scope = host.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<UserContextAccessor>().Current = users.Current!;
+        ((IHostEnvironmentNavigationManager)scope.ServiceProvider.GetRequiredService<NavigationManager>())
+            .Initialize("http://localhost/", $"http://localhost{PanelProbeRoutes.ChildDetail(root, child)}");
+        await using var renderer = new HtmlRenderer(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            Func<string> page = (await renderer.RenderComponentAsync<ChildViewHost>(ParameterView.FromDictionary(
+                new Dictionary<string, object?>(StringComparer.Ordinal)
+                {
+                    [nameof(ChildViewHost.RootId)] = root,
+                    [nameof(ChildViewHost.Id)] = child,
+                    [nameof(ChildViewHost.Capture)] = (Action<SerginGeneratedChildDetailView<PanelRoot, PanelChild>>)(instance => view = instance),
+                }))).ToHtmlString;
+
+            Assert.Contains(FailedPanelText, WebUtility.HtmlDecode(page()), StringComparison.Ordinal);
+
+            panelSwitch.Fail = false;
+            await view!.ReloadAsync();
+
+            string html = WebUtility.HtmlDecode(page());
+            Assert.DoesNotContain(FailedPanelText, html, StringComparison.Ordinal);
+            Assert.Contains($"child:{child}:{root}", html, StringComparison.Ordinal);
+        });
+    }
+
     private async Task<string> GetAsync(string path)
     {
         using HttpClient client = host.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });

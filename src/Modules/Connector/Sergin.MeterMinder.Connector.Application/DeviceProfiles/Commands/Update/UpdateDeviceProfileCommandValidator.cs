@@ -32,39 +32,42 @@ internal sealed class UpdateDeviceProfileCommandValidator : AbstractValidator<Up
 
         scope.Apply(this, DeviceProfilePermissions.Update);
 
-        RuleFor(x => x.LogicalDeviceName)
-            .MustAsync(async (command, name, cancellationToken) =>
-                !(await StandardOfAsync(command.Id, cancellationToken)).ValidateName(name!.Value).IsError)
-            .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.NameInvalidForStandard))
-            .When(x => x.LogicalDeviceName is not null && x.Id.Value != Guid.Empty);
+        scope.WhenCleared(this, () =>
+        {
+            RuleFor(x => x.LogicalDeviceName)
+                .MustAsync(async (command, name, cancellationToken) =>
+                    !(await StandardOfAsync(command.Id, cancellationToken)).ValidateName(name!.Value).IsError)
+                .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.NameInvalidForStandard))
+                .When(x => x.LogicalDeviceName is not null && x.Id.Value != Guid.Empty);
 
-        RuleFor(x => x.LogicalDeviceName)
-            .MustAsync(async (command, name, cancellationToken) =>
-                !await profiles.IsTakenByOtherAsync(name!, command.Id, cancellationToken))
-            .WithMessage(_ => ValidationTexts.Template(CommonValidationTexts.MustBeUniqueIn))
-            .When(x => x.LogicalDeviceName is not null && x.Id.Value != Guid.Empty);
+            RuleFor(x => x.LogicalDeviceName)
+                .MustAsync(async (command, name, cancellationToken) =>
+                    !await profiles.IsTakenByOtherAsync(name!, command.Id, cancellationToken))
+                .WithMessage(_ => ValidationTexts.Template(CommonValidationTexts.MustBeUniqueIn))
+                .When(x => x.LogicalDeviceName is not null && x.Id.Value != Guid.Empty);
 
-        RuleFor(x => x.SystemTitleHex)
-            .Must(IsTitle)
-            .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.SystemTitleFormat))
-            .When(x => !string.IsNullOrWhiteSpace(x.SystemTitleHex));
+            RuleFor(x => x.SystemTitleHex)
+                .Must(IsTitle)
+                .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.SystemTitleFormat))
+                .When(x => !string.IsNullOrWhiteSpace(x.SystemTitleHex));
 
-        RuleFor(x => x.SystemTitleHex)
-            .MustAsync(async (command, hex, cancellationToken) => await IsNotDerivedOrUnchangedAsync(command.Id, hex!, cancellationToken))
-            .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.SystemTitleDerived))
-            .When(x => IsTitle(x.SystemTitleHex) && x.Id.Value != Guid.Empty);
+            RuleFor(x => x.SystemTitleHex)
+                .MustAsync(async (command, hex, cancellationToken) => await IsNotDerivedOrUnchangedAsync(command.Id, hex!, cancellationToken))
+                .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.SystemTitleDerived))
+                .When(x => IsTitle(x.SystemTitleHex) && x.Id.Value != Guid.Empty);
 
-        RuleFor(x => x.SystemTitleHex)
-            .MustAsync(async (command, hex, cancellationToken) =>
-                !await profiles.IsSystemTitleTakenByOtherAsync(new SystemTitle(Convert.FromHexString(hex!.Trim())), command.Id, cancellationToken))
-            .WithMessage(_ => ValidationTexts.Template(CommonValidationTexts.MustBeUniqueIn))
-            .WhenAsync(async (command, cancellationToken) => IsTitle(command.SystemTitleHex)
-                && command.Id.Value != Guid.Empty
-                && !(await StandardOfAsync(command.Id, cancellationToken)).DerivesSystemTitle);
+            RuleFor(x => x.SystemTitleHex)
+                .MustAsync(async (command, hex, cancellationToken) =>
+                    !await profiles.IsSystemTitleTakenByOtherAsync(new SystemTitle(Convert.FromHexString(hex!.Trim())), command.Id, cancellationToken))
+                .WithMessage(_ => ValidationTexts.Template(CommonValidationTexts.MustBeUniqueIn))
+                .WhenAsync(async (command, cancellationToken) => IsTitle(command.SystemTitleHex)
+                    && command.Id.Value != Guid.Empty
+                    && !(await StandardOfAsync(command.Id, cancellationToken)).DerivesSystemTitle);
 
-        RuleFor(x => x.ConnectionProfileId!)
-            .MustExistIn(connectionProfiles, ConnectionProfileTexts.Singular)
-            .When(x => x.ConnectionProfileId is not null);
+            RuleFor(x => x.ConnectionProfileId!)
+                .MustExistIn(connectionProfiles, ConnectionProfileTexts.Singular)
+                .When(x => x.ConnectionProfileId is not null);
+        });
     }
 
     private static bool IsTitle(string? hex)

@@ -25,4 +25,39 @@ internal static class ConnectionErrors
             }
         }
     }
+
+    /// <summary>
+    /// Reports what a dialog's Save was refused for and no field shows: every error that is not a validation error on one of
+    /// <paramref name="fieldCodes"/>. A validation refusal on anything else (the profile gone, Device Management silent, the
+    /// scope) never has its description rendered; the scope refusal has its declared text and the rest one generic text.
+    /// </summary>
+    public static void NotifySave(
+        IUiErrorPresenter presenter,
+        ISnackbar snackbar,
+        IStringLocalizer localizer,
+        IReadOnlyList<Error> errors,
+        IReadOnlyCollection<string> fieldCodes)
+    {
+        List<Error> rest = [];
+        bool refused = false;
+
+        foreach (Error error in errors)
+        {
+            if (error.Type != ErrorType.Validation || error.Code == DeviceProfileErrorCodes.NotPermittedOnScope)
+            {
+                rest.Add(error);
+            }
+            else if (!fieldCodes.Contains(error.Code))
+            {
+                refused = true;
+            }
+        }
+
+        Notify(presenter, snackbar, localizer, rest);
+
+        if (refused)
+        {
+            snackbar.Add(localizer.Text(DeviceProfileUiTexts.ConnectionNotSaved), Severity.Warning);
+        }
+    }
 }

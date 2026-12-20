@@ -14,6 +14,7 @@ using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetByDevice;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
+using Sergin.SharedKernel.Application.Securities.Authorization;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
@@ -194,6 +195,122 @@ public sealed class DeviceConnectionPanelTests(SerginWebApiFactory<Program> fact
         Assert.Equal(Convert.FromHexString(DeviceProfileCommandTests.KeyC), stored.EncryptionKey!.Value);
     }
 
+    [Fact]
+    public async Task Edit_dialog_keeps_input_on_stale_version_then_saves()
+    {
+        (Guid profile, Guid device) = await OpenOnModelAsync(DeviceProfileCommandTests.UniqueFid2Name(), DeviceStandardCode.Fid2);
+        string newName = DeviceProfileCommandTests.UniqueFid2Name();
+        var commands = new DeviceProfileCommandTests(factory);
+
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        ((IHostEnvironmentNavigationManager)scope.ServiceProvider.GetRequiredService<NavigationManager>())
+            .Initialize("http://localhost/", $"http://localhost/dm/devices/{device}");
+        await using var renderer = new HtmlRenderer(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            DeviceConnectionPanel? panel = null;
+            await renderer.RenderComponentAsync<PanelHost>(ParameterView.FromDictionary(
+                new Dictionary<string, object?>(StringComparer.Ordinal)
+                {
+                    [nameof(PanelHost.Device)] = device,
+                    [nameof(PanelHost.Capture)] = (Action<DeviceConnectionPanel>)(instance => panel = instance),
+                }));
+            Assert.NotNull(panel);
+
+            // Something else (a push, another operator) moves the record after the panel loaded it.
+            await commands.SetKeysAsync(profile, DeviceProfileCommandTests.KeyA, null, null);
+
+            IDialogReference reference = await scope.ServiceProvider.GetRequiredService<IDialogService>()
+                .ShowAsync<EditDeviceConnectionDialog>("Edit connection", panel.EditParameters());
+            var dialog = (EditDeviceConnectionDialog)reference.Dialog!;
+            typeof(EditDeviceConnectionDialog).GetField("name", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(dialog, newName);
+
+            await dialog.SaveAsync();
+
+            Assert.False(reference.Result.IsCompleted, "a stale answer keeps the dialog open");
+            Assert.NotEqual(panel.LoadedVersion, dialog.HeldVersion);
+            Assert.Equal(newName, (string?)typeof(EditDeviceConnectionDialog).GetField("name", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(dialog));
+
+            await dialog.SaveAsync();
+
+            Assert.False((await reference.Result)!.Canceled);
+        });
+
+        DeviceProfile stored = await commands.LoadAsync(profile);
+        Assert.Equal(newName, stored.LogicalDeviceName?.Value);
+    }
+
+    // The caller's right was on the device's scope when the panel loaded and is not any more: Save is refused and the dialog says
+    // so and stays open, instead of closing or failing silently.
+    [Fact]
+    public async Task Edit_and_set_keys_dialogs_report_a_refusal_no_field_shows()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid profile, _) = await new CosemCommandValidationTests(factory).ProfileOnDeviceAsync(tree.Feeder1);
+        ErrorOr<Versioned<DeviceProfileQueryResponse>> loaded;
+
+        await using (AsyncServiceScope loading = factory.Services.CreateAsyncScope())
+        {
+            loaded = await loading.ServiceProvider.GetRequiredService<ISerginDispatcher>()
+                .SendVersionedAsync(new GetDeviceProfileByIdQueryCommand(new DeviceProfileId(profile)));
+        }
+
+        Assert.False(loaded.IsError);
+
+        // Update and keys rights only on another scope, so on the device's scope there are none.
+        TestCaller caller = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read);
+        Guid elsewhere = await tree.CreateRoleAsync(
+            tree.South,
+            $"dialog-{Guid.CreateVersion7():N}"[..20],
+            inheritable: true,
+            DeviceProfilePermissions.Update.Permission,
+            DeviceProfilePermissions.Keys.Permission);
+        Assert.False((await tree.AssignAsync(caller.Id.Value, elsewhere, tree.South, includeSubtree: true)).IsError);
+
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<UserContextAccessor>().Current = caller;
+        scope.ServiceProvider.GetRequiredService<IAuthorizationScopeContext>().Set(tree.North);
+        ((IHostEnvironmentNavigationManager)scope.ServiceProvider.GetRequiredService<NavigationManager>())
+            .Initialize("http://localhost/", "http://localhost/dm/devices");
+        await using var renderer = new HtmlRenderer(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+        ISnackbar snackbar = scope.ServiceProvider.GetRequiredService<ISnackbar>();
+        string refusal = DeviceProfileTexts.ProfileNotPermittedOnScope.Detail.Default;
+
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            await renderer.RenderComponentAsync<DialogProviderHost>(ParameterView.Empty);
+            IDialogService dialogs = scope.ServiceProvider.GetRequiredService<IDialogService>();
+
+            IDialogReference edit = await dialogs.ShowAsync<EditDeviceConnectionDialog>(
+                "Edit connection",
+                new DialogParameters<EditDeviceConnectionDialog>
+                {
+                    { dialog => dialog.Record, loaded.Value.Value },
+                    { dialog => dialog.Version, loaded.Value.Version },
+                });
+            await ((EditDeviceConnectionDialog)edit.Dialog!).SaveAsync();
+
+            Assert.False(edit.Result.IsCompleted, "a refused save keeps the dialog open");
+            Assert.Contains(snackbar.ShownSnackbars, shown => shown.Message == refusal);
+
+            snackbar.Clear();
+
+            IDialogReference keys = await dialogs.ShowAsync<SetKeysDialog>(
+                "Set keys",
+                new DialogParameters<SetKeysDialog>
+                {
+                    { dialog => dialog.Id, profile },
+                    { dialog => dialog.Version, loaded.Value.Version },
+                });
+            await ((SetKeysDialog)keys.Dialog!).SaveAsync();
+
+            Assert.False(keys.Result.IsCompleted, "a refused save keeps the dialog open");
+            Assert.Contains(snackbar.ShownSnackbars, shown => shown.Message == refusal);
+        });
+    }
+
     /// <summary>A model profile with the given default keys and a device profile on it for a device the development user reaches.</summary>
     private async Task<(Guid Profile, Guid Device)> OpenOnModelAsync(
         string? name,
@@ -238,6 +355,17 @@ public sealed class DeviceConnectionPanelTests(SerginWebApiFactory<Program> fact
     private sealed class FixedUserContextFactory(IUserContext caller) : IUserContextFactory
     {
         public IUserContext CreateUserContext() => caller;
+    }
+
+    private sealed class DialogProviderHost : ComponentBase
+    {
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            builder.OpenComponent<MudPopoverProvider>(0);
+            builder.CloseComponent();
+            builder.OpenComponent<MudDialogProvider>(1);
+            builder.CloseComponent();
+        }
     }
 
     /// <summary>The panel under the providers it renders into, handing the test the instance.</summary>

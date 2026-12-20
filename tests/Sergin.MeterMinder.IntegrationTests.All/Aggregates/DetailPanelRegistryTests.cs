@@ -51,4 +51,24 @@ public sealed class DetailPanelRegistryTests
         Assert.Empty(registry.PanelsFor("probe.unknown"));
         Assert.Empty(registry.PanelsFor(null));
     }
+
+    [Fact]
+    public void Class_that_is_view_and_panel_configuration_keeps_both()
+    {
+        AggregateViewRegistry registry = AggregateViewTestRegistry.Build(typeof(ViewAndPanelConfiguration));
+
+        Assert.Equal("probe.both", registry.For<PlainProbe>().PanelKey);
+        Assert.Equal([typeof(ProbePanelA)], registry.PanelsFor("probe.both").Select(panel => panel.Component));
+    }
+
+    [Fact]
+    public void Same_component_twice_under_one_key_refuses_build()
+    {
+        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
+            () => AggregateViewTestRegistry.Build(typeof(KeyedPlainProbeViewConfiguration), typeof(TwicePanelConfiguration)));
+
+        Assert.Contains(nameof(ProbePanelA), exception.Message, StringComparison.Ordinal);
+        Assert.Contains("probe.plain", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("more than once", exception.Message, StringComparison.Ordinal);
+    }
 }

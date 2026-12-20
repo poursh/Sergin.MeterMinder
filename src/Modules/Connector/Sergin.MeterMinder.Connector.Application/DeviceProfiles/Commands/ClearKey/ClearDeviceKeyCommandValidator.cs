@@ -13,6 +13,6 @@ internal sealed class ClearDeviceKeyCommandValidator : AbstractValidator<ClearDe
 
         scope.Apply(this, DeviceProfilePermissions.Keys);
 
-        RuleFor(x => x.Key).IsInEnum();
+        scope.WhenCleared(this, () => RuleFor(x => x.Key).IsInEnum());
     }
 }

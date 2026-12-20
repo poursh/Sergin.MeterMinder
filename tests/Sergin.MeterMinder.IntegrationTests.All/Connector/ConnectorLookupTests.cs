@@ -138,7 +138,7 @@ public sealed class ConnectorLookupTests(SerginWebApiFactory<Program> factory)
     public async Task By_model_counts_inheriting_devices()
     {
         var model = new DeviceModelReference(Guid.CreateVersion7());
-        await OpenModelProfileAsync(model);
+        await OpenModelProfileAsync(model, defaultKeys: 3);
         await OpenDeviceProfileAsync(model, ownKeys: 0);
         await OpenDeviceProfileAsync(model, ownKeys: 1);
         await OpenDeviceProfileAsync(model, ownKeys: 3);
@@ -151,6 +151,30 @@ public sealed class ConnectorLookupTests(SerginWebApiFactory<Program> factory)
         Assert.Equal(2, sent.Value.Value.InheritingDeviceCount);
         Assert.Equal(3, sent.Value.Value.Profile.DeviceCount);
         Assert.Equal(model.Value, sent.Value.Value.Profile.DeviceModelId);
+    }
+
+    // A device lacking a key is inheriting only where the model has a default of that kind to give it.
+    [Fact]
+    public async Task By_model_counts_only_devices_missing_a_key_the_model_has_a_default_for()
+    {
+        var noDefaults = new DeviceModelReference(Guid.CreateVersion7());
+        await OpenModelProfileAsync(noDefaults, defaultKeys: 0);
+        await OpenDeviceProfileAsync(noDefaults, ownKeys: 0);
+        await OpenDeviceProfileAsync(noDefaults, ownKeys: 1);
+        var encryptionOnly = new DeviceModelReference(Guid.CreateVersion7());
+        await OpenModelProfileAsync(encryptionOnly, defaultKeys: 1);
+        await OpenDeviceProfileAsync(encryptionOnly, ownKeys: 0);
+        await OpenDeviceProfileAsync(encryptionOnly, ownKeys: 1);
+        using IServiceScope scope = factory.Services.CreateScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+
+        ErrorOr<Versioned<DeviceModelConnectionResponse>> none =
+            await dispatcher.SendVersionedAsync(new GetDeviceModelProfileByModelIdQueryCommand(noDefaults.Value));
+        ErrorOr<Versioned<DeviceModelConnectionResponse>> partial =
+            await dispatcher.SendVersionedAsync(new GetDeviceModelProfileByModelIdQueryCommand(encryptionOnly.Value));
+
+        Assert.Equal(0, none.Value.Value.InheritingDeviceCount);
+        Assert.Equal(1, partial.Value.Value.InheritingDeviceCount);
     }
 
     [Fact]
@@ -166,10 +190,16 @@ public sealed class ConnectorLookupTests(SerginWebApiFactory<Program> factory)
         Assert.Equal(DeviceModelProfileErrorCodes.NotOpened, sent.FirstError.Code);
     }
 
-    private async Task OpenModelProfileAsync(DeviceModelReference model)
+    /// <summary>A model profile with default keys, in the order encryption, authentication, master.</summary>
+    private async Task OpenModelProfileAsync(DeviceModelReference model, int defaultKeys = 0)
     {
         using IServiceScope scope = factory.Services.CreateScope();
-        scope.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>().Insert(DeviceModelProfile.Open(model, DeviceStandardCode.Generic));
+        var profile = DeviceModelProfile.Open(model, DeviceStandardCode.Generic);
+        profile.SetDefaultKeys(
+            defaultKeys > 0 ? NewKey() : null,
+            defaultKeys > 1 ? NewKey() : null,
+            defaultKeys > 2 ? NewKey() : null);
+        scope.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>().Insert(profile);
         await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
     }
 

@@ -14,8 +14,11 @@ internal sealed class SetDeviceKeysCommandValidator : AbstractValidator<SetDevic
 
         scope.Apply(this, DeviceProfilePermissions.Keys);
 
-        RuleFor(x => x.EncryptionKeyHex).Must(DeviceKeyHex.IsKeyOrBlank).WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.KeyFormat));
-        RuleFor(x => x.AuthenticationKeyHex).Must(DeviceKeyHex.IsKeyOrBlank).WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.KeyFormat));
-        RuleFor(x => x.MasterKeyHex).Must(DeviceKeyHex.IsKeyOrBlank).WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.KeyFormat));
+        scope.WhenCleared(this, () =>
+        {
+            RuleFor(x => x.EncryptionKeyHex).Must(DeviceKeyHex.IsKeyOrBlank).WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.KeyFormat));
+            RuleFor(x => x.AuthenticationKeyHex).Must(DeviceKeyHex.IsKeyOrBlank).WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.KeyFormat));
+            RuleFor(x => x.MasterKeyHex).Must(DeviceKeyHex.IsKeyOrBlank).WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.KeyFormat));
+        });
     }
 }

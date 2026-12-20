@@ -80,7 +80,7 @@ internal sealed class DeviceModelProfileQueryRepository(IDbConnectionFactory con
     {
         using DbConnection connection = await connectionFactory.CreateConnectionAsync();
 
-        // The inheriting devices are the live device profiles on the model that lack an own key of at least one kind.
+        // The inheriting devices are the live device profiles on the model that lack an own key of a kind the model has a default for.
         const string query =
             $"""
             SELECT {Columns},
@@ -89,7 +89,9 @@ internal sealed class DeviceModelProfileQueryRepository(IDbConnectionFactory con
                    m.manufacturer_id AS manufacturerId,
                    (SELECT count(*)::int FROM cn.device_profile d
                     WHERE d.device_model_id = p.device_model_id AND d.deleted_at_utc IS NULL
-                      AND (d.encryption_key IS NULL OR d.authentication_key IS NULL OR d.master_key IS NULL)) AS inheritingDeviceCount,
+                      AND ((p.encryption_key IS NOT NULL AND d.encryption_key IS NULL)
+                           OR (p.authentication_key IS NOT NULL AND d.authentication_key IS NULL)
+                           OR (p.master_key IS NOT NULL AND d.master_key IS NULL))) AS inheritingDeviceCount,
                    p.row_version AS rowVersion
             FROM cn.device_model_profile p
             {Joins}

@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
-using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.GetList;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Update;
@@ -18,11 +17,19 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Compon
 /// The Edit connection dialog of the Connection panel: the device's logical name, its system title (not asked where the
 /// standard derives it from the name) and its connection profile, with "Inherit from model" for none of its own. Save sends
 /// <see cref="UpdateDeviceProfileCommand"/> at the version the panel read: a validation refusal shows under its field and
-/// keeps the dialog open; a stale one is reported and closes it, so the panel reads the profile again.
+/// keeps the dialog open; so does any other refusal, a stale one after reading the version again, with what was typed kept;
+/// sent, the dialog closes and the panel reads the profile again.
 /// </summary>
 public sealed partial class EditDeviceConnectionDialog
 {
     private const int MaxOptions = 200;
+
+    private static readonly string[] FieldCodes =
+    [
+        nameof(UpdateDeviceProfileCommand.LogicalDeviceName),
+        nameof(UpdateDeviceProfileCommand.SystemTitleHex),
+        nameof(UpdateDeviceProfileCommand.ConnectionProfileId),
+    ];
 
     private string? name;
     private string? systemTitle;
@@ -30,6 +37,7 @@ public sealed partial class EditDeviceConnectionDialog
     private IReadOnlyList<PickerOption> options = [];
     private IReadOnlyList<Error> errors = [];
     private bool busy;
+    private bool changed;
 
     [CascadingParameter]
     private IMudDialogInstance MudDialog { get; set; } = default!;
@@ -56,8 +64,12 @@ public sealed partial class EditDeviceConnectionDialog
     [Inject]
     private IStringLocalizer Localizer { get; set; } = default!;
 
+    // The version the next save is sent at: the one the panel read, replaced after a stale answer.
+    internal RowVersion HeldVersion { get; private set; } = default!;
+
     protected override async Task OnInitializedAsync()
     {
+        HeldVersion = Version;
         name = Record.LogicalDeviceName;
         systemTitle = Record.SystemTitleHex;
         connectionProfile = Record.ConnectionProfileId;
@@ -93,22 +105,18 @@ public sealed partial class EditDeviceConnectionDialog
                     string.IsNullOrWhiteSpace(name) ? null : new LogicalDeviceName(name.Trim()),
                     Record.Standard == DeviceStandardCode.Fid2 ? null : systemTitle,
                     connectionProfile is { } id ? new ConnectionProfileId(id) : null),
-                Version);
+                HeldVersion);
 
             if (result.IsError)
             {
                 errors = result.Errors;
-                ConnectionErrors.Notify(
-                    ErrorPresenter,
-                    Snackbar,
-                    Localizer,
-                    [.. result.Errors.Where(error => error.Type != ErrorType.Validation || error.Code == DeviceProfileErrorCodes.NotPermittedOnScope)]);
 
                 if (result.Errors.Any(VersionErrors.IsStale))
                 {
-                    MudDialog.Close(DialogResult.Ok(false));
+                    await RefreshVersionAsync();
                 }
 
+                ConnectionErrors.NotifySave(ErrorPresenter, Snackbar, Localizer, result.Errors, FieldCodes);
                 return;
             }
 
@@ -118,6 +126,20 @@ public sealed partial class EditDeviceConnectionDialog
         finally
         {
             busy = false;
+        }
+    }
+
+    // A stale answer means the record moved on: read its version again, keep what was typed and say so, so the next save is
+    // sent at the current version instead of failing the same way.
+    private async Task RefreshVersionAsync()
+    {
+        ErrorOr<Versioned<DeviceProfileQueryResponse>> current =
+            await Dispatcher.SendVersionedAsync(new GetDeviceProfileByIdQueryCommand(new DeviceProfileId(Record.Id)));
+
+        if (!current.IsError)
+        {
+            HeldVersion = current.Value.Version;
+            changed = true;
         }
     }
 

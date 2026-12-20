@@ -8,6 +8,7 @@ using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.SetKeys;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Update;
+using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.IntegrationTests.All.Authorization;
 using Sergin.SharedKernel.Application.Commands.Types;
@@ -75,6 +76,45 @@ public sealed class DeviceProfileScopeTests(SerginWebApiFactory<Program> factory
         Error error = Assert.Single(sent.Errors);
         Assert.Equal(ErrorType.Validation, error.Type);
         Assert.Equal(nameof(UpdateDeviceProfileCommand.Id), error.Code);
+    }
+
+    // The scope rules stop at the first refusal, but the field rules behind them all report.
+    [Fact]
+    public async Task Update_and_set_keys_report_every_invalid_field_when_the_scope_passes()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid profile, _) = await new CosemCommandValidationTests(factory).ProfileOnDeviceAsync(tree.Feeder1);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(
+            tree.North, RbacScenario.Read, DeviceProfilePermissions.Update.Permission, DeviceProfilePermissions.Keys.Permission);
+        DeviceProfileId id = new(profile);
+
+        ErrorOr<UpdateDeviceProfileCommandResponse> update = await SendAsync(
+            new UpdateDeviceProfileCommand(id, null, "not-a-title", new ConnectionProfileId(Guid.CreateVersion7())), caller, tree.North);
+        ErrorOr<SetDeviceKeysCommandResponse> keys = await SendAsync(new SetDeviceKeysCommand(id, "zz", "yy", null), caller, tree.North);
+
+        Assert.True(update.IsError);
+        Assert.Contains(update.Errors, error => error.Code == nameof(UpdateDeviceProfileCommand.SystemTitleHex));
+        Assert.Contains(update.Errors, error => error.Code == nameof(UpdateDeviceProfileCommand.ConnectionProfileId));
+        Assert.True(keys.IsError);
+        Assert.Contains(keys.Errors, error => error.Code == nameof(SetDeviceKeysCommand.EncryptionKeyHex));
+        Assert.Contains(keys.Errors, error => error.Code == nameof(SetDeviceKeysCommand.AuthenticationKeyHex));
+    }
+
+    [Fact]
+    public async Task Field_errors_do_not_show_past_a_scope_refusal()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid profile, _) = await new CosemCommandValidationTests(factory).ProfileOnDeviceAsync(tree.Feeder1);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read);
+        await GrantAsync(tree, caller, tree.South, DeviceProfilePermissions.Update.Permission, DeviceProfilePermissions.Keys.Permission);
+        DeviceProfileId id = new(profile);
+
+        ErrorOr<UpdateDeviceProfileCommandResponse> update = await SendAsync(
+            new UpdateDeviceProfileCommand(id, null, "not-a-title", new ConnectionProfileId(Guid.CreateVersion7())), caller, tree.North);
+        ErrorOr<SetDeviceKeysCommandResponse> keys = await SendAsync(new SetDeviceKeysCommand(id, "zz", "yy", null), caller, tree.North);
+
+        Assert.Equal(DeviceProfileErrorCodes.NotPermittedOnScope, Assert.Single(update.Errors).Code);
+        Assert.Equal(DeviceProfileErrorCodes.NotPermittedOnScope, Assert.Single(keys.Errors).Code);
     }
 
     private static async Task GrantAsync(RbacScenario tree, TestCaller caller, Guid scope, params Permission[] permissions)

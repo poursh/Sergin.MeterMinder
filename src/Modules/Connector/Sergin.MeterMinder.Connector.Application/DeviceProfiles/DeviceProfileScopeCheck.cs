@@ -26,6 +26,7 @@ internal sealed class DeviceProfileScopeCheck(
     ISender sender)
 {
     private readonly Dictionary<DeviceProfileId, DeviceProfile?> loaded = [];
+    private bool refused;
 
     /// <summary>
     /// Set by <see cref="IsInReachAsync"/> at the start only (no run item): DeviceManagement did not answer, so reach is
@@ -35,8 +36,9 @@ internal sealed class DeviceProfileScopeCheck(
 
     /// <summary>
     /// Adds, to <paramref name="validator"/>, the profile being live and its device in the caller's reach, then the caller
-    /// holding <paramref name="permission"/> on the current scope (code <see cref="DeviceProfileErrorCodes.NotPermittedOnScope"/>),
-    /// each stopping the rest. Call it before the validator's other rules, and after the rule on the id being given.
+    /// holding <paramref name="permission"/> on the current scope (code <see cref="DeviceProfileErrorCodes.NotPermittedOnScope"/>).
+    /// The first of these to fail is the only error reported, and the rules given to <see cref="WhenCleared{T}"/> do not run
+    /// after it. Call it after the rule on the id being given, and put the validator's other rules in <see cref="WhenCleared{T}"/>.
     /// </summary>
     public void Apply<T>(AbstractValidator<T> validator, PermissionDefinition permission)
         where T : IEntityTarget<DeviceProfile, DeviceProfileId>
@@ -44,18 +46,44 @@ internal sealed class DeviceProfileScopeCheck(
         ArgumentNullException.ThrowIfNull(validator);
         ArgumentNullException.ThrowIfNull(permission);
 
-        validator.ClassLevelCascadeMode = CascadeMode.Stop;
-
-        validator.RuleFor(x => x.Id).MustExistIn(IsInReachAsync, DeviceProfileTexts.Singular);
-
+        // One validation after another in the same scope: each starts clear.
         validator.RuleFor(x => x.Id)
-            .Must(_ => !DeviceManagementUnavailable)
-            .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.CosemDeviceManagementUnavailable));
+            .Must(_ =>
+            {
+                refused = false;
+                return true;
+            });
 
-        validator.RuleFor(x => x.Id)
-            .MustAsync((_, cancellationToken) => HoldsOnCurrentScopeAsync(permission, cancellationToken))
-            .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.ProfileNotPermittedOnScope.Detail))
-            .OverridePropertyName(DeviceProfileErrorCodes.NotPermittedOnScope);
+        validator.When(x => x.Id.Value != Guid.Empty, () =>
+        {
+            validator.RuleFor(x => x.Id)
+                .MustExistIn(async (id, cancellationToken) => Accept(await IsInReachAsync(id, cancellationToken)), DeviceProfileTexts.Singular);
+
+            validator.RuleFor(x => x.Id)
+                .Must(_ => Accept(!DeviceManagementUnavailable))
+                .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.CosemDeviceManagementUnavailable))
+                .When(_ => !refused);
+
+            validator.RuleFor(x => x.Id)
+                .MustAsync(async (_, cancellationToken) => Accept(await HoldsOnCurrentScopeAsync(permission, cancellationToken)))
+                .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.ProfileNotPermittedOnScope.Detail))
+                .OverridePropertyName(DeviceProfileErrorCodes.NotPermittedOnScope)
+                .When(_ => !refused);
+        });
+    }
+
+    /// <summary>
+    /// Adds <paramref name="rules"/> to <paramref name="validator"/> so they run only when the id was given and none of
+    /// <see cref="Apply{T}"/>'s rules refused: a refusal is the whole answer, and a field error never shows past it, while
+    /// the rules themselves all report.
+    /// </summary>
+    public void WhenCleared<T>(AbstractValidator<T> validator, Action rules)
+        where T : IEntityTarget<DeviceProfile, DeviceProfileId>
+    {
+        ArgumentNullException.ThrowIfNull(validator);
+        ArgumentNullException.ThrowIfNull(rules);
+
+        validator.When(x => x.Id.Value != Guid.Empty && !refused, rules);
     }
 
     /// <summary>The caller holds <paramref name="permission"/> on the current scope, the one DM's read reached the device through.</summary>
@@ -97,6 +125,12 @@ internal sealed class DeviceProfileScopeCheck(
 
         throw new InvalidOperationException(
             $"DeviceManagement could not say whether device {profile.DeviceId.Value} is in reach: {device.FirstError.Code} {device.FirstError.Description}");
+    }
+
+    private bool Accept(bool passed)
+    {
+        refused |= !passed;
+        return passed;
     }
 
     private async Task<DeviceProfile?> LoadAsync(DeviceProfileId id, CancellationToken cancellationToken)

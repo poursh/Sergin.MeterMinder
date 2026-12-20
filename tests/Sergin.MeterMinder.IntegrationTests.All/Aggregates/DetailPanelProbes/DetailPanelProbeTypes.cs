@@ -61,3 +61,20 @@ internal sealed class MissingKeyPanelConfiguration : IDetailPanelConfiguration
 {
     public void Configure(DetailPanelBuilder panels) => panels.For("probe.missing").Add<ProbePanelA>();
 }
+
+/// <summary>One class that is both a view configuration and a panel configuration, for the same key.</summary>
+internal sealed class ViewAndPanelConfiguration : IAggregateViewConfiguration<PlainProbe>, IDetailPanelConfiguration
+{
+    public void Configure(AggregateViewBuilder<PlainProbe> view) =>
+        view.Title(PlainProbeTexts.Title)
+            .Routes("/tst/plain-probes", id => $"/tst/plain-probes/{id}", edit: id => $"/tst/plain-probes/{id}/edit")
+            .PanelKey("probe.both");
+
+    public void Configure(DetailPanelBuilder panels) => panels.For("probe.both").Add<ProbePanelA>();
+}
+
+/// <summary>The same component added twice under one key.</summary>
+internal sealed class TwicePanelConfiguration : IDetailPanelConfiguration
+{
+    public void Configure(DetailPanelBuilder panels) => panels.For("probe.plain").Add<ProbePanelA>(order: 100).Add<ProbePanelA>(order: 200);
+}

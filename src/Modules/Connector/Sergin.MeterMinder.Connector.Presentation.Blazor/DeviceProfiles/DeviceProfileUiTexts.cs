@@ -82,6 +82,10 @@ public static class DeviceProfileUiTexts
 
     public static readonly TextDefinition ConnectionSaved = category.Text("ConnectionSaved", "Connection saved.");
 
+    /// <summary>What a Save refused for a reason no field shows says: the profile is gone, Device Management is silent, or the like.</summary>
+    public static readonly TextDefinition ConnectionNotSaved = category.Text(
+        "ConnectionNotSaved", "The change could not be saved. The profile may be gone or out of your reach, or Device Management did not answer. Reload and try again.");
+
     public static readonly TextDefinition ConnectionProfileCleared = category.Text(
         "ConnectionProfileCleared", "Connection profile cleared.");
 

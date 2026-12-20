@@ -115,6 +115,13 @@ public sealed partial class DeviceConnectionPanel
         { dialog => dialog.Version, LoadedVersion! },
     };
 
+    /// <summary>The Edit connection dialog's parameters: the profile and the version this panel read it at.</summary>
+    internal DialogParameters<EditDeviceConnectionDialog> EditParameters() => new()
+    {
+        { dialog => dialog.Record, Record! },
+        { dialog => dialog.Version, LoadedVersion! },
+    };
+
     private async Task LoadAsync()
     {
         ErrorOr<Versioned<DeviceProfileQueryResponse>> result =
@@ -181,15 +188,9 @@ public sealed partial class DeviceConnectionPanel
             return;
         }
 
-        DialogParameters<EditDeviceConnectionDialog> parameters = new()
-        {
-            { dialog => dialog.Record, Record },
-            { dialog => dialog.Version, LoadedVersion },
-        };
-
         IDialogReference dialog = await DialogService.ShowAsync<EditDeviceConnectionDialog>(
             Localizer.Text(DeviceProfileUiTexts.EditConnection),
-            parameters,
+            EditParameters(),
             new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true });
 
         await dialog.Result;

@@ -531,6 +531,7 @@ connector.device-profiles.clear-key-confirm
 connector.device-profiles.clear-key-confirm-title
 connector.device-profiles.clear-master-key
 connector.device-profiles.comes-from
+connector.device-profiles.connection-not-saved
 connector.device-profiles.connection-profile-cleared
 connector.device-profiles.connection-saved
 connector.device-profiles.connection-title
