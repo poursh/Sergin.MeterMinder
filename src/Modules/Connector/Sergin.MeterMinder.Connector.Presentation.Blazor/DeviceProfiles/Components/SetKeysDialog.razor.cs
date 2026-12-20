@@ -17,6 +17,13 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Compon
 /// </summary>
 public sealed partial class SetKeysDialog
 {
+    private static readonly string[] FieldCodes =
+    [
+        nameof(SetDeviceKeysCommand.EncryptionKeyHex),
+        nameof(SetDeviceKeysCommand.AuthenticationKeyHex),
+        nameof(SetDeviceKeysCommand.MasterKeyHex),
+    ];
+
     private string? encryption;
     private string? authentication;
     private string? master;
@@ -75,7 +82,7 @@ public sealed partial class SetKeysDialog
                     await RefreshVersionAsync();
                 }
 
-                ErrorPresenter.Notify([.. result.Errors.Where(error => error.Type != ErrorType.Validation)]);
+                ConnectionErrors.NotifySave(ErrorPresenter, Snackbar, Localizer, result.Errors, FieldCodes);
                 return;
             }
 

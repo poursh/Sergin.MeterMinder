@@ -112,6 +112,7 @@ All pages are generated. Each page file is `@page`, `@layout SerginPageLayout` a
 - `Devices/DeviceViewConfiguration.cs` is the one place for Device UI facts: routes, titles, Read profile, delete confirms, links, the manufacturer-to-model picker, the scope filter (`DeviceScopeFilter`) and the overview slots.
 - `Manufacturers/ManufacturerViewConfiguration.cs` holds the manufacturer and model pages, including the model section and `DisabledWhen` for Remove.
 - The generated form turns a blank `Address` into `null`.
+- Panel keys: `DeviceManagementPanelKeys.Device` (`dm.device`, on `DeviceViewConfiguration`) and `DeviceModel` (`dm.device-model`, on the model child view). Another module adds its panels to these pages by key (the Connector adds its Connection panel). A key names one view for good: do not rename it.
 - Models have no nav entry. The manufacturer page is the entry point.
 - Nav: Devices and Manufacturers, in `DeviceManagementNavigation`. Each requires its Read permission.
 

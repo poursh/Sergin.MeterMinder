@@ -1,0 +1,96 @@
+@* The Connection panel on DeviceManagement's device model page: the model's Connector settings (standard, connection profile
+   and whether each default key is set, never a key), how many of its devices inherit them, and the actions the reader holds
+   the right for. Model profiles are global, so a right counts on any scope. Nothing at all without the read right. *@
+@using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles
+@if (state != PanelState.Hidden && state != PanelState.Loading)
+{
+    <MudPaper Outlined="true" Elevation="0" Class="pa-4 mb-4 cn-model-connection-panel" role="region" aria-label="@Localizer.Text(DeviceModelProfileUiTexts.ConnectionTitle)">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mb-3">
+            <MudText Typo="Typo.h6">@Localizer.Text(DeviceModelProfileUiTexts.ConnectionTitle)</MudText>
+            <MudText Typo="Typo.caption" Color="Color.Secondary">@Localizer.Text(DeviceModelProfileUiTexts.FromConnector)</MudText>
+        </MudStack>
+
+        @switch (state)
+        {
+            case PanelState.NotOpened:
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                    <MudText Typo="Typo.body2">@Localizer.Text(DeviceModelProfileUiTexts.NotOpened)</MudText>
+                    <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Outlined.Refresh" OnClick="ReloadAsync">@Localizer.Text(CommonTexts.Reload)</MudButton>
+                </MudStack>
+                break;
+            case PanelState.Failed:
+                <SerginProblemPanel Problem="problem" />
+                break;
+            case PanelState.Loaded when Record is { } profile:
+                <MudSimpleTable Dense="true" Elevation="0" Outlined="true" Class="mb-3">
+                    <tbody>
+                        <tr>
+                            <td>@Localizer.Text(DeviceModelProfileTexts.Standard.Label)</td>
+                            <td>@Localizer.Text(DeviceModelProfileTexts.StandardValues.For(profile.Standard))</td>
+                        </tr>
+                        <tr>
+                            <td>@Localizer.Text(DeviceModelProfileTexts.ConnectionProfileId.Label)</td>
+                            <td>
+                                @if (profile.ConnectionProfileId is { } connectionProfile)
+                                {
+                                    <MudLink Href="@($"/cn/connection-profiles/{connectionProfile}")">@profile.ConnectionProfileName</MudLink>
+                                }
+                                else
+                                {
+                                    @Localizer.Text(DeviceModelProfileUiTexts.DefaultConnectionProfile)
+                                }
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>@Localizer.Text(DeviceModelProfileTexts.EncryptionKeySet.Label)</td>
+                            <td>@KeyText(profile.EncryptionKeySet)</td>
+                        </tr>
+                        <tr>
+                            <td>@Localizer.Text(DeviceModelProfileTexts.AuthenticationKeySet.Label)</td>
+                            <td>@KeyText(profile.AuthenticationKeySet)</td>
+                        </tr>
+                        <tr>
+                            <td>@Localizer.Text(DeviceModelProfileTexts.MasterKeySet.Label)</td>
+                            <td>@KeyText(profile.MasterKeySet)</td>
+                        </tr>
+                    </tbody>
+                </MudSimpleTable>
+
+                <MudText Typo="Typo.body2" Class="mb-3">@InheritText(profile)</MudText>
+
+                <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2">
+                    @if (canUpdate)
+                    {
+                        <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="busy" StartIcon="@Icons.Material.Outlined.Edit"
+                                   OnClick="EditAsync">@Localizer.Text(DeviceModelProfileUiTexts.EditConnection)</MudButton>
+                    }
+                    @if (canKeys)
+                    {
+                        <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="busy" StartIcon="@Icons.Material.Outlined.Key"
+                                   OnClick="SetKeysAsync">@Localizer.Text(DeviceModelProfileUiTexts.SetKeys)</MudButton>
+                        @if (profile.EncryptionKeySet)
+                        {
+                            <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="busy" StartIcon="@Icons.Material.Outlined.KeyOff"
+                                       OnClick="@(() => ClearKeyAsync(DeviceKeyKind.Encryption))">@Localizer.Text(DeviceModelProfileUiTexts.ClearEncryptionKey)</MudButton>
+                        }
+                        @if (profile.AuthenticationKeySet)
+                        {
+                            <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="busy" StartIcon="@Icons.Material.Outlined.KeyOff"
+                                       OnClick="@(() => ClearKeyAsync(DeviceKeyKind.Authentication))">@Localizer.Text(DeviceModelProfileUiTexts.ClearAuthenticationKey)</MudButton>
+                        }
+                        @if (profile.MasterKeySet)
+                        {
+                            <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="busy" StartIcon="@Icons.Material.Outlined.KeyOff"
+                                       OnClick="@(() => ClearKeyAsync(DeviceKeyKind.Master))">@Localizer.Text(DeviceModelProfileUiTexts.ClearMasterKey)</MudButton>
+                        }
+                    }
+                    @if (canRead)
+                    {
+                        <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Outlined.History"
+                                   OnClick="HistoryAsync">@Localizer.Text(DeviceModelProfileUiTexts.History)</MudButton>
+                    }
+                </MudStack>
+                break;
+        }
+    </MudPaper>
+}

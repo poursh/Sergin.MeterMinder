@@ -10,6 +10,8 @@ namespace Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles
 /// <param name="ManufacturerName">The model's manufacturer, from the copy; null while the copy has no row for it.</param>
 /// <param name="ConnectionProfileId">The connection profile the model names; null when its devices take the default record.</param>
 /// <param name="DeviceCount">The live device profiles on the model.</param>
+/// <param name="ManufacturerId">DeviceManagement's id of the model's manufacturer, from the copy; null while the copy has no row for the model.</param>
+/// Last, as the single reads select it after the device count.
 public sealed record DeviceModelProfileQueryResponse(
     Guid Id,
     Guid DeviceModelId,
@@ -21,4 +23,5 @@ public sealed record DeviceModelProfileQueryResponse(
     bool EncryptionKeySet,
     bool AuthenticationKeySet,
     bool MasterKeySet,
-    int DeviceCount);
+    int DeviceCount,
+    Guid? ManufacturerId);

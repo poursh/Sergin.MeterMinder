@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Sergin.MeterMinder.Connector.Application.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Application.DeviceModelProfiles.Commands.GetAudit;
 using Sergin.MeterMinder.Connector.Application.DeviceModelProfiles.Commands.GetList;
+using Sergin.MeterMinder.Connector.Application.DeviceModelProfiles.Commands.GetByModel;
 using Sergin.MeterMinder.Connector.Application.DeviceModelProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.DeviceModelProfiles.Repositories;
@@ -23,6 +24,7 @@ internal static class DeviceModelProfileInstallationExtensions
         services.AddTransient<IDeviceModelProfileRepository, DeviceModelProfileRepository>();
         services.AddTransient<IDeviceModelProfileAllQueryRepository, DeviceModelProfileQueryRepository>();
         services.AddTransient<IGetDeviceModelProfileQueryRepository, DeviceModelProfileQueryRepository>();
+        services.AddTransient<IGetDeviceModelProfileByModelQueryRepository, DeviceModelProfileQueryRepository>();
         services.AddTransient<IGetDeviceModelProfileListQueryRepository, DeviceModelProfileQueryRepository>();
         services.AddTransient<IGetDeviceModelProfileAuditQueryRepository, DeviceModelProfileQueryRepository>();
 

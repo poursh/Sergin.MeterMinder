@@ -1,4 +1,5 @@
 using MudBlazor;
+using Sergin.MeterMinder.DeviceManagement.Application.Contracts;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.ReadProfile;
 using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
@@ -15,6 +16,7 @@ internal sealed class DeviceViewConfiguration : IAggregateViewConfiguration<Devi
     {
         view.Title(DeviceUiTexts.Title)
             .Routes("/dm/devices", id => $"/dm/devices/{id}", "/dm/devices/new", id => $"/dm/devices/{id}/edit");
+        view.PanelKey(DeviceManagementPanelKeys.Device);
 
         view.Command<CreateDeviceCommand>().Label(DeviceUiTexts.New);
 

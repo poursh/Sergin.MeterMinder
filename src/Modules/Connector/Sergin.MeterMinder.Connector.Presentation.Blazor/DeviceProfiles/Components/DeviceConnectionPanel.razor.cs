@@ -1,0 +1,303 @@
+using Microsoft.AspNetCore.Components;
+using MudBlazor;
+using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.ClearConnectionProfile;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.ClearKey;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetAudit;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetByDevice;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
+using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.SharedKernel.Application.Concurrency;
+using Sergin.SharedKernel.Application.Securities.Authorization;
+using Sergin.SharedKernel.Domain;
+using Sergin.SharedKernel.Presentation.Blazor.Aggregates;
+using Sergin.SharedKernel.Presentation.Blazor.Dialogs;
+using Sergin.SharedKernel.Presentation.Blazor.Errors;
+using Sergin.SharedKernel.Presentation.Blazor.TimeZones;
+using Sergin.SharedKernel.Presentation.Errors;
+using Sergin.SharedKernel.Presentation.Localizations;
+
+namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Components;
+
+/// <summary>
+/// The Connection panel on DeviceManagement's device page (panel key <c>dm.device</c>): the device's Connector profile read by
+/// DeviceManagement's id, each setting's effective value and where it comes from, and the actions its reader holds the right for
+/// on the current scope. A key is shown only as Set or Not set, never its bytes. The profile and its version are read again when
+/// the page's generation moves and after every write, so the next write is sent at the version just read.
+/// </summary>
+public sealed partial class DeviceConnectionPanel
+{
+    private PanelState state = PanelState.Loading;
+    private SerginProblem? problem;
+    private TimeZoneInfo timeZone = TimeZoneInfo.Utc;
+    private (Guid RecordId, int Generation)? loadedFor;
+    private bool canRead;
+    private bool canUpdate;
+    private bool canKeys;
+    private bool busy;
+
+    private enum PanelState
+    {
+        Loading,
+        Hidden,
+        NotOpened,
+        NotPermitted,
+        Failed,
+        Loaded,
+    }
+
+    /// <summary>The page's record (DeviceManagement's device id) and generation.</summary>
+    [Parameter]
+    [EditorRequired]
+    public SerginDetailPanelContext Context { get; set; } = default!;
+
+    [Inject]
+    private ISerginDispatcher Dispatcher { get; set; } = default!;
+
+    [Inject]
+    private IDialogService DialogService { get; set; } = default!;
+
+    [Inject]
+    private IScopeAuthorization ScopeAuthorization { get; set; } = default!;
+
+    [Inject]
+    private IUiErrorPresenter ErrorPresenter { get; set; } = default!;
+
+    [Inject]
+    private IUiTimeZoneStore TimeZones { get; set; } = default!;
+
+    [Inject]
+    private ICultureFormatter Formatter { get; set; } = default!;
+
+    [Inject]
+    private ISnackbar Snackbar { get; set; } = default!;
+
+    [Inject]
+    private IStringLocalizer Localizer { get; set; } = default!;
+
+    /// <summary>The version of the profile as last read: what a write sent from here is checked against.</summary>
+    internal RowVersion? LoadedVersion { get; private set; }
+
+    private DeviceProfileQueryResponse? Record { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedFor == (Context.RecordId, Context.Generation))
+        {
+            return;
+        }
+
+        loadedFor = (Context.RecordId, Context.Generation);
+        await LoadAsync();
+    }
+
+    // The browser's zone is asked after the first render: JS interop is not available while prerendering, where the time shows
+    // in the app-wide default zone.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            timeZone = await TimeZones.GetTimeZoneAsync();
+
+            if (Record?.LastReadAtUtc is not null)
+            {
+                StateHasChanged();
+            }
+        }
+    }
+
+    /// <summary>The Set keys dialog's parameters: the profile and the version this panel read it at.</summary>
+    internal DialogParameters<SetKeysDialog> SetKeysParameters() => new()
+    {
+        { dialog => dialog.Id, Record!.Id },
+        { dialog => dialog.Version, LoadedVersion! },
+    };
+
+    /// <summary>The Edit connection dialog's parameters: the profile and the version this panel read it at.</summary>
+    internal DialogParameters<EditDeviceConnectionDialog> EditParameters() => new()
+    {
+        { dialog => dialog.Record, Record! },
+        { dialog => dialog.Version, LoadedVersion! },
+    };
+
+    private async Task LoadAsync()
+    {
+        ErrorOr<Versioned<DeviceProfileQueryResponse>> result =
+            await Dispatcher.SendVersionedAsync(new GetDeviceProfileByDeviceIdQueryCommand(Context.RecordId));
+
+        if (result.IsError)
+        {
+            Record = null;
+            LoadedVersion = null;
+            state = await StateOfAsync(result.FirstError);
+
+            return;
+        }
+
+        Record = result.Value.Value;
+        LoadedVersion = result.Value.Version;
+        canRead = await ScopeAuthorization.CurrentUserHasAsync(DeviceProfilePermissions.Read);
+        canUpdate = await ScopeAuthorization.CurrentUserHasAsync(DeviceProfilePermissions.Update);
+        canKeys = await ScopeAuthorization.CurrentUserHasAsync(DeviceProfilePermissions.Keys);
+        state = PanelState.Loaded;
+    }
+
+    // An error's own description is plain English and never shown: each case is a text of the panel's. A caller who may read
+    // profiles on no scope at all, or a device out of reach, gets no panel.
+    private async Task<PanelState> StateOfAsync(Error error)
+    {
+        if (error.Code == DeviceProfileErrorCodes.NotOpened)
+        {
+            return PanelState.NotOpened;
+        }
+
+        if (error.Code == DeviceProfileErrorCodes.NotPermittedOnScope)
+        {
+            return PanelState.NotPermitted;
+        }
+
+        if (error.Type == ErrorType.Forbidden)
+        {
+            return await ScopeAuthorization.CurrentUserHoldsAnywhereAsync(DeviceProfilePermissions.Read)
+                ? PanelState.NotPermitted
+                : PanelState.Hidden;
+        }
+
+        if (error.Type == ErrorType.NotFound)
+        {
+            return PanelState.Hidden;
+        }
+
+        problem = ErrorPresenter.Present(error);
+
+        return PanelState.Failed;
+    }
+
+    private async Task ReloadAsync()
+    {
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private async Task EditAsync()
+    {
+        if (Record is null || LoadedVersion is null)
+        {
+            return;
+        }
+
+        IDialogReference dialog = await DialogService.ShowAsync<EditDeviceConnectionDialog>(
+            Localizer.Text(DeviceProfileUiTexts.EditConnection),
+            EditParameters(),
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true });
+
+        await dialog.Result;
+
+        // Reload however the dialog closed: a stale answer closes it, and the next open must send the version just read.
+        await ReloadAsync();
+    }
+
+    private async Task SetKeysAsync()
+    {
+        if (Record is null || LoadedVersion is null)
+        {
+            return;
+        }
+
+        IDialogReference dialog = await DialogService.ShowAsync<SetKeysDialog>(
+            Localizer.Text(DeviceProfileUiTexts.SetKeys),
+            SetKeysParameters(),
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true });
+
+        await dialog.Result;
+        await ReloadAsync();
+    }
+
+    private async Task ClearKeyAsync(DeviceKeyKind key)
+    {
+        if (await DialogService.ConfirmDeleteAsync(
+            Localizer,
+            DeviceProfileUiTexts.ClearKeyConfirmTitle,
+            DeviceProfileUiTexts.ClearKeyConfirm,
+            confirmText: DeviceProfileUiTexts.Clear))
+        {
+            await SendAsync(
+                new ClearDeviceKeyCommand(new DeviceProfileId(Record!.Id), key), DeviceProfileUiTexts.KeyCleared);
+        }
+    }
+
+    private Task ClearConnectionProfileAsync() =>
+        SendAsync(new ClearDeviceConnectionProfileCommand(new DeviceProfileId(Record!.Id)), DeviceProfileUiTexts.ConnectionProfileCleared);
+
+    private Task HistoryAsync() =>
+        DialogService.ShowInfoAsync(
+            Localizer.Text(DeviceProfileUiTexts.History),
+            () => Dispatcher.SendAsync(new GetDeviceProfileAuditQueryCommand(new DeviceProfileId(Record!.Id))),
+            LoadedVersion);
+
+    // One write at the version this panel read, then the profile is read again either way: a stale answer means the record
+    // moved on, and the next write must be sent at its new version.
+    private async Task SendAsync<TResponse>(MediatR.IRequest<ErrorOr<TResponse>> command, TextDefinition done)
+    {
+        if (LoadedVersion is null)
+        {
+            return;
+        }
+
+        busy = true;
+
+        try
+        {
+            ErrorOr<Versioned<TResponse>> result = await Dispatcher.SendVersionedAsync(command, LoadedVersion);
+
+            if (result.IsError)
+            {
+                ConnectionErrors.Notify(ErrorPresenter, Snackbar, Localizer, result.Errors);
+            }
+            else
+            {
+                Snackbar.Add(Localizer.Text(done), Severity.Success);
+            }
+        }
+        finally
+        {
+            busy = false;
+        }
+
+        await ReloadAsync();
+    }
+
+    private static Color StatusColor(DeviceProfileQueryResponse profile) =>
+        profile.Status == nameof(DeviceProfileStatus.Ready) ? Color.Success : Color.Warning;
+
+    private string StatusText(DeviceProfileQueryResponse profile) =>
+        Localizer.Text(profile.Status == nameof(DeviceProfileStatus.Ready) ? DeviceProfileTexts.Ready : DeviceProfileTexts.Pending);
+
+    private string? PendingText(DeviceProfileQueryResponse profile) =>
+        profile.Status == nameof(DeviceProfileStatus.Pending) && profile.PendingReason is { } reason
+            ? Localizer.Text(DeviceProfileTexts.PendingReasonValues.For(reason))
+            : null;
+
+    private string SourceText(ValueSource source) => Localizer.Text(DeviceProfileTexts.ValueSourceValues.For(source));
+
+    private string KeyText(ValueSource source) =>
+        Localizer.Text(source == ValueSource.NotSet ? DeviceProfileUiTexts.KeyNotSet : DeviceProfileUiTexts.KeySet);
+
+    private string SystemTitleSource(DeviceProfileQueryResponse profile) =>
+        (profile.SystemTitleHex, profile.Standard) switch
+        {
+            (null, _) => SourceText(ValueSource.NotSet),
+            (_, DeviceStandardCode.Fid2) => Localizer.Text(DeviceProfileUiTexts.Derived),
+            _ => SourceText(ValueSource.Own),
+        };
+
+    private string PushCounterText(DeviceProfileQueryResponse profile) =>
+        profile.HighestPushCounter is { } counter ? counter.ToString("N0", Formatter.Culture) : string.Empty;
+
+    private string LastReadText(DeviceProfileQueryResponse profile) =>
+        profile.LastReadAtUtc is { } readAt
+            ? Formatter.DateTime(new DateTimeOffset(DateTime.SpecifyKind(readAt, DateTimeKind.Utc)), timeZone)
+            : Localizer.Text(DeviceProfileUiTexts.NeverRead);
+}
