@@ -68,6 +68,7 @@ internal sealed class DeviceViewConfiguration : IAggregateViewConfiguration<Devi
             // The column shows the state; what the meter said is on the detail.
             list.Field(x => x.ReportedFirmware).Hidden();
             list.Field(x => x.ReportedFirmwareAtUtc).Hidden();
+            list.Field(x => x.ExpectedFirmwareId).Hidden();
             list.Filter(DeviceListFields.FirmwareMismatch, typeof(DeviceFirmwareMismatchFilter));
             list.Filter(DeviceListFields.ScopeId, typeof(DeviceScopeFilter)).SearchPlaceholder(DeviceUiTexts.SearchPlaceholder);
         });

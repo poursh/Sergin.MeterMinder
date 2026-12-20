@@ -13,6 +13,8 @@ internal sealed class DeviceRepository(IConnectorDbContext dbContext) : IDeviceR
 
     private DbSet<DeviceModel> Models => dbContext.Set<DeviceModel>();
 
+    private DbSet<FirmwareVersion> FirmwareVersions => dbContext.Set<FirmwareVersion>();
+
     private DbSet<Manufacturer> Manufacturers => dbContext.Set<Manufacturer>();
 
     public ValueTask<Device?> GetDeviceAsync(DeviceReference id, CancellationToken cancellationToken = default)
@@ -20,6 +22,9 @@ internal sealed class DeviceRepository(IConnectorDbContext dbContext) : IDeviceR
 
     public ValueTask<DeviceModel?> GetModelAsync(DeviceModelReference id, CancellationToken cancellationToken = default)
         => Models.FindAsync([id], cancellationToken);
+
+    public ValueTask<FirmwareVersion?> GetFirmwareAsync(FirmwareVersionReference id, CancellationToken cancellationToken = default)
+        => FirmwareVersions.FindAsync([id], cancellationToken);
 
     public ValueTask<Manufacturer?> GetManufacturerAsync(ManufacturerReference id, CancellationToken cancellationToken = default)
         => Manufacturers.FindAsync([id], cancellationToken);
@@ -32,6 +37,10 @@ internal sealed class DeviceRepository(IConnectorDbContext dbContext) : IDeviceR
         IReadOnlyCollection<DeviceModelReference> ids, CancellationToken cancellationToken = default)
         => await Models.Where(m => ids.Contains(m.DeviceModelId)).ToDictionaryAsync(m => m.DeviceModelId, cancellationToken);
 
+    public async Task<IReadOnlyDictionary<FirmwareVersionReference, FirmwareVersion>> GetFirmwareVersionsAsync(
+        IReadOnlyCollection<FirmwareVersionReference> ids, CancellationToken cancellationToken = default)
+        => await FirmwareVersions.Where(f => ids.Contains(f.FirmwareVersionId)).ToDictionaryAsync(f => f.FirmwareVersionId, cancellationToken);
+
     public async Task<IReadOnlyDictionary<ManufacturerReference, Manufacturer>> GetManufacturersAsync(
         IReadOnlyCollection<ManufacturerReference> ids, CancellationToken cancellationToken = default)
         => await Manufacturers.Where(m => ids.Contains(m.ManufacturerId)).ToDictionaryAsync(m => m.ManufacturerId, cancellationToken);
@@ -39,6 +48,8 @@ internal sealed class DeviceRepository(IConnectorDbContext dbContext) : IDeviceR
     public void Insert(Device device) => Devices.Add(device);
 
     public void Insert(DeviceModel model) => Models.Add(model);
+
+    public void Insert(FirmwareVersion firmware) => FirmwareVersions.Add(firmware);
 
     public void Insert(Manufacturer manufacturer) => Manufacturers.Add(manufacturer);
 

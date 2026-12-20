@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
 using Sergin.SharedKernel.Infrastructure.Data.EFCore.Aggregates;
 using Sergin.SharedKernel.Infrastructure.Data.EFCore.Repositories;
@@ -21,14 +22,20 @@ internal partial class DeviceProfileRepository(IConnectorDbContext dbContext, IL
     public Task<bool> AnyUsingSettingsAsync(ConnectionProfileId settingsId, CancellationToken cancellationToken = default)
         => AnyAsync(p => p.ConnectionProfileId == settingsId, cancellationToken);
 
-    // The soft-delete filter applies to the model profiles in the subquery too, so a retired one names nothing.
+    // The soft-delete filter applies to the model profiles in the subquery too, so a retired one names nothing. A device
+    // whose model names a connection profile for its expected firmware (the version's copy live) is not inheriting either:
+    // the same order as DeviceProfile.ResolveConnection.
     public Task<bool> AnyInheritingTheDefaultConnectionProfileAsync(CancellationToken cancellationToken = default)
     {
         IQueryable<DeviceModelProfile> models = SetOf<DeviceModelProfile>();
+        IQueryable<FirmwareVersion> liveFirmware = SetOf<FirmwareVersion>().Where(f => f.RemovedAtUtc == null);
 
         return AnyAsync(
             p => p.ConnectionProfileId == null
-                && !models.Any(m => m.DeviceModelId == p.DeviceModelId && m.ConnectionProfileId != null),
+                && !models.Any(m => m.DeviceModelId == p.DeviceModelId && m.ConnectionProfileId != null)
+                && !models.Any(m => m.DeviceModelId == p.DeviceModelId
+                    && m.FirmwareConnections.Any(c => c.FirmwareVersionId == p.ExpectedFirmwareId
+                        && liveFirmware.Any(f => f.FirmwareVersionId == c.FirmwareVersionId))),
             cancellationToken);
     }
 

@@ -16,9 +16,16 @@ namespace Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Comm
 /// The connection profile the device names itself; null when it inherits. Kept the device's own, not the effective one, because
 /// the edit form fills its picker from it: an effective id there would be saved back as the device's own.
 /// </param>
-/// <param name="EffectiveConnectionProfileId">The connection profile the device is read with: its own, else its model's, else the default record.</param>
+/// <param name="EffectiveConnectionProfileId">The connection profile the device is read with: its own, else its expected firmware's (its model's override), else its model's, else the default record.</param>
 /// <param name="ConnectionProfileName">The effective connection profile's name.</param>
 /// <param name="ConnectionProfileSource">Where the effective connection profile comes from.</param>
+/// <param name="ConnectionProfileFirmwareVersion">The expected firmware's version text when <paramref name="ConnectionProfileSource"/> is
+/// <see cref="ValueSource.FromFirmware"/> ("From firmware {version}"); null otherwise.</param>
+/// <param name="ExpectedFirmwareId">The firmware DeviceManagement expects, from the copy of DM's facts; null when none is expected.</param>
+/// <param name="ExpectedFirmwareVersion">The expected firmware's version text from its copy; null when none is expected, and
+/// when it is expected but its copy is not (yet) there (<paramref name="ExpectedFirmwareCopied"/> is then false).</param>
+/// <param name="ExpectedFirmwareCopied">False when a firmware is expected and the Connector has no live copy of it yet: the device
+/// is then read as if none were expected. True when none is expected.</param>
 /// <param name="Status">Pending or Ready (<c>DeviceProfileStatus</c>'s names).</param>
 /// <param name="PendingReason">Why a Pending profile is not Ready; null when Ready.</param>
 /// <param name="EncryptionKeySet">Whether the device holds its own encryption key.</param>
@@ -46,4 +53,8 @@ public sealed record DeviceProfileQueryResponse(
     ValueSource AuthenticationKeySource,
     ValueSource MasterKeySource,
     long? HighestPushCounter,
-    DateTime? LastReadAtUtc);
+    DateTime? LastReadAtUtc,
+    string? ConnectionProfileFirmwareVersion,
+    Guid? ExpectedFirmwareId,
+    string? ExpectedFirmwareVersion,
+    bool ExpectedFirmwareCopied);

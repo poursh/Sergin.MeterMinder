@@ -7,6 +7,7 @@ using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
@@ -84,8 +85,12 @@ internal sealed partial class EfDeviceDirectory(
             return null;
         }
 
-        // Own, else the model's, else the record marked default.
-        ConnectionProfileId? settingsId = profile.EffectiveConnectionProfileId(model);
+        // Own, else the one for the expected firmware, else the model's, else the record marked default. What the meter reports
+        // is not read: the expected firmware's copy is.
+        FirmwareVersion? expectedFirmware = profile.ExpectedFirmwareId is { } expectedId
+            ? await context.Set<FirmwareVersion>().AsNoTracking().SingleOrDefaultAsync(f => f.FirmwareVersionId == expectedId, cancellationToken)
+            : null;
+        ConnectionProfileId? settingsId = profile.EffectiveConnectionProfileId(model, expectedFirmware);
         ConnectionProfile? settings = settingsId is null
             ? await context.Set<ConnectionProfile>().AsNoTracking().SingleOrDefaultAsync(s => s.IsDefault, cancellationToken)
             : await context.Set<ConnectionProfile>().AsNoTracking().SingleOrDefaultAsync(s => s.Id == settingsId, cancellationToken);

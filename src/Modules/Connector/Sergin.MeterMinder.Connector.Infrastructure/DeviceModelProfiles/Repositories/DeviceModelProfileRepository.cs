@@ -38,7 +38,7 @@ internal class DeviceModelProfileRepository(IConnectorDbContext dbContext)
     }
 
     public Task<bool> AnyUsingConnectionProfileAsync(ConnectionProfileId id, CancellationToken cancellationToken = default)
-        => AnyAsync(p => p.ConnectionProfileId == id, cancellationToken);
+        => AnyAsync(p => p.ConnectionProfileId == id || p.FirmwareConnections.Any(c => c.ConnectionProfileId == id), cancellationToken);
 
     // A profile opened or changed earlier in this unit of work is not in the database yet (or not as it now is), so the
     // tracked set answers first. A profile removed in this unit of work is not live: pending, it is Deleted; saved, the

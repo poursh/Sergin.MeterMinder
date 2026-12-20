@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 using Sergin.MeterMinder.Connector.Application.CosemRequests;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
+using Sergin.MeterMinder.Connector.Domain.Devices;
 
 namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem;
 
@@ -8,6 +9,7 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem
 internal sealed class CosemLimitsReader(
     IDeviceProfileRepository profiles,
     IDeviceModelProfileRepository modelProfiles,
+    IDeviceRepository copy,
     IConnectionProfileRepository connectionProfiles,
     IOptions<CosemOptions> options)
 {
@@ -20,7 +22,7 @@ internal sealed class CosemLimitsReader(
             await ResponseTimeoutAsync(id, cancellationToken) + TimeSpan.FromSeconds(settings.ClaimedGraceSeconds));
     }
 
-    /// <summary>The response timeout of the profile's connection profile: its own, else its model's, else the default; zero when none is found.</summary>
+    /// <summary>The response timeout of the profile's connection profile: its own, else its expected firmware's, else its model's, else the default; zero when none is found.</summary>
     private async Task<TimeSpan> ResponseTimeoutAsync(DeviceProfileId id, CancellationToken cancellationToken)
     {
         DeviceProfile? profile = await profiles.GetAsync(id, cancellationToken);
@@ -28,7 +30,11 @@ internal sealed class CosemLimitsReader(
             ? await modelProfiles.GetByModelAsync(modelId, cancellationToken)
             : null;
 
-        ConnectionProfile? settings = profile?.EffectiveConnectionProfileId(model) is { } settingsId
+        FirmwareVersion? expectedFirmware = profile?.ExpectedFirmwareId is { } expectedId
+            ? await copy.GetFirmwareAsync(expectedId, cancellationToken)
+            : null;
+
+        ConnectionProfile? settings = profile?.EffectiveConnectionProfileId(model, expectedFirmware) is { } settingsId
             ? await connectionProfiles.GetAsync(settingsId, cancellationToken)
             : await connectionProfiles.GetDefaultAsync(cancellationToken);
 

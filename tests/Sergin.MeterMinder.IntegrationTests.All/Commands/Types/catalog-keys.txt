@@ -497,6 +497,7 @@ connector.device-model-profiles.default-connection-profile
 connector.device-model-profiles.default-connection-profile-option
 connector.device-model-profiles.edit-connection
 connector.device-model-profiles.edit-title
+connector.device-model-profiles.errors.firmware-not-of-model
 connector.device-model-profiles.fields.authentication-key-set.label
 connector.device-model-profiles.fields.connection-profile-id.hint
 connector.device-model-profiles.fields.connection-profile-id.label
@@ -823,6 +824,7 @@ connector.device-profiles.values.device-profile-pending-reason.system-title-in-u
 connector.device-profiles.values.device-standard-code.fid2
 connector.device-profiles.values.device-standard-code.generic
 connector.device-profiles.values.value-source.default
+connector.device-profiles.values.value-source.from-firmware
 connector.device-profiles.values.value-source.from-model
 connector.device-profiles.values.value-source.not-set
 connector.device-profiles.values.value-source.own

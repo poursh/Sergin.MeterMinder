@@ -134,7 +134,8 @@ internal sealed class DeviceQueryRepository(
             SELECT d.id, d.device_id AS deviceId, d.device_model_id AS deviceModelId, dm_.name AS deviceModelName,
                    m_.id AS manufacturerId, m_.name AS manufacturerName,
                    r.firmware AS reportedFirmware, r.read_at_utc AS reportedFirmwareAtUtc,
-                   {FirmwareStateSql} AS firmwareState
+                   {FirmwareStateSql} AS firmwareState,
+                   d.expected_firmware_id AS expectedFirmwareId
             {from}{criteria.Where}
             {criteria.OrderBy}
             LIMIT @PageSize OFFSET @Offset;

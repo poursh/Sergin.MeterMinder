@@ -1,6 +1,7 @@
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.SharedKernel.Domain;
 
 namespace Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
@@ -12,6 +13,8 @@ namespace Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 /// </summary>
 public class DeviceModelProfile : AggregateRoot<DeviceModelProfileId>
 {
+    private readonly List<FirmwareConnection> firmwareConnections = [];
+
     private DeviceModelProfile() { }
 
     public DeviceModelReference DeviceModelId { get; private set; } = null!;
@@ -25,6 +28,9 @@ public class DeviceModelProfile : AggregateRoot<DeviceModelProfileId>
     public DeviceKey? AuthenticationKey { get; private set; }
 
     public DeviceKey? MasterKey { get; private set; }
+
+    /// <summary>The connection profile a firmware version of the model has of its own, at most one per version.</summary>
+    public IReadOnlyCollection<FirmwareConnection> FirmwareConnections => firmwareConnections;
 
     public static DeviceModelProfile Open(DeviceModelReference deviceModelId, DeviceStandardCode standard = DeviceStandardCode.Generic)
     {
@@ -49,6 +55,45 @@ public class DeviceModelProfile : AggregateRoot<DeviceModelProfileId>
         Standard = standard;
         ConnectionProfileId = connectionProfileId;
         RaiseChanged(encryptionChanged: false, authenticationChanged: false);
+    }
+
+    /// <summary>The connection profile the model names for a firmware version, if it names one.</summary>
+    public ConnectionProfileId? ConnectionFor(FirmwareVersionReference firmware)
+        => firmwareConnections.Find(c => c.FirmwareVersionId == firmware)?.ConnectionProfileId;
+
+    /// <summary>Names the connection profile devices expecting the firmware version use; raises only on a change.</summary>
+    public void SetFirmwareConnection(FirmwareVersionReference firmware, ConnectionProfileId connectionProfileId)
+    {
+        ArgumentNullException.ThrowIfNull(firmware);
+        ArgumentNullException.ThrowIfNull(connectionProfileId);
+
+        FirmwareConnection? existing = firmwareConnections.Find(c => c.FirmwareVersionId == firmware);
+
+        if (existing is null)
+        {
+            firmwareConnections.Add(FirmwareConnection.Of(firmware, connectionProfileId));
+        }
+        else if (existing.ConnectionProfileId == connectionProfileId)
+        {
+            return;
+        }
+        else
+        {
+            existing.Use(connectionProfileId);
+        }
+
+        RaiseChanged(encryptionChanged: false, authenticationChanged: false);
+    }
+
+    /// <summary>Drops a firmware version's own connection profile (also when the version is removed); one not held raises nothing.</summary>
+    public void ClearFirmwareConnection(FirmwareVersionReference firmware)
+    {
+        ArgumentNullException.ThrowIfNull(firmware);
+
+        if (firmwareConnections.RemoveAll(c => c.FirmwareVersionId == firmware) > 0)
+        {
+            RaiseChanged(encryptionChanged: false, authenticationChanged: false);
+        }
     }
 
     /// <summary>Replaces the default keys given; a null keeps the stored key. Raises only when one differs from what was stored.</summary>
@@ -120,3 +165,18 @@ public sealed record DeviceModelProfileChanged(
     bool AuthenticationChanged) : IDomainEvent;
 
 public sealed record DeviceModelProfileId(Guid Value) : IValueObject<Guid>;
+
+/// <summary>A firmware version of the model and the connection profile its devices use. A child of the model profile.</summary>
+public sealed class FirmwareConnection
+{
+    private FirmwareConnection() { }
+
+    public FirmwareVersionReference FirmwareVersionId { get; private set; } = null!;
+
+    public ConnectionProfileId ConnectionProfileId { get; private set; } = null!;
+
+    internal static FirmwareConnection Of(FirmwareVersionReference firmware, ConnectionProfileId connectionProfileId)
+        => new() { FirmwareVersionId = firmware, ConnectionProfileId = connectionProfileId };
+
+    internal void Use(ConnectionProfileId connectionProfileId) => ConnectionProfileId = connectionProfileId;
+}

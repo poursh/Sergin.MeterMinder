@@ -1,6 +1,7 @@
 using System.Text;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
+using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.SharedKernel.Domain;
 
 namespace Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
@@ -26,6 +27,16 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
 
     /// <summary>The DeviceManagement device model the device is of; its profile is where inherited values come from.</summary>
     public DeviceModelReference? DeviceModelId { get; private set; }
+
+    /// <summary>
+    /// The firmware version DeviceManagement says the device should run, from its copy; null when none is expected. It names a
+    /// copy (<see cref="FirmwareVersion"/>) that may not have arrived yet, which the connection rule treats as no firmware.
+    /// What the meter reports never reaches this aggregate.
+    /// </summary>
+    public FirmwareVersionReference? ExpectedFirmwareId { get; private set; }
+
+    /// <summary>The source time of the event or sync that last wrote <see cref="ExpectedFirmwareId"/>; null until one did.</summary>
+    public DateTime? ExpectedFirmwareSourceAtUtc { get; private set; }
 
     /// <summary>The connection profile the device names itself; null takes its model's, then the default record.</summary>
     public ConnectionProfileId? ConnectionProfileId { get; private set; }
@@ -54,7 +65,12 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
     public DeviceProfilePendingReason? PendingReason { get; private set; }
 
     /// <summary>Opens a profile Pending with no name; the readiness run in its save then judges it.</summary>
-    public static DeviceProfile Open(DeviceReference deviceId, DeviceModelReference? deviceModelId, LogicalDeviceName? name)
+    public static DeviceProfile Open(
+        DeviceReference deviceId,
+        DeviceModelReference? deviceModelId,
+        LogicalDeviceName? name,
+        FirmwareVersionReference? expectedFirmwareId = null,
+        DateTime? expectedFirmwareAtUtc = null)
     {
         ArgumentNullException.ThrowIfNull(deviceId);
 
@@ -64,6 +80,8 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
             DeviceId = deviceId,
             DeviceModelId = deviceModelId,
             LogicalDeviceName = name,
+            ExpectedFirmwareId = expectedFirmwareId,
+            ExpectedFirmwareSourceAtUtc = expectedFirmwareAtUtc is { } at ? SourceTime.Of(at) : null,
             Status = DeviceProfileStatus.Pending,
             PendingReason = DeviceProfilePendingReason.NoName,
         };
@@ -85,6 +103,26 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
 
         DeviceModelId = modelId;
         RaiseChanged();
+    }
+
+    /// <summary>
+    /// Takes the firmware DeviceManagement expects (null: none) when the event is strictly newer than what was last written,
+    /// so unordered deliveries leave the newest. Returns whether it did. Raises nothing: the expected firmware moves neither
+    /// readiness nor the keys.
+    /// </summary>
+    public bool ApplyExpectedFirmware(FirmwareVersionReference? firmwareId, DateTime occurredOnUtc)
+    {
+        DateTime at = SourceTime.Of(occurredOnUtc);
+
+        if (ExpectedFirmwareSourceAtUtc is { } last && at <= last)
+        {
+            return false;
+        }
+
+        ExpectedFirmwareId = firmwareId;
+        ExpectedFirmwareSourceAtUtc = at;
+
+        return true;
     }
 
     /// <summary>Names the meter. Whether the name is valid, and the title under a deriving standard, are readiness's.</summary>
@@ -212,8 +250,36 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
     /// <summary>The key the device uses: its own, else <paramref name="model"/>'s default.</summary>
     public DeviceKey? EffectiveKey(DeviceKeyKind kind, DeviceModelProfile? model) => OwnKey(kind) ?? model?.DefaultKey(kind);
 
-    /// <summary>The connection profile the device names, else <paramref name="model"/>'s; null leaves the default record to the caller.</summary>
-    public ConnectionProfileId? EffectiveConnectionProfileId(DeviceModelProfile? model) => ConnectionProfileId ?? model?.ConnectionProfileId;
+    /// <summary>
+    /// The connection profile the device is read with, and where it comes from: its own; else the one its model names for its
+    /// expected firmware, when that firmware's copy is live (a copy not arrived yet, or removed, counts as no expected
+    /// firmware); else the model's; else the default record (a null id, left to the caller). The listener, the Cosem limits
+    /// and the SQL of the lists and panels (<c>DeviceProfileQueryRepository</c>) all follow this order; what the meter
+    /// reports never enters it.
+    /// </summary>
+    public EffectiveConnection ResolveConnection(DeviceModelProfile? model, FirmwareVersion? expectedFirmware)
+    {
+        if (ConnectionProfileId is { } own)
+        {
+            return new EffectiveConnection(own, ConnectionProfileSource.Own);
+        }
+
+        if (ExpectedFirmwareId is { } expectedId
+            && expectedFirmware is { RemovedAtUtc: null } live
+            && live.FirmwareVersionId == expectedId
+            && model?.ConnectionFor(expectedId) is { } firmwareConnection)
+        {
+            return new EffectiveConnection(firmwareConnection, ConnectionProfileSource.Firmware);
+        }
+
+        return model?.ConnectionProfileId is { } modelConnection
+            ? new EffectiveConnection(modelConnection, ConnectionProfileSource.Model)
+            : new EffectiveConnection(null, ConnectionProfileSource.Default);
+    }
+
+    /// <summary>The id <see cref="ResolveConnection"/> names; null leaves the default record to the caller.</summary>
+    public ConnectionProfileId? EffectiveConnectionProfileId(DeviceModelProfile? model, FirmwareVersion? expectedFirmware)
+        => ResolveConnection(model, expectedFirmware).Id;
 
     /// <summary>
     /// Stores what <see cref="DeviceProfileReadiness"/> found, and under a deriving standard the title with it. Raises
@@ -262,6 +328,18 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
 
     private void RaiseChanged() => Raise(new DeviceProfileChanged(Guid.CreateVersion7(), DateTime.UtcNow, Id));
 }
+
+/// <summary>Where a device's effective connection profile comes from; <see cref="Default"/> is the record marked default.</summary>
+public enum ConnectionProfileSource
+{
+    Own,
+    Firmware,
+    Model,
+    Default,
+}
+
+/// <summary>The connection profile a device is read with (null for <see cref="ConnectionProfileSource.Default"/>) and its source.</summary>
+public sealed record EffectiveConnection(ConnectionProfileId? Id, ConnectionProfileSource Source) : IValueObject;
 
 /// <summary>A device profile changed; its handler re-runs readiness in the same save.</summary>
 public sealed record DeviceProfileChanged(Guid Id, DateTime OccurredOnUtc, DeviceProfileId ProfileId) : IDomainEvent;
