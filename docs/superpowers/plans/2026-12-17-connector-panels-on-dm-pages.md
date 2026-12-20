@@ -1,6 +1,6 @@
 # Connector panels on DM pages Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Operators edit a device's and a device model's Connector settings on the DeviceManagement detail pages, through panels the Connector contributes.
 
@@ -58,18 +58,18 @@
   - `AggregateViewSource.PanelConfigurationTypes` (`IReadOnlyCollection<Type>`); `FromAssembly` and `FromTypes` fill it.
   - `AggregateViewRegistry.PanelsFor(string? key) : IReadOnlyList<DetailPanelView>`, sorted by `Order`, then declaration order; empty for null or unknown keys.
 
-- [ ] **Step 1: Write the failing tests** in `DetailPanelRegistryTests`. Build the registry the same way `AggregateViewRegistryTests` does, with `AggregateViewSource.FromTypes(...)` over probe types:
+- [x] **Step 1: Write the failing tests** in `DetailPanelRegistryTests`. Build the registry the same way `AggregateViewRegistryTests` does, with `AggregateViewSource.FromTypes(...)` over probe types:
   - `PanelsFor_returns_declared_panels_in_order`: a probe view with `PanelKey("probe.plain")` and a probe panel configuration adding `ProbePanelB` (order 200) and then `ProbePanelA` (order 100). Assert `PanelsFor("probe.plain").Select(p => p.Component)` equals `[ProbePanelA, ProbePanelB]`.
   - `Child_view_carries_its_panel_key`: a child declared with `PanelKey("probe.child")`. Assert that `registry.Find(root).Children.Single().PanelKey == "probe.child"`.
   - `Panel_for_undeclared_key_refuses_build`: a panel for `"probe.missing"`. Assert that `Build` throws `InvalidOperationException` and the message contains both `"probe.missing"` and the panel's type name.
   - `Same_key_on_two_views_refuses_build`: two views declare `"probe.dup"`. Assert that it throws and the message contains `"probe.dup"`.
   - `PanelsFor_unknown_or_null_key_is_empty`.
-- [ ] **Step 2: Run** `dotnet test ... --filter "FullyQualifiedName~DetailPanelRegistryTests"`. Expected: the build fails because the types don't exist.
-- [ ] **Step 3: Implement** the interfaces above.
+- [x] **Step 2: Run** `dotnet test ... --filter "FullyQualifiedName~DetailPanelRegistryTests"`. Expected: the build fails because the types don't exist.
+- [x] **Step 3: Implement** the interfaces above.
   - A panel configuration needs a parameterless constructor and is created with `Activator.CreateInstance(type, nonPublic: true)`, the same way `Run` creates view configurations.
   - The guard checks run inside `Build`, after the models are joined, in a new `AggregateViewGuard.EnsurePanelKeys(models, panels)`. Use messages like the existing guard ones.
-- [ ] **Step 4: Run** the same filter, plus `AggregateViewRegistryTests` and `AggregateViewGuardTests`. Expected: all PASS.
-- [ ] **Step 5: Commit** inside `src/SharedKernel` on `feature/detail-panels` ("Declare detail panels for generated detail views"). Then commit the test files and the pointer in the worktree.
+- [x] **Step 4: Run** the same filter, plus `AggregateViewRegistryTests` and `AggregateViewGuardTests`. Expected: all PASS.
+- [x] **Step 5: Commit** inside `src/SharedKernel` on `feature/detail-panels` ("Declare detail panels for generated detail views"). Then commit the test files and the pointer in the worktree.
 
 ### Task 2: SharedKernel: render detail panels
 
@@ -89,17 +89,17 @@
   - Each panel component takes `[Parameter, EditorRequired] public SerginDetailPanelContext Context { get; set; }`.
   - `SerginDetailPanels` parameters: `string? Key`, `SerginDetailPanelContext Context`. It renders each panel through `DynamicComponent` inside an `ErrorBoundary` whose `ErrorContent` is a `MudAlert` (`Severity.Error`, `Variant.Text`, `Dense`) with the failed-panel text. Each panel is keyed by `$"{panel.Component.FullName}:{Context.RecordId}"`.
 
-- [ ] **Step 1: Write the failing tests** (HTTP GET of the probe pages, the same style as `GeneratedViewProbeTests`):
+- [x] **Step 1: Write the failing tests** (HTTP GET of the probe pages, the same style as `GeneratedViewProbeTests`):
   - `Root_detail_renders_panel_with_record_id`: the probe panel prints `panel:{Context.RecordId}`. Assert that the HTML contains `panel:{id}`.
   - `Child_detail_renders_panel_with_parent_id`: the probe child panel prints `child:{RecordId}:{ParentId}`.
   - `View_without_key_renders_no_panel`.
   - `Failing_panel_shows_error_line_and_keeps_fields`: the probe panel throws in `OnParametersSet`. Assert that the HTML contains the failed-panel text and the record's field value.
   - `Child_reload_bumps_generation`: the same pattern as the root generation test that uses `HeaderReloadAsync`, on the child view's `Generation`.
-- [ ] **Step 2: Run** `--filter "FullyQualifiedName~DetailPanelRenderingTests"`. Expected: FAIL.
-- [ ] **Step 3: Implement.** The root view passes `new SerginDetailPanelContext(Id, null, Generation)`. The child view passes `new SerginDetailPanelContext(Id, RootId, Generation)`. Render panels only once `record is not null`.
-- [ ] **Step 4: Run** the filter, plus `GeneratedViewProbeTests` and `GeneratedDeviceModelViewTests`. Expected: PASS.
-- [ ] **Step 5: Document** detail panels in `docs/architecture/blazor-ui.md`: one short section with the key, the configuration, the context, the guard and the ErrorBoundary.
-- [ ] **Step 6: Commit** the SharedKernel part in the submodule, then the tests, docs and pointer in the worktree.
+- [x] **Step 2: Run** `--filter "FullyQualifiedName~DetailPanelRenderingTests"`. Expected: FAIL.
+- [x] **Step 3: Implement.** The root view passes `new SerginDetailPanelContext(Id, null, Generation)`. The child view passes `new SerginDetailPanelContext(Id, RootId, Generation)`. Render panels only once `record is not null`.
+- [x] **Step 4: Run** the filter, plus `GeneratedViewProbeTests` and `GeneratedDeviceModelViewTests`. Expected: PASS.
+- [x] **Step 5: Document** detail panels in `docs/architecture/blazor-ui.md`: one short section with the key, the configuration, the context, the guard and the ErrorBoundary.
+- [x] **Step 6: Commit** the SharedKernel part in the submodule, then the tests, docs and pointer in the worktree.
 
 ### Task 3: DeviceManagement: declare the panel keys
 
@@ -111,11 +111,11 @@
 **Interfaces:**
 - Produces: `public static class DeviceManagementPanelKeys { public const string Device = "dm.device"; public const string DeviceModel = "dm.device-model"; }`
 
-- [ ] **Step 1: Write the failing test** `Device_and_model_views_declare_panel_keys`: from the host's `AggregateViewRegistry`, `For<Device>().PanelKey == "dm.device"`, and the `Manufacturer` model's `DeviceModel` child has `PanelKey == "dm.device-model"`.
-- [ ] **Step 2: Run** it. Expected: FAIL.
-- [ ] **Step 3: Implement** with `view.PanelKey(DeviceManagementPanelKeys.Device)` and `child.PanelKey(DeviceManagementPanelKeys.DeviceModel)`.
-- [ ] **Step 4: Run** it. Expected: PASS.
-- [ ] **Step 5: Commit.**
+- [x] **Step 1: Write the failing test** `Device_and_model_views_declare_panel_keys`: from the host's `AggregateViewRegistry`, `For<Device>().PanelKey == "dm.device"`, and the `Manufacturer` model's `DeviceModel` child has `PanelKey == "dm.device-model"`.
+- [x] **Step 2: Run** it. Expected: FAIL.
+- [x] **Step 3: Implement** with `view.PanelKey(DeviceManagementPanelKeys.Device)` and `child.PanelKey(DeviceManagementPanelKeys.DeviceModel)`.
+- [x] **Step 4: Run** it. Expected: PASS.
+- [x] **Step 5: Commit.**
 
 ### Task 4: Connector: device profile scope check
 
@@ -137,14 +137,14 @@
     - `void Apply<T>(AbstractValidator<T> validator, PermissionDefinition permission) where T : IEntityTarget<DeviceProfile, DeviceProfileId>`, which adds reach (`MustExistIn`) and then the scope right (`OverridePropertyName(DeviceProfileErrorCodes.NotPermittedOnScope)`), with cascade stop.
   - `CosemRequestCheck` takes `DeviceProfileScopeCheck` in place of its own reach code. It still reports `CosemErrorCodes.NotPermittedOnScope` with the COSEM text.
 
-- [ ] **Step 1: Write the failing tests**, using the `RbacScenario` pattern from `CosemCommandValidationTests.Cosem_right_held_only_on_another_scope_is_refused`:
+- [x] **Step 1: Write the failing tests**, using the `RbacScenario` pattern from `CosemCommandValidationTests.Cosem_right_held_only_on_another_scope_is_refused`:
   - `Update_set_keys_clear_key_clear_connection_profile_refused_with_right_only_on_another_scope`: the caller has Read on North, and `devices.update` plus `devices.keys` only on South. Each of the four commands on a North device is refused with an error code `DeviceProfiles.NotPermittedOnScope`.
   - `Same_commands_pass_with_right_on_device_scope`: no error carries that code, and each command succeeds.
   - `Profile_of_device_out_of_reach_is_not_found`: a device in South, a caller reaching only North. Update returns `ErrorType.NotFound`.
-- [ ] **Step 2: Run** `--filter "FullyQualifiedName~DeviceProfileScopeTests"`. Expected: FAIL (the commands pass).
-- [ ] **Step 3: Implement.** Each of the four validators calls `check.Apply(this, <its permission>)` first. The permissions are `DeviceProfilePermissions.Update` for Update and Clear connection profile, and `DeviceProfilePermissions.Keys` for Set keys and Clear key.
-- [ ] **Step 4: Run** the filter, plus `CosemCommandValidationTests`, `DeviceProfileCommandTests` and `SetKeysDialogTests`. Expected: PASS. Existing tests run as the default caller, who must still reach the devices; fix any test seed that now fails because it never put the device in a scope.
-- [ ] **Step 5: Commit.**
+- [x] **Step 2: Run** `--filter "FullyQualifiedName~DeviceProfileScopeTests"`. Expected: FAIL (the commands pass).
+- [x] **Step 3: Implement.** Each of the four validators calls `check.Apply(this, <its permission>)` first. The permissions are `DeviceProfilePermissions.Update` for Update and Clear connection profile, and `DeviceProfilePermissions.Keys` for Set keys and Clear key.
+- [x] **Step 4: Run** the filter, plus `CosemCommandValidationTests`, `DeviceProfileCommandTests` and `SetKeysDialogTests`. Expected: PASS. Existing tests run as the default caller, who must still reach the devices; fix any test seed that now fails because it never put the device in a scope.
+- [x] **Step 5: Commit.**
 
 ### Task 5: Connector: lookups by DM id
 
@@ -169,17 +169,17 @@
   - `public sealed record DeviceModelConnectionResponse(DeviceModelProfileQueryResponse Profile, int InheritingDeviceCount);`. It is versioned, with the version of the model profile. `InheritingDeviceCount` counts live device profiles on the model that lack an own key of at least one kind. No profile returns `NotFound("DeviceModelProfiles.NotOpened")`.
   - Use the codes `DeviceProfiles.NotOpened` and `DeviceModelProfiles.NotOpened` as constants next to `NotPermittedOnScope`.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `By_device_returns_profile_with_version`: same values as the GetOne by profile id.
   - `By_device_without_profile_is_not_opened`: the error code is `DeviceProfiles.NotOpened`.
   - `By_device_read_right_only_on_other_scope_is_forbidden`: the code is `DeviceProfiles.NotPermittedOnScope`.
   - `Audit_read_right_only_on_other_scope_is_forbidden`.
   - `By_model_counts_inheriting_devices`: three profiles on the model. One has no own keys, one has an own encryption key only, one has all three own keys. Expect `InheritingDeviceCount == 2`, and `Profile.DeviceCount == 3`.
   - `By_model_without_profile_is_not_opened`.
-- [ ] **Step 2: Run** `--filter "FullyQualifiedName~ConnectorLookupTests"`. Expected: FAIL.
-- [ ] **Step 3: Implement.** The raw SQL adds `deleted_at_utc IS NULL` and never selects key columns. It selects only `encryption_key IS NOT NULL`-style booleans.
-- [ ] **Step 4: Run** the filter. Expected: PASS.
-- [ ] **Step 5: Commit.**
+- [x] **Step 2: Run** `--filter "FullyQualifiedName~ConnectorLookupTests"`. Expected: FAIL.
+- [x] **Step 3: Implement.** The raw SQL adds `deleted_at_utc IS NULL` and never selects key columns. It selects only `encryption_key IS NOT NULL`-style booleans.
+- [x] **Step 4: Run** the filter. Expected: PASS.
+- [x] **Step 5: Commit.**
 
 ### Task 6: Connector: device Connection panel
 
@@ -225,7 +225,7 @@ What the panel renders (`MudPaper`):
   - The user lacks `permission.cn.devices.read` everywhere: nothing.
 - **After an action succeeds:** reload, and show the same snackbars as the old keys slot.
 
-- [ ] **Step 1: Write the failing tests** (HTTP GET `/dm/devices/{id}` as in `GeneratedDeviceViewTests`, using `RbacScenario` callers where scope matters):
+- [x] **Step 1: Write the failing tests** (HTTP GET `/dm/devices/{id}` as in `GeneratedDeviceViewTests`, using `RbacScenario` callers where scope matters):
   - `Device_page_shows_connection_panel_with_effective_values`: contains "Connection", the logical name, and "From model" for an inherited key.
   - `Pending_profile_shows_reason`.
   - `Device_without_profile_shows_not_opened`.
@@ -234,10 +234,10 @@ What the panel renders (`MudPaper`):
   - `Actions_hidden_without_their_permission`: with read only, there is no "Edit connection" and no "Set keys".
   - `No_key_hex_in_markup` (Review Focus 5): give the device and the model known keys, then GET the page and assert that neither key's hex appears, in either upper or lower case.
   - `Set_keys_from_panel_passes_loaded_version` (Review Focus 2): load the panel's version, simulate a push (bump `row_version` as `SetKeysDialogTests` does), then send Set keys with the old version. Expect 412 handling: the dialog reloads and a second send succeeds. Reuse the `SetKeysDialogTests` helpers.
-- [ ] **Step 2: Run** `--filter "FullyQualifiedName~DeviceConnectionPanelTests"`. Expected: FAIL.
-- [ ] **Step 3: Implement** the panel, the dialogs and `ConnectorPanels`. Edit connection may host the generated update form in a dialog or draw its own fields (builder's choice). Either way it sends `UpdateDeviceProfileCommand` with the loaded version.
-- [ ] **Step 4: Run** the filter, plus `GeneratedDeviceViewTests`. Expected: PASS.
-- [ ] **Step 5: Commit.**
+- [x] **Step 2: Run** `--filter "FullyQualifiedName~DeviceConnectionPanelTests"`. Expected: FAIL.
+- [x] **Step 3: Implement** the panel, the dialogs and `ConnectorPanels`. Edit connection may host the generated update form in a dialog or draw its own fields (builder's choice). Either way it sends `UpdateDeviceProfileCommand` with the loaded version.
+- [x] **Step 4: Run** the filter, plus `GeneratedDeviceViewTests`. Expected: PASS.
+- [x] **Step 5: Commit.**
 
 ### Task 7: Connector: model Connection panel
 
@@ -261,15 +261,15 @@ Body: standard, connection profile (or "the default"), and the three default key
 
 Permissions are checked on any scope, because the model catalog is global.
 
-- [ ] **Step 1: Write the failing tests** (GET `/dm/manufacturers/{m}/models/{id}`):
+- [x] **Step 1: Write the failing tests** (GET `/dm/manufacturers/{m}/models/{id}`):
   - `Model_page_shows_connection_panel`: contains the standard, and "2 of 3 devices inherit" for the Task 5 seed shape.
   - `Model_without_profile_shows_not_opened`.
   - `Caller_without_model_profile_read_sees_no_panel`.
   - `No_default_key_hex_in_markup`.
-- [ ] **Step 2: Run** `--filter "FullyQualifiedName~DeviceModelConnectionPanelTests"`. Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** the filter, plus `GeneratedDeviceModelViewTests`. Expected: PASS.
-- [ ] **Step 5: Commit.**
+- [x] **Step 2: Run** `--filter "FullyQualifiedName~DeviceModelConnectionPanelTests"`. Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** the filter, plus `GeneratedDeviceModelViewTests`. Expected: PASS.
+- [x] **Step 5: Commit.**
 
 ### Task 8: Connector: redirects, cleanup, docs
 
@@ -290,14 +290,14 @@ Redirect rules (`NavigationManager.NavigateTo(target, replace: true)`):
 - A model profile with a null manufacturer id goes to `/cn/device-model-profiles`, with a snackbar text `DeviceModelProfileUiTexts.ModelUnknown`: "The Connector does not know this model's manufacturer yet. Run Sync to fix it."
 - Not found renders the usual problem panel (`SerginProblem` or what the generated view uses) and does not redirect.
 
-- [ ] **Step 1: Write the failing tests** (`HttpClient` with `AllowAutoRedirect = false`):
+- [x] **Step 1: Write the failing tests** (`HttpClient` with `AllowAutoRedirect = false`):
   - `Device_profile_detail_redirects_to_dm_device`: 302, with `Location` `/dm/devices/{dmId}`.
   - `Device_profile_edit_redirects_to_dm_device`.
   - `Model_profile_detail_redirects_to_dm_model`.
   - `Model_profile_without_copy_row_redirects_to_list`.
   - `Retired_profile_detail_is_not_found` (Review Focus 4): 200 with "Not found" and no `Location`.
   - `List_row_links_still_target_cn_detail_route`: the list HTML contains `href="/cn/device-profiles/{id}"`.
-- [ ] **Step 2: Run** `--filter "FullyQualifiedName~ConnectorRedirectTests"`. Expected: FAIL.
-- [ ] **Step 3: Implement** the redirects and the deletions. Update the two CLAUDE.md files.
-- [ ] **Step 4: Run** the whole integration suite once (`dotnet test tests/Sergin.MeterMinder.IntegrationTests.All/...`) and `dotnet build Sergin.MeterMinder.slnx`. Expected: build with 0 warnings and every test PASS.
-- [ ] **Step 5: Commit.**
+- [x] **Step 2: Run** `--filter "FullyQualifiedName~ConnectorRedirectTests"`. Expected: FAIL.
+- [x] **Step 3: Implement** the redirects and the deletions. Update the two CLAUDE.md files.
+- [x] **Step 4: Run** the whole integration suite once (`dotnet test tests/Sergin.MeterMinder.IntegrationTests.All/...`) and `dotnet build Sergin.MeterMinder.slnx`. Expected: build with 0 warnings and every test PASS.
+- [x] **Step 5: Commit.**
