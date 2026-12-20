@@ -71,6 +71,18 @@ public sealed class DeviceGrpcService(ISender sender) : DeviceService.DeviceServ
             data.ExpectedFirmwareReleaseDate = releaseDate.ToString("O", CultureInfo.InvariantCulture);
         }
 
+        if (response.ReportedFirmware is { } reported)
+        {
+            data.ReportedFirmware = reported;
+        }
+
+        if (response.ReportedFirmwareAtUtc is { } readAt)
+        {
+            data.ReportedFirmwareAtUtc = readAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+        }
+
+        data.FirmwareState = response.FirmwareState.ToString();
+
         return data;
     }
 }

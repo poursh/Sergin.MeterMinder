@@ -1,4 +1,5 @@
 using System.Globalization;
+using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.GetOne;
 using Sergin.MeterMinder.DeviceManagement.Presentation.Grpc.Contracts;
 using Sergin.SharedKernel.Presentation.Grpc.Dispatching;
@@ -26,7 +27,7 @@ public sealed class GetDeviceByIdGrpcInvoker(DeviceService.DeviceServiceClient c
             : ToResponse(reply.Success);
     }
 
-    // The three expected-firmware fields are optional on the wire: absent means the device expects none.
+    // The expected and reported firmware fields are optional on the wire: absent means none (the state then reads NotReported).
     private static DeviceQueryResponse ToResponse(DeviceData data)
     {
         Guid? firmwareId = data.HasExpectedFirmwareId ? Guid.Parse(data.ExpectedFirmwareId) : null;
@@ -34,6 +35,11 @@ public sealed class GetDeviceByIdGrpcInvoker(DeviceService.DeviceServiceClient c
         DateOnly? releaseDate = data.HasExpectedFirmwareReleaseDate
             ? DateOnly.ParseExact(data.ExpectedFirmwareReleaseDate, "O", CultureInfo.InvariantCulture)
             : null;
+        string? reported = data.HasReportedFirmware ? data.ReportedFirmware : null;
+        DateTime? reportedAt = data.HasReportedFirmwareAtUtc
+            ? DateTime.Parse(data.ReportedFirmwareAtUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)
+            : null;
+        FirmwareState state = data.HasFirmwareState ? Enum.Parse<FirmwareState>(data.FirmwareState) : FirmwareState.NotReported;
 
         return new DeviceQueryResponse(
             Guid.Parse(data.Id),
@@ -44,6 +50,9 @@ public sealed class GetDeviceByIdGrpcInvoker(DeviceService.DeviceServiceClient c
             data.ManufacturerName,
             firmwareId,
             firmwareVersion,
-            releaseDate);
+            releaseDate,
+            reported,
+            reportedAt,
+            state);
     }
 }

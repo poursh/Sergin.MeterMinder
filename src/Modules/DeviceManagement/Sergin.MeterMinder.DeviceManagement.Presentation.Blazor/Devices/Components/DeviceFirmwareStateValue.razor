@@ -1,0 +1,6 @@
+@* The firmware state of a device as a chip: an icon and the state's word. A mismatch (Differs or Unknown) takes the warning
+   colour, Matches the success colour, any other state stays neutral. A configured component of the generated detail view. *@
+@if (State is { } state)
+{
+    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@ColorOf(state)" Icon="@IconOf(state)">@Localizer.Text(DeviceTexts.FirmwareStateValues.For(state))</MudChip>
+}

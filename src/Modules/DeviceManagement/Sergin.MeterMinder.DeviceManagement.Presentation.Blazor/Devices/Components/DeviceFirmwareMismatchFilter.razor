@@ -1,0 +1,4 @@
+@* The device list's firmware mismatch filter: a switch that keeps the devices whose firmware differs from the expected one or
+   matches no known version. Off sends no filter. *@
+<MudSwitch T="bool" Value="@(Value == MismatchValue)" ValueChanged="OnChangedAsync" Color="Color.Warning"
+           Label="@Localizer.Text(DeviceTexts.FirmwareMismatch.Label)" />

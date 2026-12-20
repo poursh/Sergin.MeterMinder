@@ -38,6 +38,12 @@ public static class DeviceUiTexts
     /// <summary>The device detail's link to the Connector's COSEM commands page.</summary>
     public static readonly TextDefinition CosemCommands = category.Text("CosemCommands", "COSEM commands");
 
+    /// <summary>What the applied mismatch filter's chip reads after the field's name: "Firmware mismatch: Yes".</summary>
+    public static readonly TextDefinition FirmwareMismatchOn = category.Text("FirmwareMismatchOn", "Yes");
+
+    /// <summary>What the detail shows for the reported firmware when the meter reported none.</summary>
+    public static readonly TextDefinition NotReported = category.Text("NotReported", "Not reported");
+
     public static readonly TextDefinition OverviewDevices = overview.Text("Devices", "Devices");
 
     public static readonly TextDefinition OverviewInScope = overview.Text("InScope", "in this scope");
