@@ -1,4 +1,8 @@
 @page "/cn/device-model-profiles/{Id:guid}"
+@page "/cn/device-model-profiles/{Id:guid}/edit"
 @layout SerginPageLayout
 
-<SerginGeneratedDetailView TRoot="Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles.DeviceModelProfile" Id="Id" />
+@if (problem is not null)
+{
+    <SerginProblemPanel Problem="problem" />
+}

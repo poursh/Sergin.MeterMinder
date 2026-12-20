@@ -11,23 +11,25 @@ using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Components;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 using Sergin.SharedKernel.Presentation.Blazor.Aggregates.Configuration;
-using Sergin.SharedKernel.Presentation.Blazor.Aggregates.Model;
 
 namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles;
 
 /// <summary>
 /// The device profiles' generated views. A profile is opened by its device, never created by hand, so there is no create
 /// route: Sync from Device Management (<see cref="SyncFromDeviceManagementCommand"/>, a task over the collection) is the
-/// list's header action, which starts a run in the current scope, with Scheduleâ€¦ and Schedules beside it. The detail shows the device standard and where the connection profile comes from (value texts);
-/// the keys show in the detail's keys section as Own, From model or Not set, which sends Set keys (its dialog draws the three
-/// write-only fields) and Clear, both hidden from the generated actions. The list shows what the device uses, as the detail
-/// does: the effective connection profile and where it comes from, and each key as Own, From model or Not set. The three COSEM
-/// request tasks are hidden from the generated actions: the COSEM commands page sends them.
+/// list's header action, which starts a run in the current scope, with Schedule… and Schedules beside it. The list shows what
+/// the device uses: the effective connection profile and where it comes from, and each key as Own, From model or Not set. A
+/// profile is shown and edited in the Connection panel on its device's page (<c>DeviceConnectionPanel</c>), so the detail and
+/// edit routes are redirects (<c>DeviceProfileDetailPage</c>); Set keys and Clear key are hidden from the generated actions
+/// because the panel sends them. The three COSEM request tasks are hidden too: the COSEM commands page sends them.
 /// </summary>
 internal sealed class DeviceProfileViewConfiguration : IAggregateViewConfiguration<DeviceProfile>
 {
     public void Configure(AggregateViewBuilder<DeviceProfile> view)
     {
+        // The detail and edit routes stay declared: the list's rows link to the detail route, and the view guard demands a routable
+        // component for every declared route (the edit route needs an update command, hence the Form below). Both routes are
+        // served by the redirect page to the device's DeviceManagement page.
         view.Title(DeviceProfileUiTexts.Title)
             .Routes(
                 "/cn/device-profiles",
@@ -73,7 +75,5 @@ internal sealed class DeviceProfileViewConfiguration : IAggregateViewConfigurati
             list.Field(x => x.MasterKeySource).Label(DeviceProfileTexts.MasterKeySet.Label);
         });
         view.Form<UpdateDeviceProfileCommand>(form => form.Title(DeviceProfileUiTexts.EditTitle));
-
-        view.Slot<DeviceProfileKeysSlot>(SerginViewSlot.DetailEntities);
     }
 }

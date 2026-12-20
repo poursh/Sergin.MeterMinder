@@ -143,6 +143,10 @@ public static class DeviceProfileTexts
     public static readonly ErrorTextPair NotPermittedOnScope = Pair(
         "NotPermittedOnScope", "Not allowed in this scope", "You do not hold this COSEM right in the current scope.");
 
+    /// <summary><c>DeviceProfiles.NotPermittedOnScope</c>: the caller holds the profile command's right, but not on the current scope.</summary>
+    public static readonly ErrorTextPair ProfileNotPermittedOnScope = Pair(
+        "ProfileNotPermittedOnScope", "Not allowed in this scope", "You do not hold this right in the device's scope.");
+
     /// <summary><c>Cosem.UnknownEntry</c>: the catalog entry is not in the device standard's catalog.</summary>
     public static readonly ErrorTextPair UnknownEntry = Pair(
         "UnknownEntry", "Unknown object", "This object is not in the catalog of the device's standard.");

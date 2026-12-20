@@ -1,5 +1,6 @@
 using MudBlazor;
 using Sergin.MeterMinder.DeviceManagement.Application.Configurations.Manufacturers.DeviceModels;
+using Sergin.MeterMinder.DeviceManagement.Application.Contracts;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.Commands.Create;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.Commands.Delete;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.Commands.GetList;
@@ -50,6 +51,7 @@ internal sealed class ManufacturerViewConfiguration : IAggregateViewConfiguratio
                     detail: (manufacturerId, id) => $"/dm/manufacturers/{manufacturerId}/models/{id}",
                     create: manufacturerId => $"/dm/manufacturers/{manufacturerId}/models/new",
                     edit: (manufacturerId, id) => $"/dm/manufacturers/{manufacturerId}/models/{id}/edit");
+            child.PanelKey(DeviceManagementPanelKeys.DeviceModel);
 
             child.Command<AddDeviceModelCommand>().Label(DeviceModelUiTexts.Add);
             child.Command<RenameDeviceModelCommand>().Label(CommonTexts.Rename).Icon(Icons.Material.Outlined.Edit).Edit(SerginEditMode.Page);

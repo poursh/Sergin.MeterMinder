@@ -83,38 +83,43 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
         searchColumns: [DeviceIdTextSql, "p.logical_device_name", "m.name", "upper(encode(p.system_title, 'hex'))"],
         tieBreaker: "p.id");
 
+    // The detail shows where each value comes from: the device's own, its live model profile's, or (for the connection
+    // profile only) the record marked default. Display only: readiness is DeviceProfileReadiness's, stored in status.
+    private const string DetailSelect =
+        $"""
+        SELECT p.id, p.device_id AS deviceId, {DeviceIdTextSql} AS deviceIdText, m.name AS modelName,
+               f.name AS manufacturerName, coalesce(mp.standard, 'generic') AS standard,
+               p.logical_device_name AS logicalDeviceName, upper(encode(p.system_title, 'hex')) AS systemTitleHex,
+               p.connection_profile_id AS connectionProfileId, s.id AS effectiveConnectionProfileId,
+               s.name AS connectionProfileName, {ConnectionProfileSourceSql} AS connectionProfileSource,
+               {StatusSql} AS status, p.pending_reason AS pendingReason,
+               p.encryption_key IS NOT NULL AS encryptionKeySet, p.authentication_key IS NOT NULL AS authenticationKeySet,
+               p.master_key IS NOT NULL AS masterKeySet,
+               {EncryptionKeySourceSql} AS encryptionKeySource,
+               {AuthenticationKeySourceSql} AS authenticationKeySource,
+               {MasterKeySourceSql} AS masterKeySource,
+               p.highest_push_counter AS highestPushCounter,
+               p.last_read_at_utc AS lastReadAtUtc, p.row_version AS rowVersion
+        FROM cn.device_profile p
+        {EffectiveJoins}
+        {CopyJoins}
+        """;
+
     public async Task<Versioned<DeviceProfileQueryResponse>?> GetDeviceProfileById(DeviceProfileId id, CancellationToken cancellationToken = default)
+        => await ReadDetailAsync($"{DetailSelect}\nWHERE p.id = @Id AND p.deleted_at_utc IS NULL;", id.Value);
+
+    public async Task<Versioned<DeviceProfileQueryResponse>?> GetDeviceProfileByDevice(Guid dmDeviceId, CancellationToken cancellationToken = default)
+        => await ReadDetailAsync($"{DetailSelect}\nWHERE p.device_id = @Id AND p.deleted_at_utc IS NULL;", dmDeviceId);
+
+    private async Task<Versioned<DeviceProfileQueryResponse>?> ReadDetailAsync(string query, Guid id)
     {
         using DbConnection connection = await connectionFactory.CreateConnectionAsync();
-
-        // The detail shows where each value comes from: the device's own, its live model profile's, or (for the connection
-        // profile only) the record marked default. Display only: readiness is DeviceProfileReadiness's, stored in status.
-        const string query =
-            $"""
-            SELECT p.id, p.device_id AS deviceId, {DeviceIdTextSql} AS deviceIdText, m.name AS modelName,
-                   f.name AS manufacturerName, coalesce(mp.standard, 'generic') AS standard,
-                   p.logical_device_name AS logicalDeviceName, upper(encode(p.system_title, 'hex')) AS systemTitleHex,
-                   p.connection_profile_id AS connectionProfileId, s.id AS effectiveConnectionProfileId,
-                   s.name AS connectionProfileName, {ConnectionProfileSourceSql} AS connectionProfileSource,
-                   {StatusSql} AS status, p.pending_reason AS pendingReason,
-                   p.encryption_key IS NOT NULL AS encryptionKeySet, p.authentication_key IS NOT NULL AS authenticationKeySet,
-                   p.master_key IS NOT NULL AS masterKeySet,
-                   {EncryptionKeySourceSql} AS encryptionKeySource,
-                   {AuthenticationKeySourceSql} AS authenticationKeySource,
-                   {MasterKeySourceSql} AS masterKeySource,
-                   p.highest_push_counter AS highestPushCounter,
-                   p.last_read_at_utc AS lastReadAtUtc, p.row_version AS rowVersion
-            FROM cn.device_profile p
-            {EffectiveJoins}
-            {CopyJoins}
-            WHERE p.id = @Id AND p.deleted_at_utc IS NULL;
-            """;
 
         IEnumerable<Versioned<DeviceProfileQueryResponse>> rows =
             await connection.QueryAsync<DeviceProfileQueryResponse, Guid, Versioned<DeviceProfileQueryResponse>>(
                 query,
                 (profile, rowVersion) => new Versioned<DeviceProfileQueryResponse>(profile, RowVersion.Create(rowVersion)),
-                new { Id = id.Value },
+                new { Id = id },
                 splitOn: "rowVersion");
 
         return rows.SingleOrDefault();

@@ -388,7 +388,7 @@ public sealed class DeviceProfileInheritanceTests(SerginWebApiFactory<Program> f
         var model = DeviceModelProfile.Open(modelId, standard);
         model.SetDefaultKeys(encryption, authentication, master);
         scope.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>().Insert(model);
-        var profile = DeviceProfile.Open(new DeviceReference(Guid.CreateVersion7()), modelId, name);
+        var profile = DeviceProfile.Open(new DeviceReference(await new DeviceProfileCommandTests(factory).ReachableDeviceAsync()), modelId, name);
         scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>().Insert(profile);
         await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
 

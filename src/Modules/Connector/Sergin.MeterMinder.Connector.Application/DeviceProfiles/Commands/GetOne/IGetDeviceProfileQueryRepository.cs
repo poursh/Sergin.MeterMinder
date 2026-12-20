@@ -5,4 +5,7 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetOn
 public interface IGetDeviceProfileQueryRepository
 {
     Task<Versioned<DeviceProfileQueryResponse>?> GetDeviceProfileById(DeviceProfileId id, CancellationToken cancellationToken = default);
+
+    /// <summary>The live profile of the device DeviceManagement knows by <paramref name="dmDeviceId"/>; null when none is open.</summary>
+    Task<Versioned<DeviceProfileQueryResponse>?> GetDeviceProfileByDevice(Guid dmDeviceId, CancellationToken cancellationToken = default);
 }

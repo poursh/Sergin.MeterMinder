@@ -12,53 +12,62 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Updat
 // among the other live profiles; a title given must be 16 hex digits, is refused where the standard derives it from the name
 // unless it is the title the profile already holds (the edit form sends the stored title back as it was read), and must be
 // free otherwise (both "free" rules advisory: the live-row unique indexes are the guarantee); a connection profile
-// chosen must exist. Not-found of the profile is the handler's.
+// chosen must exist. Before those, the profile's device must be in the caller's reach and the caller must hold the update
+// right on the current scope (DeviceProfileScopeCheck).
 internal sealed class UpdateDeviceProfileCommandValidator : AbstractValidator<UpdateDeviceProfileCommand>
 {
     private readonly IDeviceProfileRepository profiles;
     private readonly IDeviceModelProfileRepository modelProfiles;
 
     public UpdateDeviceProfileCommandValidator(
-        IDeviceProfileRepository profiles, IDeviceModelProfileRepository modelProfiles, IConnectionProfileRepository connectionProfiles)
+        IDeviceProfileRepository profiles,
+        IDeviceModelProfileRepository modelProfiles,
+        IConnectionProfileRepository connectionProfiles,
+        DeviceProfileScopeCheck scope)
     {
         this.profiles = profiles;
         this.modelProfiles = modelProfiles;
 
         RuleFor(x => x.Id.Value).NotEmpty().OverridePropertyName(nameof(UpdateDeviceProfileCommand.Id));
 
-        RuleFor(x => x.LogicalDeviceName)
-            .MustAsync(async (command, name, cancellationToken) =>
-                !(await StandardOfAsync(command.Id, cancellationToken)).ValidateName(name!.Value).IsError)
-            .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.NameInvalidForStandard))
-            .When(x => x.LogicalDeviceName is not null && x.Id.Value != Guid.Empty);
+        scope.Apply(this, DeviceProfilePermissions.Update);
 
-        RuleFor(x => x.LogicalDeviceName)
-            .MustAsync(async (command, name, cancellationToken) =>
-                !await profiles.IsTakenByOtherAsync(name!, command.Id, cancellationToken))
-            .WithMessage(_ => ValidationTexts.Template(CommonValidationTexts.MustBeUniqueIn))
-            .When(x => x.LogicalDeviceName is not null && x.Id.Value != Guid.Empty);
+        scope.WhenCleared(this, () =>
+        {
+            RuleFor(x => x.LogicalDeviceName)
+                .MustAsync(async (command, name, cancellationToken) =>
+                    !(await StandardOfAsync(command.Id, cancellationToken)).ValidateName(name!.Value).IsError)
+                .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.NameInvalidForStandard))
+                .When(x => x.LogicalDeviceName is not null && x.Id.Value != Guid.Empty);
 
-        RuleFor(x => x.SystemTitleHex)
-            .Must(IsTitle)
-            .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.SystemTitleFormat))
-            .When(x => !string.IsNullOrWhiteSpace(x.SystemTitleHex));
+            RuleFor(x => x.LogicalDeviceName)
+                .MustAsync(async (command, name, cancellationToken) =>
+                    !await profiles.IsTakenByOtherAsync(name!, command.Id, cancellationToken))
+                .WithMessage(_ => ValidationTexts.Template(CommonValidationTexts.MustBeUniqueIn))
+                .When(x => x.LogicalDeviceName is not null && x.Id.Value != Guid.Empty);
 
-        RuleFor(x => x.SystemTitleHex)
-            .MustAsync(async (command, hex, cancellationToken) => await IsNotDerivedOrUnchangedAsync(command.Id, hex!, cancellationToken))
-            .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.SystemTitleDerived))
-            .When(x => IsTitle(x.SystemTitleHex) && x.Id.Value != Guid.Empty);
+            RuleFor(x => x.SystemTitleHex)
+                .Must(IsTitle)
+                .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.SystemTitleFormat))
+                .When(x => !string.IsNullOrWhiteSpace(x.SystemTitleHex));
 
-        RuleFor(x => x.SystemTitleHex)
-            .MustAsync(async (command, hex, cancellationToken) =>
-                !await profiles.IsSystemTitleTakenByOtherAsync(new SystemTitle(Convert.FromHexString(hex!.Trim())), command.Id, cancellationToken))
-            .WithMessage(_ => ValidationTexts.Template(CommonValidationTexts.MustBeUniqueIn))
-            .WhenAsync(async (command, cancellationToken) => IsTitle(command.SystemTitleHex)
-                && command.Id.Value != Guid.Empty
-                && !(await StandardOfAsync(command.Id, cancellationToken)).DerivesSystemTitle);
+            RuleFor(x => x.SystemTitleHex)
+                .MustAsync(async (command, hex, cancellationToken) => await IsNotDerivedOrUnchangedAsync(command.Id, hex!, cancellationToken))
+                .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.SystemTitleDerived))
+                .When(x => IsTitle(x.SystemTitleHex) && x.Id.Value != Guid.Empty);
 
-        RuleFor(x => x.ConnectionProfileId!)
-            .MustExistIn(connectionProfiles, ConnectionProfileTexts.Singular)
-            .When(x => x.ConnectionProfileId is not null);
+            RuleFor(x => x.SystemTitleHex)
+                .MustAsync(async (command, hex, cancellationToken) =>
+                    !await profiles.IsSystemTitleTakenByOtherAsync(new SystemTitle(Convert.FromHexString(hex!.Trim())), command.Id, cancellationToken))
+                .WithMessage(_ => ValidationTexts.Template(CommonValidationTexts.MustBeUniqueIn))
+                .WhenAsync(async (command, cancellationToken) => IsTitle(command.SystemTitleHex)
+                    && command.Id.Value != Guid.Empty
+                    && !(await StandardOfAsync(command.Id, cancellationToken)).DerivesSystemTitle);
+
+            RuleFor(x => x.ConnectionProfileId!)
+                .MustExistIn(connectionProfiles, ConnectionProfileTexts.Singular)
+                .When(x => x.ConnectionProfileId is not null);
+        });
     }
 
     private static bool IsTitle(string? hex)
