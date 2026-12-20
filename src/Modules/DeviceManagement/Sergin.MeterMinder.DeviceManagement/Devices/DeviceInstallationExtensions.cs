@@ -23,6 +23,7 @@ internal static class DeviceInstallationExtensions
     internal static IServiceCollection AddDeviceDependencies(this IServiceCollection services)
     {
         services.AddTransient<IDeviceRepository, DeviceRepository>();
+        services.AddTransient<IDeviceFirmwareReportRepository, DeviceFirmwareReportRepository>();
         services.AddTransient<IDeviceAllQueryRepositoriy, DeviceQueryRepository>();
         services.AddTransient<IGetDeviceQueryRepository, DeviceQueryRepository>();
         services.AddTransient<IGetDeviceListQueryRepository, DeviceQueryRepository>();

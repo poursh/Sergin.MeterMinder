@@ -115,6 +115,33 @@ namespace Sergin.MeterMinder.DeviceManagement.Infrastructure.Data.Migrations
                         .HasAnnotation("Sergin:Versioned", true);
                 });
 
+            modelBuilder.Entity("Sergin.MeterMinder.DeviceManagement.Domain.Devices.DeviceFirmwareReport", b =>
+                {
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_id");
+
+                    b.Property<string>("Firmware")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("firmware");
+
+                    b.Property<DateTime>("ReadAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("read_at_utc");
+
+                    b.Property<DateTime>("SourceOccurredAtUtc")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("source_occurred_at_utc");
+
+                    b.HasKey("DeviceId")
+                        .HasName("pk_device_firmware_report");
+
+                    b.ToTable("device_firmware_report", "dm");
+                });
+
             modelBuilder.Entity("Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels.DeviceModel", b =>
                 {
                     b.Property<Guid>("Id")
