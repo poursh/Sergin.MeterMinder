@@ -94,6 +94,7 @@ public sealed class FirmwareConnectionTests(SerginWebApiFactory<Program> factory
         Connections connections = await CreateConnectionsAsync(withDefault: true);
         (Guid dmDevice, Guid model, Guid firmware) = await DeviceManagementDeviceAsync();
         await DeviceModelProfileCommandTests.WaitForModelProfileAsync(factory, model);
+        await WaitForFirmwareCopyAsync(firmware);
         await SetFirmwareConnectionAsync(await ModelProfileIdAsync(model), firmware, connections.Firmware);
         DeviceProfile created = await deviceCommands.WaitForLiveProfileAsync(dmDevice);
         await WaitForExpectedFirmwareAsync(dmDevice, firmware);
@@ -587,6 +588,19 @@ public sealed class FirmwareConnectionTests(SerginWebApiFactory<Program> factory
         {
             Assert.True(DateTime.UtcNow < deadline, "The expected firmware did not reach the Connector in time.");
             await deviceCommands.WaitForLiveProfileAsync(dmDevice);
+            await Task.Delay(TimeSpan.FromMilliseconds(200));
+        }
+    }
+
+    // Set refuses a version whose copy has not arrived: the model's copy and the firmware's travel as separate events, so the model
+    // profile existing is no proof the version is copied (this test failed once in a full run for that reason).
+    private async Task WaitForFirmwareCopyAsync(Guid firmware)
+    {
+        DateTime deadline = DateTime.UtcNow.AddSeconds(30);
+
+        while (await ReadFirmwareAsync(firmware) is null)
+        {
+            Assert.True(DateTime.UtcNow < deadline, "The firmware version did not reach the Connector in time.");
             await Task.Delay(TimeSpan.FromMilliseconds(200));
         }
     }
