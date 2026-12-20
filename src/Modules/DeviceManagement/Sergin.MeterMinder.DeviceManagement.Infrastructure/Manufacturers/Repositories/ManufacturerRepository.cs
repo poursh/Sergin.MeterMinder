@@ -11,7 +11,7 @@ internal class ManufacturerRepository(IDeviceManagementDbContext dbContext)
 {
     public Task<Manufacturer?> GetWithModelsAsync(ManufacturerId id, CancellationToken cancellationToken = default)
     {
-        return Set.Include(m => m.Models).SingleOrDefaultAsync(m => m.Id == id, cancellationToken);
+        return Set.Include(m => m.Models).ThenInclude(model => model.Firmware).SingleOrDefaultAsync(m => m.Id == id, cancellationToken);
     }
 
     // Through the aggregate's own Set rather than dbContext.Set<DeviceModel>(): capturing the primary-constructor

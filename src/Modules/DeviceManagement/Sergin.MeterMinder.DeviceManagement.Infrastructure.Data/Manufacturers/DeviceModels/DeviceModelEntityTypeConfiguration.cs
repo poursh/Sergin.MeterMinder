@@ -28,6 +28,20 @@ internal sealed class DeviceModelEntityTypeConfiguration : IEntityTypeConfigurat
             .HasConversion<DeviceModelNameConverter>()
             .IsRequired();
 
+        // The versions are the model's own, as the models are the manufacturer's. ClientCascade: the database constraint is (the migration says it)
+        // ON DELETE RESTRICT (a real delete of a model with versions must fail), while EF still treats a version dropped from
+        // the collection as deleted with its foreign key kept, which the soft-delete and row-version interceptors rely on —
+        // Restrict would null the key of a dropped version and hide its manufacturer from them.
+        builder.HasMany(model => model.Firmware)
+            .WithOne()
+            .HasForeignKey(version => version.DeviceModelId)
+            .IsRequired()
+            .OnDelete(DeleteBehavior.ClientCascade);
+
+        builder.Navigation(model => model.Firmware)
+            .HasField("firmware")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
+
         // Manufacturer.AddModel refuses a duplicate name; this is the guarantee under a race.
         builder.HasIndex(model => new { model.ManufacturerId, model.Name }).IsUnique();
     }

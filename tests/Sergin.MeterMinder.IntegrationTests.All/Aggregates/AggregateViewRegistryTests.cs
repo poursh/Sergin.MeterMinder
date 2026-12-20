@@ -1,4 +1,4 @@
-using Sergin.SharedKernel.Presentation.Blazor.Aggregates.Model;
+﻿using Sergin.SharedKernel.Presentation.Blazor.Aggregates.Model;
 using Sergin.SharedKernel.Presentation.Blazor.Aggregates.Runtime;
 using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
@@ -376,7 +376,7 @@ public sealed class AggregateViewRegistryTests(SerginWebApiFactory<Program> fact
     [Fact]
     public void Registry_Manufacturer_HasDeviceModelChild()
     {
-        ChildViewModel model = factory.Services.GetRequiredService<AggregateViewRegistry>().For<Manufacturer>().Children.Single();
+        ChildViewModel model = factory.Services.GetRequiredService<AggregateViewRegistry>().For<Manufacturer>().Children.Single(child => child.Child == typeof(DeviceModel));
 
         Assert.Equal(typeof(DeviceModel), model.Child);
         Assert.Equal(DeviceModelTexts.Singular, model.Singular);
@@ -404,7 +404,7 @@ public sealed class AggregateViewRegistryTests(SerginWebApiFactory<Program> fact
     [Fact]
     public void Registry_DeviceModelCommands_ReadPolicyFromConfiguration()
     {
-        ChildViewModel model = factory.Services.GetRequiredService<AggregateViewRegistry>().For<Manufacturer>().Children.Single();
+        ChildViewModel model = factory.Services.GetRequiredService<AggregateViewRegistry>().For<Manufacturer>().Children.Single(child => child.Child == typeof(DeviceModel));
         CommandView add = model.Commands.Single(command => command.Request == typeof(AddDeviceModelCommand));
         CommandView remove = model.Commands.Single(command => command.Request == typeof(RemoveDeviceModelCommand));
         CommandView rename = model.Commands.Single(command => command.Request == typeof(RenameDeviceModelCommand));
@@ -435,7 +435,7 @@ public sealed class AggregateViewRegistryTests(SerginWebApiFactory<Program> fact
     [Fact]
     public void Registry_DeviceModelList_HasCountColumnWithFormat()
     {
-        ChildViewModel model = factory.Services.GetRequiredService<AggregateViewRegistry>().For<Manufacturer>().Children.Single();
+        ChildViewModel model = factory.Services.GetRequiredService<AggregateViewRegistry>().For<Manufacturer>().Children.Single(child => child.Child == typeof(DeviceModel));
         FieldView count = model.ListFields.Single(field => field.Name == nameof(GetDeviceModelListItem.DeviceCount));
 
         Assert.Equal(DeviceModelUiTexts.DevicesColumn, count.Label);

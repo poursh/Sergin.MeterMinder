@@ -6,8 +6,9 @@ namespace Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
 public interface IManufacturerRepository : IRepository<Manufacturer, ManufacturerId>
 {
     /// <summary>
-    /// The aggregate with its <see cref="Manufacturer.Models"/> loaded — what <see cref="Manufacturer.AddModel"/>
-    /// needs. <c>GetAsync</c> is a <c>FindAsync</c>, which loads no navigation.
+    /// The aggregate with its <see cref="Manufacturer.Models"/> and each model's firmware versions loaded — what
+    /// <see cref="Manufacturer.AddModel"/> and the firmware methods need, and what a removal needs to raise one event
+    /// per firmware version. <c>GetAsync</c> is a <c>FindAsync</c>, which loads no navigation.
     /// </summary>
     Task<Manufacturer?> GetWithModelsAsync(ManufacturerId id, CancellationToken cancellationToken = default);
 

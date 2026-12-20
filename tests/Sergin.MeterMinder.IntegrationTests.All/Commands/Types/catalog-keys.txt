@@ -875,6 +875,11 @@ device-management.manufacturers.device-models.errors.in-use
 device-management.manufacturers.device-models.errors.name-in-use
 device-management.manufacturers.device-models.fields.manufacturer-name.label
 device-management.manufacturers.device-models.fields.name.label
+device-management.manufacturers.device-models.firmware-versions.errors.version-in-use
+device-management.manufacturers.device-models.firmware-versions.fields.note.label
+device-management.manufacturers.device-models.firmware-versions.fields.release-date.label
+device-management.manufacturers.device-models.firmware-versions.fields.version.label
+device-management.manufacturers.device-models.firmware-versions.singular
 device-management.manufacturers.device-models.identifier
 device-management.manufacturers.device-models.in-use-tooltip
 device-management.manufacturers.device-models.new

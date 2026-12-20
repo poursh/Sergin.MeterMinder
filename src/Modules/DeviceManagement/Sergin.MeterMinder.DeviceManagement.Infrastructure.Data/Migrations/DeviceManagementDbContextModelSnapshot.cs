@@ -18,7 +18,7 @@ namespace Sergin.MeterMinder.DeviceManagement.Infrastructure.Data.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("dm")
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "ltree");
@@ -158,6 +158,72 @@ namespace Sergin.MeterMinder.DeviceManagement.Infrastructure.Data.Migrations
                     b.ToTable("device_model", "dm", t =>
                         {
                             t.HasCheckConstraint("ck_device_model_soft_delete", "(deleted_at_utc IS NULL) = (deleted_by IS NULL)");
+                        });
+
+                    b
+                        .HasAnnotation("Sergin:Audited", true)
+                        .HasAnnotation("Sergin:SoftDeletable", true)
+                        .HasAnnotation("Sergin:VersionRoot", "Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.Manufacturer");
+                });
+
+            modelBuilder.Entity("Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels.FirmwareVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTime?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at_utc");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("deleted_by");
+
+                    b.Property<Guid>("DeviceModelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_model_id");
+
+                    b.Property<DateTime?>("ModifiedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at_utc");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("modified_by");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text")
+                        .HasColumnName("note");
+
+                    b.Property<DateOnly?>("ReleaseDate")
+                        .HasColumnType("date")
+                        .HasColumnName("release_date");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_firmware_version");
+
+                    b.HasIndex("DeviceModelId", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ix_firmware_version_device_model_id_version")
+                        .HasFilter("deleted_at_utc IS NULL");
+
+                    b.ToTable("firmware_version", "dm", t =>
+                        {
+                            t.HasCheckConstraint("ck_firmware_version_soft_delete", "(deleted_at_utc IS NULL) = (deleted_by IS NULL)");
                         });
 
                     b
@@ -611,6 +677,16 @@ namespace Sergin.MeterMinder.DeviceManagement.Infrastructure.Data.Migrations
                         .HasConstraintName("fk_device_model_manufacturer_manufacturer_id");
                 });
 
+            modelBuilder.Entity("Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels.FirmwareVersion", b =>
+                {
+                    b.HasOne("Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels.DeviceModel", null)
+                        .WithMany("Firmware")
+                        .HasForeignKey("DeviceModelId")
+                        .OnDelete(DeleteBehavior.ClientCascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_firmware_version_device_model_device_model_id");
+                });
+
             modelBuilder.Entity("Sergin.SharedKernel.Domain.Tasks.TaskRun", b =>
                 {
                     b.HasOne("Sergin.SharedKernel.Domain.Tasks.TaskSchedule", null)
@@ -678,6 +754,11 @@ namespace Sergin.MeterMinder.DeviceManagement.Infrastructure.Data.Migrations
                         });
 
                     b.Navigation("Targets");
+                });
+
+            modelBuilder.Entity("Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels.DeviceModel", b =>
+                {
+                    b.Navigation("Firmware");
                 });
 
             modelBuilder.Entity("Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.Manufacturer", b =>

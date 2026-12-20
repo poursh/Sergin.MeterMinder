@@ -10,7 +10,7 @@ Cross-module rules are in the root `.claude/CLAUDE.md` and `docs/architecture/`.
 | Root | Children | Features | Scope of permission checks |
 |---|---|---|---|
 | `Device` | none | `Audited().SoftDeletable().Versioned().Scoped()` | current scope |
-| `Manufacturer` | `DeviceModel` | `Audited().SoftDeletable().Versioned()` | any scope (the catalog is global) |
+| `Manufacturer` | `DeviceModel`, and its `FirmwareVersion` | `Audited().SoftDeletable().Versioned()` | any scope (the catalog is global) |
 
 `Device` is the only scoped aggregate in the platform.
 
@@ -34,6 +34,14 @@ Cross-module rules are in the root `.claude/CLAUDE.md` and `docs/architecture/`.
 - Model commands use the manufacturer's permission (`ManufacturerPermissions.Update`) and the manufacturer's version.
 - `GetDeviceModelByIdQueryCommand` is keyed by both ids. A model under the wrong manufacturer is `NotFound`.
 - `GetDeviceModelListQueryCommand` takes `ManufacturerId` as a constructor argument, not as a filter.
+
+### Firmware versions
+
+- `FirmwareVersion` is an entity inside `DeviceModel` (`Domain/Manufacturers/DeviceModels/`), written only through `Manufacturer.AddFirmware`, `UpdateFirmware` and `RemoveFirmware`. Version text (at most 100) is trimmed and unique per model among live rows (`ix_firmware_version_device_model_id_version`); note at most 500.
+- `GetWithModelsAsync` also loads each model's firmware: a model or manufacturer removal raises one `FirmwareVersionRemovedDomainEvent` per version.
+- Commands carry `RootId` and `DeviceModelId` and use the manufacturer's permission and version. The list query is unpaged; `DevicesExpecting` is 0 until a device can expect a version.
+- Generated manufacturer views need `FirmwareVersion` declared: `FirmwareVersionsSection` draws nothing. The model page's panel is added by key.
+- The model-to-firmware foreign key is `DeleteBehavior.ClientCascade` (database `ON DELETE RESTRICT`). `Restrict` would null a dropped version's key and the row-version interceptor could not find its manufacturer.
 
 ## Slices
 
@@ -100,6 +108,7 @@ Publishes, each from a domain event through a translator in `.Application`:
 - `dm.device.created.v1`, `dm.device.updated.v1`, `dm.device.deleted.v1`
 - `dm.manufacturer.updated.v1`
 - `dm.device-model.added.v1`, `dm.device-model.renamed.v1` (both carry the manufacturer name), `dm.device-model.removed.v1`
+- `dm.firmware-version.added.v1`, `dm.firmware-version.updated.v1`, `dm.firmware-version.removed.v1` (one removal per version when its model or manufacturer goes)
 
 Each event carries the time from `IDateTimeProvider`. The Connector orders its copy by that time.
 

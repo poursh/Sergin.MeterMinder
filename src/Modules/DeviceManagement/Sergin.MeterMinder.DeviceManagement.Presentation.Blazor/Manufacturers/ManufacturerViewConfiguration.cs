@@ -1,5 +1,6 @@
 using MudBlazor;
 using Sergin.MeterMinder.DeviceManagement.Application.Configurations.Manufacturers.DeviceModels;
+using Sergin.MeterMinder.DeviceManagement.Application.Configurations.Manufacturers.DeviceModels.Firmware;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.Commands.Create;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.Commands.Delete;
@@ -15,6 +16,7 @@ using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels;
 using Sergin.MeterMinder.DeviceManagement.Presentation.Blazor.Manufacturers.Components;
 using Sergin.MeterMinder.DeviceManagement.Presentation.Blazor.Manufacturers.DeviceModels;
+using Sergin.MeterMinder.DeviceManagement.Presentation.Blazor.Manufacturers.DeviceModels.Components;
 using Sergin.SharedKernel.Application.Localizations.Common;
 using Sergin.SharedKernel.Presentation.Blazor.Aggregates.Configuration;
 using Sergin.SharedKernel.Presentation.Blazor.Aggregates.Model;
@@ -74,5 +76,9 @@ internal sealed class ManufacturerViewConfiguration : IAggregateViewConfiguratio
             child.Form<AddDeviceModelCommand>(form => form.Title(DeviceModelUiTexts.New));
             child.Form<RenameDeviceModelCommand>(form => form.Title(DeviceModelUiTexts.RenameTitle));
         });
+
+        // A firmware version is a child of a device model: generated views do not nest a child inside a child, so its panel is
+        // added to the model's page. The manufacturer views only need it declared, as drawn by a component that renders nothing.
+        view.Child<FirmwareVersion>(child => child.Named(FirmwareVersionTexts.Singular).Section<FirmwareVersionsSection>());
     }
 }

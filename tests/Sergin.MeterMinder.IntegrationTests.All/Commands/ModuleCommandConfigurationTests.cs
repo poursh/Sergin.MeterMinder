@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using Sergin.MeterMinder.DeviceManagement.Application;
 using Sergin.MeterMinder.DeviceManagement.Application.Configurations;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.Create;
@@ -230,8 +230,8 @@ public sealed class ModuleCommandConfigurationTests
     }
 
     [Fact]
-    public void ModulesDeclareThirtyNineRequests()
+    public void ModulesDeclareFortyThreeRequests()
     {
-        Assert.Equal(39, Registry.ConfiguredTypes.Count);
+        Assert.Equal(43, Registry.ConfiguredTypes.Count);
     }
 }
