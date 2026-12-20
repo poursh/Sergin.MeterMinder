@@ -17,6 +17,12 @@ public interface IDeviceStandard
     /// <summary>The COSEM objects this standard lists; empty when it lists none.</summary>
     CosemObjectList Objects { get; }
 
+    /// <summary>
+    /// The OBIS code of the data object (class 1, attribute 2) holding the firmware the meter runs, as the Connector writes
+    /// codes: <c>1-0:0.2.0.255</c>. Each standard names its own, so a later one can differ.
+    /// </summary>
+    string FirmwareObis { get; }
+
     /// <summary>True when the title follows from the name, so an entered one is ignored.</summary>
     bool DerivesSystemTitle { get; }
 

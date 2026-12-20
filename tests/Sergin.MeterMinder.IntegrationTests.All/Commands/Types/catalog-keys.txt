@@ -638,6 +638,7 @@ connector.device-profiles.cosem.raw-value
 connector.device-profiles.cosem.raw-xml
 connector.device-profiles.cosem.read-at
 connector.device-profiles.cosem.read-attribute-task
+connector.device-profiles.cosem.read-firmware-task
 connector.device-profiles.cosem.read-task
 connector.device-profiles.cosem.refresh-tree
 connector.device-profiles.cosem.request

@@ -18,6 +18,9 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
 {
     private DeviceProfile() { }
 
+    /// <summary>The most characters of a reported firmware kept; longer than any version text DeviceManagement stores (100).</summary>
+    public const int ReportedFirmwareMaxLength = 200;
+
     public DeviceReference DeviceId { get; private set; }
 
     public LogicalDeviceName? LogicalDeviceName { get; private set; }
@@ -58,6 +61,15 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
     public uint? HighestPushCounter { get; private set; }
 
     public DateTime? LastReadAtUtc { get; private set; }
+
+    /// <summary>
+    /// The firmware text the meter last answered, normalized (<see cref="ReportFirmware"/>); null until one answered. It is
+    /// only what the meter said: it never picks the connection profile (the expected firmware does).
+    /// </summary>
+    public string? ReportedFirmware { get; private set; }
+
+    /// <summary>When <see cref="ReportedFirmware"/> was last read, changed or not; null until a read.</summary>
+    public DateTime? ReportedFirmwareAtUtc { get; private set; }
 
     /// <summary>Stored; set only by <see cref="ApplyReadiness"/>. <see cref="PendingReason"/> says why it is not Ready.</summary>
     public DeviceProfileStatus Status { get; private set; }
@@ -318,6 +330,40 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
         Raise(new DeviceReadDomainEvent(Guid.CreateVersion7(), readAtUtc, Id, DeviceId, name, values));
     }
 
+    /// <summary>
+    /// The meter answered its firmware: <paramref name="raw"/> is trimmed of spaces and NULs (meters pad the text) and cut at <see cref="ReportedFirmwareMaxLength"/>, and
+    /// <see cref="ReportedFirmwareAtUtc"/> moves to <paramref name="readAtUtc"/> on every read. Raises
+    /// <see cref="DeviceFirmwareReportedDomainEvent"/> only when the text is new or differs from the stored one, so a meter that
+    /// connects every few minutes does not fill the outbox. Returns whether it raised. A text with nothing in it is no answer:
+    /// nothing changes and false is returned.
+    /// </summary>
+    public bool ReportFirmware(string raw, DateTime readAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(raw);
+
+        string firmware = raw.Trim(' ', '\0');
+        if (firmware.Length > ReportedFirmwareMaxLength)
+        {
+            firmware = firmware[..ReportedFirmwareMaxLength].TrimEnd(' ', '\0');
+        }
+
+        if (firmware.Length == 0)
+        {
+            return false;
+        }
+
+        ReportedFirmwareAtUtc = readAtUtc;
+        if (firmware == ReportedFirmware)
+        {
+            return false;
+        }
+
+        ReportedFirmware = firmware;
+        Raise(new DeviceFirmwareReportedDomainEvent(Guid.CreateVersion7(), readAtUtc, Id, DeviceId, firmware, readAtUtc));
+
+        return true;
+    }
+
     private DeviceKey? OwnKey(DeviceKeyKind kind) => kind switch
     {
         DeviceKeyKind.Encryption => EncryptionKey,
@@ -355,6 +401,15 @@ public sealed record DeviceReadDomainEvent(
     DeviceReference DeviceId,
     LogicalDeviceName LogicalDeviceName,
     DeviceReadValues Values) : IDomainEvent;
+
+/// <summary>A meter reported a firmware text other than the stored one (or its first); translated to <c>cn.device.firmware-reported.v1</c>.</summary>
+public sealed record DeviceFirmwareReportedDomainEvent(
+    Guid Id,
+    DateTime OccurredOnUtc,
+    DeviceProfileId ProfileId,
+    DeviceReference DeviceId,
+    string Firmware,
+    DateTime ReadAtUtc) : IDomainEvent;
 
 /// <summary>Pending (see <see cref="DeviceProfilePendingReason"/>) or Ready. A retired profile is a soft-deleted one, never loaded.</summary>
 public enum DeviceProfileStatus

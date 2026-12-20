@@ -7,6 +7,7 @@ using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
 
@@ -110,7 +111,8 @@ internal sealed partial class EfDeviceDirectory(
             settings.SecurityPolicy.Value,
             TimeSpan.FromSeconds(options.Value.IdentificationTimeoutSeconds),
             TimeSpan.FromSeconds(settings.ResponseTimeout.Value),
-            settings.MaxPduSize.Value);
+            settings.MaxPduSize.Value,
+            DeviceStandards.Get(model?.Standard ?? DeviceStandardCode.Generic).FirmwareObis);
     }
 
     /// <summary>
@@ -149,6 +151,27 @@ internal sealed partial class EfDeviceDirectory(
         await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// One save: the read time always, and the outbox row for <c>cn.device.firmware-reported.v1</c> only when the profile says
+    /// the text is new or changed. The text itself is never logged; it is a version, but the log names the profile only.
+    /// </summary>
+    public async Task RecordFirmwareAsync(Guid profileId, string raw, DateTimeOffset readAtUtc, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(raw);
+
+        using IServiceScope scope = scopes.CreateScope();
+        DeviceProfile? profile = await scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>()
+            .GetAsync(new DeviceProfileId(profileId), cancellationToken);
+        if (profile is null)
+        {
+            LogRetiredBeforeFirmware(logger, profileId);
+            return;
+        }
+
+        profile.ReportFirmware(raw, readAtUtc.UtcDateTime);
+        await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync(cancellationToken);
+    }
+
     [LoggerMessage(EventName = "connector.keys.unreadable", Level = LogLevel.Error,
         Message = "connector.keys.unreadable: the keys of device profile {ProfileId} cannot be unprotected with this host's key ring; the device is refused.")]
     private static partial void LogKeysUnreadable(ILogger logger, Guid profileId);
@@ -156,6 +179,9 @@ internal sealed partial class EfDeviceDirectory(
     [LoggerMessage(EventName = "connector.connection-profile.missing", Level = LogLevel.Warning,
         Message = "connector.connection-profile.missing: device profile {ProfileId} names no connection profile, nor does its model, and none is the default; the device is refused.")]
     private static partial void LogConnectionProfileMissing(ILogger logger, Guid profileId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Device profile {ProfileId} was retired before its firmware was recorded; it is not published.")]
+    private static partial void LogRetiredBeforeFirmware(ILogger logger, Guid profileId);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Device profile {ProfileId} was retired before its read was recorded; the read is not published.")]
     private static partial void LogRetiredBeforeRecord(ILogger logger, Guid profileId);

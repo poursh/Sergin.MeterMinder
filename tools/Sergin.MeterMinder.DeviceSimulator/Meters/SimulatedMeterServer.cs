@@ -16,6 +16,7 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
 {
     public const int ManagementClient = 1;
     public const int PublicClient = 16;
+    public const string DefaultFirmwareVersion = "1.0.0";
     private const int PreEstablishedClient = 102;
     private const int ManagementLogicalDevice = 1;
     private const short MinDeviation = -720;
@@ -44,7 +45,8 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
     private readonly GXDLMSPushSetup connectivityPush = new("0.0.25.9.0.255");
     private readonly GXDLMSPushSetup installationPush = new("0.7.25.9.0.255");
 
-    public SimulatedMeterServer(MeterIdentity identity, MeterState state, MeterSecurity security, TimeProvider time)
+    /// <param name="firmwareVersion">The text the meter answers for its active firmware identifier (class 1, <c>1-0:0.2.0.255</c>); null leaves the object out, so the meter refuses a Get of it.</param>
+    public SimulatedMeterServer(MeterIdentity identity, MeterState state, MeterSecurity security, TimeProvider time, string? firmwareVersion = DefaultFirmwareVersion)
         : base(true, InterfaceType.WRAPPER)
     {
         this.state = state;
@@ -112,7 +114,7 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
         publicAssociation.XDLMSContextInfo.MaxReceivePduSize = MaxPduSize;
         publicAssociation.XDLMSContextInfo.MaxSendPduSize = MaxPduSize;
 
-        GXDLMSObject[] everything =
+        List<GXDLMSObject> everything =
         [
             new GXDLMSSapAssignment("0.0.41.0.0.255") { SapAssignmentList = { new(ManagementLogicalDevice, identity.LogicalDeviceName) } },
             securitySetup,
@@ -141,6 +143,12 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
             connectivityPush,
             installationPush,
         ];
+
+        // The active firmware identifier, an octet string like the serial (FID2 has no object for it; the user chose this code).
+        if (firmwareVersion is not null)
+        {
+            everything.Add(new GXDLMSData("1.0.0.2.0.255") { Value = Encoding.ASCII.GetBytes(firmwareVersion) });
+        }
 
         Items.Add(management);
         Items.Add(publicAssociation);

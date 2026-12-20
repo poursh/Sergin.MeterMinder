@@ -1,4 +1,4 @@
--- DEV ONLY mock data: 4 regions / 12 areas, 5 manufacturers, 11 models, N devices (default 1000), the device
+-- DEV ONLY mock data: 4 regions / 12 areas, 5 manufacturers, 11 models with firmware versions 1.0.0 and 1.1.0, N devices (default 1000), the device
 -- simulator's 100 meters as devices spread over the regions and areas,
 -- and two Settings languages (fa published and fully translated, de as a draft).
 -- Run after the app has applied migrations (Development startup):
@@ -1207,6 +1207,30 @@ WHERE NOT EXISTS (SELECT 1 FROM dm.device d WHERE d.device_id = n.name AND d.del
 ON CONFLICT (id) DO NOTHING;
 COMMIT;
 
+-- Firmware versions: 1.0.0 and 1.1.0 on every model, and 1.0.0 as the firmware each simulator device is expected to run (the
+-- simulator's meters answer 1.0.0 by default, so they match; set Simulator:MismatchShare to see a mismatch). Version ids are
+-- derived from the model and the version, so a rerun adds nothing. A device that already expects a firmware keeps it. Inserted
+-- directly, so no dm.firmware-version.added.v1 or dm.device.expected-firmware-set.v1 is published: the Connector's copy rows
+-- are written below, and the profile's expected firmware by the second half of this script (or Sync from Device Management).
+BEGIN;
+INSERT INTO dm.firmware_version(id,device_model_id,version,release_date,note,created_at_utc,created_by)
+SELECT substr(encode(sha256(convert_to('firmware:' || dm_.id::text || ':' || v.version, 'UTF8')), 'hex'), 1, 32)::uuid,
+  dm_.id, v.version, v.release_date, v.note, now(), '01920000-0000-7000-8000-00000000000f'
+FROM dm.device_model dm_
+CROSS JOIN (VALUES ('1.0.0', DATE '2026-01-15', 'First release'), ('1.1.0', DATE '2026-06-01', 'Seeded update'))
+  AS v(version, release_date, note)
+WHERE dm_.deleted_at_utc IS NULL
+  AND NOT EXISTS (SELECT 1 FROM dm.firmware_version f
+                  WHERE f.device_model_id = dm_.id AND f.version = v.version AND f.deleted_at_utc IS NULL)
+ON CONFLICT DO NOTHING;
+UPDATE dm.device d
+SET expected_firmware_id = f.id, row_version = gen_random_uuid(),
+    modified_at_utc = now(), modified_by = '01920000-0000-7000-8000-00000000000f'
+FROM dm.firmware_version f
+WHERE f.device_model_id = d.device_model_id AND f.version = '1.0.0' AND f.deleted_at_utc IS NULL
+  AND d.device_id LIKE 'SRG00107%' AND d.deleted_at_utc IS NULL AND d.expected_firmware_id IS NULL;
+COMMIT;
+
 -- Link the Connector profiles a seed opened before the device ids were derived from the name (each then named a random
 -- device): point each live profile at the live device of the same name. A device another live profile already names is
 -- left alone. Skipped until the cn migrations have run.
@@ -1242,6 +1266,21 @@ SELECT d.id, d.device_id, d.device_model_id, now()
 FROM dm.device d JOIN dm.device_model dm_ ON dm_.id = d.device_model_id JOIN dm.manufacturer mf ON mf.id = dm_.manufacturer_id
 WHERE mf.name = 'Iran Transfo' AND d.device_id LIKE 'SRG00107%' AND d.deleted_at_utc IS NULL
 ON CONFLICT DO NOTHING;
+-- The firmware versions of the copied models, and the expected firmware of the profiles that exist (the Connector's DevSeed
+-- opens them when it starts, so on a first run rerun this script after it, or run Sync). A profile a Connector event or a Sync
+-- already wrote (it has a source time) is left alone.
+INSERT INTO cn.firmware_version(firmware_version_id,device_model_id,version,removed_at_utc,source_occurred_at_utc)
+SELECT f.id, f.device_model_id, f.version, NULL, now()
+FROM dm.firmware_version f JOIN cn.device_model cm ON cm.device_model_id = f.device_model_id
+WHERE f.deleted_at_utc IS NULL
+ON CONFLICT DO NOTHING;
+UPDATE cn.device_profile p
+SET expected_firmware_id = d.expected_firmware_id, expected_firmware_source_at_utc = now(), row_version = gen_random_uuid(),
+    modified_at_utc = now(), modified_by = '01920000-0000-7000-8000-00000000000f'
+FROM dm.device d
+WHERE p.device_id = d.id AND p.deleted_at_utc IS NULL AND d.deleted_at_utc IS NULL
+  AND d.device_id LIKE 'SRG00107%' AND d.expected_firmware_id IS NOT NULL
+  AND p.expected_firmware_id IS NULL AND p.expected_firmware_source_at_utc IS NULL;
 COMMIT;
 \endif
 

@@ -2,7 +2,11 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Sergin.MeterMinder.Hosts.Connector;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Events;
+using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Events;
+using Sergin.SharedKernel.Application.Events.Integration;
 using Sergin.SharedKernel.Application.Securities.Users;
+using Sergin.SharedKernel.Hosts.Outbox;
 using Sergin.SharedKernel.Hosts.Tasks;
 
 namespace Sergin.MeterMinder.Connector.IntegrationTests.Hosting;
@@ -47,5 +51,48 @@ public sealed class WorkerHostTests
         Assert.DoesNotContain(
             builder.Services,
             service => service.ServiceType == typeof(IHostedService) && taskServices.Contains(service.ImplementationType));
+    }
+
+    // The worker writes the firmware event's outbox row in the save that records the text, so its registry must name it: the event
+    // is declared in DeviceManagement's Contracts, a module the worker does not compose. Without this the read-firmware step
+    // failed on every meter with "not a registered integration event type" (found by running the worker against a database).
+    [Fact]
+    public void The_worker_names_every_event_it_publishes()
+    {
+        HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Sergin:ConnectionStrings:Database"] = "Host=localhost",
+            ["Sergin:ApplicationName"] = "test",
+        });
+
+        builder.AddConnectorWorker();
+
+        using IHost host = builder.Build();
+        IIntegrationEventTypeRegistry registry = host.Services.GetRequiredService<IIntegrationEventTypeRegistry>();
+        Assert.Equal("cn.device.firmware-reported.v1", registry.NameOf(typeof(DeviceFirmwareReportedIntegrationEvent)));
+        Assert.Equal("cn.device.read.v1", registry.NameOf(typeof(DeviceReadIntegrationEvent)));
+    }
+
+    // Both hosts share the database and Hosts.All relays the cn outbox to its consumers (DeviceManagement's firmware report
+    // among them). The worker has no such consumer, so a relay here would mark those rows processed with no handler.
+    [Fact]
+    public void Worker_has_no_outbox_relay()
+    {
+        HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Sergin:ConnectionStrings:Database"] = "Host=localhost",
+            ["Sergin:ApplicationName"] = "test",
+        });
+
+        builder.AddConnectorWorker();
+
+        Assert.DoesNotContain(
+            builder.Services,
+            service => service.ServiceType == typeof(IHostedService) && service.ImplementationType == typeof(OutboxRelayService));
+
+        using IHost host = builder.Build();
+        Assert.DoesNotContain(host.Services.GetServices<IHostedService>(), hosted => hosted is OutboxRelayService);
     }
 }

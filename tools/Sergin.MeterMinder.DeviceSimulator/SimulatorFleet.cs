@@ -38,7 +38,7 @@ internal sealed partial class SimulatorFleet(
             var identity = new MeterIdentity(
                 settings.Meters.Manufacturer, settings.Meters.ManufacturerNumber, settings.Meters.Type,
                 settings.Meters.FunctionType, settings.Meters.ProductionYear, serial);
-            meters.Add(new SimulatedMeter(identity, state, security, time, logger));
+            meters.Add(new SimulatedMeter(identity, state, security, time, logger, FirmwareOf(settings, i)));
         }
 
         LogStarting(logger, meters.Count, settings.ConnectorHost, settings.ConnectorPort);
@@ -103,6 +103,19 @@ internal sealed partial class SimulatorFleet(
         {
             stateStore.Save(states);
         }
+    }
+
+    /// <summary>The firmware meter <paramref name="index"/> reports: null (none) when no version is set, else the mismatch version for the first <c>MismatchShare</c> of the meters.</summary>
+    private static string? FirmwareOf(SimulatorOptions settings, int index)
+    {
+        if (string.IsNullOrEmpty(settings.FirmwareVersion))
+        {
+            return null;
+        }
+
+        int mismatching = (int)Math.Round(settings.Meters.Count * settings.MismatchShare, MidpointRounding.AwayFromZero);
+
+        return index < mismatching ? settings.MismatchVersion : settings.FirmwareVersion;
     }
 
     private static TimeSpan RedialDelay(double seconds)

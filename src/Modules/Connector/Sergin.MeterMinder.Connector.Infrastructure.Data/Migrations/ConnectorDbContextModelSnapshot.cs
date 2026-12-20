@@ -416,6 +416,15 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("pending_reason");
 
+                    b.Property<string>("ReportedFirmware")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("reported_firmware");
+
+                    b.Property<DateTime?>("ReportedFirmwareAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reported_firmware_at_utc");
+
                     b.Property<Guid>("RowVersion")
                         .IsConcurrencyToken()
                         .HasColumnType("uuid")

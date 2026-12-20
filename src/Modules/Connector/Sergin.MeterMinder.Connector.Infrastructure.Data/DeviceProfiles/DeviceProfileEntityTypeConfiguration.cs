@@ -65,6 +65,10 @@ internal sealed class DeviceProfileEntityTypeConfiguration(DeviceKeyProtector ke
 
         builder.Property(p => p.LastReadAtUtc);
 
+        // What the meter last answered for its firmware, normalized, and when. Never read by the connection rule.
+        builder.Property(p => p.ReportedFirmware).HasMaxLength(DeviceProfile.ReportedFirmwareMaxLength);
+        builder.Property(p => p.ReportedFirmwareAtUtc);
+
         // The device's model, read from its copy; a reference into DeviceManagement's id space, so no foreign key.
         builder.Property(p => p.DeviceModelId).HasConversion<DeviceModelReferenceConverter>();
         builder.HasIndex(p => p.DeviceModelId).HasDatabaseName(IndexPrefix + "device_model_id");

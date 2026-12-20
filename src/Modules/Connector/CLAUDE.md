@@ -36,7 +36,7 @@ All three aggregates are `Audited().SoftDeletable().Versioned()` and unscoped.
 
 `DeviceProfiles/`, routes `/cn/device-profiles`, permissions `permission.cn.devices.*`.
 
-- Holds: DM device id, FID2 logical device name, system title (the lookup key, unique among live rows), `DeviceModelId`, own connection profile and own keys (optional), `ExpectedFirmwareId` (DM's expected firmware, with its own source time), `HighestPushCounter`, `LastReadAtUtc`.
+- Holds: DM device id, FID2 logical device name, system title (the lookup key, unique among live rows), `DeviceModelId`, own connection profile and own keys (optional), `ExpectedFirmwareId` (DM's expected firmware, with its own source time), `ReportedFirmware` and `ReportedFirmwareAtUtc` (what the meter answered, see "Reported firmware"), `HighestPushCounter`, `LastReadAtUtc`.
 - `Status` and `PendingReason` are **stored**, computed by one C# rule (below).
 - Retired means soft deleted.
 - The list and the Connection panel show the effective values and where each comes from (Own, From firmware, From model, Not set). The panel's response also carries `ExpectedFirmwareVersion` and `ExpectedFirmwareCopied` (false while a firmware is expected and its copy has not arrived).
@@ -107,7 +107,7 @@ The Connector shows device id text, model and manufacturer without reading `dm`.
   - A task answers no response: what a run copied and opened is logged (`connector.sync.completed`).
 - **The Connector opts into tasks** (`ConnectorDbContext : ITasksDbContext`, `ApplyTasks()`, migration `AddTasks`): the four task tables live in `cn`. `AddTasks` also ensures the `ltree` extension; its `Down` leaves it, since `dm` and `ua` use it.
   - **Only `Hosts.All` runs the tasks.** `Hosts.Connector` composes the module through `AddConnectorWorker()`, which removes the three task hosted services `AddSerginCore` adds (trigger rebuild, purge, run item recovery). Without that the worker refuses start ("no ITaskEngine is registered"), and the recovery would hand `cn` run items to a host that cannot run them.
-- **Both hosts run the `cn` outbox relay.** Harmless while nothing consumes `cn.device.read.v1`. Before any module in `Hosts.All` consumes it, stop the worker's `cn` relay or use a broker. Otherwise the worker marks rows processed with no handler and readings are lost.
+- **Only `Hosts.All` relays the `cn` outbox.** The worker writes outbox rows in the saves that raise events (`cn.device.read.v1`, `cn.device.firmware-reported.v1`) and relays none: `AddConnectorWorker()` removes `OutboxRelayService`, as it removes the task services. `Hosts.All` composes `ConnectorModule` too, so its relay reads the same `cn.outbox_messages` and delivers to DM's consumer; the reported firmware reaches DM only while `Hosts.All` runs, and readings wait in the outbox meanwhile. A relay in the worker would mark rows processed with no handler. The worker also names `DeviceFirmwareReportedIntegrationEvent` to its event registry (`TypesIntegrationEventSource`): that record lives in DM's Contracts, a module the worker does not compose, and without it the outbox row cannot be written. Do not add the same source in `Hosts.All`: a duplicate name stops its start. The outbox purge also runs in `Hosts.All` only.
 - **`Hosts.All` needs `cn.data_protection_keys`.** The whole host's Data Protection ring lives there (cookies, antiforgery). Outside Development, apply the `cn` migration before starting `Hosts.All`.
 
 ## The listener (`Connector.Infrastructure/Dlms/`)
@@ -123,6 +123,15 @@ Steps 1 and 2 are skipped when an `IDeviceDirectory` was registered earlier (the
 - `EfDeviceDirectory` (singleton) opens a scope per call.
 - `FindReadyAsync` finds a push's system title among **stored** Ready profiles, then resolves effective keys and connection profile. Missing key: refused. No connection profile: refused and logged `connector.connection-profile.missing`.
 - A read is saved through the repository, stamped with `SystemActor.Id`, and published as `cn.device.read.v1`. Nothing consumes it yet.
+- `RecordFirmwareAsync(profileId, raw, readAtUtc)` records the firmware text (see "Reported firmware"); `DeviceEndpoint.FirmwareObis` is the standard's code, resolved with the keys.
+
+### Reported firmware
+
+- **Which object**: class 1, attribute 2, `IDeviceStandard.FirmwareObis` (`1-0:0.2.0.255` for both FID2 and Generic).
+- **On every accepted connection** `FirstContactReader` reads it in a **second association, after** clock, serial and energy are read and recorded. Its own step `read-firmware`: a meter that refuses or lacks the object, or an answer that is not an octet or visible string, is logged and shown in `OnlineDevices.Failures` at that step, and the first read stands. Nothing about firmware is stored then.
+- **`DeviceProfile.ReportFirmware(raw, readAtUtc)`** trims spaces and NULs from both ends, cuts at 200 characters, and always moves `ReportedFirmwareAtUtc`. It raises `DeviceFirmwareReportedDomainEvent` only when the text is new or differs, so a meter that connects every few minutes publishes once. The translator maps it to DM's `DeviceFirmwareReportedIntegrationEvent` (`cn.device.firmware-reported.v1`; `DeviceId` is DM's id). A text with nothing in it is no answer and changes nothing.
+- **Read now** is `ReadDeviceFirmwareCommand` (`cn.device-profile.read-device-firmware`, `cosem-read`, one unfinished run per profile, not schedulable; the shared `CosemRequestCheck` rules). It queues the Get through the COSEM request path, waits, parses the stored `result_xml`, and calls `ReportFirmware` in one save. An unconnected meter fails with `Cosem.NotConnected`. An unchanged text moves the read time on the profile and **publishes nothing**, so DM's read time is the time of the last change (the spec's "published only when the text changes").
+- The firmware a meter reports never picks the connection profile (the expected firmware does).
 
 ### Dev seed
 
@@ -134,6 +143,7 @@ Steps 1 and 2 are skipped when an `IDeviceDirectory` was registered earlier (the
 4. On older profiles, clear own keys **only where they equal the test keys**. Hand-set keys and push counters survive. Save.
 
 It saves twice. One save would make the fan-out see cleared keys as a change and forget the counter.
+It writes no firmware data (DM's tables are not its to write): `dev-seed.sql` adds versions `1.0.0` and `1.1.0` to the models, expects `1.0.0` on the simulator's devices, and writes their `cn` copies. A profile the DevSeed opens after the script has no expected firmware yet: run the script again after the first Connector start, or run Sync.
 `dev-seed.sql` writes the copy rows first. It cannot write protected keys, so run it, then start the Connector.
 
 ## COSEM requests

@@ -22,6 +22,8 @@ public sealed class Fid2Standard : IDeviceStandard
 
     public CosemObjectList Objects => Fid2CosemObjects.Instance;
 
+    public string FirmwareObis => "1-0:0.2.0.255";
+
     public bool DerivesSystemTitle => true;
 
     public static bool IsFid2Name(string? value)
