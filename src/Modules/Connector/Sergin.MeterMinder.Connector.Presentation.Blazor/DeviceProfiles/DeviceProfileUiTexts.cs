@@ -20,14 +20,6 @@ public static class DeviceProfileUiTexts
 
     public static readonly TextDefinition KeyNotSet = category.Text("KeyNotSet", "Not set");
 
-    public static readonly TextDefinition Keys = category.Text("Keys", "Keys");
-
-    public static readonly TextDefinition KeysHint =
-        category.Text(
-            "KeysHint",
-            "Keys are write-only: they are stored encrypted and never shown. A key the device does not hold is its model's default. "
-            + "Set keys replaces the ones you enter; Clear returns a key to the model's default.");
-
     public static readonly TextDefinition SetKeys = category.Text("SetKeys", "Set keys");
 
     /// <summary>The detail page's action that returns a profile to its model's connection profile.</summary>
@@ -56,4 +48,47 @@ public static class DeviceProfileUiTexts
         "KeysChanged", "The profile changed while this dialog was open. What you typed is kept: save again to apply it.");
 
     public static readonly TextDefinition Sync = category.Text("Sync", "Sync from Device Management");
+
+    public static readonly TextDefinition ConnectionTitle = category.Text("ConnectionTitle", "Connection");
+
+    public static readonly TextDefinition FromConnector = category.Text("FromConnector", "From Connector");
+
+    public static readonly TextDefinition NotOpened = category.Text(
+        "NotOpened", "Connector profile not opened yet. It opens when the Connector receives the new device.");
+
+    public static readonly TextDefinition NotPermittedHere = category.Text(
+        "NotPermittedHere", "You may not see Connector settings in this scope.");
+
+    public static readonly TextDefinition EditConnection = category.Text("EditConnection", "Edit connection");
+
+    public static readonly TextDefinition History = category.Text("History", "History");
+
+    public static readonly TextDefinition Setting = category.Text("Setting", "Setting");
+
+    public static readonly TextDefinition EffectiveValue = category.Text("EffectiveValue", "Effective value");
+
+    public static readonly TextDefinition ComesFrom = category.Text("ComesFrom", "Comes from");
+
+    public static readonly TextDefinition LastPushCounter = category.Text("LastPushCounter", "Last push counter");
+
+    public static readonly TextDefinition PendingBecause = category.Text("PendingBecause", "Pending because");
+
+    /// <summary>Where a derived value comes from: the system title under a standard that derives it from the name.</summary>
+    public static readonly TextDefinition Derived = category.Text("Derived", "Derived");
+
+    public static readonly TextDefinition NeverRead = category.Text("NeverRead", "Never");
+
+    public static readonly TextDefinition InheritConnectionProfile = category.Text("InheritConnectionProfile", "Inherit from model");
+
+    public static readonly TextDefinition ConnectionSaved = category.Text("ConnectionSaved", "Connection saved.");
+
+    /// <summary>What a Save refused for a reason no field shows says: the profile is gone, Device Management is silent, or the like.</summary>
+    public static readonly TextDefinition ConnectionNotSaved = category.Text(
+        "ConnectionNotSaved", "The change could not be saved. The profile may be gone or out of your reach, or Device Management did not answer. Reload and try again.");
+
+    public static readonly TextDefinition ConnectionProfileCleared = category.Text(
+        "ConnectionProfileCleared", "Connection profile cleared.");
+
+    public static readonly TextDefinition SystemTitleDerivedHint = category.Text(
+        "SystemTitleDerivedHint", "The system title follows from the name for this device standard.");
 }

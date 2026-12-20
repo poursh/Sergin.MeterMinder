@@ -1,0 +1,37 @@
+@using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.Update
+@using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles
+@using Sergin.SharedKernel.Presentation.Blazor.Aggregates.Runtime
+@using Sergin.MeterMinder.Connector.Domain.DeviceStandards
+@* Edit connection: the device standard the model's devices follow and the connection profile they take unless they name
+   another, where "Use the default connection profile" clears the model's own choice. *@
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="2">
+            @if (changed)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true">@Localizer.Text(DeviceProfileUiTexts.KeysChanged)</MudAlert>
+            }
+            <MudSelect T="DeviceStandardCode" @bind-Value="standard" Variant="Variant.Outlined"
+                       Label="@Localizer.Text(DeviceModelProfileTexts.Standard.Label)" HelperText="@Localizer.Text(DeviceModelProfileTexts.Standard.Hint!)"
+                       Error="@(ErrorOf(nameof(UpdateDeviceModelProfileCommand.Standard)) is not null)" ErrorText="@ErrorOf(nameof(UpdateDeviceModelProfileCommand.Standard))">
+                @foreach (DeviceStandardCode value in Enum.GetValues<DeviceStandardCode>())
+                {
+                    <MudSelectItem T="DeviceStandardCode" Value="@value">@Localizer.Text(DeviceModelProfileTexts.StandardValues.For(value))</MudSelectItem>
+                }
+            </MudSelect>
+            <MudSelect T="Guid?" @bind-Value="connectionProfile" Variant="Variant.Outlined" Clearable="false"
+                       Label="@Localizer.Text(DeviceModelProfileTexts.ConnectionProfileId.Label)"
+                       Error="@(ErrorOf(nameof(UpdateDeviceModelProfileCommand.ConnectionProfileId)) is not null)" ErrorText="@ErrorOf(nameof(UpdateDeviceModelProfileCommand.ConnectionProfileId))">
+                <MudSelectItem T="Guid?" Value="@((Guid?)null)">@Localizer.Text(DeviceModelProfileUiTexts.DefaultConnectionProfileOption)</MudSelectItem>
+                @foreach (PickerOption option in options)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)option.Id)">@option.Label</MudSelectItem>
+                }
+            </MudSelect>
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">@Localizer.Text(CommonTexts.Cancel)</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="busy" OnClick="SaveAsync">@Localizer.Text(CommonTexts.Save)</MudButton>
+    </DialogActions>
+</MudDialog>

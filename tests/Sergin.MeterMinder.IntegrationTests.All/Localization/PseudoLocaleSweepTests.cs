@@ -292,13 +292,23 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
                 .Where(name => name.Length > 0));
         }
 
-        // A device profile page shows the profiles' names, system titles and settings names: stored data, not texts.
-        if (route.StartsWith("/cn/device-profiles", StringComparison.Ordinal))
+        // A device profile page, and the Connection panel on a device's page, show the profiles' names, system titles and
+        // settings names: stored data, not texts.
+        if (route.StartsWith("/cn/device-profiles", StringComparison.Ordinal) || route.StartsWith("/dm/devices/", StringComparison.Ordinal))
         {
             values.AddRange(await NamesAsync("""
                 SELECT v FROM cn.device_profile p JOIN cn.connection_profile s ON s.id = p.connection_profile_id,
                     LATERAL (VALUES (p.logical_device_name), (upper(encode(p.system_title, 'hex'))), (s.name), (p.device_id::text)) AS t(v)
                 WHERE p.deleted_at_utc IS NULL AND v IS NOT NULL;
+                """));
+
+            // And the device's id text, model and manufacturer, as DeviceManagement named them.
+            values.AddRange(await NamesAsync("""
+                SELECT v FROM cn.device d
+                    LEFT JOIN cn.device_model m ON m.device_model_id = d.device_model_id
+                    LEFT JOIN cn.manufacturer f ON f.manufacturer_id = m.manufacturer_id,
+                    LATERAL (VALUES (d.device_id_text), (m.name), (f.name)) AS t(v)
+                WHERE v IS NOT NULL;
                 """));
         }
 

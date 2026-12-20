@@ -37,8 +37,18 @@ All three aggregates are `Audited().SoftDeletable().Versioned()` and unscoped.
 - Holds: DM device id, FID2 logical device name, system title (the lookup key, unique among live rows), `DeviceModelId`, own connection profile and own keys (optional), `HighestPushCounter`, `LastReadAtUtc`.
 - `Status` and `PendingReason` are **stored**, computed by one C# rule (below).
 - Retired means soft deleted.
-- List and detail show the effective values and where each comes from (Own, From model, Not set).
+- The list and the Connection panel show the effective values and where each comes from (Own, From model, Not set).
 - They read the id text, model and manufacturer from the copy (below) with `LEFT JOIN`. A profile the copy lacks shows DM's id as text.
+
+## Panels on DeviceManagement's pages
+
+A profile is shown and edited where its device or model lives. `ConnectorPanels` (`IDetailPanelConfiguration`) adds a **Connection** panel to DM's device page (`DeviceManagementPanelKeys.Device`, `DeviceConnectionPanel`) and to the model page (`DeviceModel`, `DeviceModelConnectionPanel`). Presentation.Blazor references DM's Application.Contracts for the keys.
+
+- The panel reads by DM's id: `GetDeviceProfileByDeviceIdQueryCommand`, `GetDeviceModelProfileByModelIdQueryCommand`. Errors: `DeviceProfiles.NotOpened`, `DeviceProfiles.NotPermittedOnScope`, `DeviceModelProfiles.NotOpened`. NotOpened shows a "not opened yet" text with Reload; NotPermittedOnScope shows a text; a user with read on no scope sees no panel.
+- Actions: Edit connection, Set keys, Clear key, Clear connection profile and History (a dialog). Each shows only with its right on the current scope. The panel holds the version it read and reads again after every write.
+- **The device profile scope check**: device profiles are unscoped, so the pipeline passes any scope. `Update`, `SetKeys`, `ClearKey` and `ClearConnectionProfile` validators, and the by-device and audit read handlers, check the right again on the **device's scope** (reached through DM) and refuse with `DeviceProfiles.NotPermittedOnScope`.
+- **Redirects**: `DeviceProfileDetailPage` serves `/cn/device-profiles/{id}` and `/edit`; `DeviceModelProfileDetailPage` the model equivalents. They redirect (`replace: true`, a 302 on prerender) to `/dm/devices/{DeviceId}` or `/dm/manufacturers/{ManufacturerId}/models/{DeviceModelId}`. A profile not found shows the problem panel, no redirect. A model profile whose `cn.device_model` row is missing (no manufacturer id) goes to `/cn/device-model-profiles?model-unknown=true`; the list shows `ModelUnknown` as an alert (a snackbar would not survive).
+- The routes stay declared in the view configurations: the list rows link to the detail route and `AggregateViewGuard` needs a routable component for every declared route (the edit route also needs the update form). The keys slots (`DeviceProfileKeysSlot`, `DeviceModelProfileKeysSlot`) are gone; their open and clear logic lives only in the panels.
 
 ## Standards, inheritance, readiness
 
@@ -83,7 +93,7 @@ The Connector shows device id text, model and manufacturer without reading `dm`.
   - Raw SQL never selects key columns. Pages show "set"/"not set". `ToString` prints no bytes.
 - **Push counter is nullable.** Null means no push accepted, so a new meter's first push (counter 0) passes. The listener accepts a push with one conditional UPDATE (`highest_push_counter IS NULL OR < @counter`), so only one of two equal pushes wins.
   - Resetting the simulator's state volume restarts its counters from 0. Clear the stored counters too (reseed, or set new keys).
-- **`SetDeviceKeysCommand` is a transition, not an update.** A generated view takes one update per root, and keys are write-only. Its keys are `NotShown`. The Set keys dialog sends it. It requires `devices.keys`.
+- **`SetDeviceKeysCommand` is a transition, not an update.** A generated view takes one update per root, and keys are write-only. Its keys are `NotShown`. The panel's Set keys dialog sends it. It requires `devices.keys`.
 - **Set keys expects a 412.** Every accepted push bumps `row_version`. The dialog reads the version again and keeps what was typed.
 - **`SyncFromDeviceManagementCommand` is a collection task** (`ITaskCommand<DeviceProfile>`, no fields), task name `cn.device-profile.sync-from-device-management`. It is the device profiles list's header action, with Schedule… and Schedules beside it; there is no page and no create route. Sent inline it is refused (`Tasks.MustRunAsTask`).
   - `Schedulable()` (a nightly run catches lost event deliveries) and `InactivityTimeout` 15 minutes: progress is reported per page (models to 20%, devices to 90%), but the one save at the end reports nothing.

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Data.Common;
 using System.Reflection;
 using ErrorOr;
@@ -69,21 +70,23 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         Assert.Null(stored.EncryptionKey);
     }
 
-    // The keys section's Clear sends ClearDeviceKeyCommand, which needs the keys permission; the section hides Clear from a
-    // reader, and shows it, beside the key, to a holder of the permission.
+    // The Connection panel's Clear sends ClearDeviceKeyCommand, which needs the keys permission; the panel on the device page
+    // hides Clear from a reader, and shows it, beside the key, to a holder of the permission. (This was the keys slot of the
+    // Connector's own detail page, which is now a redirect.)
     [Fact]
-    public async Task ClearKey_FromKeysSlot_RequiresKeysPermission()
+    public async Task ClearKey_FromConnectionPanel_RequiresKeysPermission()
     {
-        Guid profile = await OpenProfileAsync();
+        Guid device = await ReachableDeviceAsync();
+        Guid profile = await OpenProfileAsync(deviceId: device);
         await SetKeysAsync(profile, KeyA, KeyB, KeyC);
         RbacScenario tree = await RbacScenario.BuildAsync(factory);
         TestCaller reader = await tree.CreateGrantedCallerAsync(
-            AuthorizationScope.RootId, DeviceProfilePermissions.Read.Permission, DeviceProfilePermissions.Update.Permission);
+            AuthorizationScope.RootId, RbacScenario.Read, DeviceProfilePermissions.Read.Permission, DeviceProfilePermissions.Update.Permission);
 
         ErrorOr<ClearDeviceKeyCommandResponse> sent =
             await tree.TrySendAsync(new ClearDeviceKeyCommand(new DeviceProfileId(profile), DeviceKeyKind.Encryption), reader);
-        string asReader = await GetDetailAsync(profile, reader);
-        string asHolder = await factory.CreateClient().GetStringAsync($"/cn/device-profiles/{profile}");
+        string asReader = await GetDevicePageAsync(device, reader);
+        string asHolder = WebUtility.HtmlDecode(await factory.CreateClient().GetStringAsync($"/dm/devices/{device}"));
 
         Assert.True(sent.IsError);
         Assert.Equal(ErrorType.Forbidden, sent.FirstError.Type);
@@ -458,12 +461,32 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
     {
         Guid settings = await DefaultSettingsIdAsync();
         using IServiceScope scope = factory.Services.CreateScope();
-        var profile = DeviceProfile.Open(new DeviceReference(deviceId ?? Guid.CreateVersion7()), deviceModelId: null, name);
+        var profile = DeviceProfile.Open(new DeviceReference(deviceId ?? await ReachableDeviceAsync()), deviceModelId: null, name);
         profile.UseConnectionProfile(new ConnectionProfileId(settings));
         scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>().Insert(profile);
         await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
 
         return profile.Id.Value;
+    }
+
+    /// <summary>
+    /// A DeviceManagement device in the root scope, which the development user reaches, with the profile its event opened
+    /// retired, so a test may open its own profile for it. The device profile commands judge a device's reach and scope
+    /// through DeviceManagement, so a profile seeded for a device DM does not know could not be edited.
+    /// </summary>
+    internal async Task<Guid> ReachableDeviceAsync()
+    {
+        Guid device;
+
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+            device = await CreateDeviceAsync(dispatcher, await CreateModelAsync(dispatcher), $"device-{Guid.CreateVersion7()}");
+        }
+
+        await RetireProfileAsync((await WaitForLiveProfileAsync(device)).Id.Value);
+
+        return device;
     }
 
     internal async Task SetKeysAsync(Guid profile, string? encryption, string? authentication, string? master)
@@ -494,15 +517,15 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         return loaded.Value.Version;
     }
 
-    /// <summary>The profile's detail page, rendered for <paramref name="caller"/>.</summary>
-    private async Task<string> GetDetailAsync(Guid profile, IUserContext caller)
+    /// <summary>DeviceManagement's device page, which hosts the Connection panel, rendered for <paramref name="caller"/>.</summary>
+    private async Task<string> GetDevicePageAsync(Guid device, IUserContext caller)
     {
         await using WebApplicationFactory<Program> host = factory.WithWebHostBuilder(builder =>
             builder.ConfigureTestServices(services => services.AddSingleton<IUserContextFactory>(new FixedUserContextFactory(caller))));
 
         using HttpClient client = host.CreateClient();
 
-        return await client.GetStringAsync(new Uri($"/cn/device-profiles/{profile}", UriKind.Relative));
+        return WebUtility.HtmlDecode(await client.GetStringAsync(new Uri($"/dm/devices/{device}", UriKind.Relative)));
     }
 
     internal async Task<DeviceProfile> LoadAsync(Guid profile)
@@ -521,7 +544,7 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
             ?? throw new InvalidOperationException($"Device {deviceId} has no live profile.");
     }
 
-    private async Task RetireProfileAsync(Guid profile)
+    internal async Task RetireProfileAsync(Guid profile)
     {
         using IServiceScope scope = factory.Services.CreateScope();
         IDeviceProfileRepository profiles = scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>();

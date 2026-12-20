@@ -79,6 +79,16 @@ public sealed class GeneratedDeviceViewTests(SerginWebApiFactory<Program> factor
     }
 
     [Fact]
+    public void Device_and_model_views_declare_panel_keys()
+    {
+        AggregateViewRegistry registry = factory.Services.GetRequiredService<AggregateViewRegistry>();
+
+        Assert.Equal("dm.device", registry.For<Device>().PanelKey);
+        ChildViewModel deviceModel = Assert.Single(registry.For<Manufacturer>().Children, child => child.Child == typeof(DeviceModel));
+        Assert.Equal("dm.device-model", deviceModel.PanelKey);
+    }
+
+    [Fact]
     public async Task DeviceList_OverviewQuery_SentOncePerLoad()
     {
         OverviewSendCounter counter = new();

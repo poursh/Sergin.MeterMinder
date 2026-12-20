@@ -1,4 +1,5 @@
 using System.Data.Common;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetByModel;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetList;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.DeviceModelProfiles;
@@ -14,7 +15,7 @@ using Sergin.SharedKernel.Infrastructure.Data.EFCore.Queries;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.DeviceModelProfiles.Repositories.Queries;
 
-// The key columns are never selected: each read says only whether a default key is set (encryption_key IS NOT NULL). Every
+// The single reads also carry the manufacturer's id (the list item has no such field). The key columns are never selected: each read says only whether a default key is set (encryption_key IS NOT NULL). Every
 // read filters deleted_at_utc IS NULL on cn.device_model_profile (raw SQL is not reached by EF's soft-delete filter); the
 // model and manufacturer come from the copy of DeviceManagement's names, and the connection profile is read whether or not
 // it is deleted, all by LEFT JOINs: a model profile whose model the copy lacks, or that names no connection profile, is still
@@ -57,6 +58,7 @@ internal sealed class DeviceModelProfileQueryRepository(IDbConnectionFactory con
             SELECT {Columns},
                    (SELECT count(*)::int FROM cn.device_profile d
                     WHERE d.device_model_id = p.device_model_id AND d.deleted_at_utc IS NULL) AS deviceCount,
+                   m.manufacturer_id AS manufacturerId,
                    p.row_version AS rowVersion
             FROM cn.device_model_profile p
             {Joins}
@@ -69,6 +71,40 @@ internal sealed class DeviceModelProfileQueryRepository(IDbConnectionFactory con
                 (profile, rowVersion) => new Versioned<DeviceModelProfileQueryResponse>(profile, RowVersion.Create(rowVersion)),
                 new { Id = id.Value },
                 splitOn: "rowVersion");
+
+        return rows.SingleOrDefault();
+    }
+
+    public async Task<Versioned<DeviceModelConnectionResponse>?> GetDeviceModelProfileByModel(
+        Guid dmDeviceModelId, CancellationToken cancellationToken = default)
+    {
+        using DbConnection connection = await connectionFactory.CreateConnectionAsync();
+
+        // The inheriting devices are the live device profiles on the model that lack an own key of a kind the model has a default for.
+        const string query =
+            $"""
+            SELECT {Columns},
+                   (SELECT count(*)::int FROM cn.device_profile d
+                    WHERE d.device_model_id = p.device_model_id AND d.deleted_at_utc IS NULL) AS deviceCount,
+                   m.manufacturer_id AS manufacturerId,
+                   (SELECT count(*)::int FROM cn.device_profile d
+                    WHERE d.device_model_id = p.device_model_id AND d.deleted_at_utc IS NULL
+                      AND ((p.encryption_key IS NOT NULL AND d.encryption_key IS NULL)
+                           OR (p.authentication_key IS NOT NULL AND d.authentication_key IS NULL)
+                           OR (p.master_key IS NOT NULL AND d.master_key IS NULL))) AS inheritingDeviceCount,
+                   p.row_version AS rowVersion
+            FROM cn.device_model_profile p
+            {Joins}
+            WHERE p.device_model_id = @ModelId AND p.deleted_at_utc IS NULL;
+            """;
+
+        IEnumerable<Versioned<DeviceModelConnectionResponse>> rows =
+            await connection.QueryAsync<DeviceModelProfileQueryResponse, int, Guid, Versioned<DeviceModelConnectionResponse>>(
+                query,
+                (profile, inheriting, rowVersion) => new Versioned<DeviceModelConnectionResponse>(
+                    new DeviceModelConnectionResponse(profile, inheriting), RowVersion.Create(rowVersion)),
+                new { ModelId = dmDeviceModelId },
+                splitOn: "inheritingDeviceCount,rowVersion");
 
         return rows.SingleOrDefault();
     }
