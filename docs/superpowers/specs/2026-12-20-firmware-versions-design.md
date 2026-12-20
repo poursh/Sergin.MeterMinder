@@ -132,8 +132,10 @@ The goal of step 1 still holds: the operator edits everything for a device or a 
 
 ### Expected firmware on the device
 
-- `Device` gains `ExpectedFirmwareId` (nullable). Set through the existing Update device command and form, and on
-  Create. The validator refuses a firmware that is not a live version of the device's model.
+- `Device` gains `ExpectedFirmwareId` (nullable). **Set by its own command** `SetDeviceExpectedFirmwareCommand`, from a
+  DM **Firmware** panel on the device page (decided while planning: the generated device form cannot offer a picker
+  whose choices depend on the chosen model). The validator refuses a firmware that is not a live version of the
+  device's model.
 - **Changing the device's model clears the expected firmware** unless the same command sets one of the new model's
   versions.
 - `DeviceCreated` and `DeviceUpdated` domain and integration events carry `ExpectedFirmwareId`. The integration events
@@ -141,8 +143,7 @@ The goal of step 1 still holds: the operator edits everything for a device or a 
   the Connector consumes them.
 - `DeviceQueryResponse` is on the gRPC wire. Adding the field means changing `devices.proto`, `DeviceGrpcService`,
   `GetDeviceByIdGrpcInvoker` and `DeviceGrpcRoundTripTests` (module CLAUDE.md).
-- The Create and Update request models carry the field everywhere they exist: the Blazor forms, the WebApi endpoint
-  models (kept compiling, see the root CLAUDE.md) and gRPC. (My call.)
+- `DeviceQueryResponse` carries the expected firmware for the detail and gRPC. Create and Update keep their shapes.
 - No backfill: existing devices start with no expected firmware. (My call.)
 
 ### Reported firmware copy
