@@ -1,6 +1,7 @@
 using Dapper;
 using ErrorOr;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Npgsql;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.ReadFirmware;
@@ -134,6 +135,52 @@ public sealed class ReadDeviceFirmwareTests(SerginWebApiFactory<Program> factory
         Assert.Equal("Failed", ended.ItemStatus);
         Assert.Equal(CosemErrorCodes.RequestFailed, ended.ErrorCode);
         Assert.Equal((null, null), await ReportedAsync(profile));
+    }
+
+    // The meter is connected during the wait, so the listener's own saves and DeviceManagement's events write the same row. The
+    // save then conflicts, the engine runs the item again with a fresh load, and the read is stored all the same.
+    [Fact]
+    public async Task Read_now_survives_a_write_to_the_profile_during_the_wait()
+    {
+        (Guid profile, Guid device) = await ReadyProfileAsync();
+        await using WebApplicationFactory<Program> host = factory.WithWebHostBuilder(
+            builder => builder.UseSetting("Sergin:Tasks:RetryIntervalsSeconds:0", "1"));
+        using var answers = new SemaphoreSlim(0);
+        await using var connector = FakeConnectorWorker.Gated(profile, answers, _ => PaddedOneZeroZero);
+
+        TaskRunRef run;
+        using (IServiceScope circuit = host.Services.CreateScope())
+        {
+            ErrorOr<TaskRunStartedResponse> started = await circuit.ServiceProvider.GetRequiredService<ISerginDispatcher>()
+                .StartTaskAsync(new ReadDeviceFirmwareCommand(Target), [new TaskTarget(profile)]);
+            Assert.False(started.IsError, started.IsError ? started.FirstError.Description : string.Empty);
+            run = started.Value.Run;
+        }
+
+        // The request row exists once the handler has loaded the profile; the Connector answers only after the write.
+        await using (NpgsqlConnection connection = await OpenAsync())
+        {
+            DateTime deadline = DateTime.UtcNow + RunTimeout;
+            while (await connection.ExecuteScalarAsync<int>("SELECT count(*)::int FROM cn.cosem_request WHERE device_profile_id = @profile;", new { profile }) == 0)
+            {
+                Assert.True(DateTime.UtcNow < deadline, "The run wrote no request row.");
+                await Task.Delay(TimeSpan.FromMilliseconds(50));
+            }
+
+            await connection.ExecuteAsync("UPDATE cn.device_profile SET row_version = gen_random_uuid() WHERE id = @profile;", new { profile });
+        }
+
+        answers.Release();
+
+        await TaskRunReader.WaitAsync(host.Services, run, RunTimeout);
+
+        await using NpgsqlConnection read = await OpenAsync();
+        (string status, int attempts) = await read.QuerySingleAsync<(string, int)>(
+            "SELECT status, attempts FROM cn.task_run_items WHERE run_id = @RunId;", new { run.RunId });
+        Assert.Equal("Succeeded", status);
+        Assert.Equal(2, attempts);
+        Assert.Equal("1.0.0", (await ReportedAsync(profile)).Firmware);
+        Assert.Equal(1, await PublishedAsync(device));
     }
 
     // A profile in a scope the caller cannot reach reads as one that does not exist, like every COSEM command.

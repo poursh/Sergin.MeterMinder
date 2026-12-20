@@ -8,6 +8,7 @@ using Sergin.MeterMinder.Connector.Domain.CosemRequests;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.SharedKernel.Application.Commands;
+using Sergin.SharedKernel.Application.Concurrency;
 using Sergin.SharedKernel.Application.Tasks;
 using Sergin.SharedKernel.Application.Times;
 using Sergin.SharedKernel.Domain.Localizations;
@@ -70,15 +71,20 @@ internal sealed class ReadDeviceFirmwareCommandHandler(
                     new Dictionary<string, object?>(StringComparer.Ordinal) { ["Error"] = text.FirstError.Description }));
         }
 
-        // Loaded again: the wait can have been long, and the expected firmware's events write the same row.
-        DeviceProfile? current = await profiles.GetAsync(request.Id, cancellationToken);
-        if (current is null)
+        // The profile is the instance loaded before the wait (the validator, the runner and this handler share one tracked copy),
+        // so its row_version is that of before it. The meter is connected for the whole wait, which is when the listener records
+        // its own reads on this row and DeviceManagement's events write it: a write meanwhile makes this save conflict. That is
+        // Unexpected, so the engine runs the item again with a fresh load; the retry finds the finished request and records the
+        // same answer (ReportFirmware changes nothing but the time).
+        profile.ReportFirmware(text.Value, clock.UtcNow);
+        try
         {
-            return CosemRequestRunner.Failure(CosemErrorCodes.ProfileNotReady, DeviceProfileTexts.ProfileNotReady);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
         }
-
-        current.ReportFirmware(text.Value, clock.UtcNow);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+        catch (ConcurrencyConflictException)
+        {
+            return Error.Unexpected("Cosem.Firmware.ChangedMeanwhile", "The device profile changed while the meter was read.");
+        }
 
         return Result.Success;
     }
