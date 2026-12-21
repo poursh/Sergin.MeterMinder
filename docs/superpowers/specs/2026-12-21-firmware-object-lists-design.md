@@ -178,7 +178,8 @@ The page `/cn/firmware-versions/{id}/objects`:
 - Header: model, firmware version, source ("Promoted from {device}, discovered {time}" or "Edited by hand"), last
   change (audit).
 - "{N} devices expect this firmware, {M} differ", each a link to `/cn/device-profiles` filtered by that firmware and,
-  for M, by `Differs`. Counts are within the reader's scope (`ScopeColumns.ReachSql`).
+  for M, by `Differs`. Counts cover the same rows that list shows: device profiles are
+  unscoped and `cn` stores no device scope, so neither is limited by scope (corrected when planning).
 - Table: class (id and name from `CosemInterfaceClasses`), OBIS, version. Sorted by class then OBIS.
 - Actions: Add object (class id, OBIS, version), Remove, Change version, Clear list (empties it; the list still
   exists), Delete list (the firmware then has none: `NoFirmwareList`). Create list when none exists (empty).
@@ -260,7 +261,7 @@ rows for every new text.
    `Matches`, `Differs` by missing, by extra, by other version; access modes differing alone is `Matches`; an empty firmware
    list against an empty device list is `Matches`.
 2. **SQL and C# agree**: the same cases through the list column and the Differences view.
-3. **Filter**: "differs" returns only `Differs`, in the reader's scope only.
+3. **Filter**: "differs" returns only `Differs`, over the same rows the list shows today.
 4. **Promote refused**: firmware not matching, no expected firmware, never discovered, discovered under another
    firmware; and promote replaces the whole list, sets the source, and fails on a stale row version.
 5. **Automatic Discover**: runs on a first report, on a changed report, and once for a device with old rows and no
