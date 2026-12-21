@@ -13,7 +13,7 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem
 /// DeviceManagement, is not found.
 /// </summary>
 internal sealed class GetCosemRequestsQueryCommandHandler(
-    ISender sender, ICosemRequestQueryRepository repository, IUserDirectory users)
+    ISender sender, ICosemRequestQueryRepository repository, DeviceProfileScopeCheck scope, IUserDirectory users)
     : IQueryHandler<GetCosemRequestsQueryCommand, CosemRequestsResponse>
 {
     public async Task<ErrorOr<CosemRequestsResponse>> Handle(GetCosemRequestsQueryCommand request, CancellationToken cancellationToken)
@@ -29,6 +29,11 @@ internal sealed class GetCosemRequestsQueryCommandHandler(
         if (device.IsError)
         {
             return device.Errors;
+        }
+
+        if (await CosemDeviceReach.CheckReadRightAsync(scope, cancellationToken) is { } refused)
+        {
+            return refused;
         }
 
         CosemRequestPage page = await repository.GetRequestsAsync(request.Id, request.RunId, request.Page, request.PageSize, cancellationToken);

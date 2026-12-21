@@ -8,9 +8,9 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem
 
 /// <summary>
 /// The profile's stored object list, compared with its expected firmware's. A retired profile, or one whose device the caller
-/// does not reach in DeviceManagement, is not found.
+/// does not reach in DeviceManagement, is not found; a caller without the COSEM read right on the current scope is refused after that.
 /// </summary>
-internal sealed class GetCosemObjectListQueryCommandHandler(ISender sender, ICosemRequestQueryRepository repository)
+internal sealed class GetCosemObjectListQueryCommandHandler(ISender sender, ICosemRequestQueryRepository repository, DeviceProfileScopeCheck scope)
     : IQueryHandler<GetCosemObjectListQueryCommand, CosemObjectListResponse>
 {
     public async Task<ErrorOr<CosemObjectListResponse>> Handle(GetCosemObjectListQueryCommand request, CancellationToken cancellationToken)
@@ -26,6 +26,11 @@ internal sealed class GetCosemObjectListQueryCommandHandler(ISender sender, ICos
         if (device.IsError)
         {
             return device.Errors;
+        }
+
+        if (await CosemDeviceReach.CheckReadRightAsync(scope, cancellationToken) is { } refused)
+        {
+            return refused;
         }
 
         if (await repository.GetObjectListAsync(request.Id, cancellationToken) is not { } row)

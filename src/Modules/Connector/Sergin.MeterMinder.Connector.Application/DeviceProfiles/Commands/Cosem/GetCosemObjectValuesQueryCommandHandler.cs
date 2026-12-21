@@ -8,9 +8,9 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem
 
 /// <summary>
 /// The latest successful Get of each attribute of one object. A retired profile, or one whose device the caller does not reach
-/// in DeviceManagement, is not found.
+/// in DeviceManagement, is not found; a caller without the COSEM read right on the current scope is refused after that.
 /// </summary>
-internal sealed class GetCosemObjectValuesQueryCommandHandler(ISender sender, ICosemRequestQueryRepository repository)
+internal sealed class GetCosemObjectValuesQueryCommandHandler(ISender sender, ICosemRequestQueryRepository repository, DeviceProfileScopeCheck scope)
     : IQueryHandler<GetCosemObjectValuesQueryCommand, CosemObjectValuesResponse>
 {
     public async Task<ErrorOr<CosemObjectValuesResponse>> Handle(
@@ -27,6 +27,11 @@ internal sealed class GetCosemObjectValuesQueryCommandHandler(ISender sender, IC
         if (device.IsError)
         {
             return device.Errors;
+        }
+
+        if (await CosemDeviceReach.CheckReadRightAsync(scope, cancellationToken) is { } refused)
+        {
+            return refused;
         }
 
         ErrorOr<byte[]> obis = Obis.Parse(request.Obis);
