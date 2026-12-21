@@ -23,6 +23,7 @@ internal sealed class FirmwareObjectListEntityTypeConfiguration : IEntityTypeCon
             .HasConversion<FirmwareVersionReferenceConverter>()
             .ValueGeneratedNever();
 
+        builder.Property(l => l.Revision).HasDefaultValue(0).IsRequired();
         builder.Property(l => l.Source).HasConversion<string>().IsRequired();
         builder.Property(l => l.PromotedFromProfileId).HasConversion<DeviceProfileIdConverter>();
 

@@ -396,6 +396,62 @@ public sealed class FirmwareObjectListCommandTests(SerginWebApiFactory<Program> 
     }
 
     [Fact]
+    public async Task Every_edit_of_a_manual_list_stamps_who_and_when_and_raises_the_version_once()
+    {
+        Guid firmware = await FirmwareAsync();
+        Assert.False((await CreateAsync(firmware)).IsError);
+        FirmwareVersionReference id = Ref(firmware);
+
+        await AssertEditAsync(firmware, new AddFirmwareObjectCommand(id, 8, Clock, 0));
+        await AssertEditAsync(firmware, new ChangeFirmwareObjectVersionCommand(id, 8, Clock, 1));
+        await AssertEditAsync(firmware, new RemoveFirmwareObjectCommand(id, 8, Clock));
+        await AssertEditAsync(firmware, new AddFirmwareObjectCommand(id, 3, "1-0:1.8.0.255", 0));
+        await AssertEditAsync(firmware, new ClearFirmwareObjectListCommand(id));
+    }
+
+    [Fact]
+    public async Task A_refused_edit_leaves_the_stamp_and_the_version()
+    {
+        Guid firmware = await FirmwareAsync();
+        Assert.False((await CreateAsync(firmware)).IsError);
+        FirmwareVersionReference id = Ref(firmware);
+        Assert.False((await SendAsync(firmware, new AddFirmwareObjectCommand(id, 8, Clock, 0))).IsError);
+        Versioned<FirmwareObjectListResponse> before = await LoadAsync(firmware);
+        AuditInfo stamp = (await Dispatch(d => d.SendAsync(new GetFirmwareObjectListAuditQueryCommand(id)))).Value;
+
+        Assert.True((await SendAsync(firmware, new AddFirmwareObjectCommand(id, 8, Clock, 5))).IsError);
+        Assert.True((await SendAsync(firmware, new RemoveFirmwareObjectCommand(id, 3, Clock))).IsError);
+        Assert.True((await SendAsync(firmware, new ChangeFirmwareObjectVersionCommand(id, 3, Clock, 1))).IsError);
+
+        Versioned<FirmwareObjectListResponse> after = await LoadAsync(firmware);
+        Assert.Equal(before.Version, after.Version);
+        Assert.Equal(before.Value.ChangedAtUtc, after.Value.ChangedAtUtc);
+        Assert.Equal(stamp, (await Dispatch(d => d.SendAsync(new GetFirmwareObjectListAuditQueryCommand(id)))).Value);
+    }
+
+    // One edit (the revision counts the saved edits): the list's own modified stamp is the acting user's and moves, ChangedAtUtc follows it, the row version rises once.
+    private async Task AssertEditAsync<TResponse>(Guid firmware, MediatR.IRequest<ErrorOr<TResponse>> command)
+    {
+        FirmwareVersionReference id = Ref(firmware);
+        Versioned<FirmwareObjectListResponse> before = await LoadAsync(firmware);
+        AuditInfo stampBefore = (await Dispatch(d => d.SendAsync(new GetFirmwareObjectListAuditQueryCommand(id)))).Value;
+        long versionsBefore = await RevisionAsync(firmware);
+
+        ErrorOr<Versioned<TResponse>> sent = await SendAsync(firmware, command);
+
+        Assert.False(sent.IsError, Describe(sent));
+        Versioned<FirmwareObjectListResponse> after = await LoadAsync(firmware);
+        AuditInfo stamp = (await Dispatch(d => d.SendAsync(new GetFirmwareObjectListAuditQueryCommand(id)))).Value;
+        Assert.NotNull(stamp.ModifiedAtUtc);
+        Assert.Equal(stamp.CreatedBy, stamp.ModifiedBy);
+        Assert.Equal(stamp.ModifiedAtUtc, after.Value.ChangedAtUtc);
+        Assert.True(stampBefore.ModifiedAtUtc is null || stamp.ModifiedAtUtc > stampBefore.ModifiedAtUtc);
+        Assert.True(after.Value.ChangedAtUtc > before.Value.ChangedAtUtc);
+        Assert.NotEqual(before.Version, after.Version);
+        Assert.Equal(versionsBefore + 1, await RevisionAsync(firmware));
+    }
+
+    [Fact]
     public async Task Audit_stamps_the_list()
     {
         Guid firmware = await FirmwareAsync();
@@ -508,6 +564,15 @@ public sealed class FirmwareObjectListCommandTests(SerginWebApiFactory<Program> 
         }
 
         return new Device(device.Value, profile.Id.Value);
+    }
+
+    private async Task<long> RevisionAsync(Guid firmware)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+
+        return await Dapper.SqlMapper.ExecuteScalarAsync<long>(
+            connection, "SELECT revision FROM cn.firmware_object_list WHERE firmware_version_id = @firmware", new { firmware });
     }
 
     private async Task<int> CountAsync(string sql, Guid firmware)

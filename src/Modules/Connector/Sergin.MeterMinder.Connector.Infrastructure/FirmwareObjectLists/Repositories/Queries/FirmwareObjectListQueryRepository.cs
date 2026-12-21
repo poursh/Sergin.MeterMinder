@@ -13,8 +13,8 @@ using Sergin.SharedKernel.Infrastructure.Data.EFCore.Aggregates;
 namespace Sergin.MeterMinder.Connector.Infrastructure.FirmwareObjectLists.Repositories.Queries;
 
 // A list is absent unless its firmware copy is live: every read joins cn.firmware_version and keeps removed_at_utc IS NULL, so the
-// list a removed or unknown version leaves behind is never shown. The change time is the newest stamp of the list or of one of
-// its objects: the audit stamp is row-level, so an edit of only the objects leaves the list's own stamp as it was (a removal leaves no stamp). Lists are neither soft deletable nor scoped. The header's
+// list a removed or unknown version leaves behind is never shown. The change time is the list's own audit stamp: every change
+// raises its Revision, so the list row is modified with it. Lists are neither soft deletable nor scoped. The header's
 // counts read the live (deleted_at_utc IS NULL) device profiles that expect the version, with the state ObjectListStateSql
 // computes; device profiles are unscoped, so no scope limits them.
 internal sealed class FirmwareObjectListQueryRepository(IDbConnectionFactory connectionFactory) : IFirmwareObjectListQueryRepository
@@ -27,9 +27,7 @@ internal sealed class FirmwareObjectListQueryRepository(IDbConnectionFactory con
             """
             SELECT l.firmware_version_id AS id, l.source AS source, l.promoted_from_profile_id AS promotedFromProfileId,
                    l.promoted_from_device_text AS promotedFromDeviceText, l.promoted_read_at_utc AS promotedReadAtUtc,
-                   GREATEST(COALESCE(l.modified_at_utc, l.created_at_utc),
-                            (SELECT max(COALESCE(o.modified_at_utc, o.created_at_utc)) FROM cn.firmware_cosem_object o
-                             WHERE o.firmware_version_id = l.firmware_version_id)) AS changedAtUtc, l.row_version AS rowVersion
+                   COALESCE(l.modified_at_utc, l.created_at_utc) AS changedAtUtc, l.row_version AS rowVersion
             FROM cn.firmware_object_list l
             JOIN cn.firmware_version f ON f.firmware_version_id = l.firmware_version_id AND f.removed_at_utc IS NULL
             WHERE l.firmware_version_id = @Id;

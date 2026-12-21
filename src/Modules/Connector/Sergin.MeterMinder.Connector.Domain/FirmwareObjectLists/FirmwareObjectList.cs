@@ -27,6 +27,12 @@ public class FirmwareObjectList : AggregateRoot<FirmwareVersionReference>
     /// <summary>When that device's list was read from the meter.</summary>
     public DateTime? PromotedReadAtUtc { get; private set; }
 
+    /// <summary>
+    /// How many changes the list has had. Raised by every change, so the list row itself is modified: the audit stamp is
+    /// row-level, and an edit of only the objects would leave who and when unrecorded.
+    /// </summary>
+    public int Revision { get; private set; }
+
     /// <summary>The objects, each (class id, OBIS code) at most once.</summary>
     public IReadOnlyCollection<FirmwareCosemObject> Objects => objects;
 
@@ -72,6 +78,7 @@ public class FirmwareObjectList : AggregateRoot<FirmwareVersionReference>
             }
         }
 
+        Revision++;
         Source = FirmwareObjectListSource.Promoted;
         PromotedFromProfileId = from.ProfileId;
         PromotedFromDeviceText = from.DeviceText;
@@ -131,6 +138,7 @@ public class FirmwareObjectList : AggregateRoot<FirmwareVersionReference>
 
     private void MarkManual()
     {
+        Revision++;
         Source = FirmwareObjectListSource.Manual;
         PromotedFromProfileId = null;
         PromotedFromDeviceText = null;

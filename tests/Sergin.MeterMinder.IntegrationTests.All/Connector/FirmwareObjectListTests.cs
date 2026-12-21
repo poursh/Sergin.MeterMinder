@@ -80,6 +80,25 @@ public sealed class FirmwareObjectListTests
         Assert.Equal(source.DeviceText, list.PromotedFromDeviceText);
     }
 
+    [Fact]
+    public void Revision_rises_by_one_on_each_change_and_not_on_a_refusal()
+    {
+        FirmwareObjectList list = Promoted();
+        int start = list.Revision;
+
+        Assert.True(list.Add(new CosemObjectRow(1, "0-0:96.1.0.255", 0)));
+        Assert.True(list.ChangeVersion(1, "0-0:96.1.0.255", 2));
+        Assert.True(list.Remove(1, "0-0:96.1.0.255"));
+        list.Clear();
+        list.ReplaceWith(source, [ObjectListCases.Clock]);
+        Assert.Equal(start + 5, list.Revision);
+
+        Assert.False(list.Add(ObjectListCases.Clock));
+        Assert.False(list.Remove(9, ObjectListCases.Clock.Obis));
+        Assert.False(list.ChangeVersion(9, ObjectListCases.Clock.Obis, 1));
+        Assert.Equal(start + 5, list.Revision);
+    }
+
     private static FirmwareObjectList Promoted() => FirmwareObjectList.Promote(
         new FirmwareVersionReference(Guid.CreateVersion7()), source, [ObjectListCases.Clock, ObjectListCases.Energy]);
 
