@@ -155,6 +155,8 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
         ListQuerySqlParts criteria = ListQuerySql.Apply(query, ListColumns, parameters);
 
         // The count needs the effective joins too, for the filters' ef; every join is to at most one row, so none changes the count.
+        // The page is filtered, sorted and cut to its ids first: Columns holds the object list state, which would otherwise be
+        // computed for every row OFFSET skips. The joins repeat outside under the same aliases, so the same ORDER BY applies again.
         string queries =
             $"""
             SELECT count(*)
@@ -165,13 +167,21 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
             WHERE p.deleted_at_utc IS NULL{criteria.Where};
 
             SELECT {Columns}
-            FROM cn.device_profile p
+            FROM (
+                SELECT p.id
+                FROM cn.device_profile p
+                {EffectiveJoins}
+                {ObjectListStateSql.Joins}
+                {CopyJoins}
+                WHERE p.deleted_at_utc IS NULL{criteria.Where}
+                {criteria.OrderBy}
+                LIMIT @PageSize OFFSET @Offset
+            ) page
+            JOIN cn.device_profile p ON p.id = page.id
             {EffectiveJoins}
             {ObjectListStateSql.Joins}
             {CopyJoins}
-            WHERE p.deleted_at_utc IS NULL{criteria.Where}
-            {criteria.OrderBy}
-            LIMIT @PageSize OFFSET @Offset;
+            {criteria.OrderBy};
             """;
 
         // The criteria text holds only ListColumns' expressions; every value is a parameter.

@@ -17,7 +17,12 @@ internal static class ObjectListStateSql
         LEFT JOIN cn.device_object_list_read rr ON rr.device_profile_id = p.id
         """;
 
-    /// <summary>The state's name. An object is its class id and OBIS code; a row that differs only in its access modes is equal.</summary>
+    /// <summary>
+    /// The state's name. An object is its class id and OBIS code; a row that differs only in its access modes is equal. Both
+    /// tables hold an object once per owner (their primary keys), so equal counts with no missing row mean equal sets. The
+    /// counts are of the rows: the read record's <c>object_count</c> may be stale. It reads every object of both lists, so a
+    /// list query computes it only for the rows it answers, unless it filters by it.
+    /// </summary>
     internal const string State =
         """
         CASE WHEN ol.firmware_version_id IS NULL THEN 'NoFirmwareList'
@@ -25,9 +30,8 @@ internal static class ObjectListStateSql
              WHEN EXISTS (SELECT 1 FROM cn.firmware_cosem_object x WHERE x.firmware_version_id = ol.firmware_version_id
                           AND NOT EXISTS (SELECT 1 FROM cn.cosem_object y WHERE y.device_profile_id = p.id
                                           AND y.class_id = x.class_id AND y.obis = x.obis AND y.version = x.version))
-               OR EXISTS (SELECT 1 FROM cn.cosem_object y WHERE y.device_profile_id = p.id
-                          AND NOT EXISTS (SELECT 1 FROM cn.firmware_cosem_object x WHERE x.firmware_version_id = ol.firmware_version_id
-                                          AND x.class_id = y.class_id AND x.obis = y.obis AND x.version = y.version))
+               OR (SELECT count(*) FROM cn.cosem_object y WHERE y.device_profile_id = p.id)
+                  <> (SELECT count(*) FROM cn.firmware_cosem_object x WHERE x.firmware_version_id = ol.firmware_version_id)
              THEN 'Differs' ELSE 'Matches' END
         """;
 }

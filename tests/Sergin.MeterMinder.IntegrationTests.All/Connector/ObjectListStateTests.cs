@@ -94,6 +94,60 @@ public sealed class ObjectListStateTests(SerginWebApiFactory<Program> factory)
         Assert.Equal(ObjectListState.Differs, item.ObjectListState);
     }
 
+    /// <summary>
+    /// The second page at three rows a page, with and without the filter: its rows, their order, their states and the total. The model sort
+    /// ties on every row, so the profile's id alone orders it.
+    /// </summary>
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(null, true)]
+    [InlineData(DeviceProfileListFields.DeviceIdText, false)]
+    [InlineData(DeviceProfileListFields.DeviceIdText, true)]
+    [InlineData(DeviceProfileListFields.ModelName, false)]
+    [InlineData(DeviceProfileListFields.ModelName, true)]
+    public async Task Later_page_keeps_rows_order_states_and_total(string? sortedBy, bool differsOnly)
+    {
+        const int pageSize = 3;
+        ObjectListState[] states =
+        [
+            ObjectListState.Differs, ObjectListState.Matches, ObjectListState.Differs, ObjectListState.NotDiscovered,
+            ObjectListState.Differs, ObjectListState.NoFirmwareList, ObjectListState.Differs, ObjectListState.Differs,
+        ];
+        Fleet fleet = await FleetAsync(states.Length);
+        Guid firmware = await FirmwareAsync(fleet, [ObjectListCases.Clock]);
+
+        foreach ((Device device, ObjectListState state) in fleet.Devices.Zip(states))
+        {
+            if (state != ObjectListState.NoFirmwareList)
+            {
+                await ExpectAsync(device, firmware);
+            }
+
+            if (state != ObjectListState.NotDiscovered)
+            {
+                await DiscoverAsync(device, [state == ObjectListState.Differs ? ObjectListCases.Energy : ObjectListCases.Clock]);
+            }
+        }
+
+        IEnumerable<(Device Device, ObjectListState State)> matching =
+            fleet.Devices.Zip(states).Where(row => !differsOnly || row.Second == ObjectListState.Differs);
+        IEnumerable<(Device Device, ObjectListState State)> ordered = sortedBy == DeviceProfileListFields.DeviceIdText
+            ? matching.OrderByDescending(row => row.Device.Text, StringComparer.Ordinal)
+            : matching.OrderBy(row => row.Device.Profile.ToString(), StringComparer.Ordinal);
+
+        ListQueryResponse<GetDeviceProfileListItem> page = await ListAsync(
+            fleet.ModelName,
+            differsOnly ? DeviceProfileListFields.ObjectListDiffers : null,
+            "true",
+            Paggination.Create(pageSize, 2),
+            sortedBy is null ? null : Sorting.Create($$"""[{"id":"{{sortedBy}}","desc":true}]"""));
+
+        Assert.Equal(matching.Count(), page.Total);
+        Assert.Equal(
+            ordered.Skip(pageSize).Take(pageSize).Select(row => (row.Device.Profile, row.Device.Text, row.State)),
+            page.Data.Select(item => (item.Id, item.DeviceIdText, item.ObjectListState)));
+    }
+
     [Fact]
     public async Task Firmware_filter_returns_devices_expecting_it()
     {
@@ -126,14 +180,16 @@ public sealed class ObjectListStateTests(SerginWebApiFactory<Program> factory)
         Assert.True(expected == detail.Value.ObjectListState, $"Detail, {because}: expected {expected}, got {detail.Value.ObjectListState}.");
     }
 
-    private async Task<ListQueryResponse<GetDeviceProfileListItem>> ListAsync(string? term, string? field = null, string? value = null)
+    private async Task<ListQueryResponse<GetDeviceProfileListItem>> ListAsync(
+        string? term, string? field = null, string? value = null, Paggination? page = null, Sorting? sorting = null)
     {
         using IServiceScope scope = factory.Services.CreateScope();
         ErrorOr<ListQueryResponse<GetDeviceProfileListItem>> listed = await scope.ServiceProvider.GetRequiredService<ISerginDispatcher>().SendAsync(
             new GetDeviceProfileListQueryCommand(
-                Paggination.Create(50, 1),
+                page ?? Paggination.Create(50, 1),
                 term is null ? null : new Term(term),
-                field is null ? null : Filtering.Create($$"""[{"id":"{{field}}","value":"{{value}}","mode":"equals"}]""")));
+                field is null ? null : Filtering.Create($$"""[{"id":"{{field}}","value":"{{value}}","mode":"equals"}]"""),
+                sorting));
         Assert.False(listed.IsError, listed.IsError ? listed.FirstError.Description : string.Empty);
 
         return listed.Value;
