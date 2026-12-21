@@ -1,13 +1,14 @@
 using MediatR;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
+using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.GetOne;
 using Sergin.SharedKernel.Application.Commands.Queries;
 
 namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem;
 
 /// <summary>
-/// The profile's stored object list. A retired profile, or one whose device the caller does not reach in DeviceManagement,
-/// is not found.
+/// The profile's stored object list, compared with its expected firmware's. A retired profile, or one whose device the caller
+/// does not reach in DeviceManagement, is not found.
 /// </summary>
 internal sealed class GetCosemObjectListQueryCommandHandler(ISender sender, ICosemRequestQueryRepository repository)
     : IQueryHandler<GetCosemObjectListQueryCommand, CosemObjectListResponse>
@@ -27,6 +28,23 @@ internal sealed class GetCosemObjectListQueryCommandHandler(ISender sender, ICos
             return device.Errors;
         }
 
-        return await repository.GetObjectListAsync(request.Id, cancellationToken);
+        if (await repository.GetObjectListAsync(request.Id, cancellationToken) is not { } row)
+        {
+            return Error.NotFound();
+        }
+
+        CosemObjectRow[]? listed = row.ReadAtUtc is null ? null : [.. row.Objects.Select(o => new CosemObjectRow(o.ClassId, o.Obis, o.Version))];
+
+        return new CosemObjectListResponse(
+            row.ReadAtUtc,
+            row.Objects,
+            new FirmwareComparisonView(
+                row.FirmwareVersionId,
+                row.Version,
+                row.ReportedFirmware,
+                row.ReadFirmware,
+                row.FirmwareObjects,
+                ObjectListComparison.Of(row.FirmwareObjects, listed),
+                PromoteRule.Evaluate(row.Version, row.ReportedFirmware, row.ReadAtUtc, row.ReadFirmware)));
     }
 }

@@ -4,6 +4,8 @@ using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Discovery;
+using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
+using Sergin.MeterMinder.Connector.Infrastructure.FirmwareObjectLists;
 using Sergin.SharedKernel.Infrastracture.Data;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.DeviceProfiles.Repositories.Queries;
@@ -130,37 +132,58 @@ internal sealed class CosemRequestQueryRepository(IDbConnectionFactory connectio
         return [.. rows.Select(row => new CosemAttributeValue((byte)row.Index, row.ResultXml, row.CompletedAtUtc))];
     }
 
-    public async Task<CosemObjectListResponse> GetObjectListAsync(DeviceProfileId id, CancellationToken cancellationToken = default)
+    public async Task<CosemObjectListRow?> GetObjectListAsync(DeviceProfileId id, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(id);
 
         using DbConnection connection = await connectionFactory.CreateConnectionAsync();
 
-        // The access lists are jsonb; Dapper reads them as text, [{"index":1,"mode":1}].
+        // One statement, so one snapshot: a Discover or a promote that commits meanwhile cannot split a list from its read record
+        // or from the other list. Both lists come as json; the access lists are jsonb already, [{"index":1,"mode":1}].
         const string query =
-            """
-            SELECT o.class_id AS classId, o.version, o.obis, o.attribute_access::text AS attributeAccess,
-                   o.method_access::text AS methodAccess, o.read_at_utc AS readAtUtc
-            FROM cn.cosem_object o
-            JOIN cn.device_profile p ON p.id = o.device_profile_id AND p.deleted_at_utc IS NULL
-            WHERE o.device_profile_id = @Id
-            ORDER BY o.class_id, o.obis;
+            $"""
+            SELECT rr.read_at_utc AS readAtUtc, rr.firmware AS readFirmware, p.reported_firmware AS reportedFirmware,
+                   ef.firmware_version_id AS firmwareVersionId, ef.version AS version,
+                   (SELECT coalesce(jsonb_agg(jsonb_build_object('classId', o.class_id, 'version', o.version, 'obis', o.obis,
+                                                                 'attributes', o.attribute_access, 'methods', o.method_access)
+                                              ORDER BY o.class_id, o.obis COLLATE "C"), '[]')::text
+                    FROM cn.cosem_object o WHERE o.device_profile_id = p.id) AS objects,
+                   CASE WHEN ol.firmware_version_id IS NOT NULL THEN
+                       (SELECT coalesce(jsonb_agg(jsonb_build_object('classId', x.class_id, 'obis', x.obis, 'version', x.version)
+                                                  ORDER BY x.class_id, x.obis COLLATE "C"), '[]')::text
+                        FROM cn.firmware_cosem_object x WHERE x.firmware_version_id = ol.firmware_version_id) END AS firmwareObjects
+            FROM cn.device_profile p
+            LEFT JOIN cn.firmware_version ef ON ef.firmware_version_id = p.expected_firmware_id AND ef.removed_at_utc IS NULL
+            {ObjectListStateSql.Joins}
+            WHERE p.id = @Id AND p.deleted_at_utc IS NULL;
             """;
 
-        IReadOnlyList<ObjectRow> rows = [.. await connection.QueryAsync<ObjectRow>(
-            new CommandDefinition(query, new { Id = id.Value }, cancellationToken: cancellationToken))];
+        ObjectListRow? row = await connection.QuerySingleOrDefaultAsync<ObjectListRow>(
+            new CommandDefinition(query, new { Id = id.Value }, cancellationToken: cancellationToken));
 
-        return new CosemObjectListResponse(
-            rows.Count == 0 ? null : rows.Max(row => row.ReadAtUtc),
-            [.. rows.Select(row => new CosemDiscoveredObject(
-                (ushort)row.ClassId,
-                (byte)row.Version,
-                row.Obis,
-                JsonSerializer.Deserialize<CosemAccessItem[]>(row.AttributeAccess, JsonSerializerOptions.Web) ?? [],
-                JsonSerializer.Deserialize<CosemAccessItem[]>(row.MethodAccess, JsonSerializerOptions.Web) ?? []))]);
+        if (row is null)
+        {
+            return null;
+        }
+
+        return new CosemObjectListRow(
+            row.ReadAtUtc,
+            row.ReadFirmware,
+            row.ReportedFirmware,
+            row.FirmwareVersionId,
+            row.Version,
+            JsonSerializer.Deserialize<CosemDiscoveredObject[]>(row.Objects, JsonSerializerOptions.Web) ?? [],
+            row.FirmwareObjects is null ? null : JsonSerializer.Deserialize<CosemObjectRow[]>(row.FirmwareObjects, JsonSerializerOptions.Web));
     }
 
-    private sealed record ObjectRow(int ClassId, short Version, string Obis, string AttributeAccess, string MethodAccess, DateTime ReadAtUtc);
+    private sealed record ObjectListRow(
+        DateTime? ReadAtUtc,
+        string? ReadFirmware,
+        string? ReportedFirmware,
+        Guid? FirmwareVersionId,
+        string? Version,
+        string Objects,
+        string? FirmwareObjects);
 
     private sealed record ValueRow(int Index, string ResultXml, DateTime CompletedAtUtc);
 }

@@ -30,6 +30,7 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         IHost connector,
         InMemoryDeviceDirectory directory,
         InMemoryCosemRequestQueue requests,
+        InMemoryObjectListStore objectLists,
         Action<IServiceCollection>? configure)
     {
         this.connectorSettings = connectorSettings;
@@ -37,6 +38,7 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         this.connector = connector;
         Profiles = directory;
         Requests = requests;
+        ObjectLists = objectLists;
     }
 
     public int Port { get; private init; }
@@ -44,6 +46,8 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
     public InMemoryDeviceDirectory Profiles { get; }
 
     public InMemoryCosemRequestQueue Requests { get; }
+
+    public InMemoryObjectListStore ObjectLists { get; }
 
     public OnlineDevices OnlineDevices => connector.Services.GetRequiredService<OnlineDevices>();
 
@@ -67,10 +71,11 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
 
         var directory = new InMemoryDeviceDirectory();
         var requests = new InMemoryCosemRequestQueue();
-        IHost connector = BuildConnector(settings, directory, requests, configure);
+        var objectLists = new InMemoryObjectListStore();
+        IHost connector = BuildConnector(settings, directory, requests, objectLists, configure);
         await connector.StartAsync();
 
-        return new ConnectorAndFleet(settings, connector, directory, requests, configure) { Port = port };
+        return new ConnectorAndFleet(settings, connector, directory, requests, objectLists, configure) { Port = port };
     }
 
     /// <summary>The logical device name the simulator gives the meter with <paramref name="serial"/>.</summary>
@@ -80,14 +85,14 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         return new MeterIdentity(meters.Manufacturer, meters.ManufacturerNumber, meters.Type, meters.FunctionType, meters.ProductionYear, serial).LogicalDeviceName;
     }
 
-    /// <summary>Starts a fleet; unless <paramref name="registerReady"/> is false, each of its meters first gets a Ready profile with the test keys. <paramref name="simulator"/> sets more <c>Simulator:</c> keys (the firmware version, say).</summary>
-    public async Task AddFleetAsync(int count, uint firstSerial = 10_000_001, string authenticationKeyHex = TestKeys.AuthenticationKeyHex, string stateName = "state", bool registerReady = true, Dictionary<string, string?>? simulator = null)
+    /// <summary>Starts a fleet; unless <paramref name="registerReady"/> is false, each of its meters first gets a Ready profile with the test keys. <paramref name="simulator"/> sets more <c>Simulator:</c> keys (the firmware version, say); <paramref name="maxPduSize"/> is the PDU size the profiles ask for.</summary>
+    public async Task AddFleetAsync(int count, uint firstSerial = 10_000_001, string authenticationKeyHex = TestKeys.AuthenticationKeyHex, string stateName = "state", bool registerReady = true, Dictionary<string, string?>? simulator = null, ushort maxPduSize = 1024)
     {
         if (registerReady)
         {
             for (uint serial = firstSerial; serial < firstSerial + (uint)count; serial++)
             {
-                Profiles.AddReady(NameOf(serial));
+                Profiles.AddReady(NameOf(serial), maxPduSize: maxPduSize);
             }
         }
 
@@ -146,7 +151,7 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
     {
         await connector.StopAsync();
         connector.Dispose();
-        connector = BuildConnector(connectorSettings, Profiles, Requests, configure);
+        connector = BuildConnector(connectorSettings, Profiles, Requests, ObjectLists, configure);
         await connector.StartAsync();
     }
 
@@ -174,12 +179,17 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
     }
 
     private static IHost BuildConnector(
-        Dictionary<string, string?> settings, InMemoryDeviceDirectory directory, InMemoryCosemRequestQueue requests, Action<IServiceCollection>? configure)
+        Dictionary<string, string?> settings,
+        InMemoryDeviceDirectory directory,
+        InMemoryCosemRequestQueue requests,
+        InMemoryObjectListStore objectLists,
+        Action<IServiceCollection>? configure)
     {
         HostApplicationBuilder builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
         builder.Configuration.AddInMemoryCollection(settings);
         builder.Services.AddSingleton<IDeviceDirectory>(directory);
         builder.Services.AddSingleton<ICosemRequestQueue>(requests);
+        builder.Services.AddSingleton<IObjectListStore>(objectLists);
         configure?.Invoke(builder.Services);
         builder.AddConnectorListener();
         return builder.Build();

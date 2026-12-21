@@ -600,6 +600,66 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                     b.ToTable("manufacturer", "cn");
                 });
 
+            modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists.FirmwareObjectList", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("firmware_version_id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTime?>("ModifiedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_at_utc");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("modified_by");
+
+                    b.Property<string>("PromotedFromDeviceText")
+                        .HasColumnType("text")
+                        .HasColumnName("promoted_from_device_text");
+
+                    b.Property<Guid?>("PromotedFromProfileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("promoted_from_profile_id");
+
+                    b.Property<DateTime?>("PromotedReadAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("promoted_read_at_utc");
+
+                    b.Property<int>("Revision")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("revision");
+
+                    b.Property<Guid>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid")
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("source");
+
+                    b.HasKey("Id")
+                        .HasName("pk_firmware_object_list");
+
+                    b.ToTable("firmware_object_list", "cn");
+
+                    b
+                        .HasAnnotation("Sergin:Audited", true)
+                        .HasAnnotation("Sergin:Versioned", true);
+                });
+
             modelBuilder.Entity("Sergin.MeterMinder.Connector.Infrastructure.Data.CosemObjects.CosemObjectRecord", b =>
                 {
                     b.Property<Guid>("DeviceProfileId")
@@ -636,6 +696,38 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasName("pk_cosem_object");
 
                     b.ToTable("cosem_object", "cn");
+                });
+
+            modelBuilder.Entity("Sergin.MeterMinder.Connector.Infrastructure.Data.CosemObjects.DeviceObjectListReadRecord", b =>
+                {
+                    b.Property<Guid>("DeviceProfileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_profile_id");
+
+                    b.Property<DateTime?>("FailedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("failed_at_utc");
+
+                    b.Property<string>("FailedFirmware")
+                        .HasColumnType("text")
+                        .HasColumnName("failed_firmware");
+
+                    b.Property<string>("Firmware")
+                        .HasColumnType("text")
+                        .HasColumnName("firmware");
+
+                    b.Property<int?>("ObjectCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("object_count");
+
+                    b.Property<DateTime?>("ReadAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("read_at_utc");
+
+                    b.HasKey("DeviceProfileId")
+                        .HasName("pk_device_object_list_read");
+
+                    b.ToTable("device_object_list_read", "cn");
                 });
 
             modelBuilder.Entity("Sergin.SharedKernel.Domain.Tasks.TaskRun", b =>
@@ -1077,6 +1169,59 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasForeignKey("ConnectionProfileId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_device_profile_connection_profile_connection_profile_id");
+                });
+
+            modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists.FirmwareObjectList", b =>
+                {
+                    b.OwnsMany("Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists.FirmwareCosemObject", "Objects", b1 =>
+                        {
+                            b1.Property<Guid>("firmware_version_id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("firmware_version_id");
+
+                            b1.Property<int>("ClassId")
+                                .HasColumnType("integer")
+                                .HasColumnName("class_id");
+
+                            b1.Property<string>("Obis")
+                                .HasColumnType("text")
+                                .HasColumnName("obis");
+
+                            b1.Property<DateTime>("CreatedAtUtc")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("created_at_utc");
+
+                            b1.Property<Guid>("CreatedBy")
+                                .HasColumnType("uuid")
+                                .HasColumnName("created_by");
+
+                            b1.Property<DateTime?>("ModifiedAtUtc")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("modified_at_utc");
+
+                            b1.Property<Guid?>("ModifiedBy")
+                                .HasColumnType("uuid")
+                                .HasColumnName("modified_by");
+
+                            b1.Property<byte>("Version")
+                                .HasColumnType("smallint")
+                                .HasColumnName("version");
+
+                            b1.HasKey("firmware_version_id", "ClassId", "Obis")
+                                .HasName("pk_firmware_cosem_object");
+
+                            b1.ToTable("firmware_cosem_object", "cn");
+
+                            b1
+                                .HasAnnotation("Sergin:Audited", true)
+                                .HasAnnotation("Sergin:VersionRoot", "Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists.FirmwareObjectList");
+
+                            b1.WithOwner()
+                                .HasForeignKey("firmware_version_id")
+                                .HasConstraintName("fk_firmware_cosem_object_firmware_object_list_firmware_version");
+                        });
+
+                    b.Navigation("Objects");
                 });
 
             modelBuilder.Entity("Sergin.SharedKernel.Domain.Tasks.TaskRun", b =>

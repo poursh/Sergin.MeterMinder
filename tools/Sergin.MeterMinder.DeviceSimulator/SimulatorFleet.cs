@@ -38,7 +38,7 @@ internal sealed partial class SimulatorFleet(
             var identity = new MeterIdentity(
                 settings.Meters.Manufacturer, settings.Meters.ManufacturerNumber, settings.Meters.Type,
                 settings.Meters.FunctionType, settings.Meters.ProductionYear, serial);
-            meters.Add(new SimulatedMeter(identity, state, security, time, logger, FirmwareOf(settings, i)));
+            meters.Add(new SimulatedMeter(identity, state, security, time, logger, FirmwareOf(settings, i), ObjectListDiffers(settings, i)));
         }
 
         LogStarting(logger, meters.Count, settings.ConnectorHost, settings.ConnectorPort);
@@ -116,6 +116,14 @@ internal sealed partial class SimulatorFleet(
         int mismatching = (int)Math.Round(settings.Meters.Count * settings.MismatchShare, MidpointRounding.AwayFromZero);
 
         return index < mismatching ? settings.MismatchVersion : settings.FirmwareVersion;
+    }
+
+    /// <summary>Whether meter <paramref name="index"/> is one of the last <c>ObjectListMismatchShare</c> of the meters, which list their objects differently.</summary>
+    private static bool ObjectListDiffers(SimulatorOptions settings, int index)
+    {
+        int differing = (int)Math.Round(settings.Meters.Count * settings.ObjectListMismatchShare, MidpointRounding.AwayFromZero);
+
+        return index >= settings.Meters.Count - differing;
     }
 
     private static TimeSpan RedialDelay(double seconds)

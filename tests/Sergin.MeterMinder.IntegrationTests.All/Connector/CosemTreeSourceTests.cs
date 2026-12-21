@@ -1,0 +1,108 @@
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Discovery;
+using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
+using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
+
+namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
+
+/// <summary>What the COSEM page's tree lists, by what the meter listed, what the firmware's list holds and the standard's list.</summary>
+public sealed class CosemTreeSourceTests
+{
+    private const string Unknown = "9-9:9.9.9.255";
+
+    private static readonly DateTime readAt = new(2026, 12, 20, 10, 30, 0, DateTimeKind.Utc);
+
+    private static readonly CosemObjectList standard = DeviceStandards.Fid2.Objects;
+
+    private static readonly CosemObjectRow[] firmwareRows = [ObjectListCases.Clock, ObjectListCases.Energy, new(3333, Unknown, 0)];
+
+    [Fact]
+    public void Device_list_wins()
+    {
+        CosemDiscoveredObject found = Discovered(ObjectListCases.Clock with { Version = 1 });
+
+        var source = CosemTreeSource.From(Response(readAt, [found], firmwareRows), standard);
+
+        CosemObjectDefinition only = Assert.Single(source.Objects);
+        Assert.Equal(found.Obis, only.Obis);
+        Assert.Equal(readAt, source.ReadAtUtc);
+        Assert.Null(source.FirmwareVersion);
+        Assert.Contains(found.Obis, source.Discovered.Keys);
+    }
+
+    [Fact]
+    public void Successful_empty_read_is_an_empty_tree()
+    {
+        var source = CosemTreeSource.From(Response(readAt, [], firmwareRows), standard);
+
+        Assert.Empty(source.Objects);
+        Assert.Equal(readAt, source.ReadAtUtc);
+        Assert.Null(source.FirmwareVersion);
+    }
+
+    [Fact]
+    public void Firmware_list_when_not_discovered()
+    {
+        var source = CosemTreeSource.From(Response(null, [], firmwareRows), standard);
+
+        Assert.Equal("1.1.0", source.FirmwareVersion);
+        Assert.Null(source.ReadAtUtc);
+        Assert.Equal(3, source.Objects.Count);
+        CosemObjectDefinition clock = Assert.Single(source.Objects, item => item.Obis == ObjectListCases.Clock.Obis);
+        Assert.Equal(standard.Find(ObjectListCases.Clock.Obis)!.Key, clock.Key);
+        Assert.Equal(Unknown, Assert.Single(source.Objects, item => item.ClassId == 3333).Key);
+    }
+
+    [Fact]
+    public void Firmware_rows_keep_every_get()
+    {
+        var source = CosemTreeSource.From(Response(null, [], firmwareRows), standard);
+
+        foreach (CosemObjectDefinition item in source.Objects)
+        {
+            Assert.All(Enumerable.Range(1, 9), index => Assert.True(source.MeterAllowsRead(item, (byte)index)));
+        }
+    }
+
+    // A hand-edited firmware list may hold two classes on one OBIS code: the tree keeps the first, as for a meter's list.
+    [Fact]
+    public void Firmware_list_keeps_one_object_per_obis()
+    {
+        CosemObjectRow[] rows = [ObjectListCases.Energy, ObjectListCases.Energy with { ClassId = 1 }, ObjectListCases.Clock];
+
+        var source = CosemTreeSource.From(Response(null, [], rows), standard);
+
+        Assert.Equal(2, source.Objects.Count);
+        CosemObjectDefinition energy = Assert.Single(source.Objects, item => item.Obis == ObjectListCases.Energy.Obis);
+        Assert.Equal(ObjectListCases.Energy.ClassId, energy.ClassId);
+        Assert.Same(energy, source.Find(ObjectListCases.Energy.Obis));
+    }
+
+    [Fact]
+    public void Standard_when_neither()
+    {
+        var source = CosemTreeSource.From(Response(null, [], null), standard);
+
+        Assert.Equal(standard.Objects, source.Objects);
+        Assert.Null(source.FirmwareVersion);
+        Assert.Null(source.ReadAtUtc);
+    }
+
+    private static CosemDiscoveredObject Discovered(CosemObjectRow row) =>
+        new(row.ClassId, row.Version, row.Obis, [new CosemAccessItem(2, 1)], []);
+
+    private static CosemObjectListResponse Response(DateTime? readAtUtc, CosemDiscoveredObject[] objects, CosemObjectRow[]? firmware) =>
+        new(
+            readAtUtc,
+            objects,
+            new FirmwareComparisonView(
+                firmware is null ? null : Guid.CreateVersion7(),
+                firmware is null ? null : "1.1.0",
+                "1.1.0",
+                null,
+                firmware,
+                ObjectListComparison.Of(firmware, readAtUtc is null ? null : [.. objects.Select(item => new CosemObjectRow(item.ClassId, item.Obis, item.Version))]),
+                PromoteBlock.None));
+}

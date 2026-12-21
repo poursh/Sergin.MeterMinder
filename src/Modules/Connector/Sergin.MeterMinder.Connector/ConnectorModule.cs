@@ -9,6 +9,7 @@ using Sergin.MeterMinder.Connector.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
 using Sergin.MeterMinder.Connector.DeviceProfiles;
+using Sergin.MeterMinder.Connector.FirmwareObjectLists;
 using Sergin.MeterMinder.Connector.Presentation.Blazor;
 using Sergin.SharedKernel.Infrastructure.Data.EFCore;
 using Sergin.SharedKernel.Modules;
@@ -39,6 +40,7 @@ public sealed class ConnectorModule : ISerginWebApiModule, ISerginWebUiModule
 
         services.AddConnectionProfileDependencies();
         services.AddDeviceModelProfileDependencies();
+        services.AddFirmwareObjectListDependencies();
         string connectionString = configuration.GetConnectionString("Database")
             ?? throw new InvalidOperationException("Connection string 'Sergin:ConnectionStrings:Database' is not configured.");
         services.AddDeviceProfileDependencies(connectionString);

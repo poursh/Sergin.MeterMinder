@@ -1,0 +1,3 @@
+@* The device profile list's object list filter: a switch that keeps the devices whose object list differs from their firmware's. Off sends no filter. *@
+<MudSwitch T="bool" Value="@(Value == DifferValue)" ValueChanged="OnChangedAsync" Color="Color.Warning"
+           Label="@Localizer.Text(DeviceProfileTexts.ObjectListDiffers.Label)" />

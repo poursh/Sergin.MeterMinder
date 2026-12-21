@@ -72,6 +72,7 @@
                                 <tr>
                                     <th>@Localizer.Text(DeviceModelProfileUiTexts.FirmwareVersion)</th>
                                     <th>@Localizer.Text(DeviceModelProfileUiTexts.FirmwareConnectionProfile)</th>
+                                    <th>@Localizer.Text(FirmwareObjectListUiTexts.ObjectListColumn)</th>
                                     <th></th>
                                 </tr>
                             </thead>
@@ -88,6 +89,25 @@
                                             else
                                             {
                                                 @Localizer.Text(DeviceModelProfileUiTexts.FromModel)
+                                            }
+                                        </td>
+                                        <td>
+                                            @if (firmware.ObjectCount is { } count)
+                                            {
+                                                <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center">
+                                                    <span>@ObjectListText(firmware, count)</span>
+                                                    <MudLink Href="@ObjectListHref(firmware)" data-object-list-action="open">@Localizer.Text(FirmwareObjectListUiTexts.Open)</MudLink>
+                                                </MudStack>
+                                            }
+                                            else
+                                            {
+                                                <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center">
+                                                    <span>@Localizer.Text(FirmwareObjectListUiTexts.Dash)</span>
+                                                    @if (canEditLists)
+                                                    {
+                                                        <MudLink Href="@ObjectListHref(firmware)" data-object-list-action="create">@Localizer.Text(FirmwareObjectListUiTexts.CreateList)</MudLink>
+                                                    }
+                                                </MudStack>
                                             }
                                         </td>
                                         <td>

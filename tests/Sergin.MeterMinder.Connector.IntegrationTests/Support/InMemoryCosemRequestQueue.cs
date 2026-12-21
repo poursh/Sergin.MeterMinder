@@ -131,7 +131,7 @@ internal sealed class InMemoryCosemRequestQueue : ICosemRequestQueue, IDisposabl
     }
 
     public Task<bool> CompleteAsync(
-        Guid id, string claimedBy, bool succeeded, string? resultCode, string? resultXml, string? error, CancellationToken cancellationToken)
+        Guid id, string claimedBy, bool succeeded, string? resultCode, string? resultXml, string? error, DateTime connectedAtUtc, CancellationToken cancellationToken)
     {
         lock (gate)
         {

@@ -14,7 +14,7 @@ public sealed partial class OnlineDevices : IDisposable
 {
     public const string MeterName = "Sergin.MeterMinder.Connector";
 
-    private readonly ConcurrentDictionary<string, DeviceConnection> connections = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, Open> connections = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, DeviceReading> readings = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, DeviceFailure> failures = new(StringComparer.Ordinal);
     private readonly Meter meter = new(MeterName);
@@ -27,21 +27,25 @@ public sealed partial class OnlineDevices : IDisposable
         meter.CreateObservableGauge("connector.devices.online", () => OnlineCount, description: "Devices with an open connection to this Connector.");
     }
 
-    public int OnlineCount => connections.Values.Count(connection => connection.IsConnected);
+    public int OnlineCount => connections.Values.Count(open => open.Connection.IsConnected);
 
     /// <summary>The logical device names whose connection is open.</summary>
-    public IReadOnlyCollection<string> ConnectedNames => [.. connections.Where(pair => pair.Value.IsConnected).Select(pair => pair.Key)];
+    public IReadOnlyCollection<string> ConnectedNames => [.. connections.Where(pair => pair.Value.Connection.IsConnected).Select(pair => pair.Key)];
 
-    /// <summary>The meter's connection, only while it is open; false for an unknown meter or one that hung up.</summary>
-    public bool TryGetConnected(string logicalDeviceName, [NotNullWhen(true)] out DeviceConnection? connection)
+    /// <summary>
+    /// The meter's connection and when it started, only while it is open; false for an unknown meter or one that hung up.
+    /// </summary>
+    public bool TryGetConnected(string logicalDeviceName, [NotNullWhen(true)] out DeviceConnection? connection, out DateTime connectedAtUtc)
     {
-        if (connections.TryGetValue(logicalDeviceName, out DeviceConnection? found) && found.IsConnected)
+        if (connections.TryGetValue(logicalDeviceName, out Open? found) && found.Connection.IsConnected)
         {
-            connection = found;
+            connection = found.Connection;
+            connectedAtUtc = found.ConnectedAtUtc;
             return true;
         }
 
         connection = null;
+        connectedAtUtc = default;
         return false;
     }
 
@@ -49,11 +53,11 @@ public sealed partial class OnlineDevices : IDisposable
 
     public IReadOnlyCollection<DeviceFailure> Failures => [.. failures.Values];
 
-    public void Connected(DeviceConnection connection)
+    public void Connected(DeviceConnection connection, DateTime connectedAtUtc)
     {
         ArgumentNullException.ThrowIfNull(connection);
 
-        connections[connection.DeviceId] = connection;
+        connections[connection.DeviceId] = new Open(connection, connectedAtUtc);
         LogCountIfChanged();
     }
 
@@ -82,6 +86,8 @@ public sealed partial class OnlineDevices : IDisposable
     }
 
     public void Dispose() => meter.Dispose();
+
+    private sealed record Open(DeviceConnection Connection, DateTime ConnectedAtUtc);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Devices online: {Count}")]
     private static partial void LogOnline(ILogger logger, int count);

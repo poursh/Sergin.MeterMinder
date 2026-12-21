@@ -34,7 +34,7 @@
             {
                 <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-3">@Localizer.Text(CosemUiTexts.NotReady)</MudAlert>
             }
-            @if (Objects.Count == 0 && !canFreeForm)
+            @if (Objects.Count == 0 && !canFreeForm && source.ReadAtUtc is null && source.FirmwareVersion is null)
             {
                 <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-3">@Localizer.Text(CosemUiTexts.NoGuided)</MudAlert>
                 @if (header.ProfileId is not null)
@@ -44,11 +44,16 @@
             }
             else
             {
+                @if (firmware is { } compared)
+                {
+                    <CosemDifferences Comparison="compared.Comparison" Version="@compared.Version" />
+                }
                 <MudGrid Spacing="3" Class="mb-3">
                     <MudItem xs="12" md="4">
                         <CosemObjectTree Objects="Objects" Caption="@Caption" Busy="Working" SelectedObis="@Selected?.Obis" CanFreeForm="canFreeForm"
                                          CanDiscover="@(header.ProfileId is not null)" Discovering="Discovering" OnDiscover="DiscoverAsync"
-                                         OnSelect="SelectObject" OnAnyObject="OpenFreeFormAsync" />
+                                         OnSelect="SelectObject" OnAnyObject="OpenFreeFormAsync" PromoteText="@PromoteText" PromoteReason="@PromoteReason"
+                                         Promoting="promoting" OnPromote="PromoteAsync" />
                     </MudItem>
                     <MudItem xs="12" md="8">
                         <MudStack Spacing="3">

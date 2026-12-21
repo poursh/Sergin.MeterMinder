@@ -6,6 +6,7 @@ using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Discovery;
+using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
 using Sergin.MeterMinder.IntegrationTests.All.Authorization;
 using Sergin.SharedKernel.Application.Securities.Authorization;
 using Sergin.SharedKernel.Application.Securities.Users;
@@ -33,6 +34,24 @@ public sealed class CosemObjectListQueryTests(SerginWebApiFactory<Program> facto
 
         Assert.False(result.IsError, result.IsError ? result.FirstError.Description : null);
         Assert.Null(result.Value.ReadAtUtc);
+        Assert.Empty(result.Value.Objects);
+        Assert.Null(result.Value.Firmware.Objects);
+        Assert.Equal(ObjectListState.NoFirmwareList, result.Value.Firmware.Comparison.State);
+        Assert.Equal(PromoteBlock.NoExpectedFirmware, result.Value.Firmware.PromoteBlock);
+    }
+
+    // The time is the read record's, so a meter that listed nothing differs from one never read.
+    [Fact]
+    public async Task Empty_list_has_its_read_time()
+    {
+        (Guid profile, _) = await profiles.ReadyProfileAsync();
+        await ExecuteAsync(
+            "INSERT INTO cn.device_object_list_read (device_profile_id, read_at_utc, object_count) VALUES (@Id, now(), 0);", profile);
+
+        ErrorOr<CosemObjectListResponse> result = await SendAsync(new GetCosemObjectListQueryCommand(new DeviceProfileId(profile)));
+
+        Assert.False(result.IsError, result.IsError ? result.FirstError.Description : null);
+        Assert.NotNull(result.Value.ReadAtUtc);
         Assert.Empty(result.Value.Objects);
     }
 
@@ -126,6 +145,7 @@ public sealed class CosemObjectListQueryTests(SerginWebApiFactory<Program> facto
         await connection.ExecuteAsync(sql, new { Id = id });
     }
 
+    // An object and its read record, as a successful Discover stores them.
     private async Task InsertAsync(
         Guid profile, int classId, int version, string obis, string attributes, string methods, DateTime readAtUtc)
     {
@@ -136,6 +156,10 @@ public sealed class CosemObjectListQueryTests(SerginWebApiFactory<Program> facto
             """
             INSERT INTO cn.cosem_object (device_profile_id, class_id, version, obis, attribute_access, method_access, read_at_utc)
             VALUES (@Profile, @ClassId, @Version, @Obis, @Attributes::jsonb, @Methods::jsonb, @ReadAt);
+
+            INSERT INTO cn.device_object_list_read (device_profile_id, read_at_utc, object_count)
+            VALUES (@Profile, @ReadAt, 1)
+            ON CONFLICT (device_profile_id) DO UPDATE SET object_count = cn.device_object_list_read.object_count + 1;
             """,
             new { Profile = profile, ClassId = classId, Version = (short)version, Obis = obis, Attributes = attributes, Methods = methods, ReadAt = readAtUtc });
     }

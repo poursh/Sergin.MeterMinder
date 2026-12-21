@@ -1,5 +1,6 @@
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
 
 namespace Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
 
@@ -33,6 +34,7 @@ namespace Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Comm
 /// <param name="EncryptionKeySet">Whether the device holds its own encryption key.</param>
 /// <param name="EncryptionKeySource">Where the effective encryption key comes from (own, the model's default, or nowhere).</param>
 /// <param name="HighestPushCounter">Null until a push is accepted, and again after the effective key changes.</param>
+/// <param name="ObjectListState">How the objects the meter listed compare with its expected firmware's list.</param>
 public sealed record DeviceProfileQueryResponse(
     Guid Id,
     Guid DeviceId,
@@ -61,4 +63,5 @@ public sealed record DeviceProfileQueryResponse(
     string? ExpectedFirmwareVersion,
     bool ExpectedFirmwareCopied,
     string? ReportedFirmware,
-    DateTime? ReportedFirmwareAtUtc);
+    DateTime? ReportedFirmwareAtUtc,
+    ObjectListState ObjectListState);

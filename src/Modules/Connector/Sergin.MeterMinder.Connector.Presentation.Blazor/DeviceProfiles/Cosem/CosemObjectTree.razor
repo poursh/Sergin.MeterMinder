@@ -3,9 +3,29 @@
 <MudPaper Outlined="true" Class="pa-3 cosem-tree">
     @if (CanDiscover)
     {
-        <div class="d-flex justify-start mb-2">
+        <div class="d-flex justify-start flex-wrap gap-2 mb-2">
             <CosemDiscoverButton Sending="Discovering" Disabled="@(Busy && !Discovering)" OnClick="OnDiscover" />
+            @if (PromoteText is not null)
+            {
+                <MudTooltip Text="@(PromoteReason ?? PromoteText)">
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" data-command="promote"
+                               Disabled="@(PromoteReason is not null || (Busy && !Promoting))" OnClick="OnPromote">
+                        @if (Promoting)
+                        {
+                            <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                        }
+                        else
+                        {
+                            @PromoteText
+                        }
+                    </MudButton>
+                </MudTooltip>
+            }
         </div>
+        @if (PromoteReason is not null)
+        {
+            <MudText Typo="Typo.caption" Class="cosem-promote-reason d-block mb-2">@PromoteReason</MudText>
+        }
     }
     @if (CanFreeForm)
     {

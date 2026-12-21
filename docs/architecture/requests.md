@@ -65,7 +65,7 @@ builder.RequirePermissions(DevicePermissions.Delete);
 
 - A command that targets an existing entity, child or child collection of a `Versioned()` root requires a version. Create commands and queries never do.
 - `builder.WithoutExpectedVersion()` opts out (`MoveScope`, `DeleteScope`). The registry refuses it where no version would be required.
-- `Commands/Types/MigrationPinTests` pins the twenty guarded commands.
+- `Commands/Types/MigrationPinTests` pins the forty-one guarded commands.
 - Mechanics: [aggregate-features.md](aggregate-features.md#row-version).
 
 ## Validation

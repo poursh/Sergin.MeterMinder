@@ -11,6 +11,8 @@ using Sergin.Dlms.Cosem.Asn;
 using Sergin.Dlms.Cosem.Models;
 using Sergin.Dlms.Server.Hosting.DlmsService.Interfaces;
 using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
 using Sergin.SharedKernel.Application.Times;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
@@ -26,6 +28,7 @@ internal sealed partial class FirstContactReader(
     IdentifiedDevices identified,
     IDeviceDirectory directory,
     OnlineDevices online,
+    IObjectListStore objectLists,
     MeterSessions sessions,
     IDateTimeProvider clock,
     ILogger<FirstContactReader> logger) : IDeviceConnectedHandler
@@ -33,6 +36,7 @@ internal sealed partial class FirstContactReader(
     private const string Step = "associate-and-read";
     private const string RecordStep = "record-read";
     private const string FirmwareStep = "read-firmware";
+    private const string DiscoverStep = "discover-objects";
 
     private static readonly ApduRequest[] reads =
     [
@@ -45,8 +49,9 @@ internal sealed partial class FirstContactReader(
     {
         ArgumentNullException.ThrowIfNull(connection);
 
+        var connectedAtUtc = DateTime.SpecifyKind(clock.UtcNow, DateTimeKind.Utc);
         string id = connection.DeviceId;
-        online.Connected(connection);
+        online.Connected(connection, connectedAtUtc);
 
         try
         {
@@ -77,9 +82,9 @@ internal sealed partial class FirstContactReader(
                 long.Parse(DataOf(result.Data[2]).Hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture),
                 new DateTimeOffset(DateTime.SpecifyKind(clock.UtcNow, DateTimeKind.Utc)));
 
-            if (await RecordAsync(id, reading, cancellationToken))
+            if (await RecordAsync(id, reading, cancellationToken) && await ReadFirmwareAsync(id, device, cancellationToken))
             {
-                await ReadFirmwareAsync(id, device, cancellationToken);
+                await DiscoverObjectsAsync(id, device, connectedAtUtc, cancellationToken);
             }
         }
 #pragma warning disable CA1031 // a meter that cannot be read is logged; its connection and every other meter carry on
@@ -122,7 +127,8 @@ internal sealed partial class FirstContactReader(
     /// recorded as read (the profile normalizes it). A meter that refuses the object or does not have it, or a text that cannot
     /// be recorded, is a failure at <see cref="FirmwareStep"/> and changes nothing stored; the first read stands.
     /// </summary>
-    private async Task ReadFirmwareAsync(string id, DeviceContext device, CancellationToken cancellationToken)
+    /// <returns>True when a firmware text was recorded.</returns>
+    private async Task<bool> ReadFirmwareAsync(string id, DeviceContext device, CancellationToken cancellationToken)
     {
         try
         {
@@ -147,6 +153,8 @@ internal sealed partial class FirstContactReader(
             string firmware = text.Value;
             await directory.RecordFirmwareAsync(
                 endpoint.ProfileId, firmware, new DateTimeOffset(DateTime.SpecifyKind(clock.UtcNow, DateTimeKind.Utc)), cancellationToken);
+
+            return true;
         }
 #pragma warning disable CA1031 // a firmware that cannot be read is logged; the first read, the connection and every other meter carry on
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -154,6 +162,81 @@ internal sealed partial class FirstContactReader(
         {
             online.Failed(id, FirmwareStep, ex.Message);
             LogFailed(logger, id, FirmwareStep, ex.Message);
+
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The object list (class 15, <c>0-0:40.0.0*255</c>, attribute 2), in an association of its own, when the store says one is due
+    /// for the firmware just recorded. A block answer is joined whole. No association, a refusal, an unreadable answer or a list
+    /// the store refuses is a failure at <see cref="DiscoverStep"/>, recorded beside the last good read so it is not retried at
+    /// every connection; the first read and the firmware stand and the meter stays usable. Cancellation records nothing.
+    /// </summary>
+    private async Task DiscoverObjectsAsync(string id, DeviceContext device, DateTime connectedAtUtc, CancellationToken cancellationToken)
+    {
+        Guid profileId = Guid.Empty;
+        string? firmware = null;
+        try
+        {
+            if (!identified.TryGet(id, out DeviceEndpoint? endpoint))
+            {
+                throw new InvalidOperationException($"No connection is identified as meter '{id}'.");
+            }
+
+            profileId = endpoint.ProfileId;
+            firmware = await objectLists.FindDueAsync(profileId, connectedAtUtc, DateTime.SpecifyKind(clock.UtcNow, DateTimeKind.Utc), cancellationToken);
+            if (firmware is null)
+            {
+                return;
+            }
+
+            Result<ResponseResult[]> result = await device.SendRequestAsync(Get(15, "0-0:40.0.0*255"), cancellationToken);
+            if (!result.IsSuccessfull)
+            {
+                throw new InvalidOperationException(result.ErrorReason.ErrorMessage);
+            }
+
+            CosemSendResult answer = CosemRequestSender.Interpret(CosemOperation.Get, result.Data is [{ } response] ? response.Responses : []);
+            if (!answer.Succeeded)
+            {
+                throw new InvalidOperationException(answer.Error ?? $"The meter refused the object list ({answer.ResultCode}).");
+            }
+
+            var now = DateTime.SpecifyKind(clock.UtcNow, DateTimeKind.Utc);
+            if (!await objectLists.StoreAsync(profileId, answer.ResultXml!, connectedAtUtc, now, cancellationToken))
+            {
+                throw new InvalidDataException("The meter's object list is not in the expected shape.");
+            }
+        }
+#pragma warning disable CA1031 // an object list that cannot be read is logged; the first read, the connection and every other meter carry on
+        catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            online.Failed(id, DiscoverStep, ex.Message);
+            LogFailed(logger, id, DiscoverStep, ex.Message);
+            await RecordDiscoverFailureAsync(id, profileId, firmware, cancellationToken);
+        }
+    }
+
+    /// <summary>Records the failure so the same firmware is not read again at every connection. Its own error is only logged.</summary>
+    private async Task RecordDiscoverFailureAsync(string id, Guid profileId, string? firmware, CancellationToken cancellationToken)
+    {
+        // Without a due firmware (no association, or the store failed to answer) there is nothing to record against.
+        if (firmware is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await objectLists.RecordFailureAsync(profileId, firmware, DateTime.SpecifyKind(clock.UtcNow, DateTimeKind.Utc), cancellationToken);
+        }
+#pragma warning disable CA1031 // a failure that cannot be recorded is logged; the connection and every other meter carry on
+        catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            LogFailed(logger, id, DiscoverStep, ex.Message);
         }
     }
 

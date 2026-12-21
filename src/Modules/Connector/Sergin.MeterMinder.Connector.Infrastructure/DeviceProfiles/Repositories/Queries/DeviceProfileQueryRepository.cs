@@ -1,8 +1,10 @@
 using System.Data.Common;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetFirmwareOptions;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetList;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Infrastructure.FirmwareObjectLists;
 using Sergin.SharedKernel.Application;
 using Sergin.SharedKernel.Application.Aggregates;
 using Sergin.SharedKernel.Application.Commands.Queries;
@@ -78,7 +80,8 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
         {ConnectionProfileFirmwareVersionSql} AS connectionProfileFirmwareVersion,
         {StatusSql} AS status, p.pending_reason AS pendingReason,
         {EncryptionKeySourceSql} AS encryptionKeySource, {AuthenticationKeySourceSql} AS authenticationKeySource,
-        {MasterKeySourceSql} AS masterKeySource
+        {MasterKeySourceSql} AS masterKeySource,
+        {ObjectListStateSql.State} AS objectListState
         """;
 
     private static readonly ListQueryColumns ListColumns = new(
@@ -89,6 +92,8 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
             [DeviceProfileListFields.ModelName] = "m.name",
             [DeviceProfileListFields.LogicalDeviceName] = "p.logical_device_name",
             [DeviceProfileListFields.Status] = StatusSql,
+            [DeviceProfileListFields.ExpectedFirmwareId] = "p.expected_firmware_id",
+            [DeviceProfileListFields.ObjectListDiffers] = $"(CASE WHEN ({ObjectListStateSql.State}) = 'Differs' THEN 'true' ELSE 'false' END)",
         },
         searchColumns: [DeviceIdTextSql, "p.logical_device_name", "m.name", "upper(encode(p.system_title, 'hex'))"],
         tieBreaker: "p.id");
@@ -114,9 +119,11 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
                p.expected_firmware_id AS expectedFirmwareId, ef.version AS expectedFirmwareVersion,
                (p.expected_firmware_id IS NULL OR ef.firmware_version_id IS NOT NULL) AS expectedFirmwareCopied,
                p.reported_firmware AS reportedFirmware, p.reported_firmware_at_utc AS reportedFirmwareAtUtc,
+               {ObjectListStateSql.State} AS objectListState,
                p.row_version AS rowVersion
         FROM cn.device_profile p
         {EffectiveJoins}
+        {ObjectListStateSql.Joins}
         {CopyJoins}
         """;
 
@@ -147,20 +154,34 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
         DynamicParameters parameters = new(new { PageSize = query.Paggination.Size.Value, Offset = query.Paggination.Skip });
         ListQuerySqlParts criteria = ListQuerySql.Apply(query, ListColumns, parameters);
 
+        // The count needs the effective joins too, for the filters' ef; every join is to at most one row, so none changes the count.
+        // The page is filtered, sorted and cut to its ids first: Columns holds the object list state, which would otherwise be
+        // computed for every row OFFSET skips. The joins repeat outside under the same aliases, so the same ORDER BY applies again.
         string queries =
             $"""
             SELECT count(*)
             FROM cn.device_profile p
+            {EffectiveJoins}
+            {ObjectListStateSql.Joins}
             {CopyJoins}
             WHERE p.deleted_at_utc IS NULL{criteria.Where};
 
             SELECT {Columns}
-            FROM cn.device_profile p
+            FROM (
+                SELECT p.id
+                FROM cn.device_profile p
+                {EffectiveJoins}
+                {ObjectListStateSql.Joins}
+                {CopyJoins}
+                WHERE p.deleted_at_utc IS NULL{criteria.Where}
+                {criteria.OrderBy}
+                LIMIT @PageSize OFFSET @Offset
+            ) page
+            JOIN cn.device_profile p ON p.id = page.id
             {EffectiveJoins}
+            {ObjectListStateSql.Joins}
             {CopyJoins}
-            WHERE p.deleted_at_utc IS NULL{criteria.Where}
-            {criteria.OrderBy}
-            LIMIT @PageSize OFFSET @Offset;
+            {criteria.OrderBy};
             """;
 
         // The criteria text holds only ListColumns' expressions; every value is a parameter.
@@ -172,6 +193,24 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
         IReadOnlyCollection<GetDeviceProfileListItem> list = [.. await res.ReadAsync<GetDeviceProfileListItem>()];
 
         return new ListQueryResponse<GetDeviceProfileListItem>(list, count);
+    }
+
+    public async Task<IReadOnlyList<FirmwareVersionOption>> GetFirmwareVersionOptionsAsync(CancellationToken cancellationToken = default)
+    {
+        using DbConnection connection = await connectionFactory.CreateConnectionAsync();
+
+        // Live copies only (removed_at_utc IS NULL); the model's name comes from the copy by a LEFT JOIN, so a version whose model
+        // the copy lacks is still offered, with no model name.
+        const string query =
+            """
+            SELECT f.firmware_version_id AS id, f.version AS version, m.name AS modelName
+            FROM cn.firmware_version f
+            LEFT JOIN cn.device_model m ON m.device_model_id = f.device_model_id
+            WHERE f.removed_at_utc IS NULL
+            ORDER BY m.name COLLATE "C" NULLS LAST, f.version COLLATE "C", f.firmware_version_id;
+            """;
+
+        return [.. await connection.QueryAsync<FirmwareVersionOption>(query)];
     }
 
     public async Task<AuditInfo?> GetDeviceProfileAuditAsync(DeviceProfileId id, CancellationToken cancellationToken = default)

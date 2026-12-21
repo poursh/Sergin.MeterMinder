@@ -32,7 +32,7 @@ Some tests compare against a committed list. Update the list on purpose when you
 | File | Pins |
 |---|---|
 | `Commands/Types/catalog-keys.txt` | every text catalog key |
-| `Commands/Types/MigrationPinTests` | the twenty version-guarded commands |
+| `Commands/Types/MigrationPinTests` | the forty-one version-guarded commands |
 | `Tasks/task-names.txt` | every task name |
 
 ## Folders

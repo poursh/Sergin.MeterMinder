@@ -1,0 +1,24 @@
+using FluentValidation;
+using Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists.Commands.Create;
+using Sergin.MeterMinder.Connector.Domain.Devices;
+
+namespace Sergin.MeterMinder.Connector.Application.FirmwareObjectLists.Commands.Create;
+
+// Advisory: the handler judges a given device's list again, on the read it stores (PromoteCheck).
+internal sealed class CreateFirmwareObjectListCommandValidator : AbstractValidator<CreateFirmwareObjectListCommand>
+{
+    public CreateFirmwareObjectListCommandValidator(IDeviceRepository copy, PromoteCheck promote)
+    {
+        ClassLevelCascadeMode = CascadeMode.Stop;
+
+        RuleFor(x => x.FirmwareVersionId.Value).NotEmpty().OverridePropertyName(nameof(CreateFirmwareObjectListCommand.FirmwareVersionId));
+        RuleFor(x => x.FirmwareVersionId).MustBeLiveFirmware(copy);
+
+        When(x => x.DeviceProfileId is not null, () =>
+        {
+            RuleFor(x => x.DeviceProfileId!.Value).NotEmpty().OverridePropertyName(nameof(CreateFirmwareObjectListCommand.DeviceProfileId));
+
+            promote.Apply(this, x => x.FirmwareVersionId, x => x.DeviceProfileId!);
+        });
+    }
+}
