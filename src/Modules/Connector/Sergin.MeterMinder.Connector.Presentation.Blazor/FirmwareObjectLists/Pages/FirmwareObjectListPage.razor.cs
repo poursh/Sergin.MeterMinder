@@ -33,7 +33,7 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.FirmwareObjectLists.P
 /// read and the page reads again afterwards, however it ended, so the next one is sent at the current version. Clear and Delete ask
 /// first; Remove is one row and does not. A version without a list offers Create list, which makes an empty list to fill by hand.
 /// </summary>
-public sealed partial class FirmwareObjectListPage
+public sealed partial class FirmwareObjectListPage : IDisposable
 {
     private const string ManufacturersPath = "/dm/manufacturers";
 
@@ -45,6 +45,8 @@ public sealed partial class FirmwareObjectListPage
     private TimeZoneInfo timeZone = TimeZoneInfo.Utc;
     private bool canUpdate;
     private bool busy;
+    private bool disposed;
+    private int loadToken;
 
     /// <summary>DeviceManagement's id of the firmware version.</summary>
     [Parameter]
@@ -140,10 +142,18 @@ public sealed partial class FirmwareObjectListPage
     }
 
     // The header first: not found for a version the Connector has no live copy of, forbidden without the read right. The list is
-    // read only when the header says there is one.
+    // read only when the header says there is one. Everything is read for the id this load started with and shown together at the
+    // end; a load that is no longer the latest (another route id, a Reload) or that finds the page disposed shows nothing.
     private async Task LoadAsync()
     {
-        ErrorOr<FirmwareObjectListHeader> loaded = await Dispatcher.SendAsync(new GetFirmwareObjectListHeaderQueryCommand(Id));
+        int mine = ++loadToken;
+        Guid id = Id;
+        ErrorOr<FirmwareObjectListHeader> loaded = await Dispatcher.SendAsync(new GetFirmwareObjectListHeaderQueryCommand(id));
+
+        if (Superseded(mine))
+        {
+            return;
+        }
 
         if (loaded.IsError)
         {
@@ -155,33 +165,62 @@ public sealed partial class FirmwareObjectListPage
             return;
         }
 
-        problem = null;
-        header = loaded.Value;
-        canUpdate = await ScopeAuthorization.CurrentUserHoldsAnywhereAsync(FirmwareObjectListPermissions.Update);
-        list = null;
-        listVersion = null;
+        bool update = await ScopeAuthorization.CurrentUserHoldsAnywhereAsync(FirmwareObjectListPermissions.Update);
 
-        if (!header.HasList)
+        if (Superseded(mine))
         {
             return;
         }
 
-        ErrorOr<Versioned<FirmwareObjectListResponse>> read =
-            await Dispatcher.SendVersionedAsync(new GetFirmwareObjectListQueryCommand(new FirmwareVersionReference(Id)));
+        FirmwareObjectListResponse? readList = null;
+        RowVersion? readVersion = null;
 
-        // A list deleted between the two reads is read as none.
-        if (!read.IsError)
+        if (loaded.Value.HasList)
         {
-            list = read.Value.Value;
-            listVersion = read.Value.Version;
+            ErrorOr<Versioned<FirmwareObjectListResponse>> read =
+                await Dispatcher.SendVersionedAsync(new GetFirmwareObjectListQueryCommand(new FirmwareVersionReference(id)));
+
+            if (Superseded(mine))
+            {
+                return;
+            }
+
+            // A list deleted between the two reads is read as none.
+            if (!read.IsError)
+            {
+                readList = read.Value.Value;
+                readVersion = read.Value.Version;
+            }
+        }
+
+        problem = null;
+        header = loaded.Value;
+        canUpdate = update;
+        list = readList;
+        listVersion = readVersion;
+    }
+
+    private bool Superseded(int load) => disposed || load != loadToken;
+
+    // Not during an edit: the edit reads again itself when it ends, and a read in between could show a list the person's
+    // confirm was not about.
+    private async Task ReloadAsync()
+    {
+        if (busy || disposed)
+        {
+            return;
+        }
+
+        await LoadAsync();
+
+        if (!disposed)
+        {
+            StateHasChanged();
         }
     }
 
-    private async Task ReloadAsync()
-    {
-        await LoadAsync();
-        StateHasChanged();
-    }
+    /// <inheritdoc />
+    public void Dispose() => disposed = true;
 
     /// <summary>Creates the empty list of the version.</summary>
     internal async Task CreateAsync()
@@ -191,8 +230,10 @@ public sealed partial class FirmwareObjectListPage
             return;
         }
 
+        Guid id = Id;
+
         await RunAsync(
-            () => Dispatcher.SendAsync(new CreateFirmwareObjectListCommand(new FirmwareVersionReference(Id), null)),
+            () => Dispatcher.SendAsync(new CreateFirmwareObjectListCommand(new FirmwareVersionReference(id), null)),
             FirmwareObjectListUiTexts.Created);
     }
 
@@ -226,8 +267,11 @@ public sealed partial class FirmwareObjectListPage
             return;
         }
 
+        Guid id = Id;
+        RowVersion version = listVersion;
+
         await RunVersionedAsync(
-            version => Dispatcher.SendVersionedAsync(new RemoveFirmwareObjectCommand(new FirmwareVersionReference(Id), row.ClassId, row.Obis), version),
+            () => Dispatcher.SendVersionedAsync(new RemoveFirmwareObjectCommand(new FirmwareVersionReference(id), row.ClassId, row.Obis), version),
             FirmwareObjectListUiTexts.ObjectRemoved);
     }
 
@@ -239,18 +283,32 @@ public sealed partial class FirmwareObjectListPage
             return;
         }
 
-        if (!await DialogService.ConfirmDeleteAsync(
-            Localizer,
-            FirmwareObjectListUiTexts.ClearConfirmTitle,
-            FirmwareObjectListUiTexts.ClearConfirm,
-            new { Count = Formatter.Number(list.Objects.Count), header?.Version },
-            FirmwareObjectListUiTexts.ClearList))
+        // What the person is shown is what is sent: the version and count are taken before the question, and the write is sent
+        // at that version. If the list moved on while the question was open the write is refused as stale, nothing changes, and
+        // the page reads the list again.
+        Guid id = Id;
+        RowVersion version = listVersion;
+        object arguments = new { Count = Formatter.Number(list.Objects.Count), header?.Version };
+
+        busy = true;
+
+        try
         {
-            return;
+            bool confirmed = await DialogService.ConfirmDeleteAsync(
+                Localizer, FirmwareObjectListUiTexts.ClearConfirmTitle, FirmwareObjectListUiTexts.ClearConfirm, arguments, FirmwareObjectListUiTexts.ClearList);
+
+            if (!confirmed || disposed)
+            {
+                return;
+            }
+        }
+        finally
+        {
+            busy = false;
         }
 
         await RunVersionedAsync(
-            version => Dispatcher.SendVersionedAsync(new ClearFirmwareObjectListCommand(new FirmwareVersionReference(Id)), version),
+            () => Dispatcher.SendVersionedAsync(new ClearFirmwareObjectListCommand(new FirmwareVersionReference(id)), version),
             FirmwareObjectListUiTexts.Cleared);
     }
 
@@ -262,18 +320,29 @@ public sealed partial class FirmwareObjectListPage
             return;
         }
 
-        if (!await DialogService.ConfirmDeleteAsync(
-            Localizer,
-            FirmwareObjectListUiTexts.DeleteConfirmTitle,
-            FirmwareObjectListUiTexts.DeleteConfirm,
-            new { header?.Version },
-            FirmwareObjectListUiTexts.DeleteList))
+        Guid id = Id;
+        RowVersion version = listVersion;
+        object arguments = new { header?.Version };
+
+        busy = true;
+
+        try
         {
-            return;
+            bool confirmed = await DialogService.ConfirmDeleteAsync(
+                Localizer, FirmwareObjectListUiTexts.DeleteConfirmTitle, FirmwareObjectListUiTexts.DeleteConfirm, arguments, FirmwareObjectListUiTexts.DeleteList);
+
+            if (!confirmed || disposed)
+            {
+                return;
+            }
+        }
+        finally
+        {
+            busy = false;
         }
 
         await RunVersionedAsync(
-            version => Dispatcher.SendVersionedAsync(new DeleteFirmwareObjectListCommand(new FirmwareVersionReference(Id)), version),
+            () => Dispatcher.SendVersionedAsync(new DeleteFirmwareObjectListCommand(new FirmwareVersionReference(id)), version),
             FirmwareObjectListUiTexts.Deleted);
     }
 
@@ -283,8 +352,8 @@ public sealed partial class FirmwareObjectListPage
             () => Dispatcher.SendAsync(new GetFirmwareObjectListAuditQueryCommand(new FirmwareVersionReference(Id))),
             listVersion);
 
-    // The busy flag holds from the click to the reload, so a double click opens one dialog. The page reads again however the dialog
-    // closed: the next edit must be sent at the version just read.
+    // The busy flag holds from the click to the reload, so a double click opens one dialog. The dialog is given the version the
+    // page holds now. The page reads again however the dialog closed: the next edit must be sent at the version just read.
     private async Task ShowDialogAsync(TextDefinition title, CosemObjectRow? existing, object titleArguments)
     {
         busy = true;
@@ -316,11 +385,12 @@ public sealed partial class FirmwareObjectListPage
     private Task RunAsync<TResponse>(Func<Task<ErrorOr<TResponse>>> send, TextDefinition done) =>
         RunCoreAsync(async () => await send() is { IsError: true } failed ? failed.Errors : [], done);
 
-    private Task RunVersionedAsync<TResponse>(Func<RowVersion, Task<ErrorOr<Versioned<TResponse>>>> send, TextDefinition done) =>
-        RunCoreAsync(async () => await send(listVersion!) is { IsError: true } failed ? failed.Errors : [], done);
+    private Task RunVersionedAsync<TResponse>(Func<Task<ErrorOr<Versioned<TResponse>>>> send, TextDefinition done) =>
+        RunCoreAsync(async () => await send() is { IsError: true } failed ? failed.Errors : [], done);
 
-    // One write, then the page reads again either way: a stale answer means the list moved on, and the next write must be sent at
-    // its new version.
+    // One write, then the page reads again either way: a stale answer ("Changed meanwhile: the record changed after it was
+    // loaded. Reload it and try again.", the presenter's text, in a snackbar) means the list moved on, and the page shows its
+    // new state so the next write is sent at its new version. Nothing is shown or read on a page that was disposed meanwhile.
     private async Task RunCoreAsync(Func<Task<List<Error>>> send, TextDefinition done)
     {
         busy = true;
@@ -328,6 +398,11 @@ public sealed partial class FirmwareObjectListPage
         try
         {
             List<Error> errors = await send();
+
+            if (disposed)
+            {
+                return;
+            }
 
             if (errors.Count > 0)
             {

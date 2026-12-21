@@ -17,6 +17,7 @@ using Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists.Com
 using Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.FirmwareObjectLists.Components;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.FirmwareObjectLists.Pages;
+using MediatR;
 using Sergin.SharedKernel.Application.Concurrency;
 using Sergin.SharedKernel.Domain;
 using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
@@ -395,6 +396,109 @@ public sealed class FirmwareObjectListPageTests(SerginWebApiFactory<Program> fac
         Assert.Equal([SerialNumber, Energy], (await LoadAsync(dispatcher, seed.Firmware)).Value.Objects.OrderBy(row => row.ClassId).ToArray());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_change_during_the_confirm_changes_nothing_and_the_page_shows_it(bool clear)
+    {
+        Seed seed = await SeedAsync();
+        await InsertAsync(FirmwareObjectList.CreateEmpty(new FirmwareVersionReference(seed.Firmware)), Clock, Energy);
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        var dialogs = CosemPageObjectListTests.FakeDialogs.Create(confirm: true);
+        await using LivePage page = await LivePage.OpenAsync(scope, seed.Firmware, dialogs.Service);
+
+        // Something else changes the list while the question is open.
+        dialogs.Answer = async _ =>
+        {
+            Assert.False((await dispatcher.SendVersionedAsync(
+                new AddFirmwareObjectCommand(new FirmwareVersionReference(seed.Firmware), SerialNumber.ClassId, SerialNumber.Obis, SerialNumber.Version),
+                (await LoadAsync(dispatcher, seed.Firmware)).Version)).IsError);
+
+            return true;
+        };
+
+        await page.InvokeAsync(host => clear ? host.ClearAsync() : host.DeleteListAsync());
+
+        // Sent at the version the person was shown, so refused as stale: the list is as the other change left it.
+        Assert.Equal(3, (await LoadAsync(dispatcher, seed.Firmware)).Value.Objects.Count);
+        Assert.Contains(SerialNumber.Obis, page.Html(), StringComparison.Ordinal);
+        Assert.NotEmpty(scope.ServiceProvider.GetRequiredService<ISnackbar>().ShownSnackbars);
+    }
+
+    [Fact]
+    public async Task A_double_click_opens_one_confirm()
+    {
+        Seed seed = await SeedAsync();
+        await InsertAsync(FirmwareObjectList.CreateEmpty(new FirmwareVersionReference(seed.Firmware)), Clock);
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        var dialogs = CosemPageObjectListTests.FakeDialogs.Create(confirm: true);
+        var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        dialogs.Answer = _ => answer.Task;
+        await using LivePage page = await LivePage.OpenAsync(scope, seed.Firmware, dialogs.Service);
+
+        Task first = page.InvokeAsync(host => host.ClearAsync());
+        await page.InvokeAsync(host => host.ClearAsync());
+        await page.InvokeAsync(host => host.DeleteListAsync());
+
+        Assert.Single(dialogs.Messages);
+        answer.SetResult(true);
+        await first;
+
+        Assert.Single(dialogs.Messages);
+        Assert.Empty((await LoadAsync(dispatcher, seed.Firmware)).Value.Objects);
+    }
+
+    [Fact]
+    public async Task A_page_disposed_during_the_confirm_sends_nothing()
+    {
+        Seed seed = await SeedAsync();
+        await InsertAsync(FirmwareObjectList.CreateEmpty(new FirmwareVersionReference(seed.Firmware)), Clock);
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        var dialogs = CosemPageObjectListTests.FakeDialogs.Create(confirm: true);
+        await using LivePage page = await LivePage.OpenAsync(scope, seed.Firmware, dialogs.Service);
+        dialogs.Answer = async _ =>
+        {
+            await page.DisposePageAsync();
+
+            return true;
+        };
+
+        await page.InvokeAsync(host => host.ClearAsync());
+
+        Assert.Single((await LoadAsync(dispatcher, seed.Firmware)).Value.Objects);
+        Assert.Empty(scope.ServiceProvider.GetRequiredService<ISnackbar>().ShownSnackbars);
+    }
+
+    [Fact]
+    public async Task A_slow_load_of_an_earlier_version_does_not_overwrite_the_later_one()
+    {
+        Seed shown = await SeedAsync();
+        Seed slow = await SeedAsync();
+        Seed latest = await SeedAsync();
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        var held = new HoldingDispatcher(scope.ServiceProvider.GetRequiredService<ISerginDispatcher>());
+        await using LivePage page = await LivePage.OpenAsync(scope, shown.Firmware, null, held);
+
+        // The route moves to a version whose load is slow, then on to another whose load is quick.
+        held.Arm();
+        Task slowLoad = page.SetIdAsync(slow.Firmware);
+        await held.Held;
+        await page.SetIdAsync(latest.Firmware);
+        Assert.Contains(latest.ModelName, page.Html(), StringComparison.Ordinal);
+
+        // The slow load ends last and shows nothing.
+        held.Release();
+        await held.Finished;
+        await slowLoad;
+        string html = page.Html();
+
+        Assert.Contains(latest.ModelName, html, StringComparison.Ordinal);
+        Assert.DoesNotContain(slow.ModelName, html, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Create_makes_an_empty_list_the_page_then_shows()
     {
@@ -447,11 +551,11 @@ public sealed class FirmwareObjectListPageTests(SerginWebApiFactory<Program> fac
             this.host = host;
         }
 
-        public static async Task<LivePage> OpenAsync(AsyncServiceScope scope, Guid firmware, IDialogService? dialogs)
+        public static async Task<LivePage> OpenAsync(AsyncServiceScope scope, Guid firmware, IDialogService? dialogs, ISerginDispatcher? dispatcher = null)
         {
             ((IHostEnvironmentNavigationManager)scope.ServiceProvider.GetRequiredService<NavigationManager>())
                 .Initialize("http://localhost/", $"http://localhost/cn/firmware-versions/{firmware}/objects");
-            var renderer = new HtmlRenderer(new Wrapped(scope.ServiceProvider, dialogs), scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+            var renderer = new HtmlRenderer(new Wrapped(scope.ServiceProvider, dialogs, dispatcher), scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
             Host? captured = null;
             HtmlRootComponent root = await renderer.Dispatcher.InvokeAsync(() => renderer.RenderComponentAsync<Host>(
                 ParameterView.FromDictionary(new Dictionary<string, object?>(StringComparer.Ordinal)
@@ -462,6 +566,13 @@ public sealed class FirmwareObjectListPageTests(SerginWebApiFactory<Program> fac
 
             return new LivePage(renderer, root, captured!);
         }
+
+        /// <summary>The route's id changes to <paramref name="firmware"/>, as following a link to another version does; ends with its load.</summary>
+        public Task SetIdAsync(Guid firmware) => renderer.Dispatcher.InvokeAsync(() => host.Page.SetParametersAsync(
+            ParameterView.FromDictionary(new Dictionary<string, object?>(StringComparer.Ordinal) { [nameof(FirmwareObjectListPage.Id)] = firmware })));
+
+        /// <summary>Disposes the page alone, as a circuit that dies does.</summary>
+        public Task DisposePageAsync() => renderer.Dispatcher.InvokeAsync(host.Page.Dispose);
 
         public Task InvokeAsync(Func<FirmwareObjectListPage, Task> act) => renderer.Dispatcher.InvokeAsync(() => act(host.Page));
 
@@ -550,10 +661,53 @@ public sealed class FirmwareObjectListPageTests(SerginWebApiFactory<Program> fac
         }
     }
 
-    private sealed class Wrapped(IServiceProvider inner, IDialogService? dialogs) : IServiceProvider
+    private sealed class Wrapped(IServiceProvider inner, IDialogService? dialogs, ISerginDispatcher? dispatcher) : IServiceProvider
     {
-        public object? GetService(Type serviceType) =>
-            serviceType == typeof(IDialogService) && dialogs is not null ? dialogs : inner.GetService(serviceType);
+        public object? GetService(Type serviceType)
+        {
+            if (serviceType == typeof(IDialogService) && dialogs is not null)
+            {
+                return dialogs;
+            }
+
+            return serviceType == typeof(ISerginDispatcher) && dispatcher is not null ? dispatcher : inner.GetService(serviceType);
+        }
+    }
+
+    /// <summary>The page's dispatcher, which can hold the next header read of the page until released.</summary>
+    private sealed class HoldingDispatcher(ISerginDispatcher inner) : ISerginDispatcher
+    {
+        private readonly TaskCompletionSource held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int armed;
+
+        public Task Held => held.Task;
+
+        public Task Finished => finished.Task;
+
+        public void Arm() => Volatile.Write(ref armed, 1);
+
+        public void Release() => released.TrySetResult();
+
+        public async Task<ErrorOr<TResponse>> SendAsync<TResponse>(IRequest<ErrorOr<TResponse>> request, CancellationToken cancellationToken = default)
+        {
+            if (request is GetFirmwareObjectListHeaderQueryCommand && Interlocked.CompareExchange(ref armed, 0, 1) == 1)
+            {
+                held.TrySetResult();
+                await released.Task;
+                ErrorOr<TResponse> answer = await inner.SendAsync(request, cancellationToken);
+                finished.TrySetResult();
+
+                return answer;
+            }
+
+            return await inner.SendAsync(request, cancellationToken);
+        }
+
+        public Task<ErrorOr<Versioned<TResponse>>> SendVersionedAsync<TResponse>(
+            IRequest<ErrorOr<TResponse>> request, RowVersion? expected = null, CancellationToken cancellationToken = default) =>
+            inner.SendVersionedAsync(request, expected, cancellationToken);
     }
 
     private sealed record Seed(Guid Firmware, Guid Model, Guid Manufacturer, string ModelName);

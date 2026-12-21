@@ -85,6 +85,11 @@ public sealed partial class FirmwareObjectDialog
     // Internal, not private: a test may drive Save as the button does.
     internal async Task SaveAsync()
     {
+        if (busy)
+        {
+            return;
+        }
+
         busy = true;
 
         try

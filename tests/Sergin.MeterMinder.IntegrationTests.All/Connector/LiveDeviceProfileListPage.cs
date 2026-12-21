@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MudBlazor;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetFirmwareOptions;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Pages;
 using Sergin.SharedKernel.Application.Concurrency;
 using Sergin.SharedKernel.Domain;
@@ -76,6 +77,15 @@ internal sealed class LiveDeviceProfileListPage : IAsyncDisposable
         });
     }
 
+    /// <summary>Holds the next lookup of the firmware options until <see cref="Gate.Release"/>: a slow lookup of an earlier link.</summary>
+    public Gate HoldNextLookup()
+    {
+        var gate = new Gate();
+        dispatcher.Gate = gate;
+
+        return gate;
+    }
+
     /// <summary>Sets the page's parameters again, unchanged, as a re-render of its parent does.</summary>
     public Task RerenderAsync() => renderer.Dispatcher.InvokeAsync(() => host.Page.SetParametersAsync(ParameterView.Empty));
 
@@ -130,17 +140,53 @@ internal sealed class LiveDeviceProfileListPage : IAsyncDisposable
         public object? GetService(Type serviceType) => serviceType == typeof(ISerginDispatcher) ? dispatcher : inner.GetService(serviceType);
     }
 
+    /// <summary>One request held on its way: it is held once claimed, goes on when released, and says when it has ended.</summary>
+    internal sealed class Gate
+    {
+        private readonly TaskCompletionSource held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int claimed;
+
+        public Task Held => held.Task;
+
+        public Task Finished => finished.Task;
+
+        public void Release() => released.TrySetResult();
+
+        internal bool TryClaim() => Interlocked.CompareExchange(ref claimed, 1, 0) == 0;
+
+        internal async Task HoldAsync()
+        {
+            held.TrySetResult();
+            await released.Task;
+        }
+
+        internal void End() => finished.TrySetResult();
+    }
+
     private sealed class CountingDispatcher(ISerginDispatcher inner) : ISerginDispatcher
     {
         private int count;
 
+        public Gate? Gate { get; set; }
+
         public int Count => Volatile.Read(ref count);
 
-        public Task<ErrorOr<TResponse>> SendAsync<TResponse>(IRequest<ErrorOr<TResponse>> request, CancellationToken cancellationToken = default)
+        public async Task<ErrorOr<TResponse>> SendAsync<TResponse>(IRequest<ErrorOr<TResponse>> request, CancellationToken cancellationToken = default)
         {
             Interlocked.Increment(ref count);
 
-            return inner.SendAsync(request, cancellationToken);
+            if (request is GetFirmwareVersionOptionsQueryCommand && Gate is { } gate && gate.TryClaim())
+            {
+                await gate.HoldAsync();
+                ErrorOr<TResponse> answer = await inner.SendAsync(request, cancellationToken);
+                gate.End();
+
+                return answer;
+            }
+
+            return await inner.SendAsync(request, cancellationToken);
         }
 
         public Task<ErrorOr<Versioned<TResponse>>> SendVersionedAsync<TResponse>(

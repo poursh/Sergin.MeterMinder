@@ -112,6 +112,30 @@ public sealed class DeviceProfileListPageTests(SerginWebApiFactory<Program> fact
     }
 
     [Fact]
+    public async Task A_slow_lookup_of_an_earlier_link_does_not_overwrite_the_later_filters()
+    {
+        Fleet first = await FleetAsync();
+        Fleet second = await FleetAsync();
+        await using LiveDeviceProfileListPage page = await LiveDeviceProfileListPage.OpenAsync(factory.Services, DeviceProfileListLink.Path);
+        LiveDeviceProfileListPage.Gate slow = page.HoldNextLookup();
+
+        // The first link's lookup is slow; the second link is followed meanwhile and shows its filters.
+        await page.NavigateAsync(DeviceProfileListLink.To(first.Firmware));
+        await slow.Held;
+        await page.NavigateAsync(DeviceProfileListLink.To(second.Firmware));
+        await page.UntilAsync(html => html.Contains($"Firmware: {second.ModelName} · 1.1.0", StringComparison.Ordinal), "the second firmware's chip");
+
+        // The first lookup ends last.
+        slow.Release();
+        await slow.Finished;
+        await Task.Delay(300);
+        string html = await page.HtmlAsync();
+
+        Assert.Contains($"Firmware: {second.ModelName} · 1.1.0", html, StringComparison.Ordinal);
+        Assert.DoesNotContain($"Firmware: {first.ModelName}", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_rerender_with_the_same_query_does_not_rebuild_the_list()
     {
         Fleet fleet = await FleetAsync();

@@ -40,7 +40,15 @@ public sealed partial class DeviceProfileListPage
         }
 
         resolvedFor = values;
-        initialFilters = await DeviceProfileListLink.FiltersAsync(Dispatcher, Localizer, values.Firmware, values.Differs);
+        IReadOnlyList<InitialListFilter> resolved = await DeviceProfileListLink.FiltersAsync(Dispatcher, Localizer, values.Firmware, values.Differs);
+
+        // Another navigation came while the lookup ran: its filters are the ones to show, whichever lookup ends last.
+        if (resolvedFor != values)
+        {
+            return;
+        }
+
+        initialFilters = resolved;
         generation++;
         ready = true;
     }
