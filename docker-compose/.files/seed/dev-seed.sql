@@ -126,6 +126,8 @@ FROM (VALUES
  ('fa','common.errors.unauthorized.title','وارد نشده‌اید','Not signed in'),
  ('fa','common.errors.unexpected.detail','خطای پیش‌بینی‌نشده‌ای رخ داد.','An unexpected error occurred.'),
  ('fa','common.errors.unexpected.title','مشکلی پیش آمد','Something went wrong'),
+ ('fa','common.errors.unique-key-taken.detail','کسی در این میان همین مقدار را ذخیره کرد. دوباره بارگذاری کنید و دوباره تلاش کنید.','Someone saved the same value meanwhile. Reload and try again.'),
+ ('fa','common.errors.unique-key-taken.title','در این میان ذخیره شد','Saved meanwhile'),
  ('fa','common.errors.validation.title','یک یا چند خطای اعتبارسنجی رخ داد.','One or more validation errors occurred.'),
  ('fa','common.errors.version-not-published.detail','درخواست موفق بود اما نسخهٔ رکورد گزارش نشد.','The request succeeded but reported no record version.'),
  ('fa','common.errors.version-not-published.title','مشکلی پیش آمد','Something went wrong'),

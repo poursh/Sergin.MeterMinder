@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 using Sergin.MeterMinder.IntegrationTests.All.Authorization;
 using Sergin.SharedKernel.Application.Commands.Configuration;
+using Sergin.SharedKernel.Application.Concurrency;
 using Sergin.SharedKernel.Application.Securities.Authorization;
 using Sergin.SharedKernel.Application.Securities.Users;
 using Sergin.SharedKernel.Application.Tasks;
@@ -214,10 +215,10 @@ public sealed class CollectionTaskTests(SerginWebApiFactory<Program> factory) : 
         await context.SaveChangesAsync();
         context.TaskRuns.Add(CollectionRun(caller));
 
-        DbUpdateException refused = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
-        PostgresException postgres = Assert.IsType<PostgresException>(refused.InnerException);
+        UniqueKeyConflictException refused = await Assert.ThrowsAsync<UniqueKeyConflictException>(() => context.SaveChangesAsync());
+        PostgresException postgres = Assert.IsType<PostgresException>(refused.InnerException?.InnerException);
         Assert.Equal("23505", postgres.SqlState);
-        Assert.Equal("ix_task_runs_collection_running", postgres.ConstraintName);
+        Assert.Equal("ix_task_runs_collection_running", refused.ConstraintName);
     }
 
     // The starter's mapping of the index's refusal, with the advisory check out of the way: the store names which index refused.

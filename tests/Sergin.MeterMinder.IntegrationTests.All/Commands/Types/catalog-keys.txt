@@ -43,6 +43,8 @@ common.errors.unauthorized.detail
 common.errors.unauthorized.title
 common.errors.unexpected.detail
 common.errors.unexpected.title
+common.errors.unique-key-taken.detail
+common.errors.unique-key-taken.title
 common.errors.validation.title
 common.errors.version-not-published.detail
 common.errors.version-not-published.title
