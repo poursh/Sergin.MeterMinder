@@ -365,7 +365,25 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
     }
 
     // White space and the NULs a meter pads its text with, at both ends.
-    private static string TrimFirmware(string text) => text.Trim().Trim('\0').Trim();
+    private static string TrimFirmware(string text)
+    {
+        int start = 0;
+        int end = text.Length;
+
+        while (start < end && IsPadding(text[start]))
+        {
+            start++;
+        }
+
+        while (end > start && IsPadding(text[end - 1]))
+        {
+            end--;
+        }
+
+        return text[start..end];
+    }
+
+    private static bool IsPadding(char c) => c == '\0' || char.IsWhiteSpace(c);
 
     private DeviceKey? OwnKey(DeviceKeyKind kind) => kind switch
     {
