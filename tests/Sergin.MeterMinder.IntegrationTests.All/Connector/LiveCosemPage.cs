@@ -54,6 +54,9 @@ internal sealed class LiveCosemPage : IAsyncDisposable
     /// <summary>Re-reads the requests as a result signal or a poll tick does.</summary>
     public Task RefreshAsync() => renderer.Dispatcher.InvokeAsync(() => renderer.Page.RefreshNowAsync());
 
+    /// <summary>Disposes the page alone, as a circuit that dies does; the renderer and scope stay until <see cref="DisposeAsync"/>.</summary>
+    public Task DisposePageAsync() => renderer.Dispatcher.InvokeAsync(() => renderer.Page.DisposeAsync().AsTask());
+
     /// <summary>The page's circuit services, such as its snackbar.</summary>
     public IServiceProvider Services => scope.ServiceProvider;
 

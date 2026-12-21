@@ -66,6 +66,20 @@ public sealed class CosemTreeSourceTests
         }
     }
 
+    // A hand-edited firmware list may hold two classes on one OBIS code: the tree keeps the first, as for a meter's list.
+    [Fact]
+    public void Firmware_list_keeps_one_object_per_obis()
+    {
+        CosemObjectRow[] rows = [ObjectListCases.Energy, ObjectListCases.Energy with { ClassId = 1 }, ObjectListCases.Clock];
+
+        var source = CosemTreeSource.From(Response(null, [], rows), standard);
+
+        Assert.Equal(2, source.Objects.Count);
+        CosemObjectDefinition energy = Assert.Single(source.Objects, item => item.Obis == ObjectListCases.Energy.Obis);
+        Assert.Equal(ObjectListCases.Energy.ClassId, energy.ClassId);
+        Assert.Same(energy, source.Find(ObjectListCases.Energy.Obis));
+    }
+
     [Fact]
     public void Standard_when_neither()
     {

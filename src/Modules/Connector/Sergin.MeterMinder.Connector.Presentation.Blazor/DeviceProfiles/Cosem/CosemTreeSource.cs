@@ -73,11 +73,14 @@ public sealed record CosemTreeSource(
 
     private static CosemTreeSource FromFirmware(IReadOnlyList<CosemObjectRow> rows, string version, CosemObjectList standard)
     {
-        CosemObjectDefinition[] objects =
-        [
-            .. rows.Select(row => new CosemObjectDefinition(
-                standard.Find(row.Obis) is { } known && known.ClassId == row.ClassId ? known.Key : row.Obis, row.ClassId, row.Version, row.Obis)),
-        ];
+        // One object per OBIS code, as for a meter's list: the first row wins (a hand edit may hold two classes on one code).
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var objects = new List<CosemObjectDefinition>(rows.Count);
+        foreach (CosemObjectRow row in rows.Where(row => seen.Add(row.Obis)))
+        {
+            string key = standard.Find(row.Obis) is { } known && known.ClassId == row.ClassId ? known.Key : row.Obis;
+            objects.Add(new CosemObjectDefinition(key, row.ClassId, row.Version, row.Obis));
+        }
 
         return new(objects, new Dictionary<string, CosemDiscoveredObject>(StringComparer.Ordinal), 0, null, version);
     }

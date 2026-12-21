@@ -73,6 +73,23 @@ public sealed class CosemPageObjectListTests(SerginWebApiFactory<Program> factor
         Assert.DoesNotContain(ObjectListCases.Energy.Obis, Table(html), StringComparison.Ordinal);
     }
 
+    // Two classes on one OBIS code: the tree lists the code once, the panel still shows both rows.
+    [Fact]
+    public async Task Two_classes_on_one_obis_render()
+    {
+        CosemObjectRow twin = ObjectListCases.Energy with { ClassId = 1 };
+        await using Opened tree = await OpenAsync(new() { Firmware = [ObjectListCases.Energy, twin] });
+        await using Opened panel = await OpenAsync(new() { Firmware = [ObjectListCases.Energy, twin], Device = [ObjectListCases.Clock] });
+
+        string treeHtml = await tree.Page.HtmlAsync();
+        string panelHtml = await panel.Page.HtmlAsync();
+
+        Assert.Equal(1, treeHtml.Split($"data-obis=\"{twin.Obis}\"").Length - 1);
+        Assert.Equal(2, Table(panelHtml).Split(twin.Obis).Length - 1);
+        Assert.Empty(tree.Page.Errors);
+        Assert.Empty(panel.Page.Errors);
+    }
+
     [Fact]
     public async Task Matches_shows_a_closed_panel()
     {
@@ -229,6 +246,24 @@ public sealed class CosemPageObjectListTests(SerginWebApiFactory<Program> factor
         string html = await opened.Page.HtmlAsync();
         Assert.DoesNotContain(missing.Obis, Table(html), StringComparison.Ordinal);
         Assert.Empty(opened.Page.Errors);
+    }
+
+    // The circuit dies while the confirm is open: nothing is sent.
+    [Fact]
+    public async Task Promote_not_sent_when_the_page_is_gone_after_the_confirm()
+    {
+        await using Opened opened = await OpenAsync(new() { Firmware = firmwareRows, Device = deviceRows });
+        opened.Dialogs.Answer = async _ =>
+        {
+            await opened.Page.DisposePageAsync();
+
+            return true;
+        };
+
+        await (await opened.Page.ClickAsync(Promote)).WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.Equal(Sorted(firmwareRows), await ListAsync(opened.FirmwareId));
+        Assert.Empty(opened.Said());
     }
 
     // Someone else created the list between the confirm and the create: it is not overwritten.

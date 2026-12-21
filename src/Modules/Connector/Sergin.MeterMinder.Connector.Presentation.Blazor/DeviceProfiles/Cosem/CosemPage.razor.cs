@@ -490,7 +490,7 @@ public sealed partial class CosemPage : IAsyncDisposable
                     CosemUiTexts.PromoteReplaceConfirm,
                     new { Old = held.Value.Value.Objects.Count, Version = version, New = discoveredCount, Device = header.DeviceIdText, Time = Stamp(readAt) });
 
-            if (!await ConfirmPromoteAsync(message) || device != DeviceId)
+            if (!await ConfirmPromoteAsync(message) || disposed || device != DeviceId)
             {
                 return;
             }
@@ -509,7 +509,7 @@ public sealed partial class CosemPage : IAsyncDisposable
                 errors = promoted.IsError ? promoted.Errors : [];
             }
 
-            if (device != DeviceId)
+            if (disposed || device != DeviceId)
             {
                 return;
             }
@@ -534,7 +534,10 @@ public sealed partial class CosemPage : IAsyncDisposable
         finally
         {
             promoting = false;
-            StateHasChanged();
+            if (!disposed)
+            {
+                StateHasChanged();
+            }
         }
     }
 
