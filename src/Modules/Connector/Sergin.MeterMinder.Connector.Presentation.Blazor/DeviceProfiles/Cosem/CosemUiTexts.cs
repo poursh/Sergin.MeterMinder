@@ -77,6 +77,88 @@ public static class CosemUiTexts
     public static readonly TextDefinition StandardList = category.Text(
         "StandardList", "{Standard} standard list", "The tree's caption when no object list was read from the meter; {Standard} is the device standard.");
 
+    /// <summary>The tree's caption when it lists the objects of the firmware the device expects, as no object list was read from the meter.</summary>
+    public static readonly TextDefinition FromFirmware = category.Text(
+        "FromFirmware", "From firmware {Version} list", "The tree's caption when the meter was never read and the firmware's list is shown; {Version} is the firmware version.");
+
+    /// <summary>The differences panel's title when the meter's objects differ from the firmware's list.</summary>
+    public static readonly TextDefinition DiffersTitle = category.Text(
+        "DiffersTitle", "Differs from firmware {Version} list", "{Version} is the firmware version the device expects.");
+
+    /// <summary>The differences panel's title when the meter's objects equal the firmware's list.</summary>
+    public static readonly TextDefinition MatchesTitle = category.Text(
+        "MatchesTitle", "Matches firmware {Version} list", "{Version} is the firmware version the device expects.");
+
+    /// <summary>The differences panel's line when the device's firmware has no list to compare with.</summary>
+    public static readonly TextDefinition NoFirmwareList = category.Text("NoFirmwareList", "This device's firmware has no object list.");
+
+    /// <summary>The differences panel's line when the meter's objects were never read.</summary>
+    public static readonly TextDefinition DiffNotDiscovered = category.Text("DiffNotDiscovered", "Discover this meter first.");
+
+    public static readonly TextDefinition DiffGroup = category.Text("DiffGroup", "Difference");
+
+    public static readonly TextDefinition DiffClass = category.Text("DiffClass", "Class");
+
+    public static readonly TextDefinition DiffObis = category.Text("DiffObis", "OBIS code");
+
+    public static readonly TextDefinition DiffFirmwareVersion = category.Text("DiffFirmwareVersion", "Firmware version");
+
+    public static readonly TextDefinition DiffDeviceVersion = category.Text("DiffDeviceVersion", "Device version");
+
+    /// <summary>The group of objects the firmware's list holds and the meter did not list.</summary>
+    public static readonly TextDefinition GroupMissing = category.Text("GroupMissing", "Missing from the meter");
+
+    /// <summary>The group of objects the meter listed and the firmware's list does not hold.</summary>
+    public static readonly TextDefinition GroupExtra = category.Text("GroupExtra", "Not in the firmware list");
+
+    /// <summary>The group of objects both lists hold in different versions.</summary>
+    public static readonly TextDefinition GroupOtherVersion = category.Text(
+        "GroupOtherVersion", "Other version ({Firmware} → {Device})", "{Firmware} is the interface class version in the firmware's list, {Device} the meter's.");
+
+    /// <summary>The button that makes the meter's objects the firmware's list.</summary>
+    public static readonly TextDefinition PromoteButton = category.Text(
+        "PromoteButton", "Use as firmware {Version} list", "{Version} is the firmware version the device expects.");
+
+    /// <summary>The same button when the device expects no firmware.</summary>
+    public static readonly TextDefinition PromoteButtonUnnamed = category.Text("PromoteButtonUnnamed", "Use as firmware list");
+
+    public static readonly TextDefinition PromoteTitle = category.Text("PromoteTitle", "Firmware object list");
+
+    public static readonly TextDefinition PromoteYes = category.Text("PromoteYes", "Use as list");
+
+    public static readonly TextDefinition PromoteReplaceConfirm = category.Text(
+        "PromoteReplaceConfirm",
+        "Replaces {Old} objects of firmware {Version} with {New} from {Device} (Discovered {Time}).",
+        "{Old} is the object count of the firmware's list now, {New} that of the meter's; {Device} is the device's id and {Time} when its objects were read.");
+
+    public static readonly TextDefinition PromoteCreateConfirm = category.Text(
+        "PromoteCreateConfirm",
+        "Creates the firmware {Version} list with {New} objects from {Device}.",
+        "{New} is the object count of the meter's list; {Device} is the device's id.");
+
+    public static readonly TextDefinition PromoteDone = category.Text("PromoteDone", "The firmware {Version} list was saved.");
+
+    /// <summary>Said when the firmware's list changed (or appeared) after the person confirmed: nothing was replaced.</summary>
+    public static readonly TextDefinition PromoteChanged = category.Text(
+        "PromoteChanged",
+        "The firmware {Version} list was changed by someone else. Nothing was replaced; the page shows its current state.",
+        "{Version} is the firmware version.");
+
+    public static readonly TextDefinition PromoteNoExpected = category.Text("PromoteNoExpected", "No expected firmware");
+
+    public static readonly TextDefinition PromoteNotReported = category.Text("PromoteNotReported", "The meter has not reported its firmware");
+
+    public static readonly TextDefinition PromoteDiffers = category.Text(
+        "PromoteDiffers", "Meter reports {Reported}, expects {Expected}", "{Reported} is the firmware the meter reports, {Expected} the one the device expects.");
+
+    public static readonly TextDefinition PromoteNotDiscovered = category.Text("PromoteNotDiscovered", "Discover first");
+
+    public static readonly TextDefinition PromoteUnderOther = category.Text(
+        "PromoteUnderOther", "Discovered under {Read}; Discover again", "{Read} is the firmware the meter's objects were read under.");
+
+    public static readonly TextDefinition PromoteUnderUnknown = category.Text(
+        "PromoteUnderUnknown", "Discovered before its firmware was read; Discover again");
+
     /// <summary>An attribute of a class the page does not know: its index only.</summary>
     public static readonly TextDefinition UnnamedAttribute = category.Text("UnnamedAttribute", "attribute {Index}");
 

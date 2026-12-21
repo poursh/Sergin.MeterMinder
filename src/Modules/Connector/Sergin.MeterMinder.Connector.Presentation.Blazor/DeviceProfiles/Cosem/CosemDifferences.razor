@@ -1,0 +1,46 @@
+@using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists
+@* How the meter's objects compare with the list of the firmware the device expects: a titled panel, open on a difference and closed
+   on a match, with one row per object that differs; or the reason there is nothing to compare. *@
+@if (Comparison.State is ObjectListState.Differs or ObjectListState.Matches)
+{
+    <MudPaper Outlined="true" Elevation="0" Class="pa-3 mb-3 cosem-differences">
+        <div class="d-flex align-center">
+            <MudIconButton Icon="@(open ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)" Size="Size.Small"
+                           aria-label="@Localizer.Text(open ? CommonTexts.Collapse : CommonTexts.Expand)" data-command="differences-toggle"
+                           OnClick="Toggle" />
+            <MudText Typo="Typo.subtitle2" Class="ms-1">@Title</MudText>
+        </div>
+        @if (open)
+        {
+            <MudSimpleTable Dense="true" Hover="true" Class="cosem-differences-table mt-2">
+                <thead>
+                    <tr>
+                        <th>@Localizer.Text(CosemUiTexts.DiffGroup)</th>
+                        <th>@Localizer.Text(CosemUiTexts.DiffClass)</th>
+                        <th>@Localizer.Text(CosemUiTexts.DiffObis)</th>
+                        <th>@Localizer.Text(CosemUiTexts.DiffFirmwareVersion)</th>
+                        <th>@Localizer.Text(CosemUiTexts.DiffDeviceVersion)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (DifferenceRow row in Rows)
+                    {
+                        <tr>
+                            <td>@row.Group</td>
+                            <td>@row.ClassText</td>
+                            <td>@row.Obis</td>
+                            <td>@row.FirmwareVersion</td>
+                            <td>@row.DeviceVersion</td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        }
+    </MudPaper>
+}
+else
+{
+    <MudPaper Outlined="true" Elevation="0" Class="pa-3 mb-3 cosem-differences">
+        <MudText Typo="Typo.body2">@Localizer.Text(Comparison.State == ObjectListState.NoFirmwareList ? CosemUiTexts.NoFirmwareList : CosemUiTexts.DiffNotDiscovered)</MudText>
+    </MudPaper>
+}

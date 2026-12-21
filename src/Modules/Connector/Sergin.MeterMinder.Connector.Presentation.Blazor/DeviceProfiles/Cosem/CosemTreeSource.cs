@@ -3,12 +3,14 @@ using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Discovery;
+using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
 
 namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 
 /// <summary>
-/// What the COSEM page's tree lists: the objects the meter reported in its association's object_list when one is stored,
-/// else the device standard's list. A stored object keeps the standard's key (and so its name) when the standard lists the
+/// What the COSEM page's tree lists: the objects the meter reported in its association's object_list when one was read
+/// (even an empty list: the meter listed nothing), else the list of the firmware the device expects, else the device
+/// standard's list. A stored object keeps the standard's key (and so its name) when the standard lists the
 /// same OBIS code with the same class. The meter's access rights only ever remove Get buttons: writes still follow the
 /// standard's catalog alone.
 /// </summary>
@@ -16,11 +18,13 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 /// <param name="Discovered">The meter's objects by OBIS code (<c>A-B:C.D.E.F</c>); empty without a stored list.</param>
 /// <param name="AssociationVersion">The version of the association's own entry in the stored list, else 0.</param>
 /// <param name="ReadAtUtc">When the stored list was read; null without one.</param>
+/// <param name="FirmwareVersion">The firmware whose list the tree shows; null when it shows another.</param>
 public sealed record CosemTreeSource(
     IReadOnlyList<CosemObjectDefinition> Objects,
     IReadOnlyDictionary<string, CosemDiscoveredObject> Discovered,
     byte AssociationVersion,
-    DateTime? ReadAtUtc)
+    DateTime? ReadAtUtc,
+    string? FirmwareVersion = null)
 {
     /// <summary>The standard's list alone, for a page that has read no stored list (yet).</summary>
     public static CosemTreeSource Standard(CosemObjectList standard)
@@ -30,7 +34,10 @@ public sealed record CosemTreeSource(
         return new(standard.Objects, new Dictionary<string, CosemDiscoveredObject>(StringComparer.Ordinal), 0, null);
     }
 
-    /// <summary>The stored list when it has objects, else the standard's.</summary>
+    /// <summary>
+    /// The stored list when the meter was read, else the expected firmware's list, else the standard's. A firmware's rows are
+    /// not the meter's: no access mode is known, so every attribute keeps its Get.
+    /// </summary>
     public static CosemTreeSource From(CosemObjectListResponse stored, CosemObjectList standard)
     {
         ArgumentNullException.ThrowIfNull(stored);
@@ -38,7 +45,13 @@ public sealed record CosemTreeSource(
 
         if (stored.Objects.Count == 0)
         {
-            return Standard(standard);
+            // A read that listed nothing is a result: the meter has no objects to show, whatever the firmware's list holds.
+            if (stored.ReadAtUtc is not null)
+            {
+                return new([], new Dictionary<string, CosemDiscoveredObject>(StringComparer.Ordinal), 0, stored.ReadAtUtc);
+            }
+
+            return stored.Firmware is { Objects: { } rows, Version: { } version } ? FromFirmware(rows, version, standard) : Standard(standard);
         }
 
         // One object per OBIS code: the table's key allows two classes on one code, which no meter reports.
@@ -56,6 +69,17 @@ public sealed record CosemTreeSource(
         }
 
         return new(objects, discovered, CosemAccess.VersionOf(stored.Objects), stored.ReadAtUtc);
+    }
+
+    private static CosemTreeSource FromFirmware(IReadOnlyList<CosemObjectRow> rows, string version, CosemObjectList standard)
+    {
+        CosemObjectDefinition[] objects =
+        [
+            .. rows.Select(row => new CosemObjectDefinition(
+                standard.Find(row.Obis) is { } known && known.ClassId == row.ClassId ? known.Key : row.Obis, row.ClassId, row.Version, row.Obis)),
+        ];
+
+        return new(objects, new Dictionary<string, CosemDiscoveredObject>(StringComparer.Ordinal), 0, null, version);
     }
 
     /// <summary>The OBIS code written <c>A-B:C.D.E.F</c>, from that form or <c>A.B.C.D.E.F</c>; null when malformed.</summary>

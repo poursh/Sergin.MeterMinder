@@ -2,17 +2,25 @@ using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
 using MudBlazor;
+using Sergin.MeterMinder.Connector.Application.Configurations.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Application.Configurations.FirmwareObjectLists;
 using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.CosemRequests;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
+using Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists.Commands.Create;
+using Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists.Commands.GetOne;
+using Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists.Commands.Promote;
 using Sergin.MeterMinder.Connector.Domain.CosemRequests;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Discovery;
+using Sergin.MeterMinder.Connector.Domain.Devices;
+using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
 using Sergin.SharedKernel.Application.Commands.Types;
+using Sergin.SharedKernel.Application.Concurrency;
 using Sergin.SharedKernel.Application.Securities.Authorization;
 using Sergin.SharedKernel.Application.Tasks.Commands;
 using Sergin.SharedKernel.Application.Tasks.Queries;
@@ -69,6 +77,14 @@ public sealed partial class CosemPage : IAsyncDisposable
     private Guid? loadedDevice;
     private bool canWrite;
     private bool canFreeForm;
+
+    // The firmware the device expects against what the meter listed; null until the stored list has been read.
+    private FirmwareComparisonView? firmware;
+
+    // How many objects the meter's stored list holds: what a promotion would store.
+    private int discoveredCount;
+    private bool CanPromote { get; set; }
+    private bool promoting;
     private bool busy;
     private string? sendingKey;
     private string? loadedObis;
@@ -143,7 +159,7 @@ public sealed partial class CosemPage : IAsyncDisposable
     internal bool Unfinished => queued || current is { Status: CosemRequestStatus.Pending or CosemRequestStatus.Claimed };
 
     // A request, or a sequence of them, is under way: no other command may be sent.
-    private bool Working => busy || sequence || Unfinished;
+    private bool Working => busy || sequence || promoting || Unfinished;
 
     private const string DevicesPath = "/dm/devices";
 
@@ -180,20 +196,73 @@ public sealed partial class CosemPage : IAsyncDisposable
         }
     }
 
-    // Where the tree's objects come from: the meter's list and when it was read, else the standard's; none for an empty tree.
+    // Where the tree's objects come from: the meter's list and when it was read, else the firmware's list, else the standard's;
+    // none for an empty tree.
     private string? Caption
     {
         get
         {
             if (source.ReadAtUtc is { } readAt)
             {
-                DateTime local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(readAt, DateTimeKind.Utc), timeZone);
-                return Localizer.Text(CosemUiTexts.FromMeter, new { ReadAt = local.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) });
+                return Localizer.Text(CosemUiTexts.FromMeter, new { ReadAt = Stamp(readAt) });
+            }
+
+            if (source.FirmwareVersion is { } version)
+            {
+                return Localizer.Text(CosemUiTexts.FromFirmware, new { Version = version });
             }
 
             return Objects.Count > 0 && StandardText is { } standard ? Localizer.Text(CosemUiTexts.StandardList, new { Standard = standard }) : null;
         }
     }
+
+    // The button that makes the meter's objects the firmware's list: only for a person who may read the list's version and edit it.
+    private bool PromoteShown => CanPromote && header?.ProfileId is not null && firmware is not null;
+
+    private string? PromoteText
+    {
+        get
+        {
+            if (!PromoteShown || firmware is null)
+            {
+                return null;
+            }
+
+            return firmware.Version is { } version
+                ? Localizer.Text(CosemUiTexts.PromoteButton, new { Version = version })
+                : Localizer.Text(CosemUiTexts.PromoteButtonUnnamed);
+        }
+    }
+
+    // The reason shown under the disabled button; the server's own text for the last one names no version.
+    private string? PromoteReason
+    {
+        get
+        {
+            if (!PromoteShown || firmware is null)
+            {
+                return null;
+            }
+
+            return firmware.PromoteBlock switch
+            {
+                PromoteBlock.NoExpectedFirmware => Localizer.Text(CosemUiTexts.PromoteNoExpected),
+                PromoteBlock.FirmwareNotReported => Localizer.Text(CosemUiTexts.PromoteNotReported),
+                PromoteBlock.FirmwareDiffers => Localizer.Text(
+                    CosemUiTexts.PromoteDiffers, new { Reported = firmware.ReportedFirmware, Expected = firmware.Version }),
+                PromoteBlock.NotDiscovered => Localizer.Text(CosemUiTexts.PromoteNotDiscovered),
+                PromoteBlock.DiscoveredUnderOther => UnderOtherText(firmware.ReadFirmware),
+                _ => null,
+            };
+        }
+    }
+
+    private string UnderOtherText(string? read) =>
+        read is null ? Localizer.Text(CosemUiTexts.PromoteUnderUnknown) : Localizer.Text(CosemUiTexts.PromoteUnderOther, new { Read = read });
+
+    private string Stamp(DateTime utc) => TimeZoneInfo
+        .ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), timeZone)
+        .ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 
     private string? StandardText => header?.Standard is { } standard ? Localizer.Text(DeviceProfileTexts.StandardValues.For(standard)) : null;
 
@@ -243,6 +312,8 @@ public sealed partial class CosemPage : IAsyncDisposable
         current = null;
         latestFinished = null;
         runFailure = null;
+        firmware = null;
+        discoveredCount = 0;
         history = [];
         total = 0;
         historyPage = 1;
@@ -384,6 +455,98 @@ public sealed partial class CosemPage : IAsyncDisposable
         {
             StateHasChanged();
         }
+    }
+
+    /// <summary>
+    /// Makes the meter's stored objects the expected firmware's list. It reads the list's version and object count now and asks
+    /// the person, so what is confirmed is what is replaced; the send then names that version, or creates the list when there is
+    /// none. A list that changed (or appeared) since is never overwritten: the person is told, and the page reads it again.
+    /// </summary>
+    internal async Task PromoteAsync()
+    {
+        if (Working || header?.ProfileId is not { } profileId || firmware is not { FirmwareVersionId: { } firmwareId, Version: { } version, PromoteBlock: PromoteBlock.None }
+            || source.ReadAtUtc is not { } readAt)
+        {
+            return;
+        }
+
+        Guid device = DeviceId;
+        var reference = new FirmwareVersionReference(firmwareId);
+        promoting = true;
+        StateHasChanged();
+
+        try
+        {
+            ErrorOr<Versioned<FirmwareObjectListResponse>> held = await Dispatcher.SendVersionedAsync(new GetFirmwareObjectListQueryCommand(reference));
+            if (held.IsError && held.FirstError.Type != ErrorType.NotFound)
+            {
+                ErrorPresenter.Notify(held.Errors);
+                return;
+            }
+
+            string message = held.IsError
+                ? Localizer.Text(CosemUiTexts.PromoteCreateConfirm, new { Version = version, New = discoveredCount, Device = header.DeviceIdText })
+                : Localizer.Text(
+                    CosemUiTexts.PromoteReplaceConfirm,
+                    new { Old = held.Value.Value.Objects.Count, Version = version, New = discoveredCount, Device = header.DeviceIdText, Time = Stamp(readAt) });
+
+            if (!await ConfirmPromoteAsync(message) || device != DeviceId)
+            {
+                return;
+            }
+
+            List<Error> errors;
+            if (held.IsError)
+            {
+                ErrorOr<CreateFirmwareObjectListCommandResponse> created =
+                    await Dispatcher.SendAsync(new CreateFirmwareObjectListCommand(reference, profileId));
+                errors = created.IsError ? created.Errors : [];
+            }
+            else
+            {
+                ErrorOr<Versioned<PromoteCosemObjectListCommandResponse>> promoted =
+                    await Dispatcher.SendVersionedAsync(new PromoteCosemObjectListCommand(reference, profileId), held.Value.Version);
+                errors = promoted.IsError ? promoted.Errors : [];
+            }
+
+            if (device != DeviceId)
+            {
+                return;
+            }
+
+            if (errors.Count == 0)
+            {
+                Snackbar.Add(Localizer.Text(CosemUiTexts.PromoteDone, new { Version = version }), Severity.Success);
+            }
+            else if (errors.Any(error => VersionErrors.IsStale(error) || error.Type == ErrorType.Conflict))
+            {
+                // Someone else saved a list first: nothing was replaced, and nothing is sent again.
+                Snackbar.Add(Localizer.Text(CosemUiTexts.PromoteChanged, new { Version = version }), Severity.Warning);
+            }
+            else
+            {
+                ErrorPresenter.Notify(errors);
+            }
+
+            // The state is read again whatever happened: the list, the meter's read or its firmware may all have moved.
+            await LoadObjectListAsync(profileId);
+        }
+        finally
+        {
+            promoting = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task<bool> ConfirmPromoteAsync(string message)
+    {
+        bool? confirmed = await Dialogs.ShowMessageBoxAsync(
+            Localizer.Text(CosemUiTexts.PromoteTitle),
+            message,
+            yesText: Localizer.Text(CosemUiTexts.PromoteYes),
+            cancelText: Localizer.Text(CommonTexts.Cancel));
+
+        return confirmed == true;
     }
 
     // The steps run one after another under one key: the key is cleared only when the whole sequence ends, never between steps.
@@ -648,6 +811,8 @@ public sealed partial class CosemPage : IAsyncDisposable
         // On the current scope, where the page's query checked the read right: one rule for every right the page shows.
         canWrite = await Authorization.CurrentUserHasAsync(DeviceProfilePermissions.CosemWrite);
         canFreeForm = await Authorization.CurrentUserHasAsync(DeviceProfilePermissions.CosemFreeForm);
+        CanPromote = await Authorization.CurrentUserHasAsync(FirmwareObjectListPermissions.Update)
+            && await Authorization.CurrentUserHasAsync(DeviceModelProfilePermissions.Read);
 
         if (header.ProfileId is { } profileId)
         {
@@ -676,6 +841,8 @@ public sealed partial class CosemPage : IAsyncDisposable
         }
 
         source = CosemTreeSource.From(stored.Value, DeviceStandards.Get(standard).Objects);
+        firmware = stored.Value.Firmware;
+        discoveredCount = stored.Value.Objects.Count;
         return true;
     }
 

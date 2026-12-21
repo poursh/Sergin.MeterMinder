@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Components;
 
 namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 
-/// <summary>The left panel of the COSEM page: the Discover button and the "Any object…" link on top, then the objects (the meter's stored list, else the device standard's) in one collapsible section per interface class, with a filter by name or OBIS code.</summary>
+/// <summary>The left panel of the COSEM page: the Discover and promote buttons and the "Any object…" link on top, then the objects (the meter's stored list, else the device standard's) in one collapsible section per interface class, with a filter by name or OBIS code.</summary>
 public sealed partial class CosemObjectTree
 {
     private readonly HashSet<ushort> expanded = [];
@@ -47,6 +47,21 @@ public sealed partial class CosemObjectTree
 
     [Parameter]
     public EventCallback OnDiscover { get; set; }
+
+    /// <summary>The label of the button that makes the meter's objects the firmware's list; null hides the button.</summary>
+    [Parameter]
+    public string? PromoteText { get; set; }
+
+    /// <summary>Why that button is disabled, shown under it; null when it may be used.</summary>
+    [Parameter]
+    public string? PromoteReason { get; set; }
+
+    /// <summary>True while the promotion runs: the button shows a spinner.</summary>
+    [Parameter]
+    public bool Promoting { get; set; }
+
+    [Parameter]
+    public EventCallback OnPromote { get; set; }
 
     [Inject]
     private IStringLocalizer Localizer { get; set; } = default!;

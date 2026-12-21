@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using MudBlazor;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Domain.CosemRequests;
@@ -60,7 +61,8 @@ internal sealed class LiveCosemPage : IAsyncDisposable
     public IReadOnlyList<Exception> Errors => renderer.Errors;
 
     public static async Task<LiveCosemPage> OpenAsync(
-        IServiceProvider services, Guid device, IUserContext caller, Guid scopeId, string? obis, TimeZoneInfo? zone = null)
+        IServiceProvider services, Guid device, IUserContext caller, Guid scopeId, string? obis, TimeZoneInfo? zone = null,
+        IDialogService? dialogs = null)
     {
         AsyncServiceScope scope = services.CreateAsyncScope();
         scope.ServiceProvider.GetRequiredService<UserContextAccessor>().Current = caller;
@@ -70,7 +72,7 @@ internal sealed class LiveCosemPage : IAsyncDisposable
 
         var dispatcher = new HoldingDispatcher(scope.ServiceProvider.GetRequiredService<ISerginDispatcher>());
         var renderer = new PageRenderer(
-            new FixedZone(scope.ServiceProvider, dispatcher, zone ?? TimeZoneInfo.Utc), scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+            new FixedZone(scope.ServiceProvider, dispatcher, zone ?? TimeZoneInfo.Utc, dialogs), scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
         int rootId = await renderer.Dispatcher.InvokeAsync(async () =>
         {
             int id = renderer.AddPage();
@@ -167,7 +169,7 @@ internal sealed class LiveCosemPage : IAsyncDisposable
     private static ParameterView Parameters(Guid device) =>
         ParameterView.FromDictionary(new Dictionary<string, object?> { [nameof(CosemPage.DeviceId)] = device });
 
-    private sealed class FixedZone(IServiceProvider inner, ISerginDispatcher dispatcher, TimeZoneInfo zone) : IServiceProvider
+    private sealed class FixedZone(IServiceProvider inner, ISerginDispatcher dispatcher, TimeZoneInfo zone, IDialogService? dialogs) : IServiceProvider
     {
         private readonly IUiTimeZoneStore zones = new Zone(zone);
 
@@ -176,6 +178,11 @@ internal sealed class LiveCosemPage : IAsyncDisposable
             if (serviceType == typeof(IUiTimeZoneStore))
             {
                 return zones;
+            }
+
+            if (serviceType == typeof(IDialogService) && dialogs is not null)
+            {
+                return dialogs;
             }
 
             return serviceType == typeof(ISerginDispatcher) ? dispatcher : inner.GetService(serviceType);
