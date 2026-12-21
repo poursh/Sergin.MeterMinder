@@ -1,1 +1,5 @@
-@* The device profile list's expected firmware filter. No picker yet, so it draws nothing. *@
+@using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetFirmwareOptions
+@* The device profile list's firmware filter: one live firmware version, picked by its model and version. *@
+<MudAutocomplete T="FirmwareVersionOption" Label="@Localizer.Text(DeviceProfileTexts.ExpectedFirmwareId.Label)" Value="Selected"
+                 ValueChanged="OnSelectedAsync" SearchFunc="SearchAsync" ToStringFunc="TextOf" Clearable="true" CoerceText="false"
+                 CoerceValue="false" ResetValueOnEmptyText="true" Variant="Variant.Outlined" Margin="Margin.Dense" />

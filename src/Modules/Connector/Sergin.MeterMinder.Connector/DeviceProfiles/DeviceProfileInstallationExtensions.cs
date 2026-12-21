@@ -9,6 +9,7 @@ using Sergin.MeterMinder.Connector.Application.CosemRequests;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetAudit;
+using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetFirmwareOptions;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetList;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
@@ -61,6 +62,7 @@ internal static class DeviceProfileInstallationExtensions
         services.AddTransient<IDeviceProfileAllQueryRepository, DeviceProfileQueryRepository>();
         services.AddTransient<IGetDeviceProfileQueryRepository, DeviceProfileQueryRepository>();
         services.AddTransient<IGetDeviceProfileListQueryRepository, DeviceProfileQueryRepository>();
+        services.AddTransient<IGetFirmwareVersionOptionsQueryRepository, DeviceProfileQueryRepository>();
         services.AddTransient<IGetDeviceProfileAuditQueryRepository, DeviceProfileQueryRepository>();
         services.AddTransient<ICosemRequestQueryRepository, CosemRequestQueryRepository>();
 

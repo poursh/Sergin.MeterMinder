@@ -79,6 +79,7 @@ internal sealed class DeviceProfileViewConfiguration : IAggregateViewConfigurati
             list.Field(x => x.AuthenticationKeySource).Label(DeviceProfileTexts.AuthenticationKeySet.Label);
             list.Field(x => x.MasterKeySource).Label(DeviceProfileTexts.MasterKeySet.Label);
             list.Filter(DeviceProfileListFields.ExpectedFirmwareId, typeof(DeviceExpectedFirmwareFilter));
+            list.Filter(DeviceProfileListFields.ObjectListDiffers, typeof(DeviceObjectListDiffersFilter));
         });
         view.Form<UpdateDeviceProfileCommand>(form => form.Title(DeviceProfileUiTexts.EditTitle));
     }

@@ -1,4 +1,5 @@
 using System.Data.Common;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetFirmwareOptions;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetList;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles;
@@ -182,6 +183,24 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
         IReadOnlyCollection<GetDeviceProfileListItem> list = [.. await res.ReadAsync<GetDeviceProfileListItem>()];
 
         return new ListQueryResponse<GetDeviceProfileListItem>(list, count);
+    }
+
+    public async Task<IReadOnlyList<FirmwareVersionOption>> GetFirmwareVersionOptionsAsync(CancellationToken cancellationToken = default)
+    {
+        using DbConnection connection = await connectionFactory.CreateConnectionAsync();
+
+        // Live copies only (removed_at_utc IS NULL); the model's name comes from the copy by a LEFT JOIN, so a version whose model
+        // the copy lacks is still offered, with no model name.
+        const string query =
+            """
+            SELECT f.firmware_version_id AS id, f.version AS version, m.name AS modelName
+            FROM cn.firmware_version f
+            LEFT JOIN cn.device_model m ON m.device_model_id = f.device_model_id
+            WHERE f.removed_at_utc IS NULL
+            ORDER BY m.name COLLATE "C" NULLS LAST, f.version COLLATE "C", f.firmware_version_id;
+            """;
+
+        return [.. await connection.QueryAsync<FirmwareVersionOption>(query)];
     }
 
     public async Task<AuditInfo?> GetDeviceProfileAuditAsync(DeviceProfileId id, CancellationToken cancellationToken = default)
