@@ -8,7 +8,7 @@ internal sealed class DeleteFirmwareObjectListCommandValidator : AbstractValidat
 {
     public DeleteFirmwareObjectListCommandValidator(IDeviceRepository copy)
     {
-        ClassLevelCascadeMode = CascadeMode.Stop;
+        RuleLevelCascadeMode = CascadeMode.Stop;
 
         RuleFor(x => x.Id.Value).NotEmpty().OverridePropertyName(nameof(DeleteFirmwareObjectListCommand.Id));
         RuleFor(x => x.Id).MustBeLiveFirmware(copy).When(x => x.Id.Value != Guid.Empty);

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
+using Sergin.MeterMinder.Connector.Application.Configurations.FirmwareObjectLists;
 using Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists.Commands.Add;
 using Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists.Commands.ChangeVersion;
 using Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists.Commands.GetOne;
@@ -16,7 +17,8 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.FirmwareObjectLists.C
 /// sends <see cref="AddFirmwareObjectCommand"/> or <see cref="ChangeFirmwareObjectVersionCommand"/> at the version the page read:
 /// a validation refusal shows under its field and keeps the dialog open; so does any other refusal, a stale one after reading the
 /// list's version again, with what was typed kept. Sent, the dialog closes and the page reads the list again. An empty number is
-/// sent as -1, which the command's own bounds refuse under its field, so the dialog holds no rule of its own.
+/// refused here, under its field, as <c>'{label}' must not be empty.</c>, and nothing is sent: the command takes plain numbers,
+/// so "not typed" has no value in it.
 /// </summary>
 public sealed partial class FirmwareObjectDialog
 {
@@ -94,7 +96,12 @@ public sealed partial class FirmwareObjectDialog
 
         try
         {
-            errors = await SendAsync();
+            errors = EmptyFieldErrors();
+
+            if (errors.Count == 0)
+            {
+                errors = await SendAsync();
+            }
 
             if (errors.Count > 0)
             {
@@ -116,12 +123,33 @@ public sealed partial class FirmwareObjectDialog
         }
     }
 
+    // A number left empty is the dialog's to refuse; the rest is the command's, which shows its errors beside these.
+    private List<Error> EmptyFieldErrors()
+    {
+        List<Error> empty = [];
+
+        if (ClassId is null)
+        {
+            empty.Add(NotEmpty(nameof(AddFirmwareObjectCommand.ClassId), FirmwareObjectListTexts.ClassId.Label));
+        }
+
+        if (ObjectVersion is null)
+        {
+            empty.Add(NotEmpty(nameof(AddFirmwareObjectCommand.Version), FirmwareObjectListTexts.Version.Label));
+        }
+
+        return empty;
+    }
+
+    private Error NotEmpty(string property, TextDefinition label) =>
+        Error.Validation(property, Localizer.Text(CommonValidationTexts.NotEmptyValidator, new { PropertyName = Localizer.Text(label) }));
+
     private async Task<IReadOnlyList<Error>> SendAsync()
     {
         var list = new FirmwareVersionReference(FirmwareVersionId);
-        int classId = ClassId ?? -1;
+        int classId = ClassId!.Value;
         string obis = Obis ?? string.Empty;
-        int version = ObjectVersion ?? -1;
+        int version = ObjectVersion!.Value;
 
         if (Existing is null)
         {

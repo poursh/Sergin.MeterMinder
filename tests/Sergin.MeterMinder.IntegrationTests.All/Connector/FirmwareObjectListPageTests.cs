@@ -216,9 +216,9 @@ public sealed class FirmwareObjectListPageTests(SerginWebApiFactory<Program> fac
         ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
         Versioned<FirmwareObjectListResponse> loaded = await LoadAsync(dispatcher, seed.Firmware);
 
-        // The command's own rules refuse one field at a time, the first that fails; the dialog shows each under its own field.
-        string classMessage = await RefusalAsync(dispatcher, seed.Firmware, loaded.Version, 70000, "bad", 300, "ClassId");
-        string obisMessage = await RefusalAsync(dispatcher, seed.Firmware, loaded.Version, 8, "bad", 300, "Obis");
+        // The command refuses every field that fails at once; the dialog shows each under its own field.
+        string classMessage = await RefusalAsync(dispatcher, seed.Firmware, loaded.Version, 70000, "1-0:1.8.0.255", 0, "ClassId");
+        string obisMessage = await RefusalAsync(dispatcher, seed.Firmware, loaded.Version, 8, "bad", 0, "Obis");
         string versionMessage = await RefusalAsync(dispatcher, seed.Firmware, loaded.Version, 8, "1-0:1.8.0.255", 300, "Version");
 
         await using DialogHost host = await DialogHost.OpenAsync(scope);
@@ -237,7 +237,8 @@ public sealed class FirmwareObjectListPageTests(SerginWebApiFactory<Program> fac
 
             Assert.False(reference.Result.IsCompleted, "a refusal keeps the dialog open");
             Assert.Contains(classMessage, html, StringComparison.Ordinal);
-            Assert.DoesNotContain(obisMessage, html, StringComparison.Ordinal);
+            Assert.Contains(obisMessage, html, StringComparison.Ordinal);
+            Assert.Contains(versionMessage, html, StringComparison.Ordinal);
             Assert.Contains("value=\"bad\"", html, StringComparison.Ordinal);
             Assert.Contains("70000", html, StringComparison.Ordinal);
             Assert.Contains("300", html, StringComparison.Ordinal);
@@ -253,6 +254,7 @@ public sealed class FirmwareObjectListPageTests(SerginWebApiFactory<Program> fac
 
             Assert.DoesNotContain(classMessage, html, StringComparison.Ordinal);
             Assert.Contains(obisMessage, html, StringComparison.Ordinal);
+            Assert.Contains(versionMessage, html, StringComparison.Ordinal);
 
             dialog.Obis = "1-0:1.8.0.255";
             await dialog.SaveAsync();
@@ -265,6 +267,45 @@ public sealed class FirmwareObjectListPageTests(SerginWebApiFactory<Program> fac
         });
 
         Assert.Single((await LoadAsync(dispatcher, seed.Firmware)).Value.Objects);
+    }
+
+    [Fact]
+    public async Task Dialog_EmptyClass_ShowsNotEmptyAndSendsNothing()
+    {
+        Seed seed = await SeedAsync();
+        await InsertAsync(FirmwareObjectList.CreateEmpty(new FirmwareVersionReference(seed.Firmware)), Clock);
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        Versioned<FirmwareObjectListResponse> loaded = await LoadAsync(dispatcher, seed.Firmware);
+        await using DialogHost host = await DialogHost.OpenAsync(scope);
+
+        await host.RenderAsync.InvokeAsync(async () =>
+        {
+            IDialogReference reference = await host.ShowAsync(seed.Firmware, null, loaded.Version);
+            var dialog = (FirmwareObjectDialog)reference.Dialog!;
+            dialog.ClassId = null;
+            dialog.Obis = "1-0:1.8.0.255";
+            dialog.ObjectVersion = null;
+
+            await dialog.SaveAsync();
+            DialogHost.Refresh(dialog);
+            string html = System.Net.WebUtility.HtmlDecode(host.Html());
+
+            Assert.False(reference.Result.IsCompleted, "an empty number keeps the dialog open");
+            Assert.Contains("'Class' must not be empty.", html, StringComparison.Ordinal);
+            Assert.Contains("'Version' must not be empty.", html, StringComparison.Ordinal);
+
+            dialog.ClassId = 8;
+            await dialog.SaveAsync();
+            DialogHost.Refresh(dialog);
+            html = System.Net.WebUtility.HtmlDecode(host.Html());
+
+            Assert.DoesNotContain("Class' must not be empty", html, StringComparison.Ordinal);
+            Assert.Contains("'Version' must not be empty.", html, StringComparison.Ordinal);
+        });
+
+        Assert.Single((await LoadAsync(dispatcher, seed.Firmware)).Value.Objects);
+        Assert.Equal(loaded.Version, (await LoadAsync(dispatcher, seed.Firmware)).Version);
     }
 
     [Fact]

@@ -9,12 +9,12 @@ internal sealed class AddFirmwareObjectCommandValidator : AbstractValidator<AddF
 {
     public AddFirmwareObjectCommandValidator(IDeviceRepository copy)
     {
-        ClassLevelCascadeMode = CascadeMode.Stop;
+        RuleLevelCascadeMode = CascadeMode.Stop;
 
         RuleFor(x => x.Id.Value).NotEmpty().OverridePropertyName(nameof(AddFirmwareObjectCommand.Id));
         RuleFor(x => x.ClassId).MustBeClassId();
         RuleFor(x => x.Obis).MustBeObis();
         RuleFor(x => x.Version).MustBeObjectVersion();
-        RuleFor(x => x.Id).MustBeLiveFirmware(copy).When(x => x.Id.Value != Guid.Empty);
+        RuleFor(x => x.Id).MustBeLiveFirmware(copy).When(x => x.Id.Value != Guid.Empty && FirmwareObjectListRules.IsWellFormed(x.ClassId, x.Obis, x.Version));
     }
 }

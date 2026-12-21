@@ -8,7 +8,7 @@ internal sealed class ClearFirmwareObjectListCommandValidator : AbstractValidato
 {
     public ClearFirmwareObjectListCommandValidator(IDeviceRepository copy)
     {
-        ClassLevelCascadeMode = CascadeMode.Stop;
+        RuleLevelCascadeMode = CascadeMode.Stop;
 
         RuleFor(x => x.Id.Value).NotEmpty().OverridePropertyName(nameof(ClearFirmwareObjectListCommand.Id));
         RuleFor(x => x.Id).MustBeLiveFirmware(copy).When(x => x.Id.Value != Guid.Empty);
