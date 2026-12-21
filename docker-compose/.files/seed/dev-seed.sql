@@ -1442,6 +1442,60 @@ WHERE p.device_id = d.id AND p.deleted_at_utc IS NULL AND d.deleted_at_utc IS NU
   AND d.device_id LIKE 'SRG00107%' AND d.expected_firmware_id IS NOT NULL
   AND p.expected_firmware_id IS NULL AND p.expected_firmware_source_at_utc IS NULL;
 COMMIT;
+
+-- The object list of firmware 1.0.0 on every model that has a simulator device: the list the simulator's meters give, so those
+-- meters Match, and with Simulator__ObjectListMismatchShare=0.1 the last tenth Differs. A Manual list, written only for a
+-- firmware that has none yet; a list an operator made or edited is left alone, and a rerun adds nothing. The rows between the
+-- markers must equal the simulator's (SeededFirmwareListTests). Skipped until the cn migration for firmware object lists ran.
+SELECT to_regclass('cn.firmware_object_list') IS NOT NULL AS have_object_lists \gset
+\if :have_object_lists
+BEGIN;
+WITH new_lists AS (
+  INSERT INTO cn.firmware_object_list(firmware_version_id,source,created_at_utc,created_by,row_version,revision)
+  SELECT f.firmware_version_id, 'Manual', now(), '01920000-0000-7000-8000-00000000000f', gen_random_uuid(), 0
+  FROM cn.firmware_version f
+  WHERE f.version = '1.0.0' AND f.removed_at_utc IS NULL
+    AND EXISTS (SELECT 1 FROM cn.device d WHERE d.device_model_id = f.device_model_id AND d.device_id_text LIKE 'SRG00107%')
+  ON CONFLICT DO NOTHING
+  RETURNING firmware_version_id)
+INSERT INTO cn.firmware_cosem_object(firmware_version_id,class_id,obis,version,created_at_utc,created_by)
+SELECT l.firmware_version_id, o.class_id, o.obis, o.version, now(), '01920000-0000-7000-8000-00000000000f'
+FROM new_lists l
+CROSS JOIN (VALUES
+-- firmware-objects:begin
+  (1, '0-0:42.0.0.255', 0),
+  (1, '0-0:43.1.0.255', 0),
+  (1, '0-0:96.1.0.255', 0),
+  (1, '0-0:96.1.1.255', 0),
+  (1, '0-0:96.1.2.255', 0),
+  (1, '0-0:96.1.3.255', 0),
+  (1, '0-0:96.1.4.255', 0),
+  (1, '0-0:96.1.5.255', 0),
+  (1, '0-0:96.11.0.255', 0),
+  (1, '1-0:0.0.0.255', 0),
+  (1, '1-0:0.2.0.255', 0),
+  (1, '1-0:0.8.0.255', 0),
+  (1, '1-0:0.8.4.255', 0),
+  (3, '1-0:1.7.0.255', 0),
+  (3, '1-0:1.8.0.255', 0),
+  (3, '1-0:2.8.0.255', 0),
+  (3, '1-0:32.7.0.255', 0),
+  (7, '0-0:99.98.0.255', 1),
+  (7, '1-0:99.1.0.255', 1),
+  (8, '0-0:1.0.0.255', 0),
+  (15, '0-0:40.0.0.255', 3),
+  (17, '0-0:41.0.0.255', 0),
+  (40, '0-0:25.9.0.255', 0),
+  (40, '0-7:25.9.0.255', 0),
+  (41, '0-0:25.0.0.255', 0),
+  (42, '0-0:25.1.0.255', 0),
+  (64, '0-0:43.0.0.255', 1),
+  (70, '0-0:96.3.10.255', 1)
+-- firmware-objects:end
+) AS o(class_id,obis,version)
+ON CONFLICT DO NOTHING;
+COMMIT;
+\endif
 \endif
 
 ANALYZE dm.device;

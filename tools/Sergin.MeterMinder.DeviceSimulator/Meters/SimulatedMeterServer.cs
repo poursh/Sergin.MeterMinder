@@ -45,8 +45,9 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
     private readonly GXDLMSPushSetup connectivityPush = new("0.0.25.9.0.255");
     private readonly GXDLMSPushSetup installationPush = new("0.7.25.9.0.255");
 
+    /// <param name="objectListDiffers">Lists <c>0.0.96.1.4.255</c> in version 1 and leaves out <c>0.0.96.1.5.255</c>, so the object list differs from every other meter's by one object and one version.</param>
     /// <param name="firmwareVersion">The text the meter answers for its active firmware identifier (class 1, <c>1-0:0.2.0.255</c>); null leaves the object out, so the meter refuses a Get of it.</param>
-    public SimulatedMeterServer(MeterIdentity identity, MeterState state, MeterSecurity security, TimeProvider time, string? firmwareVersion = DefaultFirmwareVersion)
+    public SimulatedMeterServer(MeterIdentity identity, MeterState state, MeterSecurity security, TimeProvider time, string? firmwareVersion = DefaultFirmwareVersion, bool objectListDiffers = false)
         : base(true, InterfaceType.WRAPPER)
     {
         this.state = state;
@@ -124,8 +125,8 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
             new GXDLMSData("0.0.96.1.1.255") { Value = Array.Empty<byte>() },
             new GXDLMSData("0.0.96.1.2.255") { Value = Array.Empty<byte>() },
             new GXDLMSData("0.0.96.1.3.255") { Value = Array.Empty<byte>() },
-            new GXDLMSData("0.0.96.1.4.255") { Value = Array.Empty<byte>() },
-            new GXDLMSData("0.0.96.1.5.255") { Value = Array.Empty<byte>() },
+            new GXDLMSData("0.0.96.1.4.255") { Value = Array.Empty<byte>(), Version = objectListDiffers ? 1 : 0 },
+            .. objectListDiffers ? (GXDLMSObject[])[] : [new GXDLMSData("0.0.96.1.5.255") { Value = Array.Empty<byte>() }],
             new GXDLMSData("1.0.0.0.0.255") { Value = Encoding.ASCII.GetBytes(identity.UtilityDeviceId) },
             new GXDLMSData("1.0.0.8.0.255") { Value = (ushort)900 },
             new GXDLMSData("1.0.0.8.4.255") { Value = (ushort)900 },

@@ -6,7 +6,7 @@ namespace Sergin.MeterMinder.DeviceSimulator.Meters;
 /// <summary>
 /// One simulated meter on one TCP connection: dials the Connector, pushes, then answers requests until the
 /// connection closes. Redialling is the fleet's job. <paramref name="firmwareVersion"/> is the firmware it reports (null: none, so
-/// a Get of the object is refused).
+/// a Get of the object is refused). <paramref name="objectListDiffers"/> gives it the other object list (see <see cref="SimulatedMeterServer"/>).
 /// </summary>
 public sealed partial class SimulatedMeter(
     MeterIdentity identity,
@@ -14,7 +14,8 @@ public sealed partial class SimulatedMeter(
     MeterSecurity security,
     TimeProvider time,
     ILogger logger,
-    string? firmwareVersion = SimulatedMeterServer.DefaultFirmwareVersion)
+    string? firmwareVersion = SimulatedMeterServer.DefaultFirmwareVersion,
+    bool objectListDiffers = false)
 {
     private const int WrapperHeaderLength = 8;
 
@@ -24,11 +25,11 @@ public sealed partial class SimulatedMeter(
     {
         // One DLMS server per client SAP: FID2 meters hold parallel associations (§2.2.2), and a Gurux server
         // holds one. The Public client's association stays open after a counter read, for example.
-        var management = new SimulatedMeterServer(identity, state, security, time, firmwareVersion);
+        var management = new SimulatedMeterServer(identity, state, security, time, firmwareVersion, objectListDiffers);
         var servers = new Dictionary<int, SimulatedMeterServer>
         {
             [SimulatedMeterServer.ManagementClient] = management,
-            [SimulatedMeterServer.PublicClient] = new SimulatedMeterServer(identity, state, security, time, firmwareVersion),
+            [SimulatedMeterServer.PublicClient] = new SimulatedMeterServer(identity, state, security, time, firmwareVersion, objectListDiffers),
         };
         using var client = new TcpClient();
         await client.ConnectAsync(host, port, cancellationToken);

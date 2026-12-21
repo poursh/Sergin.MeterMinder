@@ -9,6 +9,7 @@ What the HES knows about each device it talks to. In this repo, not a submodule.
 - Running the listener with the simulator: `src/Hosts/Sergin.MeterMinder.Hosts.Connector/README.md`.
 
 All three aggregates are `Audited().SoftDeletable().Versioned()` and unscoped.
+`FirmwareObjectList` (below) is the fourth, `Audited().Versioned()`, hard-deleted and unscoped.
 
 ## Aggregates
 
@@ -259,6 +260,22 @@ finds its row and waits for it again: a request is queued and sent once. At most
 `cn.cosem_object` in the same transaction as the completion. An empty list clears the rows. A malformed answer keeps the old rows.
 A duplicate (class, OBIS) is kept once. `GetCosemObjectListQueryCommand` reads the rows (class id, OBIS, version, per-attribute and
 per-method access modes) for the page.
+
+### Firmware object lists
+
+`FirmwareObjectLists/`, tables `cn.firmware_object_list` and its owned rows `cn.firmware_cosem_object`. The reference list of COSEM objects a firmware version offers; a meter's own list is compared with it. Design: `docs/superpowers/specs/2026-12-21-firmware-object-lists-design.md`.
+
+- **One list per firmware version.** Its id is DeviceManagement's id of the version (`cn.firmware_version.firmware_version_id`); there is no foreign key, since that table is a copy that may arrive late or be removed. A list whose copy is missing or has `removed_at_utc` is absent for every reader and cannot be edited or deleted; its rows stay.
+- An object is (class id, OBIS); a row is an object plus the class version. Access modes are never stored or compared. Bounds: class id 0 to 65535, OBIS six groups of 0 to 255, version 0 to 255.
+- `Source` is `Promoted` (taken from a meter, with the device and the time of that read) or `Manual`; any hand edit makes it `Manual` and forgets the meter. `Revision` is a persisted counter raised by every change: the audit stamp is row-level, and an edit of only the rows would leave who and when unrecorded. Do not remove it.
+- Create (empty list, or from a device) and Replace (Promote) are two commands: a replace names the version it replaces, a list that does not exist has none. Create is refused when a list exists. Every edit is a guarded command at the version the page read; `permission.cn.firmware-object-lists.update`, on any scope.
+- **The read record**: `cn.device_object_list_read`, one row per device profile (no foreign key, not on the profile, so a read never bumps the profile's row version). `read_at_utc` and `object_count` of the last good read, the `firmware` it is stamped with, and `failed_firmware` and `failed_at_utc` of the last failed automatic read. `read_at_utc` NULL with a failure set means a failure with no good read before it. **Stamp rule**: the list is stamped with the reported firmware only when the meter reported it on the connection that read the list (`reported_firmware_at_utc >= connected_at_utc`); otherwise the stamp is NULL, since the meter may have been updated since. The operator's Discover (`CosemRequestQueue.CompleteAsync`) and the automatic read (`ObjectListStore.StoreAsync`) write the same rows and record.
+- **State**, never stored: `NoFirmwareList`, `NotDiscovered`, `Matches`, `Differs` (only `Differs` is flagged). One rule in two places: `ObjectListStateSql` for the list, its count, the filter and the by-device detail, and `ObjectListComparison` in Domain for the COSEM page's Differences panel. `ObjectListStateTests` and `ObjectListComparisonTests` run the same cases (`ObjectListCases`). The comparison always uses the **expected** firmware's list; only Promote looks at the reported firmware.
+- **Automatic read**: after `read-firmware`, `FirstContactReader` asks `IObjectListStore.FindDueAsync`; when a read is due it Gets `15/0-0:40.0.0.255/2` in the same association and stores the answer (step `discover-objects`). Due: the meter reported a firmware on this connection and either no list was read under it, or the last failure under it is 24 hours old or more. A failure is recorded beside the last good read and never undoes the first read of the connection. A firmware change reads again at once; a reconnect under the same firmware does not.
+- **Counts and the `differs` filter are not limited by scope**: device profiles are unscoped and `cn` holds no scope for a device, so the counts on the firmware page and the list filter see exactly the rows `/cn/device-profiles` lists.
+- **Rights**: a holder of `permission.cn.devices.cosem-read` sees the expected firmware's list and the comparison on the COSEM page, without `permission.cn.device-model-profiles.read` (which the firmware page and Promote need). The tree and the Differences panel sort by class id, then OBIS, ordinal, and keep one tree object per OBIS.
+- **Deploy order**: migrate with `Hosts.All` before a Connector of this version starts. The migration adds the three tables and backfills a read record for every profile that already has `cn.cosem_object` rows (firmware NULL); `ConnectorSchemaCheck` looks only for `cn.device_profile`, so it does not catch a Connector started first: it would meet a missing table at its first object list read.
+- Dev: `dev-seed.sql` seeds a `Manual` list for firmware `1.0.0` of every model with an `SRG00107%` device (see `docker-compose/CLAUDE.md`). The simulator's `Simulator:ObjectListMismatchShare` makes the last share of its meters differ from it by one object and one version.
 
 ### The page
 

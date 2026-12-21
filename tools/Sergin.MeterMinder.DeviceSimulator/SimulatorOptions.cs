@@ -34,6 +34,13 @@ public sealed class SimulatorOptions
     /// <summary>What the mismatching meters answer.</summary>
     public string MismatchVersion { get; set; } = "0.9.0";
 
+    /// <summary>
+    /// The share (0 to 1) of meters whose object list differs from the others', the last ones by serial so they do not overlap
+    /// <see cref="MismatchShare"/>: they leave out <c>1/0-0:96.1.5.255</c> and list <c>1/0-0:96.1.4.255</c> in version 1, so the
+    /// Differs state can be shown in development.
+    /// </summary>
+    public double ObjectListMismatchShare { get; set; }
+
     public SimulatorSecurityOptions Security { get; set; } = new();
     public SimulatorMeterOptions Meters { get; set; } = new();
 }
@@ -90,6 +97,11 @@ internal sealed class SimulatorOptionsValidator : IValidateOptions<SimulatorOpti
         if (options.MismatchShare > 0 && string.IsNullOrWhiteSpace(options.MismatchVersion))
         {
             failures.Add("Simulator:MismatchVersion is required when MismatchShare is above 0.");
+        }
+
+        if (options.ObjectListMismatchShare is < 0 or > 1 || double.IsNaN(options.ObjectListMismatchShare))
+        {
+            failures.Add("Simulator:ObjectListMismatchShare must be between 0 and 1.");
         }
 
         if (options.Meters.Count < 1)
