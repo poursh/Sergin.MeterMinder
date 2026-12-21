@@ -72,7 +72,7 @@ public static class CosemUiTexts
     public static readonly TextDefinition RefreshTree = category.Text("RefreshTree", "Refresh tree");
 
     public static readonly TextDefinition FromMeter = category.Text(
-        "FromMeter", "From the meter, read {ReadAt}", "The tree's caption when it lists the objects the meter reported; {ReadAt} is yyyy-MM-dd HH:mm.");
+        "FromMeter", "From the meter, read {ReadAt}", "The tree's caption when it lists the objects the meter reported; {ReadAt} is the time the objects were read, in the viewer time zone.");
 
     public static readonly TextDefinition StandardList = category.Text(
         "StandardList", "{Standard} standard list", "The tree's caption when no object list was read from the meter; {Standard} is the device standard.");
@@ -143,6 +143,8 @@ public static class CosemUiTexts
         "PromoteChanged",
         "The firmware {Version} list was changed by someone else. Nothing was replaced; the page shows its current state.",
         "{Version} is the firmware version.");
+
+    public static readonly TextDefinition PromoteAlreadyMatches = category.Text("PromoteAlreadyMatches", "Already matches the list");
 
     public static readonly TextDefinition PromoteNoExpected = category.Text("PromoteNoExpected", "No expected firmware");
 
@@ -296,7 +298,7 @@ public static class CosemUiTexts
         "FreeFormLabel", "{Operation} {Obis}, class {ClassId}, index {Index}");
 
     public static readonly TextDefinition HistoryByDate = category.Text(
-        "HistoryByDate", "by date {From} – {To}", "A profile buffer read by date range, after the attribute; {From} and {To} are yyyy-MM-dd HH:mm in the viewer time zone.");
+        "HistoryByDate", "by date {From} – {To}", "A profile buffer read by date range, after the attribute; {From} and {To} are dates and times in the viewer time zone.");
 
     public static readonly TextDefinition HistoryRows = category.Text(
         "HistoryRows", "rows {From}–{To}", "A profile buffer read by entry range, after the attribute; {From} and {To} are entry numbers.");

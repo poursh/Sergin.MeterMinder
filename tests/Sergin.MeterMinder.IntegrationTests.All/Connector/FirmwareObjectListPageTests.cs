@@ -51,7 +51,7 @@ public sealed class FirmwareObjectListPageTests(SerginWebApiFactory<Program> fac
     private static readonly CosemObjectRow SerialNumber = new(1, "0-0:96.1.0.255", 2);
 
     [Fact]
-    public async Task Page_shows_source_counts_and_sorted_objects()
+    public async Task Header_ShowsLabelledCounts()
     {
         Seed seed = await SeedAsync();
         await InsertAsync(FirmwareObjectList.CreateEmpty(new FirmwareVersionReference(seed.Firmware)), Clock, Energy, SerialNumber);
@@ -64,8 +64,8 @@ public sealed class FirmwareObjectListPageTests(SerginWebApiFactory<Program> fac
         Assert.Contains(seed.ModelName, html, StringComparison.Ordinal);
         Assert.Contains(Version, html, StringComparison.Ordinal);
         Assert.Contains("Edited by hand", html, StringComparison.Ordinal);
-        Assert.Contains("2 devices expect this firmware", html, StringComparison.Ordinal);
-        Assert.Contains("1 differ", html, StringComparison.Ordinal);
+        Assert.Contains("Devices expecting: 2", html, StringComparison.Ordinal);
+        Assert.Contains("Differ: 1", html, StringComparison.Ordinal);
         int first = html.IndexOf(SerialNumber.Obis, StringComparison.Ordinal);
         int second = html.IndexOf(Energy.Obis, StringComparison.Ordinal);
         int third = html.IndexOf(Clock.Obis, StringComparison.Ordinal);

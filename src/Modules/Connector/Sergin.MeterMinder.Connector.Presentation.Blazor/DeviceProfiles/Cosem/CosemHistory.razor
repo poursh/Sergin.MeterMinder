@@ -23,7 +23,7 @@
                 <MudTd Style="white-space: nowrap;">@Time(context.RequestedAtUtc)</MudTd>
                 <MudTd Class="cosem-history-request" data-operation="@context.Operation">
                     <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="OperationColor(context.Operation)"
-                             Class="cosem-operation">@CosemRequestText.Label(Localizer, context, TimeZone)</MudChip>
+                             Class="cosem-operation">@CosemRequestText.Label(Localizer, context, Formatter, TimeZone)</MudChip>
                 </MudTd>
                 <MudTd>
                     <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="StatusColor(context.Status)"

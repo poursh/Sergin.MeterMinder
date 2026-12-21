@@ -275,8 +275,8 @@ public sealed class DeviceModelConnectionPanelTests(SerginWebApiFactory<Program>
         string html = await GetModelAsync(manufacturer, model);
 
         Assert.Contains("Object list", html, StringComparison.Ordinal);
-        Assert.Contains("3 objects · Manual", html, StringComparison.Ordinal);
-        Assert.Contains("2 objects · Promoted", html, StringComparison.Ordinal);
+        Assert.Contains("Objects: 3 · Manual", html, StringComparison.Ordinal);
+        Assert.Contains("Objects: 2 · Promoted", html, StringComparison.Ordinal);
         Assert.Contains($"href=\"/cn/firmware-versions/{manual}/objects\"", html, StringComparison.Ordinal);
         Assert.Contains($"href=\"/cn/firmware-versions/{promoted}/objects\"", html, StringComparison.Ordinal);
         Assert.Equal(2, CountOf(html, "data-object-list-action=\"open\""));
