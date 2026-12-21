@@ -4,6 +4,7 @@ using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetList;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.ReadFirmware;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Sync;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.SetKeys;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Update;
@@ -42,6 +43,7 @@ internal sealed class DeviceProfileViewConfiguration : IAggregateViewConfigurati
         view.Command<ReadCosemObjectCommand>().Hidden().Label(CosemUiTexts.ReadTask);
         view.Command<ReadCosemAttributeCommand>().Hidden().Label(CosemUiTexts.ReadAttributeTask);
         view.Command<ReadCosemObjectListCommand>().Hidden().Label(CosemUiTexts.DiscoverTask);
+        view.Command<ReadDeviceFirmwareCommand>().Hidden().Label(CosemUiTexts.ReadFirmwareTask);
         view.Command<WriteCosemObjectCommand>().Hidden().Label(CosemUiTexts.WriteTask);
         view.Command<SendCosemRequestCommand>().Hidden().Label(CosemUiTexts.SendTask);
         view.Command<ClearDeviceConnectionProfileCommand>()

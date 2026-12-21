@@ -38,6 +38,40 @@ public static class DeviceUiTexts
     /// <summary>The device detail's link to the Connector's COSEM commands page.</summary>
     public static readonly TextDefinition CosemCommands = category.Text("CosemCommands", "COSEM commands");
 
+    /// <summary>What the applied mismatch filter's chip reads after the field's name: "Firmware mismatch: Yes".</summary>
+    public static readonly TextDefinition FirmwareMismatchOn = category.Text("FirmwareMismatchOn", "Yes");
+
+    /// <summary>What the detail shows for the reported firmware when the meter reported none.</summary>
+    public static readonly TextDefinition NotReported = category.Text("NotReported", "Not reported");
+
+    /// <summary>The title of the Firmware panel on the device's page.</summary>
+    public static readonly TextDefinition FirmwareTitle = category.Text("FirmwareTitle", "Firmware");
+
+    /// <summary>The caption after the panel's title that says which module the panel comes from.</summary>
+    public static readonly TextDefinition FirmwareSource = category.Text("FirmwareSource", "DeviceManagement");
+
+    public static readonly TextDefinition ExpectedFirmware = category.Text("ExpectedFirmware", "Expected firmware");
+
+    public static readonly TextDefinition ExpectedNotSet = category.Text("ExpectedNotSet", "Not set");
+
+    public static readonly TextDefinition SetExpectedFirmware = category.Text("SetExpectedFirmware", "Set expected firmware");
+
+    public static readonly TextDefinition ReleasedOn = category.Text("ReleasedOn", "released {Date}");
+
+    /// <summary>The reported firmware with the time it last changed (the Connector publishes only on a change); {Reported} is the version, {When} a date and time.</summary>
+    public static readonly TextDefinition ReportedSince = category.Text("ReportedSince", "{Reported} · since {When}");
+
+    public static readonly TextDefinition FirmwareOption = category.Text("FirmwareOption", "{Version} · {Date}");
+
+    public static readonly TextDefinition NoFirmwareVersions =
+        category.Text("NoFirmwareVersions", "This device's model has no firmware versions yet. Add them on the model's page.");
+
+    public static readonly TextDefinition ExpectedFirmwareSaved = category.Text("ExpectedFirmwareSaved", "Expected firmware saved");
+
+    /// <summary>Shown in the dialog after a stale answer: the chosen version is kept and the next save is sent at the current version.</summary>
+    public static readonly TextDefinition DeviceChanged =
+        category.Text("DeviceChanged", "The device changed after this dialog opened. Your choice is kept; save again to apply it.");
+
     public static readonly TextDefinition OverviewDevices = overview.Text("Devices", "Devices");
 
     public static readonly TextDefinition OverviewInScope = overview.Text("InScope", "in this scope");

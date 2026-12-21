@@ -65,9 +65,19 @@ internal sealed class DeviceProfileEntityTypeConfiguration(DeviceKeyProtector ke
 
         builder.Property(p => p.LastReadAtUtc);
 
+        // What the meter last answered for its firmware, normalized, and when. Never read by the connection rule.
+        builder.Property(p => p.ReportedFirmware).HasMaxLength(DeviceProfile.ReportedFirmwareMaxLength);
+        builder.Property(p => p.ReportedFirmwareAtUtc);
+
         // The device's model, read from its copy; a reference into DeviceManagement's id space, so no foreign key.
         builder.Property(p => p.DeviceModelId).HasConversion<DeviceModelReferenceConverter>();
         builder.HasIndex(p => p.DeviceModelId).HasDatabaseName(IndexPrefix + "device_model_id");
+
+        // The firmware DM expects, read from its copy; a reference into DeviceManagement's id space, so no foreign key. The
+        // source time is the concurrency token: two deliveries for one device must not leave the older one's value.
+        builder.Property(p => p.ExpectedFirmwareId).HasConversion<FirmwareVersionReferenceConverter>();
+        builder.HasIndex(p => p.ExpectedFirmwareId).HasDatabaseName(IndexPrefix + "expected_firmware_id");
+        builder.Property(p => p.ExpectedFirmwareSourceAtUtc).IsConcurrencyToken();
 
         builder.Property(p => p.Status).HasConversion<string>().IsRequired();
         builder.Property(p => p.PendingReason).HasConversion<string>();

@@ -15,6 +15,6 @@ public interface IDeviceModelProfileRepository : IRepository<DeviceModelProfile,
     Task<IReadOnlyDictionary<DeviceModelReference, DeviceModelProfile>> GetByModelsAsync(
         IReadOnlyCollection<DeviceModelReference> modelIds, CancellationToken cancellationToken = default);
 
-    /// <summary>Whether a live model profile uses the connection profile: one that does cannot be deleted.</summary>
+    /// <summary>Whether a live model profile uses the connection profile, as its own or for a firmware version: one that does cannot be deleted.</summary>
     Task<bool> AnyUsingConnectionProfileAsync(ConnectionProfileId id, CancellationToken cancellationToken = default);
 }

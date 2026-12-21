@@ -17,8 +17,9 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
 /// <summary>
 /// Reads a meter once it is identified: one HLS-GMAC association, the clock, device ID 1 and active energy import,
-/// then release, and records the read on the meter's profile, which publishes <c>cn.device.read.v1</c>. The connection
-/// stays open either way.
+/// then release, and records the read on the meter's profile, which publishes <c>cn.device.read.v1</c>. Then a second
+/// association reads the firmware (its own step, <c>read-firmware</c>), so a meter that refuses or lacks that object still
+/// has its clock, serial and energy recorded. The connection stays open either way.
 /// </summary>
 internal sealed partial class FirstContactReader(
     IDeviceConfigurationProvider configurations,
@@ -31,6 +32,7 @@ internal sealed partial class FirstContactReader(
 {
     private const string Step = "associate-and-read";
     private const string RecordStep = "record-read";
+    private const string FirmwareStep = "read-firmware";
 
     private static readonly ApduRequest[] reads =
     [
@@ -75,7 +77,10 @@ internal sealed partial class FirstContactReader(
                 long.Parse(DataOf(result.Data[2]).Hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture),
                 new DateTimeOffset(DateTime.SpecifyKind(clock.UtcNow, DateTimeKind.Utc)));
 
-            await RecordAsync(id, reading, cancellationToken);
+            if (await RecordAsync(id, reading, cancellationToken))
+            {
+                await ReadFirmwareAsync(id, device, cancellationToken);
+            }
         }
 #pragma warning disable CA1031 // a meter that cannot be read is logged; its connection and every other meter carry on
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -85,8 +90,8 @@ internal sealed partial class FirstContactReader(
         }
     }
 
-    /// <summary>A read that cannot be recorded did not leave the Connector, so it counts as a failure at its own step.</summary>
-    private async Task RecordAsync(string id, DeviceReading reading, CancellationToken cancellationToken)
+    /// <summary>A read that cannot be recorded did not leave the Connector, so it counts as a failure at its own step; false then.</summary>
+    private async Task<bool> RecordAsync(string id, DeviceReading reading, CancellationToken cancellationToken)
     {
         try
         {
@@ -103,11 +108,53 @@ internal sealed partial class FirstContactReader(
         {
             online.Failed(id, RecordStep, ex.Message);
             LogFailed(logger, id, RecordStep, ex.Message);
-            return;
+            return false;
         }
 
         online.Read(reading);
         LogRead(logger, id, reading.MeterClock, reading.SerialNumber, reading.EnergyWh);
+
+        return true;
+    }
+
+    /// <summary>
+    /// The firmware, in an association of its own after the first reads: an octet or visible string, decoded as ASCII and
+    /// recorded as read (the profile normalizes it). A meter that refuses the object or does not have it, or a text that cannot
+    /// be recorded, is a failure at <see cref="FirmwareStep"/> and changes nothing stored; the first read stands.
+    /// </summary>
+    private async Task ReadFirmwareAsync(string id, DeviceContext device, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (!identified.TryGet(id, out DeviceEndpoint? endpoint))
+            {
+                throw new InvalidOperationException($"No connection is identified as meter '{id}'.");
+            }
+
+            Result<ResponseResult[]> result = await device.SendRequestAsync(Get(1, endpoint.FirmwareObis), cancellationToken);
+            if (!result.IsSuccessfull)
+            {
+                throw new InvalidOperationException(result.ErrorReason.ErrorMessage);
+            }
+
+            (string type, string hex) = DataOf(result.Data[0]);
+            ErrorOr<string> text = CosemData.AsciiText(type, hex);
+            if (text.IsError)
+            {
+                throw new InvalidDataException(text.FirstError.Description);
+            }
+
+            string firmware = text.Value;
+            await directory.RecordFirmwareAsync(
+                endpoint.ProfileId, firmware, new DateTimeOffset(DateTime.SpecifyKind(clock.UtcNow, DateTimeKind.Utc)), cancellationToken);
+        }
+#pragma warning disable CA1031 // a firmware that cannot be read is logged; the first read, the connection and every other meter carry on
+        catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            online.Failed(id, FirmwareStep, ex.Message);
+            LogFailed(logger, id, FirmwareStep, ex.Message);
+        }
     }
 
     private void Fail(string id, string error)

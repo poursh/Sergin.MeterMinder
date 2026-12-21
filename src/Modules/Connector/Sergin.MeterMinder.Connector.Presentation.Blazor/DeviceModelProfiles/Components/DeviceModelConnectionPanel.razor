@@ -1,6 +1,7 @@
 @* The Connection panel on DeviceManagement's device model page: the model's Connector settings (standard, connection profile
    and whether each default key is set, never a key), how many of its devices inherit them, and the actions the reader holds
    the right for. Model profiles are global, so a right counts on any scope. Nothing at all without the read right. *@
+@using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetByModel
 @using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles
 @if (state != PanelState.Hidden && state != PanelState.Loading)
 {
@@ -57,6 +58,63 @@
                 </MudSimpleTable>
 
                 <MudText Typo="Typo.body2" Class="mb-3">@InheritText(profile)</MudText>
+
+                <MudPaper Outlined="true" Elevation="0" Class="pa-3 mb-3 cn-firmware-connections" role="region" aria-label="@Localizer.Text(DeviceModelProfileUiTexts.FirmwareConnectionsTitle)">
+                    <MudText Typo="Typo.subtitle1" Class="mb-2">@Localizer.Text(DeviceModelProfileUiTexts.FirmwareConnectionsTitle)</MudText>
+                    @if (Loaded!.Firmwares.Count == 0)
+                    {
+                        <MudText Typo="Typo.body2">@Localizer.Text(DeviceModelProfileUiTexts.NoFirmwareVersions)</MudText>
+                    }
+                    else
+                    {
+                        <MudSimpleTable Dense="true" Elevation="0" Outlined="true">
+                            <thead>
+                                <tr>
+                                    <th>@Localizer.Text(DeviceModelProfileUiTexts.FirmwareVersion)</th>
+                                    <th>@Localizer.Text(DeviceModelProfileUiTexts.FirmwareConnectionProfile)</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (FirmwareConnectionItem firmware in Loaded.Firmwares)
+                                {
+                                    <tr data-firmware="@firmware.FirmwareVersionId">
+                                        <td>@firmware.Version</td>
+                                        <td>
+                                            @if (firmware.ConnectionProfileId is { } own)
+                                            {
+                                                <MudLink Href="@($"/cn/connection-profiles/{own}")">@firmware.ConnectionProfileName</MudLink>
+                                            }
+                                            else
+                                            {
+                                                @Localizer.Text(DeviceModelProfileUiTexts.FromModel)
+                                            }
+                                        </td>
+                                        <td>
+                                            @if (canUpdate)
+                                            {
+                                                <MudStack Row="true" Spacing="1" Justify="Justify.FlexEnd">
+                                                    @if (firmware.ConnectionProfileId is null)
+                                                    {
+                                                        <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="busy" data-firmware-action="set" StartIcon="@Icons.Material.Outlined.Link"
+                                                                   OnClick="@(() => SetFirmwareAsync(firmware))">@Localizer.Text(DeviceModelProfileUiTexts.SetFirmwareConnection)</MudButton>
+                                                    }
+                                                    else
+                                                    {
+                                                        <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="busy" data-firmware-action="change" StartIcon="@Icons.Material.Outlined.Edit"
+                                                                   OnClick="@(() => SetFirmwareAsync(firmware))">@Localizer.Text(DeviceModelProfileUiTexts.ChangeFirmwareConnection)</MudButton>
+                                                        <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="busy" data-firmware-action="clear" StartIcon="@Icons.Material.Outlined.LinkOff"
+                                                                   OnClick="@(() => ClearFirmwareAsync(firmware))">@Localizer.Text(DeviceModelProfileUiTexts.Clear)</MudButton>
+                                                    }
+                                                </MudStack>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </MudSimpleTable>
+                    }
+                </MudPaper>
 
                 <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2">
                     @if (canUpdate)

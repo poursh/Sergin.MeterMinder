@@ -12,6 +12,8 @@ public static class DeviceModelProfileTexts
 {
     public static readonly TextCategory Category = TextCategory.Create("Connector", "DeviceModelProfiles");
 
+    private static readonly TextCategory errors = Category.Child("Errors");
+
     public static readonly FieldText ModelName = Category.Field("ModelName", "Model");
 
     public static readonly FieldText ManufacturerName = Category.Field("ManufacturerName", "Manufacturer");
@@ -37,4 +39,8 @@ public static class DeviceModelProfileTexts
     public static readonly FieldText DeviceCount = Category.Field("DeviceCount", "Devices");
 
     public static readonly TextDefinition Singular = Category.Text("Singular", "Device model profile");
+
+    /// <summary><c>SetFirmwareConnectionCommandValidator</c>: the firmware version is not a live version of this model.</summary>
+    public static readonly TextDefinition FirmwareNotOfModel = errors.Text(
+        "FirmwareNotOfModel", "This firmware version is not one of the versions of this device model.");
 }

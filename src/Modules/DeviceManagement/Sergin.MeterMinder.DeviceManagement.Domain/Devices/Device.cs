@@ -13,6 +13,10 @@ public class Device : AggregateRoot<DeviceIntenralId>
     // reachable only through the model — Device deliberately does not store it twice.
     public DeviceModelInternalId DeviceModelId { get; private set; }
 
+    // The firmware version the device is expected to run: a live version of DeviceModelId's model, or none. A
+    // reference across the aggregate boundary, like DeviceModelId, so only the id is held.
+    public FirmwareVersionId? ExpectedFirmwareId { get; private set; }
+
     public static Device Create(DeviceId deviceId, DeviceModelInternalId deviceModelId, DateTime createdAtUtc)
     {
         var device = new Device
@@ -34,23 +38,47 @@ public class Device : AggregateRoot<DeviceIntenralId>
     public void MarkDeleted(DateTime deletedAtUtc) =>
         Raise(new DeviceDeletedDomainEvent(Guid.CreateVersion7(), deletedAtUtc, Id));
 
-    /// <summary>Changes the device's id text and model, and publishes the change for the modules that copy them.</summary>
+    /// <summary>
+    /// Changes the device's id text and model, and publishes the change for the modules that copy them. A new model
+    /// clears the expected firmware, which belonged to the old one.
+    /// </summary>
     public void Update(DeviceId deviceId, DeviceModelInternalId deviceModelId, DateTime updatedAtUtc)
     {
+        if (deviceModelId != DeviceModelId)
+        {
+            ExpectedFirmwareId = null;
+        }
+
         DeviceId = deviceId;
         DeviceModelId = deviceModelId;
 
-        Raise(new DeviceUpdatedDomainEvent(Guid.CreateVersion7(), updatedAtUtc, Id, deviceId, deviceModelId));
+        Raise(new DeviceUpdatedDomainEvent(Guid.CreateVersion7(), updatedAtUtc, Id, deviceId, deviceModelId, ExpectedFirmwareId));
+    }
+
+    /// <summary>
+    /// Sets, or with <see langword="null"/> clears, the firmware version the device is expected to run. That the
+    /// version is a live one of the device's model is checked by <c>SetDeviceExpectedFirmwareCommandValidator</c>.
+    /// </summary>
+    public void SetExpectedFirmware(FirmwareVersionId? firmwareId, DateTime changedAtUtc)
+    {
+        ExpectedFirmwareId = firmwareId;
+
+        Raise(new DeviceExpectedFirmwareSetDomainEvent(Guid.CreateVersion7(), changedAtUtc, Id, firmwareId));
     }
 }
 
 public sealed record DeviceCreatedDomainEvent(
-    Guid Id, DateTime OccurredOnUtc, DeviceIntenralId DeviceId, DeviceId DeviceIdText, DeviceModelInternalId DeviceModelId)
+    Guid Id, DateTime OccurredOnUtc, DeviceIntenralId DeviceId, DeviceId DeviceIdText, DeviceModelInternalId DeviceModelId,
+    FirmwareVersionId? ExpectedFirmwareId = null)
     : IDomainEvent;
 
 public sealed record DeviceUpdatedDomainEvent(
-    Guid Id, DateTime OccurredOnUtc, DeviceIntenralId DeviceId, DeviceId DeviceIdText, DeviceModelInternalId DeviceModelId)
+    Guid Id, DateTime OccurredOnUtc, DeviceIntenralId DeviceId, DeviceId DeviceIdText, DeviceModelInternalId DeviceModelId,
+    FirmwareVersionId? ExpectedFirmwareId = null)
     : IDomainEvent;
+
+public sealed record DeviceExpectedFirmwareSetDomainEvent(
+    Guid Id, DateTime OccurredOnUtc, DeviceIntenralId DeviceId, FirmwareVersionId? ExpectedFirmwareId) : IDomainEvent;
 
 public sealed record DeviceDeletedDomainEvent(Guid Id, DateTime OccurredOnUtc, DeviceIntenralId DeviceId) : IDomainEvent;
 

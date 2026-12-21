@@ -49,7 +49,7 @@ internal sealed class ConnectorDbContext(DbContextOptions<ConnectorDbContext> op
     internal DeviceKeyProtector KeyProtector => keyProtector;
 
     // By equality, not prefix: pk_device is a prefix of pk_device_model and pk_device_profile.
-    private static readonly HashSet<string> copyPrimaryKeys = new(StringComparer.Ordinal) { "pk_device", "pk_device_model", "pk_manufacturer" };
+    private static readonly HashSet<string> copyPrimaryKeys = new(StringComparer.Ordinal) { "pk_device", "pk_device_model", "pk_firmware_version", "pk_manufacturer" };
 
     public async Task<bool> TrySaveSyncAsync(CancellationToken cancellationToken = default)
     {

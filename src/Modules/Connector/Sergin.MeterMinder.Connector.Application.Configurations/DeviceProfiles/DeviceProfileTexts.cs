@@ -61,7 +61,8 @@ public static class DeviceProfileTexts
         (ValueSource.Own, "Own", null),
         (ValueSource.FromModel, "From model", null),
         (ValueSource.Default, "Default", null),
-        (ValueSource.NotSet, "Not set", null));
+        (ValueSource.NotSet, "Not set", null),
+        (ValueSource.FromFirmware, "From firmware", null));
 
     public static readonly FieldText EncryptionKeySet = Category.Field("EncryptionKeySet", "Encryption key");
 

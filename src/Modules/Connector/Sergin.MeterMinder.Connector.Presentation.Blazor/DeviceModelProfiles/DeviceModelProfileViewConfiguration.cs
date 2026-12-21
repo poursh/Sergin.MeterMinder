@@ -1,6 +1,8 @@
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.ClearFirmwareConnection;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.ClearKey;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetList;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetOne;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.SetFirmwareConnection;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.SetKeys;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.Update;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
@@ -32,6 +34,8 @@ internal sealed class DeviceModelProfileViewConfiguration : IAggregateViewConfig
 
         view.Command<SetDefaultKeysCommand>().Hidden();
         view.Command<ClearDefaultKeyCommand>().Hidden();
+        view.Command<SetFirmwareConnectionCommand>().Hidden();
+        view.Command<ClearFirmwareConnectionCommand>().Hidden();
 
         view.Detail<DeviceModelProfileQueryResponse>(detail =>
         {

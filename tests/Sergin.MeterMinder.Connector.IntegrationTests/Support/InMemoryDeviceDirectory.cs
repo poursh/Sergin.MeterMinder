@@ -12,6 +12,7 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
 {
     private readonly Dictionary<string, Entry> byName = new(StringComparer.Ordinal);
     private readonly List<(Guid ProfileId, DeviceReading Reading)> reads = [];
+    private readonly List<(Guid ProfileId, string Raw, DateTimeOffset ReadAtUtc)> firmwares = [];
     private readonly Lock gate = new();
 
     public IReadOnlyCollection<(Guid ProfileId, DeviceReading Reading)> Reads
@@ -21,6 +22,18 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
             lock (gate)
             {
                 return [.. reads];
+            }
+        }
+    }
+
+    /// <summary>The firmware texts the listener recorded, as the meter answered them.</summary>
+    public IReadOnlyCollection<(Guid ProfileId, string Raw, DateTimeOffset ReadAtUtc)> Firmwares
+    {
+        get
+        {
+            lock (gate)
+            {
+                return [.. firmwares];
             }
         }
     }
@@ -77,11 +90,22 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
         return Task.CompletedTask;
     }
 
+    public Task RecordFirmwareAsync(Guid profileId, string raw, DateTimeOffset readAtUtc, CancellationToken cancellationToken)
+    {
+        lock (gate)
+        {
+            firmwares.Add((profileId, raw, readAtUtc));
+        }
+
+        return Task.CompletedTask;
+    }
+
     private Guid Add(string logicalDeviceName, Status status, string encryptionKeyHex, string authenticationKeyHex)
     {
         var endpoint = new DeviceEndpoint(
             Guid.CreateVersion7(), logicalDeviceName, Convert.FromHexString(encryptionKeyHex), Convert.FromHexString(authenticationKeyHex),
-            ClientSap: 1, TestKeys.HesSystemTitle, SecurityPolicy: 3, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5), MaxPduSize: 1024);
+            ClientSap: 1, TestKeys.HesSystemTitle, SecurityPolicy: 3, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5), MaxPduSize: 1024,
+            FirmwareObis: "1-0:0.2.0.255");
 
         lock (gate)
         {

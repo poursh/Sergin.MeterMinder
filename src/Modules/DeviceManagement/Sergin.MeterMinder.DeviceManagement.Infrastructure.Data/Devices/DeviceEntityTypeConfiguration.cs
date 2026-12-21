@@ -33,5 +33,17 @@ internal sealed class DeviceEntityTypeConfiguration : IEntityTypeConfiguration<D
             .HasForeignKey(d => d.DeviceModelId)
             .IsRequired()
             .OnDelete(DeleteBehavior.Restrict);
+
+        // Optional: a device need not expect a version. Restrict for the same reason as the model reference.
+        builder.Property(d => d.ExpectedFirmwareId)
+            .HasConversion<FirmwareVersionIdConverter>();
+
+        builder.HasOne<FirmwareVersion>()
+            .WithMany()
+            .HasForeignKey(d => d.ExpectedFirmwareId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(d => d.ExpectedFirmwareId);
     }
 }

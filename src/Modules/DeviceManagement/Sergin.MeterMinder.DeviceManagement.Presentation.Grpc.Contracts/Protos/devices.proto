@@ -33,4 +33,13 @@ message DeviceData {
   string device_model_name = 4;
   string manufacturer_id = 5;
   string manufacturer_name = 6;
+  // Absent when the device expects no firmware. The release date is ISO 8601 (yyyy-MM-dd).
+  optional string expected_firmware_id = 7;
+  optional string expected_firmware_version = 8;
+  optional string expected_firmware_release_date = 9;
+  // Absent when the meter reported nothing. The read time is ISO 8601 UTC. The state is the FirmwareState member name; absent
+  // reads as NotReported.
+  optional string reported_firmware = 10;
+  optional string reported_firmware_at_utc = 11;
+  optional string firmware_state = 12;
 }

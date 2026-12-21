@@ -11,7 +11,7 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Events;
 /// model, with no connection profile and no keys of its own (it inherits its model's), and the name pre-filled when the
 /// model's standard reads one from the device's id (FID2 does; Generic never) and no live profile holds it. Readiness, run in
 /// the same save, settles its status. Once per delivery (the inbox); a device that already has a live profile gets no second
-/// one, and a device already deleted (its delete overtook this event, leaving a <see cref="RetiredDevice"/> tombstone) gets none.
+/// one (it takes the expected firmware when newer), and a device already deleted (its delete overtook this event, leaving a <see cref="RetiredDevice"/> tombstone) gets none.
 /// </summary>
 internal sealed class DeviceCreatedConsumer(
     IInbox<IConnectorUnitOfWork> inbox,
@@ -41,14 +41,19 @@ internal sealed class DeviceCreatedConsumer(
             modelId,
             integrationEvent.OccurredOnUtc);
 
-        if (await profiles.GetByDeviceAsync(device, cancellationToken) is not null)
+        FirmwareVersionReference? expected = integrationEvent.ExpectedFirmwareId is { } expectedId ? new FirmwareVersionReference(expectedId) : null;
+
+        if (await profiles.GetByDeviceAsync(device, cancellationToken) is { } existing)
         {
+            // A create delivered after later events changes only what is newer.
+            existing.ApplyExpectedFirmware(expected, integrationEvent.OccurredOnUtc);
             return;
         }
 
         DeviceModelProfile? model = await modelProfiles.GetByModelAsync(modelId, cancellationToken);
 
-        profiles.Insert(DeviceProfile.Open(device, modelId, await NameFromAsync(model, integrationEvent.DeviceIdText, cancellationToken)));
+        profiles.Insert(DeviceProfile.Open(
+            device, modelId, await NameFromAsync(model, integrationEvent.DeviceIdText, cancellationToken), expected, integrationEvent.OccurredOnUtc));
     }
 
     // A name another live profile holds is left out rather than refused: the profile opens Pending either way, and the

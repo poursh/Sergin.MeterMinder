@@ -80,8 +80,8 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         return new MeterIdentity(meters.Manufacturer, meters.ManufacturerNumber, meters.Type, meters.FunctionType, meters.ProductionYear, serial).LogicalDeviceName;
     }
 
-    /// <summary>Starts a fleet; unless <paramref name="registerReady"/> is false, each of its meters first gets a Ready profile with the test keys.</summary>
-    public async Task AddFleetAsync(int count, uint firstSerial = 10_000_001, string authenticationKeyHex = TestKeys.AuthenticationKeyHex, string stateName = "state", bool registerReady = true)
+    /// <summary>Starts a fleet; unless <paramref name="registerReady"/> is false, each of its meters first gets a Ready profile with the test keys. <paramref name="simulator"/> sets more <c>Simulator:</c> keys (the firmware version, say).</summary>
+    public async Task AddFleetAsync(int count, uint firstSerial = 10_000_001, string authenticationKeyHex = TestKeys.AuthenticationKeyHex, string stateName = "state", bool registerReady = true, Dictionary<string, string?>? simulator = null)
     {
         if (registerReady)
         {
@@ -104,6 +104,11 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
             ["Simulator:Meters:Count"] = count.ToString(CultureInfo.InvariantCulture),
             ["Simulator:Meters:FirstSerial"] = firstSerial.ToString(CultureInfo.InvariantCulture),
         };
+
+        foreach ((string key, string? value) in simulator ?? [])
+        {
+            settings["Simulator:" + key] = value;
+        }
 
         IHost fleet = BuildFleet(settings);
         await fleet.StartAsync();

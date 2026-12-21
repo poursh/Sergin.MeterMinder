@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 
@@ -56,6 +57,27 @@ public static class CosemData
         return elementNames.Contains(root.Name.LocalName)
             ? root
             : Error.Validation("Cosem.Xml.UnknownElement", $"'{root.Name.LocalName}' is not a COSEM data element.");
+    }
+
+    /// <summary>
+    /// The ASCII text of an <c>OctetString</c> or visible <c>String</c> data element, both carried as hex in <paramref name="hex"/>
+    /// (a firmware identifier, a serial number); a validation error for any other element or for hex that is not.
+    /// </summary>
+    public static ErrorOr<string> AsciiText(string elementName, string hex)
+    {
+        if (elementName is not ("OctetString" or "String"))
+        {
+            return Error.Validation("Cosem.Xml.NotText", $"A {elementName} is not a text.");
+        }
+
+        try
+        {
+            return Encoding.ASCII.GetString(Convert.FromHexString(hex));
+        }
+        catch (FormatException)
+        {
+            return Error.Validation("Cosem.Xml.NotHex", "The text is not hexadecimal.");
+        }
     }
 
     /// <summary>Reads a Get, Set or Action response: its result name (null on success) and the data it carries.</summary>

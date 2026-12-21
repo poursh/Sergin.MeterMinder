@@ -20,6 +20,12 @@ public interface IDeviceDirectory
 
     /// <summary>Records the read on the profile, which publishes <c>cn.device.read.v1</c>.</summary>
     Task RecordReadAsync(Guid profileId, DeviceReading reading, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Records the firmware text the meter answered (as read, not yet normalized) on the profile and when it was read. The
+    /// profile publishes <c>cn.device.firmware-reported.v1</c> only when the text is new or changed.
+    /// </summary>
+    Task RecordFirmwareAsync(Guid profileId, string raw, DateTimeOffset readAtUtc, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -36,7 +42,8 @@ public sealed record DeviceEndpoint(
     byte SecurityPolicy,
     TimeSpan IdentificationTimeout,
     TimeSpan ResponseTimeout,
-    ushort MaxPduSize)
+    ushort MaxPduSize,
+    string FirmwareObis)
 {
     // The compiler's printer would list the key bytes' type only, but a record's ToString is too easy to log: name the meter alone.
     public override string ToString()

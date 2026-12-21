@@ -42,6 +42,7 @@ public class Manufacturer : AggregateRoot<ManufacturerId>
     {
         foreach (DeviceModel model in models)
         {
+            RaiseFirmwareRemovals(model, deletedAtUtc);
             Raise(new DeviceModelRemovedDomainEvent(Guid.CreateVersion7(), deletedAtUtc, Id, model.Id, model.Name));
         }
     }
@@ -112,10 +113,120 @@ public class Manufacturer : AggregateRoot<ManufacturerId>
 
         models.Remove(model);
 
+        RaiseFirmwareRemovals(model, removedAtUtc);
         Raise(new DeviceModelRemovedDomainEvent(Guid.CreateVersion7(), removedAtUtc, Id, model.Id, model.Name));
 
         return Result.Deleted;
     }
+
+    /// <summary>
+    /// Adds a firmware version to one of this manufacturer's models. The text is trimmed, a blank note is none, and a
+    /// text the model already uses is refused — the invariant the aggregate holds;
+    /// <c>ix_firmware_version_device_model_id_version</c> is the guarantee under a race. Requires the manufacturer to
+    /// have been loaded with its models and their firmware (<c>GetWithModelsAsync</c>).
+    /// </summary>
+    public ErrorOr<FirmwareVersion> AddFirmware(
+        DeviceModelInternalId modelId,
+        FirmwareVersionText version,
+        DateOnly? releaseDate,
+        FirmwareVersionNote? note,
+        DateTime addedAtUtc)
+    {
+        DeviceModel? model = models.Find(candidate => candidate.Id == modelId);
+
+        if (model is null)
+        {
+            return Error.NotFound();
+        }
+
+        FirmwareVersionText text = Normalize(version);
+
+        if (model.Firmware.Any(existing => existing.Version == text))
+        {
+            return VersionInUse();
+        }
+
+        FirmwareVersion added = model.AddFirmware(text, releaseDate, Normalize(note));
+
+        Raise(new FirmwareVersionAddedDomainEvent(Guid.CreateVersion7(), addedAtUtc, Id, model.Id, added.Id, text));
+
+        return added;
+    }
+
+    /// <summary>
+    /// Changes a firmware version's text, release date and note. Refuses a text another version of the same model
+    /// already uses; keeping its own text succeeds. Requires the models and their firmware loaded.
+    /// </summary>
+    public ErrorOr<FirmwareVersion> UpdateFirmware(
+        DeviceModelInternalId modelId,
+        FirmwareVersionId id,
+        FirmwareVersionText version,
+        DateOnly? releaseDate,
+        FirmwareVersionNote? note,
+        DateTime updatedAtUtc)
+    {
+        FirmwareVersion? found = FindFirmware(modelId, id);
+
+        if (found is null)
+        {
+            return Error.NotFound();
+        }
+
+        FirmwareVersionText text = Normalize(version);
+
+        if (models.Find(candidate => candidate.Id == modelId)!.Firmware.Any(other => other.Id != id && other.Version == text))
+        {
+            return VersionInUse();
+        }
+
+        found.Update(text, releaseDate, Normalize(note));
+
+        Raise(new FirmwareVersionUpdatedDomainEvent(Guid.CreateVersion7(), updatedAtUtc, Id, modelId, id, text));
+
+        return found;
+    }
+
+    /// <summary>
+    /// Removes a firmware version. It is dropped from the model's collection and the soft-delete interceptor turns the
+    /// orphaned row into a soft delete, so its text can be added again. Whether a device still expects the version is
+    /// not visible from inside this aggregate; <c>RemoveFirmwareVersionCommandValidator</c> checks it.
+    /// Requires the models and their firmware loaded.
+    /// </summary>
+    public ErrorOr<Deleted> RemoveFirmware(DeviceModelInternalId modelId, FirmwareVersionId id, DateTime removedAtUtc)
+    {
+        FirmwareVersion? found = FindFirmware(modelId, id);
+
+        if (found is null)
+        {
+            return Error.NotFound();
+        }
+
+        models.Find(candidate => candidate.Id == modelId)!.RemoveFirmware(found);
+
+        Raise(new FirmwareVersionRemovedDomainEvent(Guid.CreateVersion7(), removedAtUtc, Id, modelId, id, found.Version));
+
+        return Result.Deleted;
+    }
+
+    private FirmwareVersion? FindFirmware(DeviceModelInternalId modelId, FirmwareVersionId id) =>
+        models.Find(candidate => candidate.Id == modelId)?.Firmware.FirstOrDefault(candidate => candidate.Id == id);
+
+    // A version text is stored trimmed and matched by plain equality; a note that is only white space is none.
+    private static FirmwareVersionText Normalize(FirmwareVersionText version) => new(version.Value.Trim());
+
+    private static FirmwareVersionNote? Normalize(FirmwareVersionNote? note) =>
+        note is null || string.IsNullOrWhiteSpace(note.Value) ? null : new FirmwareVersionNote(note.Value.Trim());
+
+    private void RaiseFirmwareRemovals(DeviceModel model, DateTime removedAtUtc)
+    {
+        foreach (FirmwareVersion version in model.Firmware)
+        {
+            Raise(new FirmwareVersionRemovedDomainEvent(Guid.CreateVersion7(), removedAtUtc, Id, model.Id, version.Id, version.Version));
+        }
+    }
+
+    private static Error VersionInUse() => Error.Validation(
+        nameof(FirmwareVersion.Version), "'Version' is already in use.", ErrorText.Of(ManufacturerErrorKeys.FirmwareVersionInUse));
 
     // Error.Validation, so it renders through the path already built for validator errors: one snackbar in Blazor,
     // one ValidationProblem entry on the API. The code is the property name, as MustBeUniqueIn's would be; the
@@ -139,6 +250,18 @@ public sealed record DeviceModelRenamedDomainEvent(
 public sealed record DeviceModelRemovedDomainEvent(
     Guid Id, DateTime OccurredOnUtc, ManufacturerId ManufacturerId, DeviceModelInternalId DeviceModelId, DeviceModelName Name)
     : IDomainEvent;
+
+public sealed record FirmwareVersionAddedDomainEvent(
+    Guid Id, DateTime OccurredOnUtc, ManufacturerId ManufacturerId, DeviceModelInternalId DeviceModelId,
+    FirmwareVersionId FirmwareVersionId, FirmwareVersionText Version) : IDomainEvent;
+
+public sealed record FirmwareVersionUpdatedDomainEvent(
+    Guid Id, DateTime OccurredOnUtc, ManufacturerId ManufacturerId, DeviceModelInternalId DeviceModelId,
+    FirmwareVersionId FirmwareVersionId, FirmwareVersionText Version) : IDomainEvent;
+
+public sealed record FirmwareVersionRemovedDomainEvent(
+    Guid Id, DateTime OccurredOnUtc, ManufacturerId ManufacturerId, DeviceModelInternalId DeviceModelId,
+    FirmwareVersionId FirmwareVersionId, FirmwareVersionText Version) : IDomainEvent;
 
 public sealed record ManufacturerId(Guid Value) : IValueObject<Guid>;
 

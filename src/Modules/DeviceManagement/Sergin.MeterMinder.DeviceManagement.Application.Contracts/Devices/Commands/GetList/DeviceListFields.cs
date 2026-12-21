@@ -16,10 +16,18 @@ public static class DeviceListFields
     public const string ScopeId = "scopeId";
     public const string CreatedAtUtc = "createdAtUtc";
 
+    /// <summary>The firmware state by name: sortable, and filterable with equals.</summary>
+    public const string FirmwareState = "firmwareState";
+
+    /// <summary>The mismatch filter: <c>equals "true"</c> keeps the devices that are <c>Differs</c> or <c>Unknown</c>.</summary>
+    public const string FirmwareMismatch = "firmwareMismatch";
+
     public static ListFieldSet Set { get; } = ListFieldSet.Create(
         ListField.SortOnly(DeviceId),
         ListField.SortOnly(DeviceModelName),
         ListField.SortOnly(ManufacturerName),
+        new ListField(FirmwareState, ListFieldKind.Text, Sortable: true, new HashSet<FilteringType> { FilteringType.equals }),
+        ListField.FilterOnly(FirmwareMismatch, ListFieldKind.Text, FilteringType.equals),
         ListField.FilterOnly(ManufacturerId, ListFieldKind.Identifier, FilteringType.equals),
         ListField.FilterOnly(DeviceModelId, ListFieldKind.Identifier, FilteringType.equals),
         ListField.FilterOnly(ScopeId, ListFieldKind.Identifier, FilteringType.equals),

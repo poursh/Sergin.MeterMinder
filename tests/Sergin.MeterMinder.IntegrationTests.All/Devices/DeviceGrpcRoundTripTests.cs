@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Sergin.MeterMinder.DeviceManagement.Application;
 using Sergin.MeterMinder.DeviceManagement.Application.Configurations;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts;
+using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.GetOne;
 using Sergin.MeterMinder.DeviceManagement.Application.Devices.Commands.GetOne;
 using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
@@ -135,6 +136,48 @@ public sealed class DeviceGrpcRoundTripTests : IAsyncLifetime
         Assert.False(remoteResult.IsError, remoteResult.IsError ? remoteResult.FirstError.Description : string.Empty);
         Assert.False(localResult.IsError, localResult.IsError ? localResult.FirstError.Description : string.Empty);
         Assert.Equal(localResult.Value, remoteResult.Value);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Grpc_round_trip_carries_expected_firmware(bool expects)
+    {
+        var deviceGuid = Guid.CreateVersion7();
+        var firmwareGuid = Guid.CreateVersion7();
+        DeviceQueryResponse expected = expects
+            ? new(deviceGuid, "DEV-9", Guid.CreateVersion7(), "XYZ-9", Guid.CreateVersion7(), "ACME", firmwareGuid, "2.1.0", new DateOnly(2026, 4, 2))
+            : new(deviceGuid, "DEV-9", Guid.CreateVersion7(), "XYZ-9", Guid.CreateVersion7(), "ACME");
+        repository.Add(new DeviceIntenralId(deviceGuid), expected, RowVersion.Create());
+
+        ISender remoteSender = BuildRemoteProvider([DevicesReadPermission]).GetRequiredService<ISender>();
+        ErrorOr<DeviceQueryResponse> remote = await remoteSender.Send(new GetDeviceByIdQueryCommand(new DeviceIntenralId(deviceGuid)));
+
+        Assert.False(remote.IsError, remote.IsError ? remote.FirstError.Description : string.Empty);
+        Assert.Equal(expected, remote.Value);
+        Assert.Equal(expects, remote.Value.ExpectedFirmwareId is not null);
+    }
+
+    [Theory]
+    [InlineData(FirmwareState.NotReported, false)]
+    [InlineData(FirmwareState.Differs, true)]
+    [InlineData(FirmwareState.NoVersionsDefined, true)]
+    public async Task Grpc_round_trip_carries_reported_firmware_and_state(FirmwareState state, bool reported)
+    {
+        var deviceGuid = Guid.CreateVersion7();
+        var readAt = new DateTime(2026, 12, 20, 10, 30, 15, DateTimeKind.Utc);
+        DeviceQueryResponse expected = new(
+            deviceGuid, "DEV-10", Guid.CreateVersion7(), "XYZ-10", Guid.CreateVersion7(), "ACME",
+            ReportedFirmware: reported ? "2.1.0" : null, ReportedFirmwareAtUtc: reported ? readAt : null, FirmwareState: state);
+        repository.Add(new DeviceIntenralId(deviceGuid), expected, RowVersion.Create());
+
+        ISender remoteSender = BuildRemoteProvider([DevicesReadPermission]).GetRequiredService<ISender>();
+        ErrorOr<DeviceQueryResponse> remote = await remoteSender.Send(new GetDeviceByIdQueryCommand(new DeviceIntenralId(deviceGuid)));
+
+        Assert.False(remote.IsError, remote.IsError ? remote.FirstError.Description : string.Empty);
+        Assert.Equal(expected, remote.Value);
+        Assert.Equal(state, remote.Value.FirmwareState);
+        Assert.Equal(reported, remote.Value.ReportedFirmwareAtUtc is not null);
     }
 
     [Fact]

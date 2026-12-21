@@ -19,6 +19,21 @@ public sealed class SimulatorOptions
 
     public string StateFile { get; set; } = "simulator-state.json";
 
+    /// <summary>
+    /// What every meter answers for its active firmware identifier (class 1, <c>1-0:0.2.0.255</c>). Empty leaves the object
+    /// out of the meters, so they refuse a Get of it.
+    /// </summary>
+    public string FirmwareVersion { get; set; } = SimulatedMeterServer.DefaultFirmwareVersion;
+
+    /// <summary>
+    /// The share (0 to 1) of meters that answer <see cref="MismatchVersion"/> instead, the first ones by serial, so a firmware
+    /// mismatch can be shown in development. 0 leaves every meter on <see cref="FirmwareVersion"/>.
+    /// </summary>
+    public double MismatchShare { get; set; }
+
+    /// <summary>What the mismatching meters answer.</summary>
+    public string MismatchVersion { get; set; } = "0.9.0";
+
     public SimulatorSecurityOptions Security { get; set; } = new();
     public SimulatorMeterOptions Meters { get; set; } = new();
 }
@@ -65,6 +80,16 @@ internal sealed class SimulatorOptionsValidator : IValidateOptions<SimulatorOpti
         if (options.ConnectorPort is < 1 or > 65535)
         {
             failures.Add("Simulator:ConnectorPort must be between 1 and 65535.");
+        }
+
+        if (options.MismatchShare is < 0 or > 1 || double.IsNaN(options.MismatchShare))
+        {
+            failures.Add("Simulator:MismatchShare must be between 0 and 1.");
+        }
+
+        if (options.MismatchShare > 0 && string.IsNullOrWhiteSpace(options.MismatchVersion))
+        {
+            failures.Add("Simulator:MismatchVersion is required when MismatchShare is above 0.");
         }
 
         if (options.Meters.Count < 1)

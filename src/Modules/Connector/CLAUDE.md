@@ -17,7 +17,7 @@ All three aggregates are `Audited().SoftDeletable().Versioned()` and unscoped.
 `ConnectionProfiles/`, routes `/cn/connection-profiles`.
 
 - Holds: name, client SAP, client system title (8 ASCII), security policy, response timeout, max PDU size, `IsDefault`.
-- Delete is refused while a live device profile or model profile uses it.
+- Delete is refused while a live device profile or model profile uses it, as its own or as a firmware version's override.
 - The **default** profile is also used implicitly by every device that names none on a model that names none. While any device inherits it, deleting it or clearing `IsDefault` is refused (`ConnectionProfileTexts.DefaultInherited`). To move the default, make another profile the default.
 - The identification timeout is a listener option (`Sergin:Connector:IdentificationTimeoutSeconds`), not a profile field. Before the push names the meter there is no profile.
 
@@ -26,7 +26,9 @@ All three aggregates are `Audited().SoftDeletable().Versioned()` and unscoped.
 `DeviceModelProfiles/`, table `cn.device_model_profile`, pages `/cn/device-model-profiles`.
 
 - One live record per DeviceManagement device model.
-- Holds: the device standard (`generic` or `fid2`), the connection profile, and default keys its devices inherit.
+- Holds: the device standard (`generic` or `fid2`), the connection profile, default keys its devices inherit, and firmware overrides (`FirmwareConnections`: one connection profile per firmware version, an owned child table `cn.device_model_profile_firmware_connection`).
+- `SetFirmwareConnectionCommand` and `ClearFirmwareConnectionCommand` are transitions on the profile (update right, row version). Set refuses a version that is not a live version of this very model (by the copy). A change raises `DeviceModelProfileChanged`.
+- `dm.firmware-version.removed.v1` drops the version's override in the same save.
 - Opened as Generic by `dm.device-model.added.v1` (or by Sync). Removed by `dm.device-model.removed.v1`.
 - A change raises `DeviceModelProfileChanged`. The fan-out handler updates the model's devices in the same save (below).
 
@@ -34,10 +36,10 @@ All three aggregates are `Audited().SoftDeletable().Versioned()` and unscoped.
 
 `DeviceProfiles/`, routes `/cn/device-profiles`, permissions `permission.cn.devices.*`.
 
-- Holds: DM device id, FID2 logical device name, system title (the lookup key, unique among live rows), `DeviceModelId`, own connection profile and own keys (optional), `HighestPushCounter`, `LastReadAtUtc`.
+- Holds: DM device id, FID2 logical device name, system title (the lookup key, unique among live rows), `DeviceModelId`, own connection profile and own keys (optional), `ExpectedFirmwareId` (DM's expected firmware, with its own source time), `ReportedFirmware` and `ReportedFirmwareAtUtc` (what the meter answered, see "Reported firmware"), `HighestPushCounter`, `LastReadAtUtc`.
 - `Status` and `PendingReason` are **stored**, computed by one C# rule (below).
 - Retired means soft deleted.
-- The list and the Connection panel show the effective values and where each comes from (Own, From model, Not set).
+- The list and the Connection panel show the effective values and where each comes from (Own, From firmware, From model, Default). The panel's response also carries `ExpectedFirmwareVersion` and `ExpectedFirmwareCopied` (false while a firmware is expected and its copy has not arrived), `ConnectionProfileFirmwareVersion`, `ReportedFirmware` and `ReportedFirmwareAtUtc`.
 - They read the id text, model and manufacturer from the copy (below) with `LEFT JOIN`. A profile the copy lacks shows DM's id as text.
 
 ## Panels on DeviceManagement's pages
@@ -46,6 +48,10 @@ A profile is shown and edited where its device or model lives. `ConnectorPanels`
 
 - The panel reads by DM's id: `GetDeviceProfileByDeviceIdQueryCommand`, `GetDeviceModelProfileByModelIdQueryCommand`. Errors: `DeviceProfiles.NotOpened`, `DeviceProfiles.NotPermittedOnScope`, `DeviceModelProfiles.NotOpened`. NotOpened shows a "not opened yet" text with Reload; NotPermittedOnScope shows a text; a user with read on no scope sees no panel.
 - Actions: Edit connection, Set keys, Clear key, Clear connection profile and History (a dialog). Each shows only with its right on the current scope. The panel holds the version it read and reads again after every write.
+- **Model panel, "Connection profile per firmware"**: a `MudPaper` section under the model's settings, one row per **live** copy of a version of that model (`DeviceModelConnectionResponse.Firmwares`: version, the connection profile the model profile names for it, or "From model"). Set, Change and Clear need the model profile update right (any scope, the profile is global) and are sent at the version the panel read. `SetFirmwareConnectionDialog` picks the connection profile and keeps the pick on a 412 (it reads the version again and says so). A removed version (tombstone) is not listed, so its override can no longer be edited here; the removal consumer already drops it.
+- **Device panel, Firmware strip**: a `MudPaper` section with the **expected** firmware (its text, "None expected", or a "Not copied yet" chip while its copy has not arrived), the **reported** text with its read time ("Not read yet" before any read) and **Read now**. The connection profile's source reads "From firmware {version}" (`DeviceProfileUiTexts.FromFirmware`, a placeholder text; the version is `ConnectionProfileFirmwareVersion`). The reported text is display only; it never picks a connection profile.
+- **Read now** shows only with `DeviceProfilePermissions.CosemRead` on the device's scope (`permission.cn.devices.cosem-read`). The panel starts `ReadDeviceFirmwareCommand` through `StartTaskAsync` (the id travels in the target), polls the run's item (`GetTaskRunItemsQuery`, 1 second, at most 75 seconds) until it is final, says why in a snackbar when it did not succeed (`Cosem.NotConnected` for a meter that is not connected), and reads the profile again. An unchanged text still moves the read time here but publishes nothing, so DeviceManagement keeps the time of the last change.
+- After the first Connector start, run `dev-seed.sql` again (or Sync): profiles opened before the copies existed have no expected firmware until one of them runs.
 - **The device profile scope check**: device profiles are unscoped, so the pipeline passes any scope. `Update`, `SetKeys`, `ClearKey` and `ClearConnectionProfile` validators, and the by-device and audit read handlers, check the right again on the **device's scope** (reached through DM) and refuse with `DeviceProfiles.NotPermittedOnScope`.
 - **Redirects**: `DeviceProfileDetailPage` serves `/cn/device-profiles/{id}` and `/edit`; `DeviceModelProfileDetailPage` the model equivalents. They redirect (`replace: true`, a 302 on prerender) to `/dm/devices/{DeviceId}` or `/dm/manufacturers/{ManufacturerId}/models/{DeviceModelId}`. A profile not found shows the problem panel, no redirect. A model profile whose `cn.device_model` row is missing (no manufacturer id) goes to `/cn/device-model-profiles?model-unknown=true`; the list shows `ModelUnknown` as an alert (a snackbar would not survive).
 - The routes stay declared in the view configurations: the list rows link to the detail route and `AggregateViewGuard` needs a routable component for every declared route (the edit route also needs the update form). The keys slots (`DeviceProfileKeysSlot`, `DeviceModelProfileKeysSlot`) are gone; their open and clear logic lives only in the panels.
@@ -56,7 +62,7 @@ A profile is shown and edited where its device or model lives. `ConnectorPanels`
   - `Fid2Standard`: the name must have the FID2 shape; the system title is **derived** from the name.
   - `GenericStandard`: name of 1-16 printable ASCII characters; the title is entered (8 bytes, hex).
 - **Effective values**:
-  - Connection profile: own, else the model profile's, else the default.
+  - Connection profile: own, else the model's override for the device's expected firmware, else the model profile's, else the default. One C# rule, `DeviceProfile.ResolveConnection(model, expectedFirmwareCopy)`, used by the listener (`EfDeviceDirectory`) and `CosemLimitsReader`; the SQL of `DeviceProfileQueryRepository` (`EffectiveJoins`) mirrors it, and `FirmwareConnectionTests` asserts the three agree. An expected firmware with no live copy (not arrived, or removed) counts as none, so the device falls through to the model. The firmware a meter reports is never read here.
   - Each key: own, else the model profile's.
   - Clear key and Clear connection profile return a device to inheriting.
 - **Readiness is one rule**: `DeviceProfileReadiness.Evaluate`. C# only, never repeated in SQL.
@@ -76,7 +82,8 @@ A profile is shown and edited where its device or model lives. `ConnectorPanels`
 
 The Connector shows device id text, model and manufacturer without reading `dm`. It keeps its own copy from DM's events.
 
-- Tables (`Domain/Devices/`, plain, not aggregates): `cn.device`, `cn.device_model` (with `removed_at_utc`), `cn.manufacturer`. Each keyed by DM's id and each has `source_occurred_at_utc`.
+- Tables (`Domain/Devices/`, plain, not aggregates): `cn.device`, `cn.device_model` (with `removed_at_utc`), `cn.firmware_version` (model id, version text, `removed_at_utc`), `cn.manufacturer`. Each keyed by DM's id and each has `source_occurred_at_utc`.
+- The expected firmware lives on the device profile (`expected_firmware_id`, `expected_firmware_source_at_utc`, the concurrency token), written by the device created/updated events, `dm.device.expected-firmware-set.v1` and Sync, each only when strictly newer. A set event for a device with no live profile is dropped; the nightly Sync catches it up.
 - **Newest source time wins.** Events arrive at least once and unordered. A row takes only a strictly newer event. Times go through `SourceTime.Of` (whole microseconds, as Postgres stores them).
 - `source_occurred_at_utc` is also the EF concurrency token. A stale save fails: a consumer retries; a Sync attempt fails with `DeviceProfiles.ChangedMeanwhile`, which the task retries.
 - `dm.device.deleted.v1` drops the device row and writes a tombstone, so a late create copies nothing.
@@ -96,15 +103,15 @@ The Connector shows device id text, model and manufacturer without reading `dm`.
 - **`SetDeviceKeysCommand` is a transition, not an update.** A generated view takes one update per root, and keys are write-only. Its keys are `NotShown`. The panel's Set keys dialog sends it. It requires `devices.keys`.
 - **Set keys expects a 412.** Every accepted push bumps `row_version`. The dialog reads the version again and keeps what was typed.
 - **`SyncFromDeviceManagementCommand` is a collection task** (`ITaskCommand<DeviceProfile>`, no fields), task name `cn.device-profile.sync-from-device-management`. It is the device profiles list's header action, with Schedule… and Schedules beside it; there is no page and no create route. Sent inline it is refused (`Tasks.MustRunAsTask`).
-  - `Schedulable()` (a nightly run catches lost event deliveries) and `InactivityTimeout` 15 minutes: progress is reported per page (models to 20%, devices to 90%), but the one save at the end reports nothing.
+  - `Schedulable()` (a nightly run catches lost event deliveries) and `InactivityTimeout` 15 minutes: progress is reported per page (models 0 to 15%, firmware versions 15 to 20%, devices 20 to 90%; it never goes backwards), but the one save at the end reports nothing.
   - It runs as the user who started it, in the run's scope, at most once at a time per scope (`Tasks.AlreadyRunning`).
   - It calls DM's Contracts queries in process, so only `Hosts.All` can run it, and the user needs DM's read permissions. A refused query fails the run.
-  - It copies all live models, then the devices in the run's scope, and opens a Pending profile for each device without one. One save.
+  - It copies all live models, then all live firmware versions (DM's `GetAllFirmwareVersionsQueryCommand`, read right), then the devices in the run's scope (with their expected firmware), and opens a Pending profile for each device without one. One save.
   - A race with a consumer is `DeviceProfiles.ChangedMeanwhile` as an `Unexpected` error, so the task retries it (`Sergin:Tasks` `MaxAttempts`, `RetryIntervalsSeconds`). Any other error is final.
   - A task answers no response: what a run copied and opened is logged (`connector.sync.completed`).
 - **The Connector opts into tasks** (`ConnectorDbContext : ITasksDbContext`, `ApplyTasks()`, migration `AddTasks`): the four task tables live in `cn`. `AddTasks` also ensures the `ltree` extension; its `Down` leaves it, since `dm` and `ua` use it.
   - **Only `Hosts.All` runs the tasks.** `Hosts.Connector` composes the module through `AddConnectorWorker()`, which removes the three task hosted services `AddSerginCore` adds (trigger rebuild, purge, run item recovery). Without that the worker refuses start ("no ITaskEngine is registered"), and the recovery would hand `cn` run items to a host that cannot run them.
-- **Both hosts run the `cn` outbox relay.** Harmless while nothing consumes `cn.device.read.v1`. Before any module in `Hosts.All` consumes it, stop the worker's `cn` relay or use a broker. Otherwise the worker marks rows processed with no handler and readings are lost.
+- **Only `Hosts.All` relays the `cn` outbox.** The worker writes outbox rows in the saves that raise events (`cn.device.read.v1`, `cn.device.firmware-reported.v1`) and relays none: `AddConnectorWorker()` removes `OutboxRelayService`, as it removes the task services. `Hosts.All` composes `ConnectorModule` too, so its relay reads the same `cn.outbox_messages` and delivers to DM's consumer; the reported firmware reaches DM only while `Hosts.All` runs, and readings wait in the outbox meanwhile. A relay in the worker would mark rows processed with no handler. The worker also names `DeviceFirmwareReportedIntegrationEvent` to its event registry (`TypesIntegrationEventSource`): that record lives in DM's Contracts, a module the worker does not compose, and without it the outbox row cannot be written. Do not add the same source in `Hosts.All`: a duplicate name stops its start. The outbox purge also runs in `Hosts.All` only.
 - **`Hosts.All` needs `cn.data_protection_keys`.** The whole host's Data Protection ring lives there (cookies, antiforgery). Outside Development, apply the `cn` migration before starting `Hosts.All`.
 
 ## The listener (`Connector.Infrastructure/Dlms/`)
@@ -120,6 +127,15 @@ Steps 1 and 2 are skipped when an `IDeviceDirectory` was registered earlier (the
 - `EfDeviceDirectory` (singleton) opens a scope per call.
 - `FindReadyAsync` finds a push's system title among **stored** Ready profiles, then resolves effective keys and connection profile. Missing key: refused. No connection profile: refused and logged `connector.connection-profile.missing`.
 - A read is saved through the repository, stamped with `SystemActor.Id`, and published as `cn.device.read.v1`. Nothing consumes it yet.
+- `RecordFirmwareAsync(profileId, raw, readAtUtc)` records the firmware text (see "Reported firmware"); `DeviceEndpoint.FirmwareObis` is the standard's code, resolved with the keys.
+
+### Reported firmware
+
+- **Which object**: class 1, attribute 2, `IDeviceStandard.FirmwareObis` (`1-0:0.2.0.255` for both FID2 and Generic).
+- **On every accepted connection** `FirstContactReader` reads it in a **second association, after** clock, serial and energy are read and recorded. Its own step `read-firmware`: a meter that refuses or lacks the object, or an answer that is not an octet or visible string, is logged and shown in `OnlineDevices.Failures` at that step, and the first read stands. Nothing about firmware is stored then.
+- **`DeviceProfile.ReportFirmware(raw, readAtUtc)`** trims spaces and NULs from both ends, cuts at 200 characters, and always moves `ReportedFirmwareAtUtc`. It raises `DeviceFirmwareReportedDomainEvent` only when the text is new or differs, so a meter that connects every few minutes publishes once. The translator maps it to DM's `DeviceFirmwareReportedIntegrationEvent` (`cn.device.firmware-reported.v1`; `DeviceId` is DM's id). A text with nothing in it is no answer and changes nothing.
+- **Read now** is `ReadDeviceFirmwareCommand` (`cn.device-profile.read-device-firmware`, `cosem-read`, one unfinished run per profile, not schedulable; the shared `CosemRequestCheck` rules). It queues the Get through the COSEM request path, waits, parses the stored `result_xml`, and calls `ReportFirmware` in one save. An unconnected meter fails with `Cosem.NotConnected`. An unchanged text moves the read time on the profile and **publishes nothing**, so DM's read time is the time of the last change (the spec's "published only when the text changes").
+- The firmware a meter reports never picks the connection profile (the expected firmware does).
 
 ### Dev seed
 
@@ -131,6 +147,7 @@ Steps 1 and 2 are skipped when an `IDeviceDirectory` was registered earlier (the
 4. On older profiles, clear own keys **only where they equal the test keys**. Hand-set keys and push counters survive. Save.
 
 It saves twice. One save would make the fan-out see cleared keys as a change and forget the counter.
+It writes no firmware data (DM's tables are not its to write): `dev-seed.sql` adds versions `1.0.0` and `1.1.0` to the models, expects `1.0.0` on the simulator's devices, and writes their `cn` copies. A profile the DevSeed opens after the script has no expected firmware yet: run the script again after the first Connector start, or run Sync.
 `dev-seed.sql` writes the copy rows first. It cannot write protected keys, so run it, then start the Connector.
 
 ## COSEM requests

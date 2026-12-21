@@ -16,6 +16,7 @@ internal sealed class DeviceCreatedTranslator : IIntegrationEventTranslator<Devi
             domainEvent.OccurredOnUtc,
             domainEvent.DeviceId.Value,
             domainEvent.DeviceIdText.Value,
-            domainEvent.DeviceModelId.Value);
+            domainEvent.DeviceModelId.Value,
+            domainEvent.ExpectedFirmwareId?.Value);
     }
 }

@@ -12,6 +12,10 @@ internal sealed class DeviceUpdatedTranslator : IIntegrationEventTranslator<Devi
         ArgumentNullException.ThrowIfNull(domainEvent);
 
         return new DeviceUpdatedIntegrationEvent(
-            domainEvent.Id, domainEvent.OccurredOnUtc, domainEvent.DeviceId.Value, domainEvent.DeviceIdText.Value, domainEvent.DeviceModelId.Value);
+            domainEvent.Id, domainEvent.OccurredOnUtc,
+            domainEvent.DeviceId.Value,
+            domainEvent.DeviceIdText.Value,
+            domainEvent.DeviceModelId.Value,
+            domainEvent.ExpectedFirmwareId?.Value);
     }
 }
