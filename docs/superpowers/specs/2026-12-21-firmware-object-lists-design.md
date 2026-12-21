@@ -200,7 +200,7 @@ objects · {source}" with Open, or "—" with Create.
 
 ### Automatic Discover
 
-In `FirstContactReader`, after the `read-firmware` step, as its own step `discover-objects`, in the same association and
+In `FirstContactReader`, after the `read-firmware` step, as its own step `discover-objects`, in an association of its own and
 under the same meter lock:
 
 - **Run when** the device has a reported firmware, and its last successful `object_list` read was not made under that
