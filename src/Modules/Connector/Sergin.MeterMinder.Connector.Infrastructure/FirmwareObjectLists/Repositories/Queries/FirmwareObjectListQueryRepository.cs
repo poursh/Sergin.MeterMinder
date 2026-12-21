@@ -1,0 +1,110 @@
+using System.Data.Common;
+using Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists.Commands.GetHeader;
+using Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists.Commands.GetOne;
+using Sergin.MeterMinder.Connector.Application.FirmwareObjectLists;
+using Sergin.MeterMinder.Connector.Domain.Devices;
+using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
+using Sergin.SharedKernel.Application.Aggregates;
+using Sergin.SharedKernel.Application.Concurrency;
+using Sergin.SharedKernel.Domain;
+using Sergin.SharedKernel.Infrastracture.Data;
+using Sergin.SharedKernel.Infrastructure.Data.EFCore.Aggregates;
+
+namespace Sergin.MeterMinder.Connector.Infrastructure.FirmwareObjectLists.Repositories.Queries;
+
+// A list is absent unless its firmware copy is live: every read joins cn.firmware_version and keeps removed_at_utc IS NULL, so the
+// list a removed or unknown version leaves behind is never shown. The change time is the newest stamp of the list or of one of
+// its objects: the audit stamp is row-level, so an edit of only the objects leaves the list's own stamp as it was (a removal leaves no stamp). Lists are neither soft deletable nor scoped. The header's
+// counts read the live (deleted_at_utc IS NULL) device profiles that expect the version, with the state ObjectListStateSql
+// computes; device profiles are unscoped, so no scope limits them.
+internal sealed class FirmwareObjectListQueryRepository(IDbConnectionFactory connectionFactory) : IFirmwareObjectListQueryRepository
+{
+    public async Task<Versioned<FirmwareObjectListResponse>?> GetAsync(FirmwareVersionReference id, CancellationToken cancellationToken = default)
+    {
+        using DbConnection connection = await connectionFactory.CreateConnectionAsync();
+
+        const string query =
+            """
+            SELECT l.firmware_version_id AS id, l.source AS source, l.promoted_from_profile_id AS promotedFromProfileId,
+                   l.promoted_from_device_text AS promotedFromDeviceText, l.promoted_read_at_utc AS promotedReadAtUtc,
+                   GREATEST(COALESCE(l.modified_at_utc, l.created_at_utc),
+                            (SELECT max(COALESCE(o.modified_at_utc, o.created_at_utc)) FROM cn.firmware_cosem_object o
+                             WHERE o.firmware_version_id = l.firmware_version_id)) AS changedAtUtc, l.row_version AS rowVersion
+            FROM cn.firmware_object_list l
+            JOIN cn.firmware_version f ON f.firmware_version_id = l.firmware_version_id AND f.removed_at_utc IS NULL
+            WHERE l.firmware_version_id = @Id;
+
+            SELECT class_id AS ClassId, obis AS Obis, version AS Version
+            FROM cn.firmware_cosem_object
+            WHERE firmware_version_id = @Id
+            ORDER BY class_id, obis COLLATE "C";
+            """;
+
+        using GridReader grid = await connection.QueryMultipleAsync(query, new { Id = id.Value });
+        ListRow? row = await grid.ReadSingleOrDefaultAsync<ListRow>();
+
+        if (row is null)
+        {
+            return null;
+        }
+
+        IReadOnlyList<CosemObjectRow> objects =
+            [.. (await grid.ReadAsync<ObjectRow>()).Select(o => new CosemObjectRow((ushort)o.ClassId, o.Obis, (byte)o.Version))];
+
+        return new Versioned<FirmwareObjectListResponse>(
+            new FirmwareObjectListResponse(
+                row.Id, row.Source, row.PromotedFromProfileId, row.PromotedFromDeviceText, row.PromotedReadAtUtc, row.ChangedAtUtc, objects),
+            RowVersion.Create(row.RowVersion));
+    }
+
+    public async Task<AuditInfo?> GetAuditAsync(FirmwareVersionReference id, CancellationToken cancellationToken = default)
+    {
+        using DbConnection connection = await connectionFactory.CreateConnectionAsync();
+
+        const string query =
+            $$"""
+            SELECT {{AuditColumns.SelectSql}}, {{ScopeColumns.UnscopedSelectSql}}
+            FROM cn.firmware_object_list
+            WHERE firmware_version_id = @Id
+              AND EXISTS (SELECT 1 FROM cn.firmware_version f WHERE f.firmware_version_id = @Id AND f.removed_at_utc IS NULL);
+            """;
+
+        return await connection.QuerySingleOrDefaultAsync<AuditInfo>(query, new { Id = id.Value });
+    }
+
+    public async Task<FirmwareObjectListHeader?> GetHeaderAsync(Guid firmwareVersionId, CancellationToken cancellationToken = default)
+    {
+        using DbConnection connection = await connectionFactory.CreateConnectionAsync();
+
+        // The counts: the live device profiles expecting this live version, and those among them whose state is Differs.
+        const string query =
+            $"""
+            SELECT f.firmware_version_id AS firmwareVersionId, f.version AS version, f.device_model_id AS deviceModelId,
+                   m.name AS modelName, m.manufacturer_id AS manufacturerId,
+                   EXISTS (SELECT 1 FROM cn.firmware_object_list l WHERE l.firmware_version_id = f.firmware_version_id) AS hasList,
+                   (SELECT count(*)::int FROM cn.device_profile p
+                    WHERE p.expected_firmware_id = f.firmware_version_id AND p.deleted_at_utc IS NULL) AS devicesExpecting,
+                   (SELECT count(*)::int FROM cn.device_profile p
+                    JOIN cn.firmware_version ef ON ef.firmware_version_id = p.expected_firmware_id AND ef.removed_at_utc IS NULL
+                    {ObjectListStateSql.Joins}
+                    WHERE p.expected_firmware_id = f.firmware_version_id AND p.deleted_at_utc IS NULL
+                      AND ({ObjectListStateSql.State}) = 'Differs') AS devicesDiffering
+            FROM cn.firmware_version f
+            LEFT JOIN cn.device_model m ON m.device_model_id = f.device_model_id
+            WHERE f.firmware_version_id = @Id AND f.removed_at_utc IS NULL;
+            """;
+
+        return await connection.QuerySingleOrDefaultAsync<FirmwareObjectListHeader>(query, new { Id = firmwareVersionId });
+    }
+
+    private sealed record ListRow(
+        Guid Id,
+        FirmwareObjectListSource Source,
+        Guid? PromotedFromProfileId,
+        string? PromotedFromDeviceText,
+        DateTime? PromotedReadAtUtc,
+        DateTime ChangedAtUtc,
+        Guid RowVersion);
+
+    private sealed record ObjectRow(int ClassId, string Obis, short Version);
+}

@@ -1,0 +1,18 @@
+using FluentValidation;
+using Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists.Commands.Remove;
+using Sergin.MeterMinder.Connector.Domain.Devices;
+
+namespace Sergin.MeterMinder.Connector.Application.FirmwareObjectLists.Commands.Remove;
+
+internal sealed class RemoveFirmwareObjectCommandValidator : AbstractValidator<RemoveFirmwareObjectCommand>
+{
+    public RemoveFirmwareObjectCommandValidator(IDeviceRepository copy)
+    {
+        ClassLevelCascadeMode = CascadeMode.Stop;
+
+        RuleFor(x => x.Id.Value).NotEmpty().OverridePropertyName(nameof(RemoveFirmwareObjectCommand.Id));
+        RuleFor(x => x.ClassId).MustBeClassId();
+        RuleFor(x => x.Obis).MustBeObis();
+        RuleFor(x => x.Id).MustBeLiveFirmware(copy).When(x => x.Id.Value != Guid.Empty);
+    }
+}

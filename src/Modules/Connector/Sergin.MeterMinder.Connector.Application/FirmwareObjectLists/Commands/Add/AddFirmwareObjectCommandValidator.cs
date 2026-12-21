@@ -1,0 +1,20 @@
+using FluentValidation;
+using Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists.Commands.Add;
+using Sergin.MeterMinder.Connector.Domain.Devices;
+
+namespace Sergin.MeterMinder.Connector.Application.FirmwareObjectLists.Commands.Add;
+
+// The bounds first, then the live firmware copy (advisory). A duplicate is the aggregate's to refuse.
+internal sealed class AddFirmwareObjectCommandValidator : AbstractValidator<AddFirmwareObjectCommand>
+{
+    public AddFirmwareObjectCommandValidator(IDeviceRepository copy)
+    {
+        ClassLevelCascadeMode = CascadeMode.Stop;
+
+        RuleFor(x => x.Id.Value).NotEmpty().OverridePropertyName(nameof(AddFirmwareObjectCommand.Id));
+        RuleFor(x => x.ClassId).MustBeClassId();
+        RuleFor(x => x.Obis).MustBeObis();
+        RuleFor(x => x.Version).MustBeObjectVersion();
+        RuleFor(x => x.Id).MustBeLiveFirmware(copy).When(x => x.Id.Value != Guid.Empty);
+    }
+}

@@ -7,5 +7,26 @@ public static class FirmwareObjectListTexts
 {
     public static readonly TextCategory Category = TextCategory.Create("Connector", "FirmwareObjectLists");
 
+    private static readonly TextCategory errors = Category.Child("Errors");
+
     public static readonly TextDefinition Singular = Category.Text("Singular", "Firmware object list");
+
+    /// <summary>The firmware version is not a live copy: unknown, or removed in DeviceManagement.</summary>
+    public static readonly TextDefinition FirmwareNotLive = errors.Text("FirmwareNotLive", "This firmware version is not available.");
+
+    /// <summary><c>CreateFirmwareObjectListCommand</c> names a device: taking a device's list is not built yet.</summary>
+    public static readonly TextDefinition FromDeviceUnavailable = errors.Text(
+        "FromDeviceUnavailable", "Taking a device's object list is not available yet.");
+
+    /// <summary>The version already has a list: a list is created once, then edited or replaced.</summary>
+    public static readonly TextDefinition ListExists = errors.Text("ListExists", "This firmware version already has an object list.");
+
+    public static readonly TextDefinition ObisInvalid = errors.Text(
+        "ObisInvalid", "An OBIS code has six groups of 0 to 255, like 1-0:1.8.0.255.");
+
+    /// <summary>Adding an object the list holds already, in any version.</summary>
+    public static readonly TextDefinition ObjectExists = errors.Text("ObjectExists", "The list already holds this object.");
+
+    /// <summary>Removing or changing an object the list does not hold.</summary>
+    public static readonly TextDefinition ObjectNotInList = errors.Text("ObjectNotInList", "The list does not hold this object.");
 }
