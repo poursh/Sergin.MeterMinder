@@ -341,10 +341,10 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
     {
         ArgumentNullException.ThrowIfNull(raw);
 
-        string firmware = raw.Trim(' ', '\0');
+        string firmware = TrimFirmware(raw);
         if (firmware.Length > ReportedFirmwareMaxLength)
         {
-            firmware = firmware[..ReportedFirmwareMaxLength].TrimEnd(' ', '\0');
+            firmware = TrimFirmware(firmware[..ReportedFirmwareMaxLength]);
         }
 
         if (firmware.Length == 0)
@@ -363,6 +363,9 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
 
         return true;
     }
+
+    // White space and the NULs a meter pads its text with, at both ends.
+    private static string TrimFirmware(string text) => text.Trim().Trim('\0').Trim();
 
     private DeviceKey? OwnKey(DeviceKeyKind kind) => kind switch
     {

@@ -58,7 +58,8 @@ public static class DeviceUiTexts
 
     public static readonly TextDefinition ReleasedOn = category.Text("ReleasedOn", "released {Date}");
 
-    public static readonly TextDefinition ReadAt = category.Text("ReadAt", "read {When}");
+    /// <summary>The reported firmware with the time it last changed (the Connector publishes only on a change); {Reported} is the version, {When} a date and time.</summary>
+    public static readonly TextDefinition ReportedSince = category.Text("ReportedSince", "{Reported} · since {When}");
 
     public static readonly TextDefinition FirmwareOption = category.Text("FirmwareOption", "{Version} · {Date}");
 

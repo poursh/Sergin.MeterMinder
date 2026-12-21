@@ -18,9 +18,9 @@ internal sealed class SetFirmwareConnectionCommandValidator : AbstractValidator<
 
         RuleFor(x => x.FirmwareVersionId.Value).NotEmpty().OverridePropertyName(nameof(SetFirmwareConnectionCommand.FirmwareVersionId));
 
-        RuleFor(x => x.ConnectionProfileId)
-            .MustExistIn(connectionProfiles, ConnectionProfileTexts.Singular)
-            .When(x => x.ConnectionProfileId.Value != Guid.Empty);
+        RuleFor(x => x.ConnectionProfileId.Value).NotEmpty().OverridePropertyName(nameof(SetFirmwareConnectionCommand.ConnectionProfileId));
+
+        RuleFor(x => x.ConnectionProfileId).MustExistIn(connectionProfiles, ConnectionProfileTexts.Singular);
 
         RuleFor(x => x.FirmwareVersionId)
             .MustAsync(async (command, firmware, cancellationToken) =>

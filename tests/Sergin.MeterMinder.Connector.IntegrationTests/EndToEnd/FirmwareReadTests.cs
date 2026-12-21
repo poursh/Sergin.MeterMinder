@@ -113,6 +113,19 @@ public class FirmwareReadTests
         Assert.False(profile.ReportFirmware("1.0.0", at.AddMinutes(5)));
     }
 
+    [Theory]
+    [InlineData("1.2.3\r\n")]
+    [InlineData("\t1.2.3\t")]
+    [InlineData("1.2.3\0\r\n \0")]
+    public void Trailing_white_space_of_any_kind_is_trimmed(string raw)
+    {
+        DeviceProfile profile = NewProfile();
+
+        profile.ReportFirmware(raw, new DateTime(2026, 12, 20, 8, 0, 0, DateTimeKind.Utc));
+
+        Assert.Equal("1.2.3", profile.ReportedFirmware);
+    }
+
     [Fact]
     public void Read_now_updates_read_time_even_when_unchanged()
     {

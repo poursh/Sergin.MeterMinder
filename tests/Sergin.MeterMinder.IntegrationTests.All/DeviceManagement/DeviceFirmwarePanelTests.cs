@@ -53,7 +53,7 @@ public sealed class DeviceFirmwarePanelTests(SerginWebApiFactory<Program> factor
         Assert.Contains("Expected firmware", html, StringComparison.Ordinal);
         Assert.Contains("1.2.0 · released", html, StringComparison.Ordinal);
         Assert.Contains("Reported firmware", html, StringComparison.Ordinal);
-        Assert.Contains("1.1.0 · read", html, StringComparison.Ordinal);
+        Assert.Contains("1.1.0 · since", html, StringComparison.Ordinal);
         Assert.Contains("Differs", html, StringComparison.Ordinal);
         Assert.Contains("Set expected firmware", html, StringComparison.Ordinal);
     }
@@ -112,7 +112,7 @@ public sealed class DeviceFirmwarePanelTests(SerginWebApiFactory<Program> factor
             var options = (IReadOnlyList<FirmwareVersionListItem>)Get(dialog, "options")!;
             Assert.Equal(["2.0.0"], options.Select(option => option.Version));
 
-            Set(dialog, "selected", (Guid?)own);
+            Set(dialog, "selected", own);
             await dialog.SaveAsync();
 
             Assert.False((await reference.Result)!.Canceled);
@@ -134,13 +134,13 @@ public sealed class DeviceFirmwarePanelTests(SerginWebApiFactory<Program> factor
 
         await RunDialogAsync(loaded, async (dialog, reference) =>
         {
-            Set(dialog, "selected", (Guid?)second);
+            Set(dialog, "selected", second);
 
             await dialog.SaveAsync();
 
             Assert.False(reference.Result.IsCompleted, "a stale answer keeps the dialog open");
             Assert.NotEqual(loaded.Version, dialog.HeldVersion);
-            Assert.Equal((Guid?)second, Get(dialog, "selected"));
+            Assert.Equal(second, Get(dialog, "selected"));
             Assert.True((bool)Get(dialog, "changed")!, "the dialog says the device changed");
 
             await dialog.SaveAsync();
@@ -160,13 +160,28 @@ public sealed class DeviceFirmwarePanelTests(SerginWebApiFactory<Program> factor
 
         await RunDialogAsync(loaded, async (dialog, reference) =>
         {
-            Set(dialog, "selected", (Guid?)null);
+            Assert.NotEqual(SetExpectedFirmwareDialog.NotSet, (Guid)Get(dialog, "selected")!);
+            Set(dialog, "selected", SetExpectedFirmwareDialog.NotSet);
             await dialog.SaveAsync();
 
             Assert.False((await reference.Result)!.Canceled);
         });
 
         Assert.Null((await LoadDeviceAsync(device)).Value.ExpectedFirmwareId);
+    }
+
+    // "Not set" is a real choice of the select (Guid.Empty), so a device with nothing expected opens on it.
+    [Fact]
+    public async Task Set_dialog_opens_on_not_set_when_nothing_is_expected()
+    {
+        (_, _, Guid device) = await DeviceOnModelAsync();
+        Versioned<DeviceQueryResponse> loaded = await LoadDeviceAsync(device);
+
+        await RunDialogAsync(loaded, (dialog, _) =>
+        {
+            Assert.Equal(SetExpectedFirmwareDialog.NotSet, Get(dialog, "selected"));
+            return Task.CompletedTask;
+        });
     }
 
     private static void Set(object target, string field, object? value) =>

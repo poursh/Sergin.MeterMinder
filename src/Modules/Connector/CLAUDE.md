@@ -39,7 +39,7 @@ All three aggregates are `Audited().SoftDeletable().Versioned()` and unscoped.
 - Holds: DM device id, FID2 logical device name, system title (the lookup key, unique among live rows), `DeviceModelId`, own connection profile and own keys (optional), `ExpectedFirmwareId` (DM's expected firmware, with its own source time), `ReportedFirmware` and `ReportedFirmwareAtUtc` (what the meter answered, see "Reported firmware"), `HighestPushCounter`, `LastReadAtUtc`.
 - `Status` and `PendingReason` are **stored**, computed by one C# rule (below).
 - Retired means soft deleted.
-- The list and the Connection panel show the effective values and where each comes from (Own, From firmware, From model, Not set). The panel's response also carries `ExpectedFirmwareVersion` and `ExpectedFirmwareCopied` (false while a firmware is expected and its copy has not arrived), `ConnectionProfileFirmwareVersion`, `ReportedFirmware` and `ReportedFirmwareAtUtc`.
+- The list and the Connection panel show the effective values and where each comes from (Own, From firmware, From model, Default). The panel's response also carries `ExpectedFirmwareVersion` and `ExpectedFirmwareCopied` (false while a firmware is expected and its copy has not arrived), `ConnectionProfileFirmwareVersion`, `ReportedFirmware` and `ReportedFirmwareAtUtc`.
 - They read the id text, model and manufacturer from the copy (below) with `LEFT JOIN`. A profile the copy lacks shows DM's id as text.
 
 ## Panels on DeviceManagement's pages
@@ -103,7 +103,7 @@ The Connector shows device id text, model and manufacturer without reading `dm`.
 - **`SetDeviceKeysCommand` is a transition, not an update.** A generated view takes one update per root, and keys are write-only. Its keys are `NotShown`. The panel's Set keys dialog sends it. It requires `devices.keys`.
 - **Set keys expects a 412.** Every accepted push bumps `row_version`. The dialog reads the version again and keeps what was typed.
 - **`SyncFromDeviceManagementCommand` is a collection task** (`ITaskCommand<DeviceProfile>`, no fields), task name `cn.device-profile.sync-from-device-management`. It is the device profiles list's header action, with Schedule… and Schedules beside it; there is no page and no create route. Sent inline it is refused (`Tasks.MustRunAsTask`).
-  - `Schedulable()` (a nightly run catches lost event deliveries) and `InactivityTimeout` 15 minutes: progress is reported per page (models to 15%, firmware versions to 20%, devices to 90%), but the one save at the end reports nothing.
+  - `Schedulable()` (a nightly run catches lost event deliveries) and `InactivityTimeout` 15 minutes: progress is reported per page (models 0 to 15%, firmware versions 15 to 20%, devices 20 to 90%; it never goes backwards), but the one save at the end reports nothing.
   - It runs as the user who started it, in the run's scope, at most once at a time per scope (`Tasks.AlreadyRunning`).
   - It calls DM's Contracts queries in process, so only `Hosts.All` can run it, and the user needs DM's read permissions. A refused query fails the run.
   - It copies all live models, then all live firmware versions (DM's `GetAllFirmwareVersionsQueryCommand`, read right), then the devices in the run's scope (with their expected firmware), and opens a Pending profile for each device without one. One save.

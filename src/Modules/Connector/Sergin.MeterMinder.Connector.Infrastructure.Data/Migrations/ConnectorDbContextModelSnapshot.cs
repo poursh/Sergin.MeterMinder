@@ -453,6 +453,9 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                     b.HasIndex("DeviceModelId")
                         .HasDatabaseName("ix_device_profile_device_model_id");
 
+                    b.HasIndex("ExpectedFirmwareId")
+                        .HasDatabaseName("ix_device_profile_expected_firmware_id");
+
                     b.HasIndex("LogicalDeviceName")
                         .IsUnique()
                         .HasDatabaseName("ix_device_profile_logical_device_name")
@@ -568,6 +571,9 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
 
                     b.HasKey("FirmwareVersionId")
                         .HasName("pk_firmware_version");
+
+                    b.HasIndex("DeviceModelId")
+                        .HasDatabaseName("ix_firmware_version_device_model_id");
 
                     b.ToTable("firmware_version", "cn");
                 });

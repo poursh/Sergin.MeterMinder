@@ -353,6 +353,27 @@ public sealed class FirmwareConnectionTests(SerginWebApiFactory<Program> factory
     }
 
     [Fact]
+    public async Task Set_firmware_connection_with_an_empty_connection_profile_is_a_validation_error()
+    {
+        Connections connections = await CreateConnectionsAsync(withDefault: false);
+        World world = await OpenWorldAsync(connections.Model);
+        await AddFirmwareCopyAsync(world, world.Firmware, "1.0", t0);
+
+        ErrorOr<Versioned<SetFirmwareConnectionCommandResponse>> sent = await SendToModelAsync(
+            world,
+            new SetFirmwareConnectionCommand(
+                world.ModelProfile, new FirmwareVersionReference(world.Firmware), new ConnectionProfileId(Guid.Empty)));
+
+        Assert.True(sent.IsError);
+        Assert.All(sent.Errors, error =>
+        {
+            Assert.Equal(ErrorType.Validation, error.Type);
+            Assert.Equal(nameof(SetFirmwareConnectionCommand.ConnectionProfileId), error.Code);
+        });
+        Assert.Empty((await LoadModelProfileAsync(world.Model)).FirmwareConnections);
+    }
+
+    [Fact]
     public async Task Set_firmware_connection_changing_the_connection_replaces_the_override()
     {
         Connections connections = await CreateConnectionsAsync(withDefault: false);

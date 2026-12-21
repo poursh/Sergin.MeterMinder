@@ -22,6 +22,9 @@ internal sealed class FirmwareVersionEntityTypeConfiguration : IEntityTypeConfig
             .HasConversion<DeviceModelReferenceConverter>()
             .IsRequired();
 
+        // The firmware of a model is looked up by the model (the model panel, the removal rule).
+        builder.HasIndex(f => f.DeviceModelId).HasDatabaseName("ix_firmware_version_device_model_id");
+
         builder.Property(f => f.Version).IsRequired();
 
         // The concurrency token, as on the copy of the models: a stale save is refused rather than moving the time back.

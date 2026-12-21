@@ -895,9 +895,9 @@ device-management.devices.permissions.delete
 device-management.devices.permissions.read
 device-management.devices.permissions.read-profile
 device-management.devices.permissions.update
-device-management.devices.read-at
 device-management.devices.read-profile
 device-management.devices.released-on
+device-management.devices.reported-since
 device-management.devices.search-placeholder
 device-management.devices.select-manufacturer-first
 device-management.devices.set-expected-firmware

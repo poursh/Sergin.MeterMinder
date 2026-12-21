@@ -76,6 +76,7 @@ internal sealed class DeviceProfileEntityTypeConfiguration(DeviceKeyProtector ke
         // The firmware DM expects, read from its copy; a reference into DeviceManagement's id space, so no foreign key. The
         // source time is the concurrency token: two deliveries for one device must not leave the older one's value.
         builder.Property(p => p.ExpectedFirmwareId).HasConversion<FirmwareVersionReferenceConverter>();
+        builder.HasIndex(p => p.ExpectedFirmwareId).HasDatabaseName(IndexPrefix + "expected_firmware_id");
         builder.Property(p => p.ExpectedFirmwareSourceAtUtc).IsConcurrencyToken();
 
         builder.Property(p => p.Status).HasConversion<string>().IsRequired();

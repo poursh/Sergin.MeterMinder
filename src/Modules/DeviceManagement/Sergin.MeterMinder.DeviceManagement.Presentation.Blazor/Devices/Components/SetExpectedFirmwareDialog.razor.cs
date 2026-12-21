@@ -20,12 +20,16 @@ namespace Sergin.MeterMinder.DeviceManagement.Presentation.Blazor.Devices.Compon
 /// </summary>
 public sealed partial class SetExpectedFirmwareDialog
 {
-    private Guid? selected;
+    // The "Not set" choice is Guid.Empty, not null: a select shows and picks a real value, where a null one shows nothing.
+    private Guid selected;
     private IReadOnlyList<FirmwareVersionListItem> options = [];
     private string? errorText;
     private bool loaded;
     private bool busy;
     private bool changed;
+
+    /// <summary>The value of the "Not set" choice: no firmware expected.</summary>
+    internal static Guid NotSet => Guid.Empty;
 
     [CascadingParameter]
     private IMudDialogInstance MudDialog { get; set; } = default!;
@@ -61,7 +65,7 @@ public sealed partial class SetExpectedFirmwareDialog
     protected override async Task OnInitializedAsync()
     {
         HeldVersion = DeviceVersion;
-        selected = Device.ExpectedFirmwareId;
+        selected = Device.ExpectedFirmwareId ?? NotSet;
 
         ErrorOr<IReadOnlyList<FirmwareVersionListItem>> list = await Dispatcher.SendAsync(
             new GetFirmwareVersionListQueryCommand(new ManufacturerId(Device.ManufacturerId), new DeviceModelInternalId(Device.DeviceModelId)));
@@ -93,7 +97,7 @@ public sealed partial class SetExpectedFirmwareDialog
         try
         {
             ErrorOr<Versioned<SetDeviceExpectedFirmwareCommandResponse>> result = await Dispatcher.SendVersionedAsync(
-                new SetDeviceExpectedFirmwareCommand(new DeviceIntenralId(Device.Id), selected is { } id ? new FirmwareVersionId(id) : null),
+                new SetDeviceExpectedFirmwareCommand(new DeviceIntenralId(Device.Id), selected != NotSet ? new FirmwareVersionId(selected) : null),
                 HeldVersion);
 
             if (result.IsError)

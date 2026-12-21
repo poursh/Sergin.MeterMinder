@@ -115,6 +115,23 @@ internal sealed partial class SyncFromDeviceManagementCommandHandler(
     private static partial void LogSynced(
         ILogger logger, int devicesCopied, int modelsCopied, int firmwareCopied, int profilesOpened, int modelProfilesOpened);
 
+    /// <summary>The percent to report after <paramref name="page"/> of a stage: each stage starts where the one before ended.</summary>
+    internal static int Percent(SyncStage stage, int page, long total) => stage switch
+    {
+        SyncStage.Models => PercentOf(0, ModelsShare, page, total),
+        SyncStage.Firmware => PercentOf(ModelsShare, FirmwareShare, page, total),
+        SyncStage.Devices => PercentOf(FirmwareShare, DevicesDone, page, total),
+        _ => throw new ArgumentOutOfRangeException(nameof(stage), stage, null),
+    };
+
+    /// <summary>The stages that report progress, in the order the run takes them.</summary>
+    internal enum SyncStage
+    {
+        Models,
+        Firmware,
+        Devices,
+    }
+
     // The share of [from, to] that the pages read so far cover of total.
     private static int PercentOf(int from, int to, int page, long total) =>
         total <= 0 ? to : from + (int)((to - from) * Math.Min(1d, (double)page * PageSize / total));
@@ -176,7 +193,7 @@ internal sealed partial class SyncFromDeviceManagementCommandHandler(
             }
 
             more = items.Count == PageSize && (long)page * PageSize < listed.Value.Total;
-            await progress.ReportAsync(PercentOf(0, ModelsShare, page, listed.Value.Total), cancellationToken);
+            await progress.ReportAsync(Percent(SyncStage.Models, page, listed.Value.Total), cancellationToken);
             page++;
         }
 
@@ -217,7 +234,7 @@ internal sealed partial class SyncFromDeviceManagementCommandHandler(
             }
 
             more = items.Count == PageSize && (long)page * PageSize < listed.Value.Total;
-            await progress.ReportAsync(PercentOf(ModelsShare, FirmwareShare, page, listed.Value.Total), cancellationToken);
+            await progress.ReportAsync(Percent(SyncStage.Firmware, page, listed.Value.Total), cancellationToken);
             page++;
         }
 
@@ -277,7 +294,7 @@ internal sealed partial class SyncFromDeviceManagementCommandHandler(
             }
 
             more = devices.Count == PageSize && (long)page * PageSize < listed.Value.Total;
-            await progress.ReportAsync(PercentOf(ModelsShare, DevicesDone, page, listed.Value.Total), cancellationToken);
+            await progress.ReportAsync(Percent(SyncStage.Devices, page, listed.Value.Total), cancellationToken);
             page++;
         }
 
