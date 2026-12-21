@@ -67,6 +67,9 @@ internal sealed class DeviceProfileViewConfiguration : IAggregateViewConfigurati
             detail.Field(x => x.EncryptionKeySet).Hidden();
             detail.Field(x => x.AuthenticationKeySet).Hidden();
             detail.Field(x => x.MasterKeySet).Hidden();
+
+            // The Connection panel's, on the device's page.
+            detail.Field(x => x.ObjectListState).Hidden();
         });
         view.List<GetDeviceProfileListItem>(list =>
         {
@@ -75,6 +78,7 @@ internal sealed class DeviceProfileViewConfiguration : IAggregateViewConfigurati
             list.Field(x => x.EncryptionKeySource).Label(DeviceProfileTexts.EncryptionKeySet.Label);
             list.Field(x => x.AuthenticationKeySource).Label(DeviceProfileTexts.AuthenticationKeySet.Label);
             list.Field(x => x.MasterKeySource).Label(DeviceProfileTexts.MasterKeySet.Label);
+            list.Filter(DeviceProfileListFields.ExpectedFirmwareId, typeof(DeviceExpectedFirmwareFilter));
         });
         view.Form<UpdateDeviceProfileCommand>(form => form.Title(DeviceProfileUiTexts.EditTitle));
     }

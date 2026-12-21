@@ -4,6 +4,7 @@ using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.SharedKernel.Application.Localizations;
 using Sergin.SharedKernel.Application.Localizations.Common;
+using ObjectListStateKind = Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists.ObjectListState;
 
 namespace Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 
@@ -73,6 +74,21 @@ public static class DeviceProfileTexts
     public static readonly FieldText HighestPushCounter = Category.Field("HighestPushCounter", "Highest push counter");
 
     public static readonly FieldText LastReadAtUtc = Category.Field("LastReadAtUtc", "Last read");
+
+    public static readonly FieldText ObjectListState = Category.Field("ObjectListState", "Object list");
+
+    /// <summary>How the objects the meter listed compare with its expected firmware's list.</summary>
+    public static readonly EnumTexts<ObjectListStateKind> ObjectListStateValues = Category.Values(
+        (ObjectListStateKind.NoFirmwareList, "No firmware list", null),
+        (ObjectListStateKind.NotDiscovered, "Not discovered", null),
+        (ObjectListStateKind.Matches, "Matches", null),
+        (ObjectListStateKind.Differs, "Differs", null));
+
+    /// <summary>The list filter that keeps the devices whose object list differs.</summary>
+    public static readonly FieldText ObjectListDiffers = Category.Field("ObjectListDiffers", "Object list differs");
+
+    /// <summary>The list filter by the firmware version a device is expected to run.</summary>
+    public static readonly FieldText ExpectedFirmwareId = Category.Field("ExpectedFirmwareId", "Firmware");
 
     public static readonly FieldText EncryptionKeyHex = Category.Field("EncryptionKeyHex", "Encryption key");
 

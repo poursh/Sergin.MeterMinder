@@ -1,5 +1,6 @@
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
 
 namespace Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetList;
 
@@ -15,6 +16,7 @@ namespace Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Comm
 /// <param name="EncryptionKeySource">Where the effective encryption key comes from (own, the model's default, or nowhere).</param>
 /// <param name="AuthenticationKeySource">As <paramref name="EncryptionKeySource"/>, for the authentication key.</param>
 /// <param name="MasterKeySource">As <paramref name="EncryptionKeySource"/>, for the master key.</param>
+/// <param name="ObjectListState">How the objects the meter listed compare with its expected firmware's list.</param>
 public sealed record GetDeviceProfileListItem(
     Guid Id,
     string DeviceIdText,
@@ -29,4 +31,5 @@ public sealed record GetDeviceProfileListItem(
     DeviceProfilePendingReason? PendingReason,
     ValueSource EncryptionKeySource,
     ValueSource AuthenticationKeySource,
-    ValueSource MasterKeySource);
+    ValueSource MasterKeySource,
+    ObjectListState ObjectListState);

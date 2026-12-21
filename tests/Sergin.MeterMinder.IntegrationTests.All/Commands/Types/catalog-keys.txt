@@ -777,6 +777,7 @@ connector.device-profiles.fields.device-id-text.label
 connector.device-profiles.fields.device-id.label
 connector.device-profiles.fields.encryption-key-hex.label
 connector.device-profiles.fields.encryption-key-set.label
+connector.device-profiles.fields.expected-firmware-id.label
 connector.device-profiles.fields.highest-push-counter.label
 connector.device-profiles.fields.index.label
 connector.device-profiles.fields.last-read-at-utc.label
@@ -788,6 +789,8 @@ connector.device-profiles.fields.master-key-set.label
 connector.device-profiles.fields.model-name.label
 connector.device-profiles.fields.obis.label
 connector.device-profiles.fields.obis.placeholder
+connector.device-profiles.fields.object-list-differs.label
+connector.device-profiles.fields.object-list-state.label
 connector.device-profiles.fields.operation.label
 connector.device-profiles.fields.pending-reason.label
 connector.device-profiles.fields.standard.label
@@ -843,11 +846,17 @@ connector.device-profiles.values.device-profile-pending-reason.no-system-title
 connector.device-profiles.values.device-profile-pending-reason.system-title-in-use
 connector.device-profiles.values.device-standard-code.fid2
 connector.device-profiles.values.device-standard-code.generic
+connector.device-profiles.values.object-list-state.differs
+connector.device-profiles.values.object-list-state.matches
+connector.device-profiles.values.object-list-state.no-firmware-list
+connector.device-profiles.values.object-list-state.not-discovered
 connector.device-profiles.values.value-source.default
 connector.device-profiles.values.value-source.from-firmware
 connector.device-profiles.values.value-source.from-model
 connector.device-profiles.values.value-source.not-set
 connector.device-profiles.values.value-source.own
+connector.firmware-object-lists.permissions.update
+connector.firmware-object-lists.singular
 connector.menu-title
 device-management.devices.cosem-commands
 device-management.devices.delete-confirm
