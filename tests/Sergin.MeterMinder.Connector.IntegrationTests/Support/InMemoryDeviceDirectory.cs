@@ -39,13 +39,13 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
     }
 
     /// <summary>A Ready profile with the FID2 test keys, unless others are given.</summary>
-    public Guid AddReady(string logicalDeviceName, string encryptionKeyHex = TestKeys.EncryptionKeyHex, string authenticationKeyHex = TestKeys.AuthenticationKeyHex)
-        => Add(logicalDeviceName, Status.Ready, encryptionKeyHex, authenticationKeyHex);
+    public Guid AddReady(string logicalDeviceName, string encryptionKeyHex = TestKeys.EncryptionKeyHex, string authenticationKeyHex = TestKeys.AuthenticationKeyHex, ushort maxPduSize = 1024)
+        => Add(logicalDeviceName, Status.Ready, encryptionKeyHex, authenticationKeyHex, maxPduSize);
 
-    public Guid AddPending(string logicalDeviceName) => Add(logicalDeviceName, Status.Pending, TestKeys.EncryptionKeyHex, TestKeys.AuthenticationKeyHex);
+    public Guid AddPending(string logicalDeviceName) => Add(logicalDeviceName, Status.Pending, TestKeys.EncryptionKeyHex, TestKeys.AuthenticationKeyHex, 1024);
 
     /// <summary>A Ready profile whose keys cannot be unprotected: the lookup answers null, as <c>EfDeviceDirectory</c> does.</summary>
-    public Guid AddUnreadable(string logicalDeviceName) => Add(logicalDeviceName, Status.Unreadable, TestKeys.EncryptionKeyHex, TestKeys.AuthenticationKeyHex);
+    public Guid AddUnreadable(string logicalDeviceName) => Add(logicalDeviceName, Status.Unreadable, TestKeys.EncryptionKeyHex, TestKeys.AuthenticationKeyHex, 1024);
 
     /// <summary>The profile's highest accepted push counter; null until one is accepted.</summary>
     public uint? HighestPushCounter(string logicalDeviceName)
@@ -100,11 +100,11 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
         return Task.CompletedTask;
     }
 
-    private Guid Add(string logicalDeviceName, Status status, string encryptionKeyHex, string authenticationKeyHex)
+    private Guid Add(string logicalDeviceName, Status status, string encryptionKeyHex, string authenticationKeyHex, ushort maxPduSize)
     {
         var endpoint = new DeviceEndpoint(
             Guid.CreateVersion7(), logicalDeviceName, Convert.FromHexString(encryptionKeyHex), Convert.FromHexString(authenticationKeyHex),
-            ClientSap: 1, TestKeys.HesSystemTitle, SecurityPolicy: 3, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5), MaxPduSize: 1024,
+            ClientSap: 1, TestKeys.HesSystemTitle, SecurityPolicy: 3, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5), MaxPduSize: maxPduSize,
             FirmwareObis: "1-0:0.2.0.255");
 
         lock (gate)

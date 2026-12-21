@@ -20,6 +20,7 @@ public class ConnectorOptionsTests
         builder.Configuration.AddInMemoryCollection(settings);
         builder.Services.AddSingleton<IDeviceDirectory>(new InMemoryDeviceDirectory());
         builder.Services.AddSingleton<ICosemRequestQueue, InMemoryCosemRequestQueue>();
+        builder.Services.AddSingleton<IObjectListStore, InMemoryObjectListStore>();
         builder.AddConnectorListener();
         return builder.Build();
     }
