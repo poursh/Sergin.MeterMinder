@@ -158,7 +158,7 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
             "cn_cosem_result",
             request.Id.ToString(),
             async () => Assert.True(await queue.CompleteAsync(
-                request.Id, "test-claimer", succeeded: false, "UndefinedObject", resultXml: null, error: null, CancellationToken.None)));
+                request.Id, "test-claimer", succeeded: false, "UndefinedObject", resultXml: null, error: null, DateTime.UtcNow, CancellationToken.None)));
 
         Assert.Equal(request.Id.ToString(), heard);
         Assert.Equal("failed", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{request.Id}';"));
@@ -176,7 +176,7 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
         await ExecuteAsync($"UPDATE cn.cosem_request SET status = 'expired', error = 'expired' WHERE id = '{request.Id}';");
 
         bool completed = await queue.CompleteAsync(
-            request.Id, "test-claimer", succeeded: true, resultCode: null, "<OctetString Value=\"00\" />", error: null, CancellationToken.None);
+            request.Id, "test-claimer", succeeded: true, resultCode: null, "<OctetString Value=\"00\" />", error: null, DateTime.UtcNow, CancellationToken.None);
 
         Assert.False(completed);
         Assert.Equal("expired", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{request.Id}';"));
@@ -264,11 +264,11 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
         CosemRequest request = await QueueAsync(name);
         await queue.ClaimAsync([name], "test-claimer", 32, CancellationToken.None);
 
-        Assert.False(await queue.CompleteAsync(request.Id, "other-claimer", true, null, null, null, CancellationToken.None));
+        Assert.False(await queue.CompleteAsync(request.Id, "other-claimer", true, null, null, null, DateTime.UtcNow, CancellationToken.None));
         Assert.False(await queue.ReleaseAsync(request.Id, "other-claimer", CancellationToken.None));
 
         Assert.Equal("claimed", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{request.Id}';"));
-        Assert.True(await queue.CompleteAsync(request.Id, "test-claimer", true, null, null, null, CancellationToken.None));
+        Assert.True(await queue.CompleteAsync(request.Id, "test-claimer", true, null, null, null, DateTime.UtcNow, CancellationToken.None));
     }
 
     private const string AssociationObis = "0-0:40.0.0.255";
@@ -380,7 +380,7 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
         CosemRequest request = await QueueAsync(name, profile, classId, obis, index);
         await queue.ClaimAsync([name], "test-claimer", 32, CancellationToken.None);
 
-        Assert.True(await queue.CompleteAsync(request.Id, "test-claimer", succeeded, null, resultXml, null, CancellationToken.None));
+        Assert.True(await queue.CompleteAsync(request.Id, "test-claimer", succeeded, null, resultXml, null, DateTime.UtcNow, CancellationToken.None));
         return request;
     }
 

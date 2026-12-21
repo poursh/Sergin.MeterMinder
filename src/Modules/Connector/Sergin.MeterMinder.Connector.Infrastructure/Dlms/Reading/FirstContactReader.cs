@@ -45,8 +45,9 @@ internal sealed partial class FirstContactReader(
     {
         ArgumentNullException.ThrowIfNull(connection);
 
+        var connectedAtUtc = DateTime.SpecifyKind(clock.UtcNow, DateTimeKind.Utc);
         string id = connection.DeviceId;
-        online.Connected(connection);
+        online.Connected(connection, connectedAtUtc);
 
         try
         {

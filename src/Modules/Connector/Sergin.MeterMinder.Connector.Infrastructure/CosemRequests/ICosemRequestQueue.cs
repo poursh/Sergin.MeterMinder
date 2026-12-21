@@ -25,7 +25,12 @@ public interface ICosemRequestQueue
     /// </summary>
     Task<bool> StartAsync(Guid id, string claimedBy, CancellationToken cancellationToken);
 
-    Task<bool> CompleteAsync(Guid id, string claimedBy, bool succeeded, string? resultCode, string? resultXml, string? error, CancellationToken cancellationToken);
+    /// <remarks>
+    /// <paramref name="connectedAtUtc"/> is the start of the connection the request was sent on: a meter's list is stamped with the
+    /// firmware it reported on that connection.
+    /// </remarks>
+    Task<bool> CompleteAsync(
+        Guid id, string claimedBy, bool succeeded, string? resultCode, string? resultXml, string? error, DateTime connectedAtUtc, CancellationToken cancellationToken);
 
     /// <summary>Hands a claimed request back: <c>claimed → pending</c>. False when the row is no longer claimed by <paramref name="claimedBy"/>.</summary>
     Task<bool> ReleaseAsync(Guid id, string claimedBy, CancellationToken cancellationToken);

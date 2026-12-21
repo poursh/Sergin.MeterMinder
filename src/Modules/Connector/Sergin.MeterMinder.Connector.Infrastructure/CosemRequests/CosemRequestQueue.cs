@@ -1,9 +1,7 @@
-using System.Text.Json;
 using ErrorOr;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
-using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Discovery;
 using Sergin.MeterMinder.Connector.Infrastructure.Notifications;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
@@ -104,7 +102,7 @@ internal sealed partial class CosemRequestQueue : ICosemRequestQueue, IAsyncDisp
     }
 
     public async Task<bool> CompleteAsync(
-        Guid id, string claimedBy, bool succeeded, string? resultCode, string? resultXml, string? error, CancellationToken cancellationToken)
+        Guid id, string claimedBy, bool succeeded, string? resultCode, string? resultXml, string? error, DateTime connectedAtUtc, CancellationToken cancellationToken)
     {
         await using NpgsqlConnection connection = await OpenAsync(cancellationToken);
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
@@ -135,7 +133,7 @@ internal sealed partial class CosemRequestQueue : ICosemRequestQueue, IAsyncDisp
             // The meter's object list is stored with the completion: both or neither.
             if (succeeded && resultXml is not null && completed.ListsObjects())
             {
-                await StoreObjectListAsync(connection, transaction, id, completed, resultXml, cancellationToken);
+                await StoreObjectListAsync(connection, transaction, id, completed, resultXml, connectedAtUtc, cancellationToken);
             }
 
             await NotifyAsync(connection, transaction, CosemRequestStore.ResultChannel, id, cancellationToken);
@@ -206,53 +204,21 @@ internal sealed partial class CosemRequestQueue : ICosemRequestQueue, IAsyncDisp
 
     // A list the meter returned malformed is logged and dropped: the request still succeeded, and the rows kept are the last good list.
     private async Task StoreObjectListAsync(
-        NpgsqlConnection connection, NpgsqlTransaction transaction, Guid id, CompletedRow completed, string resultXml, CancellationToken cancellationToken)
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        Guid id,
+        CompletedRow completed,
+        string resultXml,
+        DateTime connectedAtUtc,
+        CancellationToken cancellationToken)
     {
-        ErrorOr<IReadOnlyList<CosemDiscoveredObject>> parsed = CosemObjectListParser.Parse(resultXml);
-        if (parsed.IsError)
+        ErrorOr<Success> replaced = await ObjectListStore.ReplaceAsync(
+            connection, transaction, completed.DeviceProfileId, resultXml, connectedAtUtc, completed.CompletedAtUtc, cancellationToken);
+        if (replaced.IsError)
         {
-            LogObjectListMalformed(logger, id, parsed.FirstError.Description);
-            return;
+            LogObjectListMalformed(logger, id, replaced.FirstError.Description);
         }
-
-        // First one wins: the key is (profile, obis, class), and a repeat would abort the whole completion.
-        CosemDiscoveredObject[] objects = [.. parsed.Value.DistinctBy(o => (o.Obis, o.ClassId))];
-
-        await connection.ExecuteAsync(
-            new CommandDefinition(
-                "DELETE FROM cn.cosem_object WHERE device_profile_id = @DeviceProfileId;",
-                new { completed.DeviceProfileId },
-                transaction,
-                cancellationToken: cancellationToken));
-
-        if (objects.Length == 0)
-        {
-            return;
-        }
-
-        await connection.ExecuteAsync(
-            new CommandDefinition(
-                """
-                INSERT INTO cn.cosem_object (device_profile_id, class_id, version, obis, attribute_access, method_access, read_at_utc)
-                SELECT @DeviceProfileId, c, v, o, a::jsonb, m::jsonb, @ReadAtUtc
-                FROM unnest(@ClassIds, @Versions, @Obises, @Attributes, @Methods) AS t(c, v, o, a, m);
-                """,
-                new
-                {
-                    completed.DeviceProfileId,
-                    ReadAtUtc = completed.CompletedAtUtc,
-                    ClassIds = objects.Select(o => (int)o.ClassId).ToArray(),
-                    Versions = objects.Select(o => (short)o.Version).ToArray(),
-                    Obises = objects.Select(o => o.Obis).ToArray(),
-                    Attributes = objects.Select(o => AccessJson(o.Attributes)).ToArray(),
-                    Methods = objects.Select(o => AccessJson(o.Methods)).ToArray(),
-                },
-                transaction,
-                cancellationToken: cancellationToken));
     }
-
-    private static string AccessJson(IReadOnlyList<CosemAccessItem> items) =>
-        JsonSerializer.Serialize(items.Select(i => new { index = i.Index, mode = i.Mode }));
 
     [LoggerMessage(
         EventName = "connector.cosem.object_list_malformed", Level = LogLevel.Warning,

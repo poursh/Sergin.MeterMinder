@@ -177,12 +177,13 @@ internal sealed partial class CosemRequestWorker(
     private async Task RunAsync(CosemWork work, CancellationToken stoppingToken)
     {
         bool sendStarted = false;
+        DateTime connectedAtUtc = default;
         try
         {
             await using IAsyncDisposable session = await sessions.EnterAsync(work.LogicalDeviceName, stoppingToken);
 
             // The meter may have hung up while the request waited for its lock: hand it back rather than fail it.
-            if (!online.TryGetConnected(work.LogicalDeviceName, out DeviceConnection? connection))
+            if (!online.TryGetConnected(work.LogicalDeviceName, out DeviceConnection? connection, out connectedAtUtc))
             {
                 if (await ReleaseAsync(work))
                 {
@@ -211,7 +212,7 @@ internal sealed partial class CosemRequestWorker(
                 result = new CosemSendResult(false, null, null, ex.Message);
             }
 
-            await CompleteAsync(work, result, CancellationToken.None);
+            await CompleteAsync(work, result, connectedAtUtc, CancellationToken.None);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -219,7 +220,7 @@ internal sealed partial class CosemRequestWorker(
             {
                 // Not the stopping token, which is already cancelled; capped, so a database that is away cannot hold shutdown.
                 using var cap = new CancellationTokenSource(ShutdownWrite);
-                await CompleteAsync(work, new CosemSendResult(false, null, null, StoppedInFlight), cap.Token);
+                await CompleteAsync(work, new CosemSendResult(false, null, null, StoppedInFlight), connectedAtUtc, cap.Token);
             }
             else
             {
@@ -229,11 +230,11 @@ internal sealed partial class CosemRequestWorker(
     }
 
     // Never with the stopping token: the outcome must still be written on shutdown.
-    private async Task CompleteAsync(CosemWork work, CosemSendResult result, CancellationToken cancellationToken)
+    private async Task CompleteAsync(CosemWork work, CosemSendResult result, DateTime connectedAtUtc, CancellationToken cancellationToken)
     {
         try
         {
-            bool written = await queue.CompleteAsync(work.Id, claimedBy, result.Succeeded, result.ResultCode, result.ResultXml, result.Error, cancellationToken);
+            bool written = await queue.CompleteAsync(work.Id, claimedBy, result.Succeeded, result.ResultCode, result.ResultXml, result.Error, connectedAtUtc, cancellationToken);
             if (!written)
             {
                 LogLate(logger, work.Id, work.LogicalDeviceName);
