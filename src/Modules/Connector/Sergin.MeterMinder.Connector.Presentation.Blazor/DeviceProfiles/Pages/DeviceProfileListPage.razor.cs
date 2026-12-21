@@ -6,11 +6,16 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Pages;
 /// <summary>
 /// The device profile list, which opens already filtered from a link (<see cref="DeviceProfileListLink"/>). <c>firmware</c> is
 /// read as text, since a malformed value in a <c>Guid</c> parameter would fail the page. The filters, with their chip labels, are
-/// resolved before the list renders, so the chips read "{model} · {version}" as soon as the rows load.
+/// resolved before the list renders, so the chips read "{model} · {version}" as soon as the rows load. Blazor keeps this page for
+/// a navigation to the same route (the menu entry, or a link to another firmware), so the filters are worked out again whenever
+/// the query values change, and the list is built again with them. A render with the same values leaves the list alone: it keeps
+/// the filters the person has removed.
 /// </summary>
 public sealed partial class DeviceProfileListPage
 {
     private IReadOnlyList<InitialListFilter> initialFilters = [];
+    private (string? Firmware, string? Differs)? resolvedFor;
+    private int generation;
     private bool ready;
 
     [SupplyParameterFromQuery(Name = "firmware")]
@@ -25,9 +30,18 @@ public sealed partial class DeviceProfileListPage
     [Inject]
     private IStringLocalizer Localizer { get; set; } = default!;
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
-        initialFilters = await DeviceProfileListLink.FiltersAsync(Dispatcher, Localizer, Firmware, Differs);
+        (string? Firmware, string? Differs) values = (Firmware, Differs);
+
+        if (resolvedFor == values)
+        {
+            return;
+        }
+
+        resolvedFor = values;
+        initialFilters = await DeviceProfileListLink.FiltersAsync(Dispatcher, Localizer, values.Firmware, values.Differs);
+        generation++;
         ready = true;
     }
 }

@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Net;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -25,11 +26,13 @@ using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Components;
 using Sergin.MeterMinder.IntegrationTests.All.Authorization;
 using Sergin.SharedKernel.Application.Concurrency;
 using Sergin.SharedKernel.Application.Securities.Users;
 using Sergin.SharedKernel.Domain.Securities;
+using Sergin.SharedKernel.Infrastracture.Data;
 using Sergin.SharedKernel.IntegrationTests;
 using Sergin.SharedKernel.Presentation.Blazor.Aggregates;
 using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
@@ -409,6 +412,89 @@ public sealed class DeviceConnectionPanelTests(SerginWebApiFactory<Program> fact
             Assert.False(keys.Result.IsCompleted, "a refused save keeps the dialog open");
             Assert.Contains(snackbar.ShownSnackbars, shown => shown.Message == refusal);
         });
+    }
+
+    [Theory]
+    [InlineData(ObjectListState.NoFirmwareList, "No firmware list", null)]
+    [InlineData(ObjectListState.NotDiscovered, "Not discovered", null)]
+    [InlineData(ObjectListState.Matches, "Matches", "success")]
+    [InlineData(ObjectListState.Differs, "Differs", "warning")]
+    public async Task Device_panel_shows_the_state_chip(ObjectListState state, string text, string? color)
+    {
+        Guid device = await DeviceInStateAsync(state);
+
+        string html = await GetDeviceAsync(device);
+
+        string chip = ChipOf(html);
+        Assert.Contains($"data-object-list-state=\"{state}\"", chip, StringComparison.Ordinal);
+        Assert.Contains("Object list", html, StringComparison.Ordinal);
+        Assert.Contains(text, html[html.IndexOf(chip, StringComparison.Ordinal)..], StringComparison.Ordinal);
+
+        Assert.Contains($"mud-chip-color-{color ?? "default"}", chip, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Chip_links_to_cosem_only_with_cosem_read()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (_, Guid device) = await new CosemCommandValidationTests(factory).ProfileOnDeviceAsync(tree.Feeder1);
+        TestCaller withCosem = await tree.CreateGrantedCallerAsync(
+            tree.North, RbacScenario.Read, DeviceProfilePermissions.Read.Permission, DeviceProfilePermissions.CosemRead.Permission);
+        TestCaller without = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read, DeviceProfilePermissions.Read.Permission);
+
+        string linked = ChipOf(await GetDeviceAsync(device, withCosem));
+        string plain = ChipOf(await GetDeviceAsync(device, without));
+
+        Assert.Contains($"href=\"/cn/devices/{device}/cosem\"", linked, StringComparison.Ordinal);
+        Assert.DoesNotContain("href=", plain, StringComparison.Ordinal);
+        Assert.Contains("data-object-list-state=\"NoFirmwareList\"", plain, StringComparison.Ordinal);
+    }
+
+    // The chip's own opening tag: the page carries other links to the COSEM page.
+    private static string ChipOf(string html)
+    {
+        int at = html.IndexOf("data-object-list-state=", StringComparison.Ordinal);
+        Assert.True(at >= 0, "The panel shows no object list chip.");
+
+        return html[html.LastIndexOf('<', at)..(html.IndexOf('>', at) + 1)];
+    }
+
+    /// <summary>A device on a model of its own, expecting a live firmware version, in <paramref name="state"/>.</summary>
+    private async Task<Guid> DeviceInStateAsync(ObjectListState state)
+    {
+        var model = Guid.CreateVersion7();
+        var firmware = Guid.CreateVersion7();
+        (Guid profile, Guid device) = await OpenOnModelAsync(
+            DeviceProfileCommandTests.UniqueFid2Name(), DeviceStandardCode.Fid2, onModel: model, expectedFirmware: firmware);
+        await DeliverFirmwareAsync(model, firmware, "1.2.0");
+        CosemObjectRow clock = new(8, "0-0:1.0.0.255", 0);
+
+        if (state != ObjectListState.NoFirmwareList)
+        {
+            using IServiceScope scope = factory.Services.CreateScope();
+            var list = FirmwareObjectList.CreateEmpty(new FirmwareVersionReference(firmware));
+            Assert.True(list.Add(clock));
+            scope.ServiceProvider.GetRequiredService<IFirmwareObjectListRepository>().Insert(list);
+            await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
+        }
+
+        if (state is ObjectListState.Matches or ObjectListState.Differs)
+        {
+            CosemObjectRow listed = state == ObjectListState.Matches ? clock : new CosemObjectRow(3, "1-0:1.8.0.255", 0);
+            using IServiceScope scope = factory.Services.CreateScope();
+            using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+            await Dapper.SqlMapper.ExecuteAsync(
+                connection, "INSERT INTO cn.device_object_list_read (device_profile_id, read_at_utc, object_count) VALUES (@profile, now(), 1);", new { profile });
+            await Dapper.SqlMapper.ExecuteAsync(
+                connection,
+                """
+                INSERT INTO cn.cosem_object (device_profile_id, class_id, version, obis, attribute_access, method_access, read_at_utc)
+                VALUES (@profile, @classId, @version, @obis, '[]'::jsonb, '[]'::jsonb, now());
+                """,
+                new { profile, classId = (int)listed.ClassId, version = (short)listed.Version, obis = listed.Obis });
+        }
+
+        return device;
     }
 
     /// <summary>A model profile with the given default keys and a device profile on it for a device the development user reaches.</summary>

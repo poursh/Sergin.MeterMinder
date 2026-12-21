@@ -1,4 +1,5 @@
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetOne;
+using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
 
 namespace Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetByModel;
 
@@ -16,4 +17,12 @@ public sealed record DeviceModelConnectionResponse(
 /// <param name="Version">The version text, from the copy.</param>
 /// <param name="ConnectionProfileId">The connection profile named for the version; null when none.</param>
 /// <param name="ConnectionProfileName">That connection profile's name, whether or not it is deleted.</param>
-public sealed record FirmwareConnectionItem(Guid FirmwareVersionId, string Version, Guid? ConnectionProfileId, string? ConnectionProfileName);
+/// <param name="ObjectCount">How many objects the version's object list holds; null when the version has no list.</param>
+/// <param name="ObjectListSource">Where that list comes from; null when the version has no list.</param>
+public sealed record FirmwareConnectionItem(
+    Guid FirmwareVersionId,
+    string Version,
+    Guid? ConnectionProfileId,
+    string? ConnectionProfileName,
+    int? ObjectCount,
+    FirmwareObjectListSource? ObjectListSource);

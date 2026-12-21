@@ -10,6 +10,7 @@ using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.ReadFirmware;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 using Sergin.SharedKernel.Application.Concurrency;
 using Sergin.SharedKernel.Application.Securities.Authorization;
@@ -371,6 +372,16 @@ public sealed partial class DeviceConnectionPanel : IDisposable
         Localizer.Text(
             DeviceProfileUiTexts.ReadAt,
             new { Time = Formatter.DateTime(new DateTimeOffset(DateTime.SpecifyKind(readAtUtc, DateTimeKind.Utc)), timeZone) });
+
+    // Only a difference is flagged; Matches is the good answer; the two states with nothing to compare stay neutral.
+    private static Color ObjectListColor(ObjectListState state) => state switch
+    {
+        ObjectListState.Matches => Color.Success,
+        ObjectListState.Differs => Color.Warning,
+        _ => Color.Default,
+    };
+
+    private string ObjectListText(ObjectListState state) => Localizer.Text(DeviceProfileTexts.ObjectListStateValues.For(state));
 
     private string KeyText(ValueSource source) =>
         Localizer.Text(source == ValueSource.NotSet ? DeviceProfileUiTexts.KeyNotSet : DeviceProfileUiTexts.KeySet);

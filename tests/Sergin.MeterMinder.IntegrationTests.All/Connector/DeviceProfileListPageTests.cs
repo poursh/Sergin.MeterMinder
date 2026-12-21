@@ -90,6 +90,46 @@ public sealed class DeviceProfileListPageTests(SerginWebApiFactory<Program> fact
         Assert.Contains("mud-link", html, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Navigating_on_the_same_route_computes_the_filters_again()
+    {
+        Fleet fleet = await FleetAsync();
+        Fleet other = await FleetAsync();
+        await using LiveDeviceProfileListPage page = await LiveDeviceProfileListPage.OpenAsync(factory.Services, DeviceProfileListLink.To(fleet.Firmware));
+        await page.UntilAsync(html => html.Contains($"Firmware: {fleet.ModelName} · 1.1.0", StringComparison.Ordinal), "the first firmware's chip");
+
+        // The menu entry: the same page, no query. The old filter must go.
+        await page.NavigateAsync(DeviceProfileListLink.Path);
+        string cleared = await page.UntilAsync(html => !html.Contains("Firmware: ", StringComparison.Ordinal), "the list without the firmware filter");
+        Assert.DoesNotContain("Object list differs: Yes", cleared, StringComparison.Ordinal);
+
+        // A link to another firmware: the new one, not the old.
+        await page.NavigateAsync(DeviceProfileListLink.To(other.Firmware, differsOnly: true));
+        string moved = await page.UntilAsync(
+            html => html.Contains($"Firmware: {other.ModelName} · 1.1.0", StringComparison.Ordinal), "the other firmware's chip");
+        Assert.DoesNotContain($"Firmware: {fleet.ModelName}", moved, StringComparison.Ordinal);
+        Assert.Contains("Object list differs: Yes", moved, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_rerender_with_the_same_query_does_not_rebuild_the_list()
+    {
+        Fleet fleet = await FleetAsync();
+        await using LiveDeviceProfileListPage page = await LiveDeviceProfileListPage.OpenAsync(factory.Services, DeviceProfileListLink.To(fleet.Firmware));
+
+        // The rows load after the first render, which this host never reaches: the chip is what shows the filter.
+        await page.UntilAsync(html => html.Contains($"Firmware: {fleet.ModelName} · 1.1.0", StringComparison.Ordinal), "the firmware chip");
+        int sent = page.Sent;
+
+        await page.RerenderAsync();
+        await page.RerenderAsync();
+        string html = await page.HtmlAsync();
+
+        // A list built again would read its rows again, and the filters would be worked out again.
+        Assert.Equal(sent, page.Sent);
+        Assert.Contains($"Firmware: {fleet.ModelName} · 1.1.0", html, StringComparison.Ordinal);
+    }
+
     // The table loads after the first render, which a prerender never reaches, so the list is rendered in process: the filters
     // the link opens it with (through the page's own DeviceProfileListLink), then the table's first load.
     private async Task<string> ListAsync(string link)

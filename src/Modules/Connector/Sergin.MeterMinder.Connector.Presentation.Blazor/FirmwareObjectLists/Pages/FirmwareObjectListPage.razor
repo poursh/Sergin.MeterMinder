@@ -1,0 +1,102 @@
+@page "/cn/firmware-versions/{Id:guid}/objects"
+@layout SerginPageLayout
+@* The object list of one firmware version: its header, how many devices expect the version and how many of them differ (each a link
+   to the filtered device profile list), and the objects with the edits the reader holds the right for. *@
+<SerginAggregateDetailView TitleText="FirmwareObjectListUiTexts.Title" Trail="Trail" Problem="problem" Ready="@(header is not null)"
+                           FieldsTitleData="@header?.Version">
+    <HeaderActions>
+        <SerginReloadButton OnReload="ReloadAsync" />
+    </HeaderActions>
+    <Fields>
+        @if (header is { } shown)
+        {
+            <SerginDetailField LabelText="FirmwareObjectListUiTexts.Model" Value="@(shown.ModelName ?? Localizer.Text(FirmwareObjectListUiTexts.Dash))" />
+            <SerginDetailField LabelText="FirmwareObjectListUiTexts.FirmwareVersion" Value="@shown.Version" />
+            @if (list is { } held)
+            {
+                <SerginDetailField LabelText="FirmwareObjectListUiTexts.Source" Value="@SourceText(held)" />
+                <SerginDetailField LabelText="FirmwareObjectListUiTexts.LastChange" Value="@Time(held.ChangedAtUtc)" />
+            }
+        }
+    </Fields>
+    <Entities>
+        @if (header is { } counted)
+        {
+            <MudStack Row="true" Spacing="3" Wrap="Wrap.Wrap" Class="mb-3">
+                <MudLink Href="@DeviceProfileListLink.To(counted.FirmwareVersionId)" data-count="expecting">@Localizer.Text(FirmwareObjectListUiTexts.DevicesExpecting, new { Count = Formatter.Number(counted.DevicesExpecting) })</MudLink>
+                <MudLink Href="@DeviceProfileListLink.To(counted.FirmwareVersionId, differsOnly: true)" data-count="differing">@Localizer.Text(FirmwareObjectListUiTexts.DevicesDiffering, new { Count = Formatter.Number(counted.DevicesDiffering) })</MudLink>
+            </MudStack>
+
+            @if (list is null)
+            {
+                <MudPaper Outlined="true" Elevation="0" Class="pa-3 mb-3">
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                        <MudText Typo="Typo.body2">@Localizer.Text(FirmwareObjectListUiTexts.NoList)</MudText>
+                        @if (canUpdate)
+                        {
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" Disabled="busy" data-command="create-list"
+                                       StartIcon="@Icons.Material.Outlined.Add" OnClick="CreateAsync">@Localizer.Text(FirmwareObjectListUiTexts.CreateList)</MudButton>
+                        }
+                    </MudStack>
+                </MudPaper>
+            }
+            else
+            {
+                <MudPaper Outlined="true" Elevation="0" Class="pa-3 mb-3 cn-firmware-objects" role="region" aria-label="@Localizer.Text(FirmwareObjectListUiTexts.ObjectsTitle)">
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap" Class="mb-2">
+                        <MudText Typo="Typo.subtitle1">@Localizer.Text(FirmwareObjectListUiTexts.ObjectsTitle)</MudText>
+                        <MudSpacer />
+                        <MudTextField T="string" @bind-Value="Filter" Immediate="true" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search" data-field="filter"
+                                      Placeholder="@Localizer.Text(FirmwareObjectListUiTexts.FilterPlaceholder)" />
+                        <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Outlined.History" data-command="history"
+                                   OnClick="HistoryAsync">@Localizer.Text(FirmwareObjectListUiTexts.History)</MudButton>
+                    </MudStack>
+
+                    @if (canUpdate)
+                    {
+                        <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="mb-2">
+                            <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="busy" data-command="add-object"
+                                       StartIcon="@Icons.Material.Outlined.Add" OnClick="AddAsync">@Localizer.Text(FirmwareObjectListUiTexts.AddObject)</MudButton>
+                            <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="busy" data-command="clear-list"
+                                       StartIcon="@Icons.Material.Outlined.ClearAll" OnClick="ClearAsync">@Localizer.Text(FirmwareObjectListUiTexts.ClearList)</MudButton>
+                            <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Error" Disabled="busy" data-command="delete-list"
+                                       StartIcon="@Icons.Material.Outlined.Delete" OnClick="DeleteListAsync">@Localizer.Text(FirmwareObjectListUiTexts.DeleteList)</MudButton>
+                        </MudStack>
+                    }
+
+                    <MudTable T="CosemObjectRow" Items="Rows" Dense="true" Hover="true" Outlined="true" Elevation="0" Class="cn-firmware-objects-table">
+                        <HeaderContent>
+                            <MudTh>@Localizer.Text(FirmwareObjectListTexts.ClassId.Label)</MudTh>
+                            <MudTh>@Localizer.Text(FirmwareObjectListTexts.Obis.Label)</MudTh>
+                            <MudTh>@Localizer.Text(FirmwareObjectListTexts.Version.Label)</MudTh>
+                            @if (canUpdate)
+                            {
+                                <MudTh></MudTh>
+                            }
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd data-object="@($"{context.ClassId}:{context.Obis}")">@ClassText(context.ClassId)</MudTd>
+                            <MudTd><span class="sergin-code">@context.Obis</span></MudTd>
+                            <MudTd><span class="sergin-num">@context.Version</span></MudTd>
+                            @if (canUpdate)
+                            {
+                                <MudTd>
+                                    <MudStack Row="true" Spacing="1" Justify="Justify.FlexEnd">
+                                        <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="busy" data-command="change-version"
+                                                   StartIcon="@Icons.Material.Outlined.Edit" OnClick="@(() => ChangeVersionAsync(context))">@Localizer.Text(FirmwareObjectListUiTexts.ChangeVersion)</MudButton>
+                                        <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="busy" data-command="remove"
+                                                   StartIcon="@Icons.Material.Outlined.Remove" OnClick="@(() => RemoveAsync(context))">@Localizer.Text(FirmwareObjectListUiTexts.Remove)</MudButton>
+                                    </MudStack>
+                                </MudTd>
+                            }
+                        </RowTemplate>
+                        <NoRecordsContent>
+                            <MudText Typo="Typo.body2">@Localizer.Text(list.Objects.Count == 0 ? FirmwareObjectListUiTexts.NoObjects : FirmwareObjectListUiTexts.NoMatches)</MudText>
+                        </NoRecordsContent>
+                    </MudTable>
+                </MudPaper>
+            }
+        }
+    </Entities>
+</SerginAggregateDetailView>

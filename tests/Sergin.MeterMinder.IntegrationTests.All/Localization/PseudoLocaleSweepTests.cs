@@ -109,6 +109,7 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
         Guid settings = await CreateConnectionProfileAsync(dispatcher, $"conn-{marker}");
         Guid profile = await new DeviceProfileCommandTests(factory).OpenProfileAsync(new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name()));
         Guid modelProfile = await DeviceModelProfileCommandTests.WaitForModelProfileAsync(factory, model.Value);
+        Guid firmware = await AddFirmwareListAsync(model.Value, $"fw-{marker}");
 
         try
         {
@@ -124,6 +125,7 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
                 $"/dm/devices/{device}",
                 $"/dm/devices/{device}/edit",
                 $"/cn/devices/{device}/cosem",
+                $"/cn/firmware-versions/{firmware}/objects",
                 $"/dm/manufacturers/{manufacturer.Value}",
                 $"/dm/manufacturers/{manufacturer.Value}/edit",
                 $"/dm/manufacturers/{manufacturer.Value}/models/new",
@@ -142,6 +144,7 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
             [
                 .. await SharedRowsAsync(),
                 .. SeededPrefixes.Select(prefix => $"{prefix}-{marker}"),
+                $"fw-{marker}",
                 .. new[] { device, user, language, manufacturer.Value, model.Value, message, settings }.Select(id => id.ToString()),
                 ApplicationName,
 
@@ -168,6 +171,7 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
         finally
         {
             await DeleteLanguageAsync(dispatcher, language);
+            await ExecuteAsync("DELETE FROM cn.firmware_object_list WHERE firmware_version_id = @Id;", firmware);
             await ExecuteAsync("DELETE FROM cn.device_profile WHERE id = @Id;", profile);
             await DeleteConnectionProfileAsync(dispatcher, settings);
             await DeleteCatalogRowsAsync(dispatcher, device, manufacturer);
@@ -285,11 +289,13 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
             values.AddRange(await NamesAsync(
                 "SELECT s.name FROM ua.scopes s JOIN nt.notification n ON n.audience_scope_id = s.id WHERE n.id = @Id;", messageId));
 
-            // The message detail prerenders its sent time, which the culture formatter spells with the culture's month
-            // names: culture data, not a catalog text.
-            values.AddRange(new[] { CultureInfo.InvariantCulture, CultureInfo.GetCultureInfo(PseudoCulture) }
-                .SelectMany(culture => culture.DateTimeFormat.AbbreviatedMonthNames.Concat(culture.DateTimeFormat.MonthNames))
-                .Where(name => name.Length > 0));
+            values.AddRange(MonthNames());
+        }
+
+        // The firmware page prerenders when its list last changed, spelled the same way.
+        if (route.StartsWith("/cn/firmware-versions/", StringComparison.Ordinal))
+        {
+            values.AddRange(MonthNames());
         }
 
         // A device profile page, and the Connection panel on a device's page, show the profiles' names, system titles and
@@ -333,6 +339,12 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
         return [.. values];
     }
 
+    // A time the culture formatter spells with the culture's month names: culture data, not a catalog text.
+    private static IEnumerable<string> MonthNames() =>
+        new[] { CultureInfo.InvariantCulture, CultureInfo.GetCultureInfo(PseudoCulture) }
+            .SelectMany(culture => culture.DateTimeFormat.AbbreviatedMonthNames.Concat(culture.DateTimeFormat.MonthNames))
+            .Where(name => name.Length > 0);
+
     private async Task<IReadOnlyList<string>> NamesAsync(string sql, Guid? id = null)
     {
         using IServiceScope scope = factory.Services.CreateScope();
@@ -358,6 +370,26 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
         }
 
         return names;
+    }
+
+    /// <summary>A live firmware copy on <paramref name="model"/> with an object list of one object, for the firmware page.</summary>
+    private async Task<Guid> AddFirmwareListAsync(Guid model, string version)
+    {
+        var firmware = Guid.CreateVersion7();
+        using IServiceScope scope = factory.Services.CreateScope();
+        using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+        await Dapper.SqlMapper.ExecuteAsync(
+            connection,
+            """
+            INSERT INTO cn.firmware_version (firmware_version_id, device_model_id, version, source_occurred_at_utc) VALUES (@firmware, @model, @version, now());
+            INSERT INTO cn.firmware_object_list (firmware_version_id, source, created_at_utc, created_by, row_version)
+            VALUES (@firmware, 'Manual', now(), gen_random_uuid(), gen_random_uuid());
+            INSERT INTO cn.firmware_cosem_object (firmware_version_id, class_id, obis, version, created_at_utc, created_by)
+            VALUES (@firmware, 8, '0-0:1.0.0.255', 0, now(), gen_random_uuid());
+            """,
+            new { firmware, model, version });
+
+        return firmware;
     }
 
     private async Task ExecuteAsync(string sql, Guid id)

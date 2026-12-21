@@ -23,6 +23,8 @@ using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
+using Sergin.MeterMinder.Connector.Application.Configurations.FirmwareObjectLists;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceModelProfiles.Components;
 using Sergin.MeterMinder.DeviceManagement.Application.Configurations.Manufacturers;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
@@ -258,10 +260,94 @@ public sealed class DeviceModelConnectionPanelTests(SerginWebApiFactory<Program>
         Assert.Equal(DeviceStandardCode.Fid2, stored.Standard);
     }
 
+    [Fact]
+    public async Task Model_table_shows_count_and_source()
+    {
+        (Guid manufacturer, Guid model) = await CatalogModelAsync();
+        await OpenModelProfileAsync(model, DeviceStandardCode.Generic, null, null);
+        var manual = Guid.CreateVersion7();
+        var promoted = Guid.CreateVersion7();
+        await DeliverFirmwareAsync(model, manual, "1.0.0");
+        await DeliverFirmwareAsync(model, promoted, "1.1.0");
+        await InsertListAsync(manual, promoted: false, 3);
+        await InsertListAsync(promoted, promoted: true, 2);
+
+        string html = await GetModelAsync(manufacturer, model);
+
+        Assert.Contains("Object list", html, StringComparison.Ordinal);
+        Assert.Contains("3 objects · Manual", html, StringComparison.Ordinal);
+        Assert.Contains("2 objects · Promoted", html, StringComparison.Ordinal);
+        Assert.Contains($"href=\"/cn/firmware-versions/{manual}/objects\"", html, StringComparison.Ordinal);
+        Assert.Contains($"href=\"/cn/firmware-versions/{promoted}/objects\"", html, StringComparison.Ordinal);
+        Assert.Equal(2, CountOf(html, "data-object-list-action=\"open\""));
+        Assert.DoesNotContain("data-object-list-action=\"create\"", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Model_table_shows_create_without_a_list()
+    {
+        (Guid manufacturer, Guid model) = await CatalogModelAsync();
+        await OpenModelProfileAsync(model, DeviceStandardCode.Generic, null, null);
+        var bare = Guid.CreateVersion7();
+        await DeliverFirmwareAsync(model, bare, "4.0.0");
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        TestCaller reader = await tree.CreateGrantedCallerAsync(
+            AuthorizationScope.RootId, ManufacturerPermissions.Read.Permission, DeviceModelProfilePermissions.Read.Permission);
+        TestCaller editor = await tree.CreateGrantedCallerAsync(
+            AuthorizationScope.RootId,
+            ManufacturerPermissions.Read.Permission,
+            DeviceModelProfilePermissions.Read.Permission,
+            FirmwareObjectListPermissions.Update.Permission);
+
+        string asEditor = await GetModelAsync(manufacturer, model, editor);
+        string asReader = await GetModelAsync(manufacturer, model, reader);
+
+        Assert.Contains("4.0.0", asEditor, StringComparison.Ordinal);
+        Assert.Contains("data-object-list-action=\"create\"", asEditor, StringComparison.Ordinal);
+        Assert.Contains($"href=\"/cn/firmware-versions/{bare}/objects\"", asEditor, StringComparison.Ordinal);
+        Assert.DoesNotContain("objects ·", asEditor, StringComparison.Ordinal);
+        Assert.Contains("4.0.0", asReader, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-object-list-action", asReader, StringComparison.Ordinal);
+        Assert.DoesNotContain($"/cn/firmware-versions/{bare}/objects", asReader, StringComparison.Ordinal);
+    }
+
     private async Task DeliverFirmwareAsync(Guid model, Guid firmware, string version)
         => await new DeviceManagementCopyTests(factory).DeliverAsync(
             "dm.firmware-version.added.v1",
             new FirmwareVersionAddedIntegrationEvent(Guid.CreateVersion7(), DateTime.UtcNow.AddMinutes(-5), firmware, model, version));
+
+    private async Task InsertListAsync(Guid firmware, bool promoted, int count)
+    {
+        CosemObjectRow[] rows = [.. Enumerable.Range(0, count).Select(i => new CosemObjectRow(1, $"0-0:96.1.{i}.255", 0))];
+        var id = new FirmwareVersionReference(firmware);
+        FirmwareObjectList list = promoted
+            ? FirmwareObjectList.Promote(id, new PromotedFrom(new DeviceProfileId(Guid.CreateVersion7()), "meter-1", DateTime.UtcNow), rows)
+            : FirmwareObjectList.CreateEmpty(id);
+
+        if (!promoted)
+        {
+            foreach (CosemObjectRow row in rows)
+            {
+                Assert.True(list.Add(row));
+            }
+        }
+
+        using IServiceScope scope = factory.Services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<IFirmwareObjectListRepository>().Insert(list);
+        await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
+    }
+
+    private static int CountOf(string html, string text)
+    {
+        int found = 0;
+
+        for (int at = html.IndexOf(text, StringComparison.Ordinal); at >= 0; at = html.IndexOf(text, at + text.Length, StringComparison.Ordinal))
+        {
+            found++;
+        }
+
+        return found;
+    }
 
     private async Task<(Guid Id, string Name)> CreateConnectionProfileAsync()
     {

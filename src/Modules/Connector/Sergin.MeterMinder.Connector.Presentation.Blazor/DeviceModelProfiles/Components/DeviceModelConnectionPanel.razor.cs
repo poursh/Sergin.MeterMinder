@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceModelProfiles;
+using Sergin.MeterMinder.Connector.Application.Configurations.FirmwareObjectLists;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.ClearFirmwareConnection;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.ClearKey;
@@ -10,6 +11,8 @@ using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Com
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.Devices;
+using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
+using Sergin.MeterMinder.Connector.Presentation.Blazor.FirmwareObjectLists;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles;
 using Sergin.SharedKernel.Application.Concurrency;
 using Sergin.SharedKernel.Application.Securities.Authorization;
@@ -36,6 +39,7 @@ public sealed partial class DeviceModelConnectionPanel
     private bool canRead;
     private bool canUpdate;
     private bool canKeys;
+    private bool canEditLists;
     private bool busy;
 
     private enum PanelState
@@ -110,6 +114,7 @@ public sealed partial class DeviceModelConnectionPanel
         canRead = await ScopeAuthorization.CurrentUserHoldsAnywhereAsync(DeviceModelProfilePermissions.Read);
         canUpdate = await ScopeAuthorization.CurrentUserHoldsAnywhereAsync(DeviceModelProfilePermissions.Update);
         canKeys = await ScopeAuthorization.CurrentUserHoldsAnywhereAsync(DeviceModelProfilePermissions.Keys);
+        canEditLists = await ScopeAuthorization.CurrentUserHoldsAnywhereAsync(FirmwareObjectListPermissions.Update);
         state = PanelState.Loaded;
     }
 
@@ -327,6 +332,20 @@ public sealed partial class DeviceModelConnectionPanel
             Localizer.Text(DeviceModelProfileUiTexts.History),
             () => Dispatcher.SendAsync(new GetDeviceModelProfileAuditQueryCommand(new DeviceModelProfileId(Record!.Id))),
             LoadedVersion);
+
+    // The firmware page (the list, or its Create list) is the one place a list is read and edited.
+    private static string ObjectListHref(FirmwareConnectionItem firmware) => $"/cn/firmware-versions/{firmware.FirmwareVersionId}/objects";
+
+    private string ObjectListText(FirmwareConnectionItem firmware, int count) =>
+        Localizer.Text(
+            FirmwareObjectListUiTexts.CountAndSource,
+            new
+            {
+                Count = Formatter.Number(count),
+                Source = Localizer.Text(firmware.ObjectListSource == FirmwareObjectListSource.Promoted
+                    ? FirmwareObjectListUiTexts.SourcePromotedShort
+                    : FirmwareObjectListUiTexts.SourceManualShort),
+            });
 
     private string KeyText(bool set) =>
         Localizer.Text(set ? DeviceProfileUiTexts.KeySet : DeviceProfileUiTexts.KeyNotSet);

@@ -11,6 +11,14 @@ public static class FirmwareObjectListTexts
 
     public static readonly TextDefinition Singular = Category.Text("Singular", "Firmware object list");
 
+    /// <summary>The interface class of an object: its label in the firmware page's table and dialog, and in the validation text.</summary>
+    public static readonly FieldText ClassId = Category.Field("ClassId", "Class");
+
+    public static readonly FieldText Obis = Category.Field("Obis", "OBIS code");
+
+    /// <summary>The interface class version of an object.</summary>
+    public static readonly FieldText Version = Category.Field("Version", "Version");
+
     /// <summary>The firmware version is not a live copy: unknown, or removed in DeviceManagement.</summary>
     public static readonly TextDefinition FirmwareNotLive = errors.Text("FirmwareNotLive", "This firmware version is not available.");
 

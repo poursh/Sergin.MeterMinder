@@ -111,15 +111,20 @@ internal sealed class DeviceModelProfileQueryRepository(IDbConnectionFactory con
             return null;
         }
 
-        // The model's live firmware versions (the copy, tombstones left out) and the connection profile each one has on this model profile.
+        // The model's live firmware versions (the copy, tombstones left out), the connection profile each one has on this model profile
+        // and the size and source of its object list (none: null; the version is live, so a list it has is shown).
         const string firmwareQuery =
             """
             SELECT f.firmware_version_id AS firmwareVersionId, f.version AS version,
-                   fc.connection_profile_id AS connectionProfileId, c.name AS connectionProfileName
+                   fc.connection_profile_id AS connectionProfileId, c.name AS connectionProfileName,
+                   CASE WHEN l.firmware_version_id IS NULL THEN NULL
+                        ELSE (SELECT count(*)::int FROM cn.firmware_cosem_object o WHERE o.firmware_version_id = f.firmware_version_id) END AS objectCount,
+                   l.source AS objectListSource
             FROM cn.firmware_version f
             LEFT JOIN cn.device_model_profile_firmware_connection fc
                    ON fc.device_model_profile_id = @ProfileId AND fc.firmware_version_id = f.firmware_version_id
             LEFT JOIN cn.connection_profile c ON c.id = fc.connection_profile_id
+            LEFT JOIN cn.firmware_object_list l ON l.firmware_version_id = f.firmware_version_id
             WHERE f.device_model_id = @ModelId AND f.removed_at_utc IS NULL
             ORDER BY f.version, f.firmware_version_id;
             """;

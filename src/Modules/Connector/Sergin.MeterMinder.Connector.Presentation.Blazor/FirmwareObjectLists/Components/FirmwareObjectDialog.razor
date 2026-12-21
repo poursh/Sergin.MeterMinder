@@ -1,0 +1,28 @@
+@* Add an object to a firmware version's list, or change the version of one it holds. The class and OBIS code of an existing object
+   cannot change: the object is its identity. *@
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="2">
+            @if (changed)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true">@Localizer.Text(FirmwareObjectListUiTexts.ChangedMeanwhile)</MudAlert>
+            }
+            <MudNumericField T="int?" @bind-Value="ClassId" Variant="Variant.Outlined" Immediate="true" HideSpinButtons="true" Required="true"
+                             ReadOnly="@(Existing is not null)" data-field="class-id"
+                             Label="@Localizer.Text(FirmwareObjectListTexts.ClassId.Label)"
+                             Error="@(ErrorOf(nameof(AddFirmwareObjectCommand.ClassId)) is not null)" ErrorText="@ErrorOf(nameof(AddFirmwareObjectCommand.ClassId))" />
+            <MudTextField T="string" @bind-Value="Obis" Variant="Variant.Outlined" Immediate="true" Required="true"
+                          ReadOnly="@(Existing is not null)" Class="sergin-code" data-field="obis"
+                          Label="@Localizer.Text(FirmwareObjectListTexts.Obis.Label)"
+                          Error="@(ErrorOf(nameof(AddFirmwareObjectCommand.Obis)) is not null)" ErrorText="@ErrorOf(nameof(AddFirmwareObjectCommand.Obis))" />
+            <MudNumericField T="int?" @bind-Value="ObjectVersion" Variant="Variant.Outlined" Immediate="true" HideSpinButtons="true" Required="true"
+                             data-field="version"
+                             Label="@Localizer.Text(FirmwareObjectListTexts.Version.Label)"
+                             Error="@(ErrorOf(nameof(AddFirmwareObjectCommand.Version)) is not null)" ErrorText="@ErrorOf(nameof(AddFirmwareObjectCommand.Version))" />
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">@Localizer.Text(CommonTexts.Cancel)</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="busy" data-command="save" OnClick="SaveAsync">@Localizer.Text(CommonTexts.Save)</MudButton>
+    </DialogActions>
+</MudDialog>

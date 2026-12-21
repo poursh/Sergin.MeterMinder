@@ -157,6 +157,21 @@
                                     }
                                 </td>
                             </tr>
+                            <tr>
+                                <td>@Localizer.Text(DeviceProfileTexts.ObjectListState.Label)</td>
+                                <td>
+                                    @if (canCosemRead)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@ObjectListColor(profile.ObjectListState)"
+                                                 Href="@($"/cn/devices/{Context.RecordId}/cosem")" data-object-list-state="@profile.ObjectListState">@ObjectListText(profile.ObjectListState)</MudChip>
+                                    }
+                                    else
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@ObjectListColor(profile.ObjectListState)"
+                                                 data-object-list-state="@profile.ObjectListState">@ObjectListText(profile.ObjectListState)</MudChip>
+                                    }
+                                </td>
+                            </tr>
                         </tbody>
                     </MudSimpleTable>
                 </MudPaper>
