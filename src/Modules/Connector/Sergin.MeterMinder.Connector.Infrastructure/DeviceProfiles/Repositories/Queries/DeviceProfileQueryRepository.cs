@@ -26,22 +26,31 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
     /// <summary>The stored <see cref="DeviceProfile.Status"/>, which <c>DeviceProfileReadiness</c> sets in C#.</summary>
     private const string StatusSql = "p.status";
 
-    // The effective connection profile: the device's own, else its live model profile's, else the live default record. The
-    // list and the detail read it the same way.
+    // The effective connection profile: the device's own, else the one its live model profile names for its expected firmware
+    // (ef: the expected version's copy, live only, so an uncopied or removed one falls through; fc: that version's override on
+    // the model profile), else the model profile's, else the live default record. The list and the detail read it the same
+    // way, and it mirrors DeviceProfile.ResolveConnection, which the listener follows. The reported firmware is not read.
     private const string EffectiveJoins =
         """
         LEFT JOIN cn.device_model_profile mp ON mp.device_model_id = p.device_model_id AND mp.deleted_at_utc IS NULL
+        LEFT JOIN cn.firmware_version ef ON ef.firmware_version_id = p.expected_firmware_id AND ef.removed_at_utc IS NULL
+        LEFT JOIN cn.device_model_profile_firmware_connection fc
+               ON fc.device_model_profile_id = mp.id AND fc.firmware_version_id = ef.firmware_version_id
         LEFT JOIN cn.connection_profile dp ON dp.is_default AND dp.deleted_at_utc IS NULL
-        LEFT JOIN cn.connection_profile s ON s.id = coalesce(p.connection_profile_id, mp.connection_profile_id, dp.id)
+        LEFT JOIN cn.connection_profile s ON s.id = coalesce(p.connection_profile_id, fc.connection_profile_id, mp.connection_profile_id, dp.id)
         """;
 
     private const string ConnectionProfileSourceSql =
         """
         CASE WHEN p.connection_profile_id IS NOT NULL THEN 'Own'
+             WHEN fc.connection_profile_id IS NOT NULL THEN 'FromFirmware'
              WHEN mp.connection_profile_id IS NOT NULL THEN 'FromModel'
              WHEN dp.id IS NOT NULL THEN 'Default'
              ELSE 'NotSet' END
         """;
+
+    private const string ConnectionProfileFirmwareVersionSql =
+        "CASE WHEN p.connection_profile_id IS NULL AND fc.connection_profile_id IS NOT NULL THEN ef.version END";
 
     private const string DeviceIdTextSql = "coalesce(d.device_id_text, p.device_id::text)";
 
@@ -66,6 +75,7 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
         p.id, {DeviceIdTextSql} AS deviceIdText, m.name AS modelName, f.name AS manufacturerName,
         p.logical_device_name AS logicalDeviceName, upper(encode(p.system_title, 'hex')) AS systemTitleHex,
         s.name AS connectionProfileName, {ConnectionProfileSourceSql} AS connectionProfileSource,
+        {ConnectionProfileFirmwareVersionSql} AS connectionProfileFirmwareVersion,
         {StatusSql} AS status, p.pending_reason AS pendingReason,
         {EncryptionKeySourceSql} AS encryptionKeySource, {AuthenticationKeySourceSql} AS authenticationKeySource,
         {MasterKeySourceSql} AS masterKeySource
@@ -99,7 +109,12 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
                {AuthenticationKeySourceSql} AS authenticationKeySource,
                {MasterKeySourceSql} AS masterKeySource,
                p.highest_push_counter AS highestPushCounter,
-               p.last_read_at_utc AS lastReadAtUtc, p.row_version AS rowVersion
+               p.last_read_at_utc AS lastReadAtUtc,
+               {ConnectionProfileFirmwareVersionSql} AS connectionProfileFirmwareVersion,
+               p.expected_firmware_id AS expectedFirmwareId, ef.version AS expectedFirmwareVersion,
+               (p.expected_firmware_id IS NULL OR ef.firmware_version_id IS NOT NULL) AS expectedFirmwareCopied,
+               p.reported_firmware AS reportedFirmware, p.reported_firmware_at_utc AS reportedFirmwareAtUtc,
+               p.row_version AS rowVersion
         FROM cn.device_profile p
         {EffectiveJoins}
         {CopyJoins}

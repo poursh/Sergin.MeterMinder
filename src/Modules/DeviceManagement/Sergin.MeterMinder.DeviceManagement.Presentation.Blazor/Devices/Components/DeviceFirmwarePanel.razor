@@ -1,0 +1,43 @@
+@* The Firmware panel on a device's page: the firmware the device is expected to run (version and release date), what the meter
+   reported (and when it was read) and the state of the two as a chip. Set expected firmware is offered to a reader who may
+   update the device; the choices are the device's model's versions. *@
+@if (state != PanelState.Hidden && state != PanelState.Loading)
+{
+    <MudPaper Outlined="true" Elevation="0" Class="pa-4 mb-4 dm-device-firmware-panel" role="region" aria-label="@Localizer.Text(DeviceUiTexts.FirmwareTitle)">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-3">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                <MudText Typo="Typo.h6">@Localizer.Text(DeviceUiTexts.FirmwareTitle)</MudText>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">@Localizer.Text(DeviceUiTexts.FirmwareSource)</MudText>
+            </MudStack>
+            @if (state == PanelState.Loaded && canUpdate)
+            {
+                <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="busy" StartIcon="@Icons.Material.Outlined.Edit"
+                           OnClick="SetExpectedAsync">@Localizer.Text(DeviceUiTexts.SetExpectedFirmware)</MudButton>
+            }
+        </MudStack>
+
+        @if (state == PanelState.Failed)
+        {
+            <SerginProblemPanel Problem="problem" />
+        }
+        else if (Record is { } device)
+        {
+            <MudSimpleTable Dense="true" Elevation="0" Outlined="true">
+                <tbody>
+                    <tr>
+                        <td>@Localizer.Text(DeviceUiTexts.ExpectedFirmware)</td>
+                        <td>@ExpectedText(device)</td>
+                    </tr>
+                    <tr>
+                        <td>@Localizer.Text(DeviceTexts.ReportedFirmware.Label)</td>
+                        <td>@ReportedText(device)</td>
+                    </tr>
+                    <tr>
+                        <td>@Localizer.Text(DeviceTexts.FirmwareState.Label)</td>
+                        <td><DeviceFirmwareStateValue Value="@device.FirmwareState" /></td>
+                    </tr>
+                </tbody>
+            </MudSimpleTable>
+        }
+    </MudPaper>
+}

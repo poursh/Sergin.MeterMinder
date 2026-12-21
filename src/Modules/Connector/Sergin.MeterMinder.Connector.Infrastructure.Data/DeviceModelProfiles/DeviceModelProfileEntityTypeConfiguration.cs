@@ -46,6 +46,27 @@ internal sealed class DeviceModelProfileEntityTypeConfiguration(DeviceKeyProtect
             .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
 
+        // Owned, like a role's permissions: an override has no life outside its model profile, and a change to one is a change
+        // to the profile (one row version covers both). The firmware reference is DM's id, so no foreign key; the connection
+        // profile is Restrict for the same reason as above, and DeleteConnectionProfileCommandValidator refuses one in use.
+        builder.OwnsMany(p => p.FirmwareConnections, connection =>
+        {
+            connection.ToTable("device_model_profile_firmware_connection");
+            connection.WithOwner().HasForeignKey("device_model_profile_id");
+            connection.Property(c => c.FirmwareVersionId).HasConversion<FirmwareVersionReferenceConverter>();
+            connection.Property(c => c.ConnectionProfileId).HasConversion<ConnectionProfileIdConverter>().IsRequired();
+            connection.HasKey("device_model_profile_id", nameof(FirmwareConnection.FirmwareVersionId));
+            connection.HasOne<ConnectionProfile>()
+                .WithMany()
+                .HasForeignKey(c => c.ConnectionProfileId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Navigation(p => p.FirmwareConnections)
+            .HasField("firmwareConnections")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
+
         // Protected bytes, never the keys: see DeviceKeyProtector.
         ValueConverter keyConverter = new DeviceKeyConverter(keyProtector);
         builder.Property(p => p.EncryptionKey).HasConversion(keyConverter).HasColumnType("bytea");

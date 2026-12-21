@@ -9,7 +9,10 @@ using Sergin.MeterMinder.DeviceManagement.Application.Manufacturers.DeviceModels
 using Sergin.MeterMinder.DeviceManagement.Application.Manufacturers.DeviceModels.Commands.GetAll;
 using Sergin.MeterMinder.DeviceManagement.Application.Manufacturers.DeviceModels.Commands.GetList;
 using Sergin.MeterMinder.DeviceManagement.Application.Manufacturers.DeviceModels.Commands.GetOne;
+using Sergin.MeterMinder.DeviceManagement.Application.Manufacturers.DeviceModels.Firmware.Commands.GetAll;
+using Sergin.MeterMinder.DeviceManagement.Application.Manufacturers.DeviceModels.Firmware.Commands.GetList;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
+using Sergin.MeterMinder.DeviceManagement.Infrastructure.Manufacturers.DeviceModels.Firmware.Repositories.Queries;
 using Sergin.MeterMinder.DeviceManagement.Infrastructure.Manufacturers.DeviceModels.Repositories.Queries;
 using Sergin.MeterMinder.DeviceManagement.Infrastructure.Manufacturers.Repositories;
 using Sergin.MeterMinder.DeviceManagement.Infrastructure.Manufacturers.Repositories.Queries;
@@ -44,6 +47,8 @@ internal static class ManufacturerInstallationExtensions
         services.AddTransient<IDeviceModelAllQueryRepository, DeviceModelQueryRepository>();
         services.AddTransient<IGetDeviceModelQueryRepository, DeviceModelQueryRepository>();
         services.AddTransient<IGetDeviceModelListQueryRepository, DeviceModelQueryRepository>();
+        services.AddTransient<IGetFirmwareVersionListQueryRepository, FirmwareVersionQueryRepository>();
+        services.AddTransient<IGetAllFirmwareVersionsQueryRepository, FirmwareVersionQueryRepository>();
         services.AddTransient<IGetAllDeviceModelsQueryRepository, DeviceModelQueryRepository>();
 
         return services;

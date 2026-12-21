@@ -8,6 +8,8 @@ namespace Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels;
 /// </summary>
 public class DeviceModel : Entity<DeviceModelInternalId>
 {
+    private readonly List<FirmwareVersion> firmware = [];
+
     private DeviceModel() { }
 
     // The owner's id. EF needs it as the foreign key, and the entity knowing which manufacturer it belongs
@@ -15,6 +17,8 @@ public class DeviceModel : Entity<DeviceModelInternalId>
     public ManufacturerId ManufacturerId { get; private set; }
 
     public DeviceModelName Name { get; private set; }
+
+    public IReadOnlyCollection<FirmwareVersion> Firmware => firmware;
 
     // internal: Manufacturer.AddModel is the only caller.
     internal static DeviceModel Create(ManufacturerId manufacturerId, DeviceModelName name)
@@ -26,6 +30,18 @@ public class DeviceModel : Entity<DeviceModelInternalId>
             Name = name
         };
     }
+
+    // internal: Manufacturer.AddFirmware, UpdateFirmware and RemoveFirmware are the only callers; they hold the
+    // version-uniqueness invariant.
+    internal FirmwareVersion AddFirmware(FirmwareVersionText version, DateOnly? releaseDate, FirmwareVersionNote? note)
+    {
+        var created = FirmwareVersion.Create(Id, version, releaseDate, note);
+        firmware.Add(created);
+
+        return created;
+    }
+
+    internal void RemoveFirmware(FirmwareVersion version) => firmware.Remove(version);
 
     // internal: Manufacturer.RenameModel is the only caller; it holds the name-uniqueness invariant.
     internal void Rename(DeviceModelName name) => Name = name;

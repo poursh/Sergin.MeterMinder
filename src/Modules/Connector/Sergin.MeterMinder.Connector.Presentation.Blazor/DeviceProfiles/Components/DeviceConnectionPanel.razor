@@ -71,7 +71,7 @@
                                     <MudLink Href="@($"/cn/connection-profiles/{connectionProfile}")">@profile.ConnectionProfileName</MudLink>
                                 }
                             </td>
-                            <td>@SourceText(profile.ConnectionProfileSource)</td>
+                            <td>@ConnectionSourceText(profile)</td>
                         </tr>
                         <tr>
                             <td>@Localizer.Text(DeviceProfileTexts.EncryptionKeySet.Label)</td>
@@ -100,6 +100,66 @@
                         </tr>
                     </tbody>
                 </MudSimpleTable>
+
+                <MudPaper Outlined="true" Elevation="0" Class="pa-3 mb-3 cn-firmware-strip" role="region" aria-label="@Localizer.Text(DeviceProfileUiTexts.FirmwareTitle)">
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+                        <MudText Typo="Typo.subtitle1">@Localizer.Text(DeviceProfileUiTexts.FirmwareTitle)</MudText>
+                        <MudSpacer />
+                        @if (canCosemRead)
+                        {
+                            <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="busy || reading" data-command="read-firmware"
+                                       StartIcon="@(reading ? null : Icons.Material.Outlined.Sync)" OnClick="ReadNowAsync">
+                                @if (reading)
+                                {
+                                    <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                                }
+                                else
+                                {
+                                    @Localizer.Text(DeviceProfileUiTexts.ReadNow)
+                                }
+                            </MudButton>
+                        }
+                    </MudStack>
+                    <MudSimpleTable Dense="true" Elevation="0" Class="mt-2">
+                        <tbody>
+                            <tr>
+                                <td>@Localizer.Text(DeviceProfileUiTexts.ExpectedFirmware)</td>
+                                <td>
+                                    @if (profile.ExpectedFirmwareId is null)
+                                    {
+                                        @Localizer.Text(DeviceProfileUiTexts.NoneExpected)
+                                    }
+                                    else if (!profile.ExpectedFirmwareCopied)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning"
+                                                 Icon="@Icons.Material.Outlined.HourglassEmpty">@Localizer.Text(DeviceProfileUiTexts.NotCopiedYet)</MudChip>
+                                    }
+                                    else
+                                    {
+                                        <span style="font-family: monospace;">@profile.ExpectedFirmwareVersion</span>
+                                    }
+                                </td>
+                            </tr>
+                            <tr>
+                                <td>@Localizer.Text(DeviceProfileUiTexts.ReportedFirmware)</td>
+                                <td>
+                                    @if (profile.ReportedFirmware is { } reported)
+                                    {
+                                        <span style="font-family: monospace;">@reported</span>
+                                        @if (profile.ReportedFirmwareAtUtc is { } readAt)
+                                        {
+                                            <MudText Typo="Typo.caption" Color="Color.Secondary" Inline="true"> (@ReadAtText(readAt))</MudText>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        @Localizer.Text(DeviceProfileUiTexts.NotReadYet)
+                                    }
+                                </td>
+                            </tr>
+                        </tbody>
+                    </MudSimpleTable>
+                </MudPaper>
 
                 <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2">
                     @if (canUpdate)

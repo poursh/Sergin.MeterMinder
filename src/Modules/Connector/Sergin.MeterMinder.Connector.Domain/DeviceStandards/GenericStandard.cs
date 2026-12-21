@@ -13,6 +13,8 @@ internal sealed class GenericStandard : IDeviceStandard
 
     public CosemObjectList Objects => CosemObjectList.Empty;
 
+    public string FirmwareObis => "1-0:0.2.0.255";
+
     public bool DerivesSystemTitle => false;
 
     public ErrorOr<LogicalDeviceName> ValidateName(string value)

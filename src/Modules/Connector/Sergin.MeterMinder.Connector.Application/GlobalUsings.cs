@@ -10,10 +10,12 @@ global using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfil
 global using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.GetList;
 global using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.GetOne;
 global using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Update;
+global using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.ClearFirmwareConnection;
 global using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.ClearKey;
 global using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetAudit;
 global using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetList;
 global using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetOne;
+global using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.SetFirmwareConnection;
 global using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.SetKeys;
 global using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.Update;
 global using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.ClearConnectionProfile;

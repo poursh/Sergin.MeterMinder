@@ -98,16 +98,40 @@ internal sealed class DeviceModelProfileQueryRepository(IDbConnectionFactory con
             WHERE p.device_model_id = @ModelId AND p.deleted_at_utc IS NULL;
             """;
 
-        IEnumerable<Versioned<DeviceModelConnectionResponse>> rows =
-            await connection.QueryAsync<DeviceModelProfileQueryResponse, int, Guid, Versioned<DeviceModelConnectionResponse>>(
-                query,
-                (profile, inheriting, rowVersion) => new Versioned<DeviceModelConnectionResponse>(
-                    new DeviceModelConnectionResponse(profile, inheriting), RowVersion.Create(rowVersion)),
-                new { ModelId = dmDeviceModelId },
-                splitOn: "inheritingDeviceCount,rowVersion");
+        IEnumerable<ProfileRow> rows = await connection.QueryAsync<DeviceModelProfileQueryResponse, int, Guid, ProfileRow>(
+            query,
+            (profile, inheriting, rowVersion) => new ProfileRow(profile, inheriting, rowVersion),
+            new { ModelId = dmDeviceModelId },
+            splitOn: "inheritingDeviceCount,rowVersion");
 
-        return rows.SingleOrDefault();
+        ProfileRow? one = rows.SingleOrDefault();
+
+        if (one is null)
+        {
+            return null;
+        }
+
+        // The model's live firmware versions (the copy, tombstones left out) and the connection profile each one has on this model profile.
+        const string firmwareQuery =
+            """
+            SELECT f.firmware_version_id AS firmwareVersionId, f.version AS version,
+                   fc.connection_profile_id AS connectionProfileId, c.name AS connectionProfileName
+            FROM cn.firmware_version f
+            LEFT JOIN cn.device_model_profile_firmware_connection fc
+                   ON fc.device_model_profile_id = @ProfileId AND fc.firmware_version_id = f.firmware_version_id
+            LEFT JOIN cn.connection_profile c ON c.id = fc.connection_profile_id
+            WHERE f.device_model_id = @ModelId AND f.removed_at_utc IS NULL
+            ORDER BY f.version, f.firmware_version_id;
+            """;
+
+        IReadOnlyList<FirmwareConnectionItem> firmwares =
+            [.. await connection.QueryAsync<FirmwareConnectionItem>(firmwareQuery, new { ProfileId = one.Profile.Id, ModelId = dmDeviceModelId })];
+
+        return new Versioned<DeviceModelConnectionResponse>(
+            new DeviceModelConnectionResponse(one.Profile, one.Inheriting, firmwares), RowVersion.Create(one.RowVersion));
     }
+
+    private sealed record ProfileRow(DeviceModelProfileQueryResponse Profile, int Inheriting, Guid RowVersion);
 
     public async Task<ListQueryResponse<GetDeviceModelProfileListItem>> GetListAsync(ListQuery query, CancellationToken cancellationToken = default)
     {

@@ -143,11 +143,11 @@ public class DeviceProfileReadinessTests
         var own = new ConnectionProfileId(Guid.CreateVersion7());
         model.Update(DeviceStandardCode.Fid2, modelsProfile);
 
-        Assert.Equal(modelsProfile, profile.EffectiveConnectionProfileId(model));
-        Assert.Null(profile.EffectiveConnectionProfileId(model: null));
+        Assert.Equal(modelsProfile, profile.EffectiveConnectionProfileId(model, expectedFirmware: null));
+        Assert.Null(profile.EffectiveConnectionProfileId(model: null, expectedFirmware: null));
 
         profile.UseConnectionProfile(own);
-        Assert.Equal(own, profile.EffectiveConnectionProfileId(model));
+        Assert.Equal(own, profile.EffectiveConnectionProfileId(model, expectedFirmware: null));
     }
 
     [Fact]

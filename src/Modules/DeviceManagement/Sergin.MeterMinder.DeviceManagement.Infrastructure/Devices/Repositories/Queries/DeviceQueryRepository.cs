@@ -20,8 +20,34 @@ internal sealed class DeviceQueryRepository(
     IDbConnectionFactory connectionFactory,
     ScopeFilter scopeFilter) : IDeviceAllQueryRepositoriy
 {
+    // The firmware state of a device, the one definition the detail, the list and the mismatch filter share. It reads three
+    // aliases the query joins: d (dm.device), r (dm.device_firmware_report, left) and f_ (the expected dm.firmware_version,
+    // left). Nothing about it is stored, so editing, adding or removing a version, or changing the expected one, shows at
+    // the next read. The order is the FirmwareState order; the first WHEN that holds decides.
+    //   NotReported       nothing reported yet.
+    //   NoVersionsDefined reported, and the device's model has no live version (never a mismatch).
+    //   Matches           a live version is expected and the reported text equals it (ordinal, case-sensitive: the Connector
+    //                     trims the reported text, DM trims a version on save).
+    //   Unknown           the reported text is no live version of the model.
+    //   Differs           a live version is expected and the reported text is another live version of the model.
+    //   NotExpected       the reported text is a live version of the model and none is expected.
+    private const string FirmwareStateSql =
+        """
+        CASE
+            WHEN r.device_id IS NULL THEN 'NotReported'
+            WHEN NOT EXISTS (SELECT 1 FROM dm.firmware_version fv
+                             WHERE fv.device_model_id = d.device_model_id AND fv.deleted_at_utc IS NULL) THEN 'NoVersionsDefined'
+            WHEN f_.id IS NOT NULL AND f_.deleted_at_utc IS NULL AND f_.version = r.firmware THEN 'Matches'
+            WHEN NOT EXISTS (SELECT 1 FROM dm.firmware_version fv
+                             WHERE fv.device_model_id = d.device_model_id AND fv.deleted_at_utc IS NULL
+                               AND fv.version = r.firmware) THEN 'Unknown'
+            WHEN f_.id IS NOT NULL AND f_.deleted_at_utc IS NULL THEN 'Differs'
+            ELSE 'NotExpected'
+        END
+        """;
+
     // The device list's sort and filter fields, keyed by DeviceListFields. The joins are inner and on required
-    // foreign keys, so the count and the page read the same rows.
+    // foreign keys, and the firmware joins are left joins on a primary key, so the count and the page read the same rows.
     private static readonly ListQueryColumns ListColumns = new(
         DeviceListFields.Set,
         new Dictionary<string, string>
@@ -33,6 +59,9 @@ internal sealed class DeviceQueryRepository(
             [DeviceListFields.DeviceModelId] = "d.device_model_id",
             [DeviceListFields.ScopeId] = "d.scope_id",
             [DeviceListFields.CreatedAtUtc] = "d.created_at_utc",
+            [DeviceListFields.FirmwareState] = $"({FirmwareStateSql})",
+            [DeviceListFields.FirmwareMismatch] =
+                $"(CASE WHEN ({FirmwareStateSql}) IN ('Differs', 'Unknown') THEN 'true' ELSE 'false' END)",
         },
         searchColumns: ["d.device_id", "dm_.name"],
         tieBreaker: "d.id");
@@ -52,10 +81,16 @@ internal sealed class DeviceQueryRepository(
            $$"""
             SELECT d.id, d.device_id AS deviceId, d.device_model_id AS deviceModelId, dm_.name AS deviceModelName,
                    m_.id AS manufacturerId, m_.name AS manufacturerName,
+                   f_.id AS expectedFirmwareId, f_.version AS expectedFirmwareVersion,
+                   f_.release_date AS expectedFirmwareReleaseDate,
+                   r.firmware AS reportedFirmware, r.read_at_utc AS reportedFirmwareAtUtc,
+                   {{FirmwareStateSql}} AS firmwareState,
                    d.row_version AS rowVersion
             FROM dm.device d
             JOIN dm.device_model dm_ ON dm_.id = d.device_model_id
             JOIN dm.manufacturer m_ ON m_.id = dm_.manufacturer_id
+            LEFT JOIN dm.firmware_version f_ ON f_.id = d.expected_firmware_id
+            LEFT JOIN dm.device_firmware_report r ON r.device_id = d.id
             WHERE d.id = @Id AND d.deleted_at_utc IS NULL AND {{ScopeColumns.ReachSql}};
             """;
 
@@ -87,6 +122,8 @@ internal sealed class DeviceQueryRepository(
             FROM dm.device d
             JOIN dm.device_model dm_ ON dm_.id = d.device_model_id
             JOIN dm.manufacturer m_ ON m_.id = dm_.manufacturer_id
+            LEFT JOIN dm.firmware_version f_ ON f_.id = d.expected_firmware_id
+            LEFT JOIN dm.device_firmware_report r ON r.device_id = d.id
             WHERE d.deleted_at_utc IS NULL AND {{ScopeColumns.ReachSql}}
             """;
 
@@ -95,7 +132,10 @@ internal sealed class DeviceQueryRepository(
             SELECT count(*) {from}{criteria.Where};
 
             SELECT d.id, d.device_id AS deviceId, d.device_model_id AS deviceModelId, dm_.name AS deviceModelName,
-                   m_.id AS manufacturerId, m_.name AS manufacturerName
+                   m_.id AS manufacturerId, m_.name AS manufacturerName,
+                   r.firmware AS reportedFirmware, r.read_at_utc AS reportedFirmwareAtUtc,
+                   {FirmwareStateSql} AS firmwareState,
+                   d.expected_firmware_id AS expectedFirmwareId
             {from}{criteria.Where}
             {criteria.OrderBy}
             LIMIT @PageSize OFFSET @Offset;

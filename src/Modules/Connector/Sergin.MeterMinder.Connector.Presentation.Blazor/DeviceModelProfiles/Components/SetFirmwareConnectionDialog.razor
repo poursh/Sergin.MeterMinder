@@ -1,0 +1,26 @@
+@using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.SetFirmwareConnection
+@using Sergin.SharedKernel.Presentation.Blazor.Aggregates.Runtime
+@* Set or change the connection profile the devices expecting one firmware version of the model are read with. The profile is
+   required here: Clear, on the panel, is how a version goes back to the model's. *@
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="2">
+            @if (changed)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true">@Localizer.Text(DeviceProfileUiTexts.KeysChanged)</MudAlert>
+            }
+            <MudSelect T="Guid?" @bind-Value="connectionProfile" Variant="Variant.Outlined" Clearable="false" Required="true"
+                       Label="@Localizer.Text(DeviceModelProfileTexts.ConnectionProfileId.Label)"
+                       Error="@(ErrorOf(nameof(SetFirmwareConnectionCommand.ConnectionProfileId)) is not null)" ErrorText="@ErrorOf(nameof(SetFirmwareConnectionCommand.ConnectionProfileId))">
+                @foreach (PickerOption option in options)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)option.Id)">@option.Label</MudSelectItem>
+                }
+            </MudSelect>
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">@Localizer.Text(CommonTexts.Cancel)</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="busy" OnClick="SaveAsync">@Localizer.Text(CommonTexts.Save)</MudButton>
+    </DialogActions>
+</MudDialog>

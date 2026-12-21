@@ -9,4 +9,7 @@ public static class ManufacturerErrorKeys
 {
     /// <summary>A model name this manufacturer already uses, from <see cref="Manufacturer.AddModel"/> and <see cref="Manufacturer.RenameModel"/>.</summary>
     public const string ModelNameInUse = "device-management.manufacturers.device-models.errors.name-in-use";
+
+    /// <summary>A firmware version text this model already uses, from <see cref="Manufacturer.AddFirmware"/> and <see cref="Manufacturer.UpdateFirmware"/>.</summary>
+    public const string FirmwareVersionInUse = "device-management.manufacturers.device-models.firmware-versions.errors.version-in-use";
 }

@@ -110,6 +110,8 @@ public static class CosemUiTexts
 
     public static readonly TextDefinition ReadAttributeTask = category.Text("ReadAttributeTask", "Read COSEM attribute");
 
+    public static readonly TextDefinition ReadFirmwareTask = category.Text("ReadFirmwareTask", "Read firmware");
+
     public static readonly TextDefinition DiscoverTask = category.Text("DiscoverTask", "Discover COSEM objects");
 
     public static readonly TextDefinition WriteTask = category.Text("WriteTask", "Write COSEM object");

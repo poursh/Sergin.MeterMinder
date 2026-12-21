@@ -1,4 +1,5 @@
 using Sergin.SharedKernel.Application.Localizations;
+using FirmwareStateKind = Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.FirmwareState;
 
 namespace Sergin.MeterMinder.DeviceManagement.Application.Configurations.Devices;
 
@@ -26,6 +27,30 @@ public static class DeviceTexts
 
     public static readonly FieldText CreatedAtUtc = Category.Field("CreatedAtUtc", "Created");
 
+    /// <summary>The list column and the detail field of the firmware state; also the sort and equals filter id's label.</summary>
+    public static readonly FieldText FirmwareState = Category.Field("FirmwareState", "Firmware");
+
+    public static readonly EnumTexts<FirmwareStateKind> FirmwareStateValues = Category.Values(
+        (FirmwareStateKind.NotReported, "Not reported", null),
+        (FirmwareStateKind.NoVersionsDefined, "No versions defined", null),
+        (FirmwareStateKind.Matches, "Matches", null),
+        (FirmwareStateKind.Unknown, "Unknown version", null),
+        (FirmwareStateKind.Differs, "Differs", null),
+        (FirmwareStateKind.NotExpected, "Not expected", null));
+
+    /// <summary>The mismatch filter's label and its chip's field name.</summary>
+    public static readonly FieldText FirmwareMismatch = Category.Field("FirmwareMismatch", "Firmware mismatch");
+
+    public static readonly FieldText ReportedFirmware = Category.Field("ReportedFirmware", "Reported firmware");
+
+    public static readonly FieldText ReportedFirmwareAtUtc = Category.Field("ReportedFirmwareAtUtc", "Reported at");
+
     public static readonly TextDefinition Singular = Category.Text("Singular", "Device");
+
+    private static readonly TextCategory errors = Category.Child("Errors");
+
+    /// <summary><c>SetDeviceExpectedFirmwareCommandValidator</c>: the version is not a live one of the device's model.</summary>
+    public static readonly TextDefinition FirmwareOfOtherModel =
+        errors.Text("FirmwareOfOtherModel", "The firmware version is not one of the device's model.");
 
 }

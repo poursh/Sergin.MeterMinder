@@ -1,6 +1,7 @@
 using MudBlazor;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.ReadProfile;
+using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.SetExpectedFirmware;
 using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
 using Sergin.MeterMinder.DeviceManagement.Presentation.Blazor.Devices.Components;
@@ -19,6 +20,9 @@ internal sealed class DeviceViewConfiguration : IAggregateViewConfiguration<Devi
         view.PanelKey(DeviceManagementPanelKeys.Device);
 
         view.Command<CreateDeviceCommand>().Label(DeviceUiTexts.New);
+
+        // Dispatched from code until the device's pages have a picker of the model's firmware versions.
+        view.Command<SetDeviceExpectedFirmwareCommand>().Hidden();
 
         view.Command<ReadDeviceProfileCommand>()
             .Label(DeviceUiTexts.ReadProfile)
@@ -40,6 +44,8 @@ internal sealed class DeviceViewConfiguration : IAggregateViewConfiguration<Devi
             detail.Title(x => x.DeviceId);
             detail.Field(x => x.DeviceModelName).Link(x => $"/dm/manufacturers/{x.ManufacturerId}/models/{x.DeviceModelId}");
             detail.Field(x => x.ManufacturerName).Link(x => $"/dm/manufacturers/{x.ManufacturerId}");
+            detail.Field(x => x.ReportedFirmware).WhenEmpty(DeviceUiTexts.NotReported);
+            detail.Field(x => x.FirmwareState).Component<DeviceFirmwareStateValue>();
         });
 
         // A device's model is a child of its manufacturer: a manufacturer picker, then that manufacturer's models.
@@ -54,10 +60,16 @@ internal sealed class DeviceViewConfiguration : IAggregateViewConfiguration<Devi
             form.ChildPicker<Manufacturer, DeviceQueryResponse>(x => x.DeviceModelId, r => r.ManufacturerId, DeviceUiTexts.SelectManufacturerFirst);
         });
 
-        // Scope has no list query, so the scope filter is supplied.
+        // Scope has no list query, so the scope filter is supplied; the mismatch filter is a Text field, so its switch is too.
         view.List<GetDeviceListItem>(list =>
         {
             list.Title(x => x.DeviceId);
+
+            // The column shows the state; what the meter said is on the detail.
+            list.Field(x => x.ReportedFirmware).Hidden();
+            list.Field(x => x.ReportedFirmwareAtUtc).Hidden();
+            list.Field(x => x.ExpectedFirmwareId).Hidden();
+            list.Filter(DeviceListFields.FirmwareMismatch, typeof(DeviceFirmwareMismatchFilter));
             list.Filter(DeviceListFields.ScopeId, typeof(DeviceScopeFilter)).SearchPlaceholder(DeviceUiTexts.SearchPlaceholder);
         });
     }

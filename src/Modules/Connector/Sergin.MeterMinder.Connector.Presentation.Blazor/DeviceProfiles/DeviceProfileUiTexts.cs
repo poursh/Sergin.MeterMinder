@@ -91,4 +91,23 @@ public static class DeviceProfileUiTexts
 
     public static readonly TextDefinition SystemTitleDerivedHint = category.Text(
         "SystemTitleDerivedHint", "The system title follows from the name for this device standard.");
+
+    /// <summary>The source of a connection profile the device's model names for its expected firmware.</summary>
+    public static readonly TextDefinition FromFirmware = category.Text("FromFirmware", "From firmware {Version}");
+
+    public static readonly TextDefinition FirmwareTitle = category.Text("FirmwareTitle", "Firmware");
+
+    public static readonly TextDefinition ExpectedFirmware = category.Text("ExpectedFirmware", "Expected");
+
+    public static readonly TextDefinition ReportedFirmware = category.Text("ReportedFirmware", "Reported by the meter");
+
+    public static readonly TextDefinition NoneExpected = category.Text("NoneExpected", "None expected");
+
+    public static readonly TextDefinition NotCopiedYet = category.Text("NotCopiedYet", "Not copied yet");
+
+    public static readonly TextDefinition NotReadYet = category.Text("NotReadYet", "Not read yet");
+
+    public static readonly TextDefinition ReadAt = category.Text("ReadAt", "read {Time}");
+
+    public static readonly TextDefinition ReadNow = category.Text("ReadNow", "Read now");
 }

@@ -1,0 +1,29 @@
+@using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.DeviceModels.Firmware.Commands.GetList
+@* Set the firmware a device is expected to run: one of its model's versions, or none. *@
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="2">
+            @if (changed)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true">@Localizer.Text(DeviceUiTexts.DeviceChanged)</MudAlert>
+            }
+            @if (loaded && options.Count == 0)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true">@Localizer.Text(DeviceUiTexts.NoFirmwareVersions)</MudAlert>
+            }
+            <MudSelect T="Guid" @bind-Value="selected" Variant="Variant.Outlined" Clearable="false"
+                       Label="@Localizer.Text(DeviceUiTexts.ExpectedFirmware)"
+                       Error="@(errorText is not null)" ErrorText="@errorText">
+                @foreach (FirmwareVersionListItem option in options)
+                {
+                    <MudSelectItem T="Guid" Value="@option.Id">@OptionText(option)</MudSelectItem>
+                }
+                <MudSelectItem T="Guid" Value="@NotSet">@Localizer.Text(DeviceUiTexts.ExpectedNotSet)</MudSelectItem>
+            </MudSelect>
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">@Localizer.Text(CommonTexts.Cancel)</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="busy" OnClick="SaveAsync">@Localizer.Text(CommonTexts.Save)</MudButton>
+    </DialogActions>
+</MudDialog>

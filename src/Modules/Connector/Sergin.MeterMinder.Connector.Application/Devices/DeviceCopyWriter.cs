@@ -47,6 +47,32 @@ internal sealed class DeviceCopyWriter(IDeviceRepository copy)
         return true;
     }
 
+    public bool WriteFirmware(
+        FirmwareVersion? existing, FirmwareVersionReference id, DeviceModelReference modelId, string version, DateTime occurredOnUtc)
+    {
+        if (existing is not null)
+        {
+            return existing.Apply(modelId, version, occurredOnUtc);
+        }
+
+        copy.Insert(FirmwareVersion.Record(id, modelId, version, occurredOnUtc));
+
+        return true;
+    }
+
+    public bool WriteRemovedFirmware(
+        FirmwareVersion? existing, FirmwareVersionReference id, DeviceModelReference modelId, DateTime occurredOnUtc)
+    {
+        if (existing is not null)
+        {
+            return existing.MarkRemoved(occurredOnUtc);
+        }
+
+        copy.Insert(FirmwareVersion.RecordRemoved(id, modelId, occurredOnUtc));
+
+        return true;
+    }
+
     public bool WriteManufacturer(Manufacturer? existing, ManufacturerReference id, string name, DateTime occurredOnUtc)
     {
         if (existing is not null)

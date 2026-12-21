@@ -48,6 +48,7 @@ public sealed record DeviceCreatedIntegrationEvent(...) : IIntegrationEvent;
 
 - `OutboxRelayService` claims rows with `FOR UPDATE SKIP LOCKED`, delivers each in a new scope, and marks it done or failed.
 - Retry backoff: `min(2^attempts, 300)` seconds. Dead after `MaxAttempts`.
+- A host that composes only one module's DbContext may write that module's rows without relaying them: `Hosts.Connector` removes `OutboxRelayService` and `Hosts.All` relays the `cn` outbox from the shared database.
 - Settings `Sergin:Outbox`: `PollInterval` 5 s, `BatchSize` 20, `MaxAttempts` 10, `Retention` 7 d, `PurgeInterval` 1 h.
 
 ### Transport
@@ -64,5 +65,6 @@ public sealed record DeviceCreatedIntegrationEvent(...) : IIntegrationEvent;
 | `dm.manufacturer.updated.v1` | DeviceManagement | Connector |
 | `dm.device-model.added.v1`, `renamed.v1`, `removed.v1` | DeviceManagement | Connector |
 | `cn.device.read.v1` | Connector | none yet |
+| `cn.device.firmware-reported.v1` | Connector (the record is DeviceManagement's: it consumes it) | DeviceManagement |
 
 Design: `docs/superpowers/specs/2026-09-13-outbox-design.md`. Read it before you add an event.

@@ -38,8 +38,19 @@ internal sealed class DeviceUpdatedConsumer(
             modelId,
             integrationEvent.OccurredOnUtc);
 
+        if (await profiles.GetByDeviceAsync(device, cancellationToken) is not { } profile)
+        {
+            return;
+        }
+
+        // The expected firmware has its own clock (the expected-firmware-set event writes it too), so an update older than
+        // the copy of the names can still be newer than the firmware.
+        profile.ApplyExpectedFirmware(
+            integrationEvent.ExpectedFirmwareId is { } expectedId ? new FirmwareVersionReference(expectedId) : null,
+            integrationEvent.OccurredOnUtc);
+
         // An older event wrote nothing, and so moves nothing.
-        if (!written || await profiles.GetByDeviceAsync(device, cancellationToken) is not { } profile || profile.DeviceModelId == modelId)
+        if (!written || profile.DeviceModelId == modelId)
         {
             return;
         }

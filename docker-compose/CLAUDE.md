@@ -32,7 +32,8 @@ Both scripts are idempotent. Run `dev-seed.sql` first.
 - A scope tree: 4 regions, 12 areas.
 - 5 manufacturers, 11 models, `device_count` devices `MTR-<n>` (default 1000).
 - The simulator's 100 meters `SRG0010710000001`..`100` on the Iran Transfo models, with the ids the Connector's dev seed uses.
-- The Connector's copy rows, if the `cn` schema exists. SQL cannot write protected keys, so start the Connector (or run Sync) after this script.
+- Firmware versions `1.0.0` and `1.1.0` on every model, and `1.0.0` as the expected firmware of the 100 simulator devices (a device that already expects one keeps it). The simulator's meters answer `1.0.0` by default, so they match; start it with `Simulator__MismatchShare=0.5` (and `Simulator__MismatchVersion`, default `0.9.0`) to show a mismatch, or `Simulator__FirmwareVersion=` (empty) to leave the firmware object out.
+- The Connector's copy rows, if the `cn` schema exists (models, devices, firmware versions, and the expected firmware of existing profiles). SQL cannot write protected keys, so start the Connector (or run Sync) after this script, and run it again once to copy the expected firmware to the profiles the Connector opened.
 - Languages: `fa` published (every text), `de` as a draft. A text declared later needs a new `fa` row in the script.
 
 `dev-seed-users.sql` adds:

@@ -166,12 +166,11 @@ with a deleted state file: each meter's push at counter 0 refused as a replay, t
   holds both. Encrypting the ring at rest (a certificate or a KMS) is not built.
 - Alarm push and profile reads are out of this version. Writes are the operator's COSEM SET and ACTION requests only.
 - A COSEM answer in several blocks, or a Data array of more than one element, fails the request.
-- **Known constraint, fix before the first consumer: both hosts run the `cn` outbox relay.** `Hosts.All` and this worker
-  both compose `ConnectorModule`, so `AddSerginCore` starts a `cn` `OutboxRelayService` in each, with the in-process
-  dispatcher. It has no effect today, because `cn.device.read.v1` has no consumer. Once a module in `Hosts.All` consumes it,
-  this worker will claim some of the rows, find no handler and mark them processed: readings are lost silently. Before the
-  first consumer exists, the worker must not run the `cn` relay (an `AddSerginWorker` option to skip it, or relaying only
-  the worker's own sources), or a broker-backed `IIntegrationEventDispatcher` must be registered.
+- **This worker relays no outbox.** It writes `cn.device.read.v1` and `cn.device.firmware-reported.v1` rows in the saves that
+  record a read, and `Hosts.All` (same database) relays them to its consumers: DeviceManagement keeps the reported firmware.
+  `AddConnectorWorker()` removes `OutboxRelayService`, so the worker cannot mark a row processed with no handler. The
+  consequence: the reported firmware reaches DeviceManagement only while `Hosts.All` runs; until then the rows wait in
+  `cn.outbox_messages`.
 - **Deployment order.** `Hosts.All` persists ASP.NET Core Data Protection (cookies, antiforgery, and the device keys) to
   `cn.data_protection_keys`. Outside Development the `cn` migration must be applied before `Hosts.All` starts: with the
   table missing every page fails, sign-in included.

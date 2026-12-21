@@ -10,7 +10,7 @@ Cross-module rules are in the root `.claude/CLAUDE.md` and `docs/architecture/`.
 | Root | Children | Features | Scope of permission checks |
 |---|---|---|---|
 | `Device` | none | `Audited().SoftDeletable().Versioned().Scoped()` | current scope |
-| `Manufacturer` | `DeviceModel` | `Audited().SoftDeletable().Versioned()` | any scope (the catalog is global) |
+| `Manufacturer` | `DeviceModel`, and its `FirmwareVersion` | `Audited().SoftDeletable().Versioned()` | any scope (the catalog is global) |
 
 `Device` is the only scoped aggregate in the platform.
 
@@ -20,6 +20,10 @@ Cross-module rules are in the root `.claude/CLAUDE.md` and `docs/architecture/`.
 - A device holds `DeviceModelId`. It does not store its manufacturer; the manufacturer is reached through the model.
 - The foreign key `dm.device.device_model_id` is `ON DELETE RESTRICT`. A reference across aggregates never cascades.
 - `DeviceId` is an alternate key: `IUniqueKeyRepository<DeviceId>`, backed by the unique index `ix_device_device_id` (partial, live rows).
+
+- A device holds `ExpectedFirmwareId` (`dm.device.expected_firmware_id`, nullable, FK `ON DELETE RESTRICT`). `SetDeviceExpectedFirmwareCommand` (a `ITransitionCommand` with the version `NotShown`, hidden in the views for now) sets or clears it; its validator needs a live version of the device's model (`FirmwareBelongsToModelAsync`). `Device.Update` clears it when the model changes.
+- `RemoveFirmwareVersionCommandValidator` refuses while a live device in any scope expects the version (`AnyDeviceExpectingFirmwareAsync`). A soft delete fires no foreign key.
+- `DeviceQueryResponse` carries the expected version's id, text and release date; they ride the gRPC `DeviceData` as optional fields.
 
 ### Manufacturer and DeviceModel
 
@@ -34,6 +38,21 @@ Cross-module rules are in the root `.claude/CLAUDE.md` and `docs/architecture/`.
 - Model commands use the manufacturer's permission (`ManufacturerPermissions.Update`) and the manufacturer's version.
 - `GetDeviceModelByIdQueryCommand` is keyed by both ids. A model under the wrong manufacturer is `NotFound`.
 - `GetDeviceModelListQueryCommand` takes `ManufacturerId` as a constructor argument, not as a filter.
+
+### Firmware versions
+
+- `FirmwareVersion` is an entity inside `DeviceModel` (`Domain/Manufacturers/DeviceModels/`), written only through `Manufacturer.AddFirmware`, `UpdateFirmware` and `RemoveFirmware`. Version text (at most 100) is trimmed and unique per model among live rows (`ix_firmware_version_device_model_id_version`); note at most 500.
+- `GetWithModelsAsync` also loads each model's firmware: a model or manufacturer removal raises one `FirmwareVersionRemovedDomainEvent` per version.
+- Commands carry `RootId` and `DeviceModelId` and use the manufacturer's permission and version. The list query is unpaged; `DevicesExpecting` counts live devices of every scope.
+- Generated manufacturer views need `FirmwareVersion` declared: `FirmwareVersionsSection` draws nothing. The model page's panel is added by key.
+- The model-to-firmware foreign key is `DeleteBehavior.ClientCascade` (database `ON DELETE RESTRICT`). `Restrict` would null a dropped version's key and the row-version interceptor could not find its manufacturer.
+
+### Reported firmware and firmware state
+
+- The Connector's `cn.device.firmware-reported.v1` is consumed by `DeviceFirmwareReportedConsumer`, which keeps one row per device in `dm.device_firmware_report` (`DeviceFirmwareReport`: the text, the read time, the event's own time). The newest **read** wins; a late older report changes nothing, and a report for an unknown or deleted device is dropped. The event record, `DeviceFirmwareReportedIntegrationEvent`, is declared here in `Application.Contracts/Devices/Events` because DM consumes it and references no Connector type. The Connector's worker names it to its event registry; `Hosts.All` does not.
+- `DeviceQueryResponse` and the list item carry the report (text, read time) and `FirmwareState`, computed in SQL by `DeviceQueryRepository` from the device's expected version, its model's live versions and the report: `NotReported`, `NoVersionsDefined`, `Matches`, `Unknown`, `Differs`, `NotExpected`, decided in that order. A mismatch is `Differs` or `Unknown`; a model with no live version is never one. The enum's names travel as text: do not reorder or rename.
+- The device list has the firmware state column and `DeviceFirmwareMismatchFilter`. The report lags the Connector by the outbox delay, and only while `Hosts.All` relays the `cn` outbox. An unchanged Read now publishes nothing, so the report's read time is the time of the last **change**.
+- Pages: `FirmwareVersionsPanel` on the model page (order 10, panel key `dm.device-model`: add, edit, remove a version; versions are model facts; `FirmwareVersionsSection` is only the empty stand-in that keeps the generated views from drawing the child), `DeviceFirmwarePanel` on the device page (expected, reported, state, and `SetExpectedFirmwareDialog`). The Connector's own Firmware strip and per-firmware connection profile section are added to the same pages by panel key from its module.
 
 ## Slices
 
@@ -100,6 +119,7 @@ Publishes, each from a domain event through a translator in `.Application`:
 - `dm.device.created.v1`, `dm.device.updated.v1`, `dm.device.deleted.v1`
 - `dm.manufacturer.updated.v1`
 - `dm.device-model.added.v1`, `dm.device-model.renamed.v1` (both carry the manufacturer name), `dm.device-model.removed.v1`
+- `dm.firmware-version.added.v1`, `dm.firmware-version.updated.v1`, `dm.firmware-version.removed.v1` (one removal per version when its model or manufacturer goes)
 
 Each event carries the time from `IDateTimeProvider`. The Connector orders its copy by that time.
 

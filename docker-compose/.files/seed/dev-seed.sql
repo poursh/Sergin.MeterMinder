@@ -1,4 +1,4 @@
--- DEV ONLY mock data: 4 regions / 12 areas, 5 manufacturers, 11 models, N devices (default 1000), the device
+-- DEV ONLY mock data: 4 regions / 12 areas, 5 manufacturers, 11 models with firmware versions 1.0.0 and 1.1.0, N devices (default 1000), the device
 -- simulator's 100 meters as devices spread over the regions and areas,
 -- and two Settings languages (fa published and fully translated, de as a draft).
 -- Run after the app has applied migrations (Development startup):
@@ -552,6 +552,7 @@ FROM (VALUES
  ('fa','connector.connection-profiles.search-placeholder','جستجوی نام یا عنوان سیستم کلاینت…','Search name or client system title…'),
  ('fa','connector.connection-profiles.singular','پروفایل اتصال','Connection profile'),
  ('fa','connector.connection-profiles.title','پروفایل‌های اتصال','Connection profiles'),
+ ('fa','connector.device-model-profiles.change-firmware-connection','تغییر','Change'),
  ('fa','connector.device-model-profiles.clear','پاک کردن','Clear'),
  ('fa','connector.device-model-profiles.clear-authentication-key','پاک کردن کلید احراز هویت','Clear authentication key'),
  ('fa','connector.device-model-profiles.clear-encryption-key','پاک کردن کلید رمزنگاری','Clear encryption key'),
@@ -559,6 +560,7 @@ FROM (VALUES
  ('fa','connector.device-model-profiles.clear-key-confirm-title','پاک کردن کلید پیش‌فرض','Clear default key'),
  ('fa','connector.device-model-profiles.clear-master-key','پاک کردن کلید اصلی','Clear master key'),
  ('fa','connector.device-model-profiles.edit-title','ویرایش پروفایل مدل دستگاه','Edit device model profile'),
+ ('fa','connector.device-model-profiles.errors.firmware-not-of-model','این نسخهٔ سیستم‌افزار جزو نسخه‌های این مدل دستگاه نیست.','This firmware version is not one of the versions of this device model.'),
  ('fa','connector.device-model-profiles.fields.authentication-key-set.label','کلید احراز هویت پیش‌فرض','Default authentication key'),
  ('fa','connector.device-model-profiles.fields.connection-profile-id.hint','اگر خالی بماند، دستگاه‌های این مدل پروفایل اتصال پیش‌فرض را می‌گیرند.','Left empty, the model''s devices take the default connection profile.'),
  ('fa','connector.device-model-profiles.fields.connection-profile-id.label','پروفایل اتصال','Connection profile'),
@@ -570,13 +572,22 @@ FROM (VALUES
  ('fa','connector.device-model-profiles.fields.model-name.label','مدل','Model'),
  ('fa','connector.device-model-profiles.fields.standard.hint','FID2 عنوان سیستم هر دستگاه را از نام آن به دست می‌آورد؛ «عمومی» آن را همان‌طور که وارد شده می‌گیرد.','FID2 derives each device''s system title from its name; Generic takes it as entered.'),
  ('fa','connector.device-model-profiles.fields.standard.label','استاندارد دستگاه','Device standard'),
+ ('fa','connector.device-model-profiles.firmware-connection-cleared','اتصال سیستم‌افزار پاک شد.','Firmware connection cleared.'),
+ ('fa','connector.device-model-profiles.firmware-connection-profile','پروفایل اتصال','Connection profile'),
+ ('fa','connector.device-model-profiles.firmware-connection-saved','اتصال سیستم‌افزار ذخیره شد.','Firmware connection saved.'),
+ ('fa','connector.device-model-profiles.firmware-connections-title','پروفایل اتصال به تفکیک سیستم‌افزار','Connection profile per firmware'),
+ ('fa','connector.device-model-profiles.firmware-version','نسخهٔ سیستم‌افزار','Firmware version'),
+ ('fa','connector.device-model-profiles.from-model','از مدل','From model'),
  ('fa','connector.device-model-profiles.key-cleared','کلید پیش‌فرض پاک شد.','Default key cleared.'),
  ('fa','connector.device-model-profiles.keys','کلیدهای پیش‌فرض','Default keys'),
  ('fa','connector.device-model-profiles.keys-hint','دستگاه‌هایی از این مدل که کلید خودشان را ندارند از این‌ها استفاده می‌کنند. کلیدها فقط‌نوشتنی هستند: رمزشده ذخیره می‌شوند و هرگز نمایش داده نمی‌شوند. تغییر کلید رمزنگاری یا احراز هویت باعث می‌شود آن دستگاه‌ها شمارندهٔ خود را دوباره از صفر بپذیرند.','The model''s devices that hold no key of their own use these. Keys are write-only: they are stored encrypted and never shown. Changing the encryption or authentication key makes those devices accept their counter from zero again.'),
+ ('fa','connector.device-model-profiles.no-firmware-versions','کانکتور هنوز نسخهٔ سیستم‌افزاری برای این مدل ندارد. دستگاه‌ها پروفایل اتصال مدل را به کار می‌برند.','The Connector has no firmware version of this model yet. Devices take the model''s connection profile.'),
  ('fa','connector.device-model-profiles.permissions.keys','تعیین کلیدهای پیش‌فرض مدل‌های دستگاه','Set device models'' default keys'),
  ('fa','connector.device-model-profiles.permissions.read','مشاهدهٔ پروفایل‌های مدل دستگاه','View device model profiles'),
  ('fa','connector.device-model-profiles.permissions.update','انتخاب استاندارد و پروفایل اتصال مدل‌های دستگاه','Choose device models'' standard and connection profile'),
  ('fa','connector.device-model-profiles.search-placeholder','جستجوی مدل یا سازنده…','Search model or manufacturer…'),
+ ('fa','connector.device-model-profiles.set-firmware-connection','تعیین','Set'),
+ ('fa','connector.device-model-profiles.set-firmware-connection-title','پروفایل اتصال برای سیستم‌افزار {Version}','Connection profile for firmware {Version}'),
  ('fa','connector.device-model-profiles.set-keys','تعیین کلیدهای پیش‌فرض','Set default keys'),
  ('fa','connector.device-model-profiles.singular','پروفایل مدل دستگاه','Device model profile'),
  ('fa','connector.device-model-profiles.title','پروفایل‌های مدل دستگاه','Device model profiles'),
@@ -690,6 +701,7 @@ FROM (VALUES
  ('fa','connector.device-profiles.cosem.raw-xml','XML خام','Raw XML'),
  ('fa','connector.device-profiles.cosem.read-at','خوانده‌شده {Time}','read {Time}'),
  ('fa','connector.device-profiles.cosem.read-attribute-task','خواندن ویژگی COSEM','Read COSEM attribute'),
+ ('fa','connector.device-profiles.cosem.read-firmware-task','خواندن سیستم‌افزار','Read firmware'),
  ('fa','connector.device-profiles.cosem.read-task','خواندن شیء COSEM','Read COSEM object'),
  ('fa','connector.device-profiles.cosem.refresh-tree','تازه‌سازی درخت','Refresh tree'),
  ('fa','connector.device-profiles.cosem.request','درخواست','Request'),
@@ -800,6 +812,7 @@ FROM (VALUES
  ('fa','connector.device-profiles.errors.unknown-entry.title','شیء ناشناخته','Unknown object'),
  ('fa','connector.device-profiles.errors.wrong-operation.detail','این شیء این عملیات را مجاز نمی‌داند.','This object does not allow this operation.'),
  ('fa','connector.device-profiles.errors.wrong-operation.title','عملیات نادرست','Wrong operation'),
+ ('fa','connector.device-profiles.expected-firmware','مورد انتظار','Expected'),
  ('fa','connector.device-profiles.fields.authentication-key-hex.label','کلید احراز هویت','Authentication key'),
  ('fa','connector.device-profiles.fields.authentication-key-set.label','کلید احراز هویت','Authentication key'),
  ('fa','connector.device-profiles.fields.catalog-entry.label','شیء','Object'),
@@ -832,6 +845,8 @@ FROM (VALUES
  ('fa','connector.device-profiles.fields.value-xml.hint','یک عنصر داده، مانند <Int8 Value="00" />.','One data element, such as <Int8 Value="00" />.'),
  ('fa','connector.device-profiles.fields.value-xml.label','مقدار (XML)','Value (XML)'),
  ('fa','connector.device-profiles.fields.value.label','مقدار','Value'),
+ ('fa','connector.device-profiles.firmware-title','سیستم‌افزار','Firmware'),
+ ('fa','connector.device-profiles.from-firmware','از سیستم‌افزار {Version}','From firmware {Version}'),
  ('fa','connector.device-profiles.key-cleared','کلید پاک شد.','Key cleared.'),
  ('fa','connector.device-profiles.key-field-hint','32 رقم هگزادسیمال. برای نگه داشتن کلید ذخیره‌شده خالی بگذارید.','32 hexadecimal digits. Leave blank to keep the stored key.'),
  ('fa','connector.device-profiles.key-not-set','تعیین نشده','Not set'),
@@ -840,12 +855,18 @@ FROM (VALUES
  ('fa','connector.device-profiles.keys-changed','پروفایل در زمان باز بودن این پنجره تغییر کرد. آنچه تایپ کردید حفظ شده است: برای اعمال، دوباره ذخیره کنید.','The profile changed while this dialog was open. What you typed is kept: save again to apply it.'),
  ('fa','connector.device-profiles.keys-hint','کلیدها فقط‌نوشتنی هستند: رمزشده ذخیره می‌شوند و هرگز نمایش داده نمی‌شوند. کلیدی که دستگاه ندارد، کلید پیش‌فرض مدل آن است. «تعیین کلیدها» کلیدهایی را که وارد می‌کنید جایگزین می‌کند؛ «پاک کردن» کلید را به پیش‌فرض مدل برمی‌گرداند.','Keys are write-only: they are stored encrypted and never shown. A key the device does not hold is its model''s default. Set keys replaces the ones you enter; Clear returns a key to the model''s default.'),
  ('fa','connector.device-profiles.keys-saved','کلیدها ذخیره شدند.','Keys saved.'),
+ ('fa','connector.device-profiles.none-expected','موردی انتظار نمی‌رود','None expected'),
+ ('fa','connector.device-profiles.not-copied-yet','هنوز کپی نشده','Not copied yet'),
+ ('fa','connector.device-profiles.not-read-yet','هنوز خوانده نشده','Not read yet'),
  ('fa','connector.device-profiles.permissions.cosem-free-form','ارسال درخواست‌های آزاد COSEM به کنتورها','Send free-form COSEM requests to meters'),
  ('fa','connector.device-profiles.permissions.cosem-read','خواندن اشیاء COSEM از کنتورها','Read COSEM objects from meters'),
  ('fa','connector.device-profiles.permissions.cosem-write','نوشتن اشیاء COSEM و فراخوانی متدها روی کنتورها','Set COSEM objects and call methods on meters'),
  ('fa','connector.device-profiles.permissions.keys','تعیین کلیدهای دستگاه','Set device keys'),
  ('fa','connector.device-profiles.permissions.read','مشاهدهٔ پروفایل‌های دستگاه','View device profiles'),
  ('fa','connector.device-profiles.permissions.update','نام‌گذاری دستگاه‌ها، انتخاب تنظیمات آن‌ها و باز کردن پروفایل‌های ناموجود','Name devices, choose their settings and open missing profiles'),
+ ('fa','connector.device-profiles.read-at','خوانده‌شده {Time}','read {Time}'),
+ ('fa','connector.device-profiles.read-now','همین حالا بخوان','Read now'),
+ ('fa','connector.device-profiles.reported-firmware','گزارش‌شده از کنتور','Reported by the meter'),
  ('fa','connector.device-profiles.search-placeholder','جستجوی دستگاه، نام، مدل یا عنوان سیستم…','Search device, name, model or system title…'),
  ('fa','connector.device-profiles.set-keys','تعیین کلیدها','Set keys'),
  ('fa','connector.device-profiles.singular','پروفایل دستگاه','Device profile'),
@@ -864,6 +885,7 @@ FROM (VALUES
  ('fa','connector.device-profiles.values.device-standard-code.fid2','FID2','FID2'),
  ('fa','connector.device-profiles.values.device-standard-code.generic','عمومی','Generic'),
  ('fa','connector.device-profiles.values.value-source.default','پیش‌فرض','Default'),
+ ('fa','connector.device-profiles.values.value-source.from-firmware','از سیستم‌افزار','From firmware'),
  ('fa','connector.device-profiles.values.value-source.from-model','از مدل','From model'),
  ('fa','connector.device-profiles.values.value-source.not-set','تعیین نشده','Not set'),
  ('fa','connector.device-profiles.values.value-source.own','اختصاصی','Own'),
@@ -873,17 +895,32 @@ FROM (VALUES
  ('fa','device-management.devices.delete-many-confirm','{Count} دستگاه حذف شود؟ از همهٔ فهرست‌ها و صفحه‌ها ناپدید می‌شوند.','Delete {Count} devices? They disappear from every list and page.'),
  ('fa','device-management.devices.delete-many-title','حذف دستگاه‌ها','Delete devices'),
  ('fa','device-management.devices.delete-title','حذف دستگاه','Delete device'),
+ ('fa','device-management.devices.device-changed','دستگاه پس از باز شدن این پنجره تغییر کرد. انتخاب شما حفظ شده است؛ برای اعمال دوباره ذخیره کنید.','The device changed after this dialog opened. Your choice is kept; save again to apply it.'),
  ('fa','device-management.devices.edit-title','ویرایش دستگاه','Edit device'),
+ ('fa','device-management.devices.errors.firmware-of-other-model','نسخهٔ سیستم‌افزار جزو نسخه‌های مدل این دستگاه نیست.','The firmware version is not one of the device''s model.'),
+ ('fa','device-management.devices.expected-firmware','سیستم‌افزار مورد انتظار','Expected firmware'),
+ ('fa','device-management.devices.expected-firmware-saved','سیستم‌افزار مورد انتظار ذخیره شد','Expected firmware saved'),
+ ('fa','device-management.devices.expected-not-set','تعیین نشده','Not set'),
  ('fa','device-management.devices.fields.created-at-utc.label','ایجاد شده','Created'),
  ('fa','device-management.devices.fields.device-id.label','شناسهٔ دستگاه','Device ID'),
  ('fa','device-management.devices.fields.device-model-id.label','مدل','Model'),
  ('fa','device-management.devices.fields.device-model-id.placeholder','یک مدل انتخاب کنید','Select a model'),
  ('fa','device-management.devices.fields.device-model-name.label','مدل','Model'),
+ ('fa','device-management.devices.fields.firmware-mismatch.label','عدم تطابق سیستم‌افزار','Firmware mismatch'),
+ ('fa','device-management.devices.fields.firmware-state.label','سیستم‌افزار','Firmware'),
  ('fa','device-management.devices.fields.manufacturer-id.label','سازنده','Manufacturer'),
  ('fa','device-management.devices.fields.manufacturer-id.placeholder','یک سازنده انتخاب کنید','Select a manufacturer'),
  ('fa','device-management.devices.fields.manufacturer-name.label','سازنده','Manufacturer'),
+ ('fa','device-management.devices.fields.reported-firmware-at-utc.label','زمان گزارش','Reported at'),
+ ('fa','device-management.devices.fields.reported-firmware.label','سیستم‌افزار گزارش‌شده','Reported firmware'),
  ('fa','device-management.devices.fields.scope-id.label','حوزه','Scope'),
+ ('fa','device-management.devices.firmware-mismatch-on','بله','Yes'),
+ ('fa','device-management.devices.firmware-option','{Version} · {Date}','{Version} · {Date}'),
+ ('fa','device-management.devices.firmware-source','DeviceManagement','DeviceManagement'),
+ ('fa','device-management.devices.firmware-title','سیستم‌افزار','Firmware'),
  ('fa','device-management.devices.new','دستگاه جدید','New device'),
+ ('fa','device-management.devices.no-firmware-versions','مدل این دستگاه هنوز نسخهٔ سیستم‌افزاری ندارد. آن‌ها را در صفحهٔ مدل اضافه کنید.','This device''s model has no firmware versions yet. Add them on the model''s page.'),
+ ('fa','device-management.devices.not-reported','گزارش نشده','Not reported'),
  ('fa','device-management.devices.overview.added','افزوده‌شده · ۳۰ روز','Added · 30d'),
  ('fa','device-management.devices.overview.added-count','+{Count}','+{Count}'),
  ('fa','device-management.devices.overview.devices','دستگاه‌ها','Devices'),
@@ -900,10 +937,19 @@ FROM (VALUES
  ('fa','device-management.devices.permissions.read-profile','خواندن پروفایل دستگاه','Read device profile'),
  ('fa','device-management.devices.permissions.update','ایجاد و ویرایش دستگاه‌ها','Create and edit devices'),
  ('fa','device-management.devices.read-profile','خواندن پروفایل','Read profile'),
+ ('fa','device-management.devices.released-on','انتشار {Date}','released {Date}'),
+ ('fa','device-management.devices.reported-since','{Reported} · از {When}','{Reported} · since {When}'),
  ('fa','device-management.devices.search-placeholder','جستجوی شناسهٔ دستگاه یا مدل…','Search device ID or model…'),
  ('fa','device-management.devices.select-manufacturer-first','ابتدا یک سازنده انتخاب کنید','Select a manufacturer first'),
+ ('fa','device-management.devices.set-expected-firmware','تعیین سیستم‌افزار مورد انتظار','Set expected firmware'),
  ('fa','device-management.devices.singular','دستگاه','Device'),
  ('fa','device-management.devices.title','دستگاه‌ها','Devices'),
+ ('fa','device-management.devices.values.firmware-state.differs','متفاوت','Differs'),
+ ('fa','device-management.devices.values.firmware-state.matches','مطابق','Matches'),
+ ('fa','device-management.devices.values.firmware-state.no-versions-defined','نسخه‌ای تعریف نشده','No versions defined'),
+ ('fa','device-management.devices.values.firmware-state.not-expected','مورد انتظار نیست','Not expected'),
+ ('fa','device-management.devices.values.firmware-state.not-reported','گزارش نشده','Not reported'),
+ ('fa','device-management.devices.values.firmware-state.unknown','نسخهٔ ناشناخته','Unknown version'),
  ('fa','device-management.manufacturers.delete-confirm','«{Name}» و مدل‌هایش حذف شود؟ از همهٔ فهرست‌ها و صفحه‌ها ناپدید می‌شوند.','Delete {Name} and its models? They disappear from every list and page.'),
  ('fa','device-management.manufacturers.delete-many-confirm','{Count} سازنده و مدل‌هایشان حذف شود؟ از همهٔ فهرست‌ها و صفحه‌ها ناپدید می‌شوند.','Delete {Count} manufacturers and their models? They disappear from every list and page.'),
  ('fa','device-management.manufacturers.delete-many-title','حذف سازندگان','Delete manufacturers'),
@@ -916,6 +962,30 @@ FROM (VALUES
  ('fa','device-management.manufacturers.device-models.errors.name-in-use','«نام» قبلاً استفاده شده است.','''Name'' is already in use.'),
  ('fa','device-management.manufacturers.device-models.fields.manufacturer-name.label','سازنده','Manufacturer'),
  ('fa','device-management.manufacturers.device-models.fields.name.label','نام','Name'),
+ ('fa','device-management.manufacturers.device-models.firmware-versions.actions-column','عملیات','Actions'),
+ ('fa','device-management.manufacturers.device-models.firmware-versions.add','افزودن نسخهٔ سیستم‌افزار','Add firmware version'),
+ ('fa','device-management.manufacturers.device-models.firmware-versions.added','نسخهٔ سیستم‌افزار افزوده شد','Firmware version added'),
+ ('fa','device-management.manufacturers.device-models.firmware-versions.changed','سازنده پس از باز شدن این پنجره تغییر کرد. ورودی شما حفظ شده است؛ برای اعمال دوباره ذخیره کنید.','The manufacturer changed after this dialog opened. Your input is kept; save again to apply it.'),
+ ('fa','device-management.manufacturers.device-models.firmware-versions.devices-expecting','دستگاه‌های منتظر آن','Devices expecting it'),
+ ('fa','device-management.manufacturers.device-models.firmware-versions.edit-action','ویرایش {Version}','Edit {Version}'),
+ ('fa','device-management.manufacturers.device-models.firmware-versions.edit-title','ویرایش نسخهٔ سیستم‌افزار','Edit firmware version'),
+ ('fa','device-management.manufacturers.device-models.firmware-versions.empty','هنوز نسخهٔ سیستم‌افزاری نیست.','No firmware versions yet.'),
+ ('fa','device-management.manufacturers.device-models.firmware-versions.errors.in-use','هنوز دستگاهی این نسخهٔ سیستم‌افزار را انتظار دارد؛ ابتدا آن دستگاه‌ها را تغییر دهید.','A device still expects this firmware version; change those devices first.'),
+ ('fa','device-management.manufacturers.device-models.firmware-versions.errors.version-in-use','«نسخه» قبلاً استفاده شده است.','''Version'' is already in use.'),
+ ('fa','device-management.manufacturers.device-models.firmware-versions.fields.note.label','یادداشت','Note'),
+ ('fa','device-management.manufacturers.device-models.firmware-versions.fields.release-date.label','تاریخ انتشار','Release date'),
+ ('fa','device-management.manufacturers.device-models.firmware-versions.fields.version.label','نسخه','Version'),
+ ('fa','device-management.manufacturers.device-models.firmware-versions.in-use-tooltip','دستگاهی این نسخه را انتظار دارد — ابتدا آن دستگاه‌ها را تغییر دهید.','A device expects this version — change those devices first.'),
+ ('fa','device-management.manufacturers.device-models.firmware-versions.no-release-date','بدون تاریخ','No date'),
+ ('fa','device-management.manufacturers.device-models.firmware-versions.remove-action','حذف {Version}','Remove {Version}'),
+ ('fa','device-management.manufacturers.device-models.firmware-versions.remove-confirm','{Version} حذف شود؟ دستگاه‌ها دیگر نمی‌توانند آن را انتظار داشته باشند.','Remove {Version}? Devices can no longer be set to expect it.'),
+ ('fa','device-management.manufacturers.device-models.firmware-versions.remove-note','تا وقتی دستگاهی در هر حوزه‌ای این نسخه را انتظار دارد، حذف غیرفعال است.','Remove is off while a device in any scope expects the version.'),
+ ('fa','device-management.manufacturers.device-models.firmware-versions.remove-title','حذف نسخهٔ سیستم‌افزار','Remove firmware version'),
+ ('fa','device-management.manufacturers.device-models.firmware-versions.removed','نسخهٔ سیستم‌افزار حذف شد','Firmware version removed'),
+ ('fa','device-management.manufacturers.device-models.firmware-versions.saved','نسخهٔ سیستم‌افزار ذخیره شد','Firmware version saved'),
+ ('fa','device-management.manufacturers.device-models.firmware-versions.singular','نسخهٔ سیستم‌افزار','Firmware version'),
+ ('fa','device-management.manufacturers.device-models.firmware-versions.source','DeviceManagement','DeviceManagement'),
+ ('fa','device-management.manufacturers.device-models.firmware-versions.title','نسخه‌های سیستم‌افزار','Firmware versions'),
  ('fa','device-management.manufacturers.device-models.identifier','شناسه','ID'),
  ('fa','device-management.manufacturers.device-models.in-use-tooltip','توسط دستگاه‌ها استفاده می‌شود — قابل برداشتن نیست','In use by devices — cannot be removed'),
  ('fa','device-management.manufacturers.device-models.new','مدل دستگاه جدید','New device model'),
@@ -1207,6 +1277,30 @@ WHERE NOT EXISTS (SELECT 1 FROM dm.device d WHERE d.device_id = n.name AND d.del
 ON CONFLICT (id) DO NOTHING;
 COMMIT;
 
+-- Firmware versions: 1.0.0 and 1.1.0 on every model, and 1.0.0 as the firmware each simulator device is expected to run (the
+-- simulator's meters answer 1.0.0 by default, so they match; set Simulator:MismatchShare to see a mismatch). Version ids are
+-- derived from the model and the version, so a rerun adds nothing. A device that already expects a firmware keeps it. Inserted
+-- directly, so no dm.firmware-version.added.v1 or dm.device.expected-firmware-set.v1 is published: the Connector's copy rows
+-- are written below, and the profile's expected firmware by the second half of this script (or Sync from Device Management).
+BEGIN;
+INSERT INTO dm.firmware_version(id,device_model_id,version,release_date,note,created_at_utc,created_by)
+SELECT substr(encode(sha256(convert_to('firmware:' || dm_.id::text || ':' || v.version, 'UTF8')), 'hex'), 1, 32)::uuid,
+  dm_.id, v.version, v.release_date, v.note, now(), '01920000-0000-7000-8000-00000000000f'
+FROM dm.device_model dm_
+CROSS JOIN (VALUES ('1.0.0', DATE '2026-01-15', 'First release'), ('1.1.0', DATE '2026-06-01', 'Seeded update'))
+  AS v(version, release_date, note)
+WHERE dm_.deleted_at_utc IS NULL
+  AND NOT EXISTS (SELECT 1 FROM dm.firmware_version f
+                  WHERE f.device_model_id = dm_.id AND f.version = v.version AND f.deleted_at_utc IS NULL)
+ON CONFLICT DO NOTHING;
+UPDATE dm.device d
+SET expected_firmware_id = f.id, row_version = gen_random_uuid(),
+    modified_at_utc = now(), modified_by = '01920000-0000-7000-8000-00000000000f'
+FROM dm.firmware_version f
+WHERE f.device_model_id = d.device_model_id AND f.version = '1.0.0' AND f.deleted_at_utc IS NULL
+  AND d.device_id LIKE 'SRG00107%' AND d.deleted_at_utc IS NULL AND d.expected_firmware_id IS NULL;
+COMMIT;
+
 -- Link the Connector profiles a seed opened before the device ids were derived from the name (each then named a random
 -- device): point each live profile at the live device of the same name. A device another live profile already names is
 -- left alone. Skipped until the cn migrations have run.
@@ -1242,6 +1336,21 @@ SELECT d.id, d.device_id, d.device_model_id, now()
 FROM dm.device d JOIN dm.device_model dm_ ON dm_.id = d.device_model_id JOIN dm.manufacturer mf ON mf.id = dm_.manufacturer_id
 WHERE mf.name = 'Iran Transfo' AND d.device_id LIKE 'SRG00107%' AND d.deleted_at_utc IS NULL
 ON CONFLICT DO NOTHING;
+-- The firmware versions of the copied models, and the expected firmware of the profiles that exist (the Connector's DevSeed
+-- opens them when it starts, so on a first run rerun this script after it, or run Sync). A profile a Connector event or a Sync
+-- already wrote (it has a source time) is left alone.
+INSERT INTO cn.firmware_version(firmware_version_id,device_model_id,version,removed_at_utc,source_occurred_at_utc)
+SELECT f.id, f.device_model_id, f.version, NULL, now()
+FROM dm.firmware_version f JOIN cn.device_model cm ON cm.device_model_id = f.device_model_id
+WHERE f.deleted_at_utc IS NULL
+ON CONFLICT DO NOTHING;
+UPDATE cn.device_profile p
+SET expected_firmware_id = d.expected_firmware_id, expected_firmware_source_at_utc = now(), row_version = gen_random_uuid(),
+    modified_at_utc = now(), modified_by = '01920000-0000-7000-8000-00000000000f'
+FROM dm.device d
+WHERE p.device_id = d.id AND p.deleted_at_utc IS NULL AND d.deleted_at_utc IS NULL
+  AND d.device_id LIKE 'SRG00107%' AND d.expected_firmware_id IS NOT NULL
+  AND p.expected_firmware_id IS NULL AND p.expected_firmware_source_at_utc IS NULL;
 COMMIT;
 \endif
 

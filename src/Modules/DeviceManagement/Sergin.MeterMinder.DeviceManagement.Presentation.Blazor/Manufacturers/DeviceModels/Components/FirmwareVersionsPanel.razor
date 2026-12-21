@@ -1,0 +1,75 @@
+@using Sergin.MeterMinder.DeviceManagement.Application.Configurations.Manufacturers.DeviceModels.Firmware
+@using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.DeviceModels.Firmware.Commands.GetList
+@* The Firmware versions panel on a device model's page: the model's versions newest first with their release date, note and
+   how many devices expect each, and the actions the reader holds the right for. Remove is off while a device expects the
+   version. Nothing at all without the right to read manufacturers. *@
+@if (state != PanelState.Hidden && state != PanelState.Loading)
+{
+    <MudPaper Outlined="true" Elevation="0" Class="pa-4 mb-4 dm-firmware-versions-panel" role="region" aria-label="@Localizer.Text(FirmwareVersionUiTexts.Title)">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-3">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                <MudText Typo="Typo.h6">@Localizer.Text(FirmwareVersionUiTexts.Title)</MudText>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">@Localizer.Text(FirmwareVersionUiTexts.Source)</MudText>
+            </MudStack>
+            @if (state == PanelState.Loaded && canUpdate)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" Disabled="busy" StartIcon="@Icons.Material.Outlined.Add"
+                           OnClick="AddAsync">@Localizer.Text(FirmwareVersionUiTexts.Add)</MudButton>
+            }
+        </MudStack>
+
+        @if (state == PanelState.Failed)
+        {
+            <SerginProblemPanel Problem="problem" />
+        }
+        else if (versions.Count == 0)
+        {
+            <MudText Typo="Typo.body2">@Localizer.Text(FirmwareVersionUiTexts.Empty)</MudText>
+        }
+        else
+        {
+            <MudSimpleTable Dense="true" Elevation="0" Outlined="true" Class="mb-3">
+                <thead>
+                    <tr>
+                        <th>@Localizer.Text(FirmwareVersionTexts.Version.Label)</th>
+                        <th>@Localizer.Text(FirmwareVersionTexts.ReleaseDate.Label)</th>
+                        <th>@Localizer.Text(FirmwareVersionTexts.Note.Label)</th>
+                        <th style="text-align: end">@Localizer.Text(FirmwareVersionUiTexts.DevicesExpecting)</th>
+                        <th><span class="mud-visually-hidden">@Localizer.Text(FirmwareVersionUiTexts.ActionsColumn)</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (FirmwareVersionListItem item in versions)
+                    {
+                        <tr>
+                            <td style="font-family: monospace">@item.Version</td>
+                            <td>@DateText(item)</td>
+                            <td>@item.Note</td>
+                            <td style="text-align: end">@Formatter.Number(item.DevicesExpecting)</td>
+                            <td>
+                                @if (canUpdate)
+                                {
+                                    <MudStack Row="true" Spacing="1" Justify="Justify.FlexEnd">
+                                        <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" Disabled="busy"
+                                                       aria-label="@Localizer.Text(FirmwareVersionUiTexts.EditAction, new { item.Version })"
+                                                       OnClick="@(() => EditAsync(item))" />
+                                        <MudTooltip Text="@(item.DevicesExpecting > 0 ? Localizer.Text(FirmwareVersionUiTexts.InUseTooltip) : null)">
+                                            <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Disabled="@(busy || item.DevicesExpecting > 0)"
+                                                           Color="Color.Error"
+                                                           aria-label="@Localizer.Text(FirmwareVersionUiTexts.RemoveAction, new { item.Version })"
+                                                           OnClick="@(() => RemoveAsync(item))" />
+                                        </MudTooltip>
+                                    </MudStack>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+            @if (canUpdate)
+            {
+                <MudText Typo="Typo.caption" Color="Color.Secondary">@Localizer.Text(FirmwareVersionUiTexts.RemoveNote)</MudText>
+            }
+        }
+    </MudPaper>
+}

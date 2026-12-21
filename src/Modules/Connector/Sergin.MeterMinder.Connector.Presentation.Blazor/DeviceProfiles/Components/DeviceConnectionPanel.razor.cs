@@ -7,10 +7,15 @@ using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetAudit;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetByDevice;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.ReadFirmware;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 using Sergin.SharedKernel.Application.Concurrency;
 using Sergin.SharedKernel.Application.Securities.Authorization;
+using Sergin.SharedKernel.Application.Tasks.Commands;
+using Sergin.SharedKernel.Application.Tasks.Queries;
+using Sergin.SharedKernel.Domain.Tasks;
 using Sergin.SharedKernel.Domain;
 using Sergin.SharedKernel.Presentation.Blazor.Aggregates;
 using Sergin.SharedKernel.Presentation.Blazor.Dialogs;
@@ -27,8 +32,15 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Compon
 /// on the current scope. A key is shown only as Set or Not set, never its bytes. The profile and its version are read again when
 /// the page's generation moves and after every write, so the next write is sent at the version just read.
 /// </summary>
-public sealed partial class DeviceConnectionPanel
+public sealed partial class DeviceConnectionPanel : IDisposable
 {
+    // The Connector's schema, where its task runs live (ConnectorDbContext.Schema, which Presentation cannot reference).
+    private const string Schema = "cn";
+
+    private static readonly TimeSpan readPoll = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan readLimit = TimeSpan.FromSeconds(75);
+
+    private bool gone;
     private PanelState state = PanelState.Loading;
     private SerginProblem? problem;
     private TimeZoneInfo timeZone = TimeZoneInfo.Utc;
@@ -36,7 +48,9 @@ public sealed partial class DeviceConnectionPanel
     private bool canRead;
     private bool canUpdate;
     private bool canKeys;
+    private bool canCosemRead;
     private bool busy;
+    private bool reading;
 
     private enum PanelState
     {
@@ -101,7 +115,7 @@ public sealed partial class DeviceConnectionPanel
         {
             timeZone = await TimeZones.GetTimeZoneAsync();
 
-            if (Record?.LastReadAtUtc is not null)
+            if (Record?.LastReadAtUtc is not null || Record?.ReportedFirmwareAtUtc is not null)
             {
                 StateHasChanged();
             }
@@ -141,6 +155,7 @@ public sealed partial class DeviceConnectionPanel
         canRead = await ScopeAuthorization.CurrentUserHasAsync(DeviceProfilePermissions.Read);
         canUpdate = await ScopeAuthorization.CurrentUserHasAsync(DeviceProfilePermissions.Update);
         canKeys = await ScopeAuthorization.CurrentUserHasAsync(DeviceProfilePermissions.Keys);
+        canCosemRead = await ScopeAuthorization.CurrentUserHasAsync(DeviceProfilePermissions.CosemRead);
         state = PanelState.Loaded;
     }
 
@@ -228,6 +243,70 @@ public sealed partial class DeviceConnectionPanel
         }
     }
 
+    /// <summary>
+    /// Read now: starts <see cref="ReadDeviceFirmwareCommand"/> on this profile and follows its run until the item is final (or
+    /// a limit passes), then reads the profile again. A run that did not succeed (an unconnected meter, another request in
+    /// progress) says why in a snackbar; the run's own state is the only truth, so nothing is guessed from the profile.
+    /// </summary>
+    internal async Task ReadNowAsync()
+    {
+        if (busy || reading || Record is null)
+        {
+            return;
+        }
+
+        reading = true;
+
+        try
+        {
+            ErrorOr<TaskRunStartedResponse> started = await Dispatcher.StartTaskAsync(
+                new ReadDeviceFirmwareCommand(new DeviceProfileId(Guid.Empty)), [new TaskTarget(Record.Id)]);
+
+            if (started.IsError)
+            {
+                ErrorPresenter.Notify(started.Errors);
+            }
+            else
+            {
+                await FollowReadAsync(started.Value.Run.RunId);
+            }
+        }
+        finally
+        {
+            reading = false;
+        }
+
+        if (!gone)
+        {
+            await ReloadAsync();
+        }
+    }
+
+    private async Task FollowReadAsync(Guid run)
+    {
+        DateTime limit = DateTime.UtcNow + readLimit;
+
+        while (!gone && DateTime.UtcNow < limit)
+        {
+            ErrorOr<IReadOnlyCollection<TaskRunItemListItem>> items = await Dispatcher.SendAsync(new GetTaskRunItemsQuery(Schema, run));
+
+            if (!items.IsError && CosemRunItems.Finished(items.Value) is { } item)
+            {
+                if (item.Status != TaskRunItemStatus.Succeeded)
+                {
+                    Snackbar.Add(CosemRequestText.RunItemFailure(Localizer, item.ErrorCode, item.ErrorDescription), Severity.Warning);
+                }
+
+                return;
+            }
+
+            await Task.Delay(readPoll);
+        }
+    }
+
+    // The panel went away while a read ran: the wait ends at its next poll and nothing more is shown.
+    public void Dispose() => gone = true;
+
     private Task ClearConnectionProfileAsync() =>
         SendAsync(new ClearDeviceConnectionProfileCommand(new DeviceProfileId(Record!.Id)), DeviceProfileUiTexts.ConnectionProfileCleared);
 
@@ -281,6 +360,17 @@ public sealed partial class DeviceConnectionPanel
             : null;
 
     private string SourceText(ValueSource source) => Localizer.Text(DeviceProfileTexts.ValueSourceValues.For(source));
+
+    // "From firmware {version}" names the version the model's override is for; the other sources are their plain words.
+    private string ConnectionSourceText(DeviceProfileQueryResponse profile) =>
+        profile.ConnectionProfileSource == ValueSource.FromFirmware && profile.ConnectionProfileFirmwareVersion is { } version
+            ? Localizer.Text(DeviceProfileUiTexts.FromFirmware, new { Version = version })
+            : SourceText(profile.ConnectionProfileSource);
+
+    private string ReadAtText(DateTime readAtUtc) =>
+        Localizer.Text(
+            DeviceProfileUiTexts.ReadAt,
+            new { Time = Formatter.DateTime(new DateTimeOffset(DateTime.SpecifyKind(readAtUtc, DateTimeKind.Utc)), timeZone) });
 
     private string KeyText(ValueSource source) =>
         Localizer.Text(source == ValueSource.NotSet ? DeviceProfileUiTexts.KeyNotSet : DeviceProfileUiTexts.KeySet);
