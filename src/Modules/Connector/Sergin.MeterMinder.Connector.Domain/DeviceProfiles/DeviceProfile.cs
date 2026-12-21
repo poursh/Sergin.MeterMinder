@@ -364,9 +364,14 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
         return true;
     }
 
-    // White space and the NULs a meter pads its text with, at both ends.
-    private static string TrimFirmware(string text)
+    /// <summary>
+    /// <paramref name="text"/> without the white space and the NULs a meter pads its firmware with, at both ends. A version text
+    /// is compared with a reported one only after this.
+    /// </summary>
+    public static string TrimFirmware(string text)
     {
+        ArgumentNullException.ThrowIfNull(text);
+
         int start = 0;
         int end = text.Length;
 

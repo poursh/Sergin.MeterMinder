@@ -14,9 +14,29 @@ public static class FirmwareObjectListTexts
     /// <summary>The firmware version is not a live copy: unknown, or removed in DeviceManagement.</summary>
     public static readonly TextDefinition FirmwareNotLive = errors.Text("FirmwareNotLive", "This firmware version is not available.");
 
-    /// <summary><c>CreateFirmwareObjectListCommand</c> names a device: taking a device's list is not built yet.</summary>
-    public static readonly TextDefinition FromDeviceUnavailable = errors.Text(
-        "FromDeviceUnavailable", "Taking a device's object list is not available yet.");
+    /// <summary>A device's list would become the list of a firmware version the device does not expect.</summary>
+    public static readonly TextDefinition FirmwareNotExpected = errors.Text(
+        "FirmwareNotExpected", "The device does not expect this firmware version.");
+
+    /// <summary><c>PromoteBlock.NoExpectedFirmware</c>. The five blocks say why a device's list cannot become its firmware's.</summary>
+    public static readonly TextDefinition NoExpectedFirmware = errors.Text(
+        "NoExpectedFirmware", "The device has no expected firmware.");
+
+    /// <summary><c>PromoteBlock.FirmwareNotReported</c>.</summary>
+    public static readonly TextDefinition FirmwareNotReported = errors.Text(
+        "FirmwareNotReported", "The meter has not reported its firmware yet.");
+
+    /// <summary><c>PromoteBlock.FirmwareDiffers</c>.</summary>
+    public static readonly TextDefinition FirmwareDiffers = errors.Text(
+        "FirmwareDiffers", "The meter reports firmware {Reported}, but {Expected} is expected.");
+
+    /// <summary><c>PromoteBlock.NotDiscovered</c>.</summary>
+    public static readonly TextDefinition NotDiscovered = errors.Text(
+        "NotDiscovered", "The meter's objects have not been read yet. Discover first.");
+
+    /// <summary><c>PromoteBlock.DiscoveredUnderOther</c>: another firmware, or one nobody knows.</summary>
+    public static readonly TextDefinition DiscoveredUnderOther = errors.Text(
+        "DiscoveredUnderOther", "The meter's objects were not read under the firmware it reports now. Discover again.");
 
     /// <summary>The version already has a list: a list is created once, then edited or replaced.</summary>
     public static readonly TextDefinition ListExists = errors.Text("ListExists", "This firmware version already has an object list.");

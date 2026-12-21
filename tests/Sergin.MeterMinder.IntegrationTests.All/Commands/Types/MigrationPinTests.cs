@@ -20,13 +20,13 @@ public sealed class MigrationPinTests(SerginWebApiFactory<Program> factory)
     private static readonly string[] GuardedNames =
     [
         "AddDeviceModel", "AddFirmwareObject", "AddFirmwareVersion", "ChangeFirmwareObjectVersion", "ChangeTranslation", "ClearDefaultKey", "ClearDeviceConnectionProfile", "ClearDeviceKey", "ClearFirmwareConnection", "ClearFirmwareObjectList", "DeleteConnectionProfile", "DeleteDevice", "DeleteFirmwareObjectList", "DeleteLanguage", "DeleteManufacturer", "DeleteRole",
-        "DeleteTranslation", "GrantRolePermission", "PublishLanguage", "RemoveDeviceModel", "RemoveFirmwareObject", "RemoveFirmwareVersion", "RenameDeviceModel",
+        "DeleteTranslation", "GrantRolePermission", "PromoteCosemObjectList", "PublishLanguage", "RemoveDeviceModel", "RemoveFirmwareObject", "RemoveFirmwareVersion", "RenameDeviceModel",
         "RenameLanguage", "RenameRole", "RenameScope", "RevokeRolePermission", "SetDefaultKeys", "SetDeviceExpectedFirmware", "SetFirmwareConnection", "SetLanguageDirection", "SetDeviceKeys",
         "SetRoleInheritable", "UnpublishLanguage", "UpdateConnectionProfile", "UpdateDevice", "UpdateFirmwareVersion", "UpdateManufacturer", "UpdateDeviceModelProfile", "UpdateDeviceProfile",
     ];
 
     [Fact]
-    public void GuardedSet_IsExactlyTheFortyCommands()
+    public void GuardedSet_IsExactlyTheFortyOneCommands()
     {
         CommandConfigurationRegistry registry = factory.Services.GetRequiredService<CommandConfigurationRegistry>();
 

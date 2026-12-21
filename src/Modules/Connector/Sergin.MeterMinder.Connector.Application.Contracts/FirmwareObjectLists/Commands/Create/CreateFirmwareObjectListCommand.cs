@@ -7,8 +7,9 @@ namespace Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists
 
 /// <summary>
 /// Opens the object list of a firmware version. With no device it is an empty <see cref="FirmwareObjectListSource.Manual"/>
-/// list to fill by hand; with one it takes that device's list. Refused when the version already has a list or is not a live
-/// copy. Requires <c>permission.cn.firmware-object-lists.update</c>.
+/// list to fill by hand; with one it takes the objects that device's meter listed, refused for the same reasons as
+/// <c>PromoteCosemObjectListCommand</c>. Refused when the version already has a list or is not a live copy. Requires
+/// <c>permission.cn.firmware-object-lists.update</c>, and with a device <c>permission.cn.devices.read</c> on its scope.
 /// </summary>
 /// <param name="FirmwareVersionId">DeviceManagement's id of the version, which is the list's id.</param>
 /// <param name="DeviceProfileId">The device profile whose list to take; null for an empty list.</param>

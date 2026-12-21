@@ -69,18 +69,6 @@ public sealed class FirmwareObjectListCommandTests(SerginWebApiFactory<Program> 
     }
 
     [Fact]
-    public async Task Create_for_a_device_is_refused_until_it_is_built()
-    {
-        Guid firmware = await FirmwareAsync();
-
-        ErrorOr<CreateFirmwareObjectListCommandResponse> created = await Dispatch(d => d.SendAsync(
-            new CreateFirmwareObjectListCommand(Ref(firmware), new DeviceProfileId(Guid.CreateVersion7()))));
-
-        Assert.Equal(ErrorType.Validation, created.FirstError.Type);
-        Assert.Equal(nameof(CreateFirmwareObjectListCommand.DeviceProfileId), created.FirstError.Code);
-    }
-
-    [Fact]
     public async Task Add_stores_and_sets_manual()
     {
         Guid firmware = await FirmwareAsync();

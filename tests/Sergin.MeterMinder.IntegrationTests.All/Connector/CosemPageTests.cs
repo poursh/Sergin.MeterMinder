@@ -645,7 +645,7 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
 
     private static string Route(Guid device) => $"/cn/devices/{device}/cosem";
 
-    /// <summary>An object the meter listed, written straight to <c>cn.cosem_object</c> as a successful Discover stores it.</summary>
+    /// <summary>An object the meter listed, written straight to <c>cn.cosem_object</c> with its read record, as a successful Discover stores it.</summary>
     private async Task InsertObjectAsync(
         Guid profile, int classId, int version, string obis, string attributeAccess, string methodAccess = "[]")
     {
@@ -656,6 +656,10 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
             """
             INSERT INTO cn.cosem_object (device_profile_id, class_id, version, obis, attribute_access, method_access, read_at_utc)
             VALUES (@Profile, @ClassId, @Version, @Obis, CAST(@AttributeAccess AS jsonb), CAST(@MethodAccess AS jsonb), now());
+
+            INSERT INTO cn.device_object_list_read (device_profile_id, read_at_utc, object_count)
+            VALUES (@Profile, now(), 1)
+            ON CONFLICT (device_profile_id) DO UPDATE SET object_count = cn.device_object_list_read.object_count + 1;
             """,
             new { Profile = profile, ClassId = classId, Version = (short)version, Obis = obis, AttributeAccess = attributeAccess, MethodAccess = methodAccess });
     }

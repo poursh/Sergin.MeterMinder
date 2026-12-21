@@ -4,11 +4,12 @@ using Sergin.SharedKernel.Application.Commands;
 
 namespace Sergin.MeterMinder.Connector.Application.FirmwareObjectLists.Commands.Create;
 
-// Creates only the empty manual list: the validator refuses a given device until the device branch exists. A second create
-// is refused here, and the primary key (the firmware version's id) is the guarantee when two run at once.
+// The empty manual list, or a given device's. A second create is refused here, and the primary key (the firmware version's id)
+// is the guarantee when two run at once.
 internal sealed class CreateFirmwareObjectListCommandHandler(
     IConnectorUnitOfWork unitOfWork,
-    IFirmwareObjectListRepository repository) : ICommandHandler<CreateFirmwareObjectListCommand, CreateFirmwareObjectListCommandResponse>
+    IFirmwareObjectListRepository repository,
+    PromoteCheck promote) : ICommandHandler<CreateFirmwareObjectListCommand, CreateFirmwareObjectListCommandResponse>
 {
     public async Task<ErrorOr<CreateFirmwareObjectListCommandResponse>> Handle(
         CreateFirmwareObjectListCommand request, CancellationToken cancellationToken)
@@ -18,12 +19,29 @@ internal sealed class CreateFirmwareObjectListCommandHandler(
             return FirmwareObjectListErrors.ListExists();
         }
 
-        var list = FirmwareObjectList.CreateEmpty(request.FirmwareVersionId);
+        ErrorOr<FirmwareObjectList> list = await NewListAsync(request, cancellationToken);
 
-        repository.Insert(list);
+        if (list.IsError)
+        {
+            return list.Errors;
+        }
+
+        repository.Insert(list.Value);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return new CreateFirmwareObjectListCommandResponse(list.Id.Value);
+        return new CreateFirmwareObjectListCommandResponse(list.Value.Id.Value);
+    }
+
+    private async Task<ErrorOr<FirmwareObjectList>> NewListAsync(CreateFirmwareObjectListCommand request, CancellationToken cancellationToken)
+    {
+        if (request.DeviceProfileId is not { } deviceProfileId)
+        {
+            return FirmwareObjectList.CreateEmpty(request.FirmwareVersionId);
+        }
+
+        ErrorOr<PromotableList> device = await promote.ReadAsync(request.FirmwareVersionId, deviceProfileId, cancellationToken);
+
+        return device.Then(taken => FirmwareObjectList.Promote(request.FirmwareVersionId, taken.From, taken.Objects));
     }
 }

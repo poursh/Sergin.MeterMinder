@@ -855,9 +855,14 @@ connector.device-profiles.values.value-source.from-firmware
 connector.device-profiles.values.value-source.from-model
 connector.device-profiles.values.value-source.not-set
 connector.device-profiles.values.value-source.own
+connector.firmware-object-lists.errors.discovered-under-other
+connector.firmware-object-lists.errors.firmware-differs
+connector.firmware-object-lists.errors.firmware-not-expected
 connector.firmware-object-lists.errors.firmware-not-live
-connector.firmware-object-lists.errors.from-device-unavailable
+connector.firmware-object-lists.errors.firmware-not-reported
 connector.firmware-object-lists.errors.list-exists
+connector.firmware-object-lists.errors.no-expected-firmware
+connector.firmware-object-lists.errors.not-discovered
 connector.firmware-object-lists.errors.obis-invalid
 connector.firmware-object-lists.errors.object-exists
 connector.firmware-object-lists.errors.object-not-in-list

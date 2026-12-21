@@ -2,6 +2,7 @@ using System.Data.Common;
 using Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists.Commands.GetHeader;
 using Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.FirmwareObjectLists;
+using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
 using Sergin.SharedKernel.Application.Aggregates;
@@ -17,7 +18,8 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.FirmwareObjectLists.Reposi
 // raises its Revision, so the list row is modified with it. Lists are neither soft deletable nor scoped. The header's
 // counts read the live (deleted_at_utc IS NULL) device profiles that expect the version, with the state ObjectListStateSql
 // computes; device profiles are unscoped, so no scope limits them.
-internal sealed class FirmwareObjectListQueryRepository(IDbConnectionFactory connectionFactory) : IFirmwareObjectListQueryRepository
+internal sealed class FirmwareObjectListQueryRepository(IDbConnectionFactory connectionFactory)
+    : IFirmwareObjectListQueryRepository, IDeviceObjectListReader
 {
     public async Task<Versioned<FirmwareObjectListResponse>?> GetAsync(FirmwareVersionReference id, CancellationToken cancellationToken = default)
     {
@@ -94,6 +96,37 @@ internal sealed class FirmwareObjectListQueryRepository(IDbConnectionFactory con
 
         return await connection.QuerySingleOrDefaultAsync<FirmwareObjectListHeader>(query, new { Id = firmwareVersionId });
     }
+
+    // One statement, so one snapshot: the read record and the rows are of the same Discover. A meter that listed nothing answers
+    // one row with no object.
+    async Task<DeviceObjectList> IDeviceObjectListReader.GetAsync(DeviceProfileId id, CancellationToken cancellationToken)
+    {
+        using DbConnection connection = await connectionFactory.CreateConnectionAsync();
+
+        const string query =
+            """
+            SELECT rr.read_at_utc AS readAtUtc, rr.firmware AS firmware, o.class_id AS classId, o.obis AS obis, o.version AS version
+            FROM cn.device_profile p
+            JOIN cn.device_object_list_read rr ON rr.device_profile_id = p.id
+            LEFT JOIN cn.cosem_object o ON o.device_profile_id = p.id
+            WHERE p.id = @Id AND p.deleted_at_utc IS NULL AND rr.read_at_utc IS NOT NULL
+            ORDER BY o.class_id, o.obis COLLATE "C";
+            """;
+
+        DeviceObjectRow[] rows =
+        [
+            .. await connection.QueryAsync<DeviceObjectRow>(new CommandDefinition(query, new { Id = id.Value }, cancellationToken: cancellationToken)),
+        ];
+
+        return rows.Length == 0
+            ? new DeviceObjectList(null, null, [])
+            : new DeviceObjectList(
+                rows[0].ReadAtUtc,
+                rows[0].Firmware,
+                [.. rows.Where(row => row.Obis is not null).Select(row => new CosemObjectRow((ushort)row.ClassId!.Value, row.Obis!, (byte)row.Version!.Value))]);
+    }
+
+    private sealed record DeviceObjectRow(DateTime ReadAtUtc, string? Firmware, int? ClassId, string? Obis, short? Version);
 
     private sealed record ListRow(
         Guid Id,
