@@ -93,7 +93,7 @@ public class AutomaticDiscoverTests
         system.ObjectLists.StoreSucceeds = false;
         await system.AddFleetAsync(1);
 
-        await system.WaitForAsync(online => online.Failures.Count == 1, wait);
+        await system.WaitForAsync(online => online.Failures.Count == 1 && system.ObjectLists.Failures.Count == 1, wait);
 
         DeviceFailure failure = Assert.Single(system.OnlineDevices.Failures);
         Assert.Equal("discover-objects", failure.Step);
@@ -104,6 +104,25 @@ public class AutomaticDiscoverTests
         (Guid profileId, string firmware, _) = Assert.Single(system.ObjectLists.Failures);
         Assert.Equal(Assert.Single(system.Profiles.Reads).ProfileId, profileId);
         Assert.Equal("1.0.0", firmware);
+        Assert.Empty(system.ObjectLists.Stored);
+        Assert.Equal(1, system.OnlineDevices.OnlineCount);
+    }
+
+    // Review Focus 1, with the store failing mid-read: the simulator has no switch to hang up or refuse this read.
+    [Fact]
+    public async Task Store_that_throws_is_recorded_and_the_first_read_stands()
+    {
+        await using ConnectorAndFleet system = await StartDueAsync();
+        system.ObjectLists.StoreThrows = true;
+        await system.AddFleetAsync(1);
+
+        await system.WaitForAsync(online => online.Failures.Count == 1 && system.ObjectLists.Failures.Count == 1, wait);
+
+        Assert.Equal("discover-objects", Assert.Single(system.OnlineDevices.Failures).Step);
+        Assert.Single(system.OnlineDevices.LastReadings);
+        Assert.Single(system.Profiles.Reads);
+        Assert.Equal("1.0.0", Assert.Single(system.Profiles.Firmwares).Raw);
+        Assert.Equal("1.0.0", Assert.Single(system.ObjectLists.Failures).Firmware);
         Assert.Empty(system.ObjectLists.Stored);
         Assert.Equal(1, system.OnlineDevices.OnlineCount);
     }

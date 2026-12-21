@@ -19,6 +19,9 @@ internal sealed class InMemoryObjectListStore : IObjectListStore
     /// <summary>What <see cref="StoreAsync"/> answers; false stands for a malformed answer, which stores nothing.</summary>
     public bool StoreSucceeds { get; set; } = true;
 
+    /// <summary>When true, <see cref="StoreAsync"/> throws, as a database that went away does.</summary>
+    public bool StoreThrows { get; set; }
+
     /// <summary>How many times the listener asked whether a read is due.</summary>
     public int DueAsked
     {
@@ -65,6 +68,11 @@ internal sealed class InMemoryObjectListStore : IObjectListStore
 
     public Task<bool> StoreAsync(Guid profileId, string resultXml, DateTime connectedAtUtc, DateTime readAtUtc, CancellationToken cancellationToken)
     {
+        if (StoreThrows)
+        {
+            throw new InvalidOperationException("The object list store is down.");
+        }
+
         if (!StoreSucceeds)
         {
             return Task.FromResult(false);
