@@ -26,6 +26,8 @@ namespace Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Comm
 /// when it is expected but its copy is not (yet) there (<paramref name="ExpectedFirmwareCopied"/> is then false).</param>
 /// <param name="ExpectedFirmwareCopied">False when a firmware is expected and the Connector has no live copy of it yet: the device
 /// is then read as if none were expected. True when none is expected.</param>
+/// <param name="ReportedFirmware">The firmware text the meter last answered; null until it answered. Display only: it never picks a connection profile.</param>
+/// <param name="ReportedFirmwareAtUtc">When the meter's firmware was last read, changed or not; null until a read.</param>
 /// <param name="Status">Pending or Ready (<c>DeviceProfileStatus</c>'s names).</param>
 /// <param name="PendingReason">Why a Pending profile is not Ready; null when Ready.</param>
 /// <param name="EncryptionKeySet">Whether the device holds its own encryption key.</param>
@@ -57,4 +59,6 @@ public sealed record DeviceProfileQueryResponse(
     string? ConnectionProfileFirmwareVersion,
     Guid? ExpectedFirmwareId,
     string? ExpectedFirmwareVersion,
-    bool ExpectedFirmwareCopied);
+    bool ExpectedFirmwareCopied,
+    string? ReportedFirmware,
+    DateTime? ReportedFirmwareAtUtc);

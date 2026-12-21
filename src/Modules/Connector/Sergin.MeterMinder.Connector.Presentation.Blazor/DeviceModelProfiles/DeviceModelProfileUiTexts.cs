@@ -58,4 +58,26 @@ public static class DeviceModelProfileUiTexts
 
     public static readonly TextDefinition DefaultConnectionProfileOption = category.Text(
         "DefaultConnectionProfileOption", "Use the default connection profile");
+
+    public static readonly TextDefinition FirmwareConnectionsTitle = category.Text("FirmwareConnectionsTitle", "Connection profile per firmware");
+
+    public static readonly TextDefinition FirmwareVersion = category.Text("FirmwareVersion", "Firmware version");
+
+    public static readonly TextDefinition FirmwareConnectionProfile = category.Text("FirmwareConnectionProfile", "Connection profile");
+
+    public static readonly TextDefinition FromModel = category.Text("FromModel", "From model");
+
+    public static readonly TextDefinition NoFirmwareVersions = category.Text(
+        "NoFirmwareVersions", "The Connector has no firmware version of this model yet. Devices take the model's connection profile.");
+
+    public static readonly TextDefinition SetFirmwareConnection = category.Text("SetFirmwareConnection", "Set");
+
+    public static readonly TextDefinition ChangeFirmwareConnection = category.Text("ChangeFirmwareConnection", "Change");
+
+    public static readonly TextDefinition SetFirmwareConnectionTitle = category.Text(
+        "SetFirmwareConnectionTitle", "Connection profile for firmware {Version}");
+
+    public static readonly TextDefinition FirmwareConnectionSaved = category.Text("FirmwareConnectionSaved", "Firmware connection saved.");
+
+    public static readonly TextDefinition FirmwareConnectionCleared = category.Text("FirmwareConnectionCleared", "Firmware connection cleared.");
 }

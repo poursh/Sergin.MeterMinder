@@ -1,5 +1,6 @@
 using System.Net;
 using System.Reflection;
+using System.Security.Cryptography;
 using ErrorOr;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
@@ -12,6 +13,11 @@ using Microsoft.Extensions.Logging;
 using MudBlazor;
 using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Create;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetOne;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.SetFirmwareConnection;
+using Sergin.MeterMinder.Connector.Domain.Devices;
+using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.DeviceModels.Firmware.Events;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetByDevice;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
 using Sergin.SharedKernel.Application.Securities.Authorization;
@@ -143,6 +149,100 @@ public sealed class DeviceConnectionPanelTests(SerginWebApiFactory<Program> fact
         {
             Assert.DoesNotContain(key, html, StringComparison.OrdinalIgnoreCase);
         }
+    }
+
+    [Fact]
+    public async Task Connection_from_the_models_firmware_override_says_from_firmware_version()
+    {
+        var model = Guid.CreateVersion7();
+        var firmware = Guid.CreateVersion7();
+        (Guid profile, Guid device) = await OpenOnModelAsync(
+            DeviceProfileCommandTests.UniqueFid2Name(), DeviceStandardCode.Fid2, onModel: model, expectedFirmware: firmware);
+        await DeliverFirmwareAsync(model, firmware, "1.2.0");
+        string connection = await SetFirmwareConnectionAsync(model, firmware);
+
+        string html = await GetDeviceAsync(device);
+
+        Assert.Contains("From firmware 1.2.0", html, StringComparison.Ordinal);
+        Assert.Contains(connection, html, StringComparison.Ordinal);
+        Assert.Contains("1.2.0", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Not copied yet", html, StringComparison.Ordinal);
+        Assert.NotEqual(Guid.Empty, profile);
+    }
+
+    [Fact]
+    public async Task Expected_firmware_without_a_copy_says_not_copied_yet()
+    {
+        (_, Guid device) = await OpenOnModelAsync(
+            DeviceProfileCommandTests.UniqueFid2Name(), DeviceStandardCode.Fid2, expectedFirmware: Guid.CreateVersion7());
+
+        string html = await GetDeviceAsync(device);
+
+        Assert.Contains("Not copied yet", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("From firmware", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Firmware_strip_shows_the_reported_text_or_not_read_yet()
+    {
+        (_, Guid read) = await OpenOnModelAsync(
+            DeviceProfileCommandTests.UniqueFid2Name(), DeviceStandardCode.Fid2, reported: "FW-9.9.9");
+        (_, Guid unread) = await OpenOnModelAsync(DeviceProfileCommandTests.UniqueFid2Name(), DeviceStandardCode.Fid2);
+
+        string readHtml = await GetDeviceAsync(read);
+        string unreadHtml = await GetDeviceAsync(unread);
+
+        Assert.Contains("FW-9.9.9", readHtml, StringComparison.Ordinal);
+        Assert.Contains("read ", readHtml, StringComparison.Ordinal);
+        Assert.Contains("None expected", unreadHtml, StringComparison.Ordinal);
+        Assert.Contains("Not read yet", unreadHtml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Read_now_needs_cosem_read_on_the_devices_scope()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (_, Guid device) = await new CosemCommandValidationTests(factory).ProfileOnDeviceAsync(tree.Feeder1);
+        TestCaller without = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read, DeviceProfilePermissions.Read.Permission);
+        TestCaller with = await tree.CreateGrantedCallerAsync(
+            tree.North, RbacScenario.Read, DeviceProfilePermissions.Read.Permission, DeviceProfilePermissions.CosemRead.Permission);
+
+        string withoutHtml = await GetDeviceAsync(device, without);
+        string withHtml = await GetDeviceAsync(device, with);
+
+        Assert.Contains("From Connector", withoutHtml, StringComparison.Ordinal);
+        Assert.DoesNotContain("Read now", withoutHtml, StringComparison.Ordinal);
+        Assert.Contains("Read now", withHtml, StringComparison.Ordinal);
+    }
+
+    // No meter is connected in this host: the run ends failed with Cosem.NotConnected, which the panel follows to its end, says in
+    // a snackbar, and then reads the profile again (the button is back).
+    [Fact]
+    public async Task Read_now_follows_the_run_to_its_end_and_says_why_it_failed()
+    {
+        (_, Guid device) = await new CosemCommandValidationTests(factory).ReadyProfileAsync();
+
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        ((IHostEnvironmentNavigationManager)scope.ServiceProvider.GetRequiredService<NavigationManager>())
+            .Initialize("http://localhost/", $"http://localhost/dm/devices/{device}");
+        await using var renderer = new HtmlRenderer(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+        ISnackbar snackbar = scope.ServiceProvider.GetRequiredService<ISnackbar>();
+
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            DeviceConnectionPanel? panel = null;
+            await renderer.RenderComponentAsync<PanelHost>(ParameterView.FromDictionary(
+                new Dictionary<string, object?>(StringComparer.Ordinal)
+                {
+                    [nameof(PanelHost.Device)] = device,
+                    [nameof(PanelHost.Capture)] = (Action<DeviceConnectionPanel>)(instance => panel = instance),
+                }));
+            Assert.NotNull(panel);
+
+            await panel.ReadNowAsync().WaitAsync(TimeSpan.FromSeconds(90));
+
+            Assert.Contains(snackbar.ShownSnackbars, shown => shown.Severity == Severity.Warning);
+        });
     }
 
     [Fact]
@@ -317,20 +417,64 @@ public sealed class DeviceConnectionPanelTests(SerginWebApiFactory<Program> fact
         DeviceStandardCode standard,
         string? encryptionDefault = null,
         string? authenticationDefault = null,
-        string? masterDefault = null)
+        string? masterDefault = null,
+        Guid? onModel = null,
+        Guid? expectedFirmware = null,
+        string? reported = null)
     {
         Guid device = await new DeviceProfileCommandTests(factory).ReachableDeviceAsync();
 
         using IServiceScope scope = factory.Services.CreateScope();
-        var modelId = new DeviceModelReference(Guid.CreateVersion7());
+        var modelId = new DeviceModelReference(onModel ?? Guid.CreateVersion7());
         var model = DeviceModelProfile.Open(modelId, standard);
         model.SetDefaultKeys(KeyOf(encryptionDefault), KeyOf(authenticationDefault), KeyOf(masterDefault));
         scope.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>().Insert(model);
-        var profile = DeviceProfile.Open(new DeviceReference(device), modelId, name is null ? null : new LogicalDeviceName(name));
+        var profile = DeviceProfile.Open(
+            new DeviceReference(device),
+            modelId,
+            name is null ? null : new LogicalDeviceName(name),
+            expectedFirmware is { } expected ? new FirmwareVersionReference(expected) : null,
+            expectedFirmware is null ? null : DateTime.UtcNow);
+
+        if (reported is not null)
+        {
+            profile.ReportFirmware(reported, DateTime.UtcNow);
+        }
+
         scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>().Insert(profile);
         await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
 
         return (profile.Id.Value, device);
+    }
+
+    // The copy of DeviceManagement's version, as its event brings it.
+    private async Task DeliverFirmwareAsync(Guid model, Guid firmware, string version)
+        => await new DeviceManagementCopyTests(factory).DeliverAsync(
+            "dm.firmware-version.added.v1",
+            new FirmwareVersionAddedIntegrationEvent(Guid.CreateVersion7(), DateTime.UtcNow.AddMinutes(-5), firmware, model, version));
+
+    // Names a new connection profile for the firmware on the model's profile; returns the connection profile's name.
+    private async Task<string> SetFirmwareConnectionAsync(Guid model, Guid firmware)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        string name = $"fw-profile-{Guid.CreateVersion7()}";
+        ErrorOr<CreateConnectionProfileCommandResponse> created = await dispatcher.SendAsync(new CreateConnectionProfileCommand(
+            new ConnectionProfileName(name), new ClientSap((ushort)RandomNumberGenerator.GetInt32(1000, 60000)), new ClientSystemTitle("SRGHES01"),
+            new SecurityPolicy(3), new TimeoutSeconds(30), new MaxPduSize(1024), false));
+        Assert.False(created.IsError, created.IsError ? created.FirstError.Description : string.Empty);
+
+        IDeviceModelProfileRepository models = scope.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>();
+        DeviceModelProfile profile = await models.GetByModelAsync(new DeviceModelReference(model)) ?? throw new InvalidOperationException("no profile");
+        ErrorOr<Versioned<DeviceModelProfileQueryResponse>> loaded =
+            await dispatcher.SendVersionedAsync(new GetDeviceModelProfileByIdQueryCommand(profile.Id));
+        Assert.False(loaded.IsError);
+        ErrorOr<Versioned<SetFirmwareConnectionCommandResponse>> set = await dispatcher.SendVersionedAsync(
+            new SetFirmwareConnectionCommand(profile.Id, new FirmwareVersionReference(firmware), new ConnectionProfileId(created.Value.Id)),
+            loaded.Value.Version);
+        Assert.False(set.IsError, set.IsError ? set.FirstError.Description : string.Empty);
+
+        return name;
     }
 
     private static DeviceKey? KeyOf(string? hex) => hex is null ? null : new DeviceKey(Convert.FromHexString(hex));

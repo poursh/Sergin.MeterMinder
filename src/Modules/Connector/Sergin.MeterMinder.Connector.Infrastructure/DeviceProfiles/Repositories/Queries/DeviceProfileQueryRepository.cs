@@ -113,6 +113,7 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
                {ConnectionProfileFirmwareVersionSql} AS connectionProfileFirmwareVersion,
                p.expected_firmware_id AS expectedFirmwareId, ef.version AS expectedFirmwareVersion,
                (p.expected_firmware_id IS NULL OR ef.firmware_version_id IS NOT NULL) AS expectedFirmwareCopied,
+               p.reported_firmware AS reportedFirmware, p.reported_firmware_at_utc AS reportedFirmwareAtUtc,
                p.row_version AS rowVersion
         FROM cn.device_profile p
         {EffectiveJoins}

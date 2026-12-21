@@ -12,6 +12,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MudBlazor;
 using Sergin.MeterMinder.Connector.Application;
+using Sergin.MeterMinder.Connector.Application.Configurations.DeviceModelProfiles;
+using Sergin.MeterMinder.Connector.Domain.Devices;
+using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Create;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.SetFirmwareConnection;
+using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.DeviceModels.Firmware.Events;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetByModel;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.SetKeys;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
@@ -19,11 +24,13 @@ using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceModelProfiles.Components;
+using Sergin.MeterMinder.DeviceManagement.Application.Configurations.Manufacturers;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels;
 using Sergin.MeterMinder.IntegrationTests.All.Authorization;
 using Sergin.MeterMinder.IntegrationTests.All.Lists;
 using Sergin.SharedKernel.Application.Concurrency;
+using Sergin.SharedKernel.Domain.Securities;
 using Sergin.SharedKernel.Application.Securities.Users;
 using Sergin.SharedKernel.IntegrationTests;
 using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
@@ -58,6 +65,106 @@ public sealed class DeviceModelConnectionPanelTests(SerginWebApiFactory<Program>
         Assert.Contains("Edit connection", html, StringComparison.Ordinal);
         Assert.Contains("Set default keys", html, StringComparison.Ordinal);
         Assert.Contains("History", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Panel_lists_the_models_firmware_versions_with_their_source()
+    {
+        (Guid manufacturer, Guid model) = await CatalogModelAsync();
+        await OpenModelProfileAsync(model, DeviceStandardCode.Generic, KeyA, KeyB);
+        var overridden = Guid.CreateVersion7();
+        await DeliverFirmwareAsync(model, overridden, "1.2.0");
+        await DeliverFirmwareAsync(model, Guid.CreateVersion7(), "2.0.0");
+        await DeliverFirmwareAsync(Guid.CreateVersion7(), Guid.CreateVersion7(), "9.9.9-other-model");
+        (Guid connection, string connectionName) = await CreateConnectionProfileAsync();
+        await SetFirmwareConnectionAsync(model, overridden, connection);
+
+        string html = await GetModelAsync(manufacturer, model);
+
+        Assert.Contains("Connection profile per firmware", html, StringComparison.Ordinal);
+        Assert.Contains("1.2.0", html, StringComparison.Ordinal);
+        Assert.Contains("2.0.0", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("9.9.9-other-model", html, StringComparison.Ordinal);
+        Assert.Contains(connectionName, html, StringComparison.Ordinal);
+        Assert.Contains("From model", html, StringComparison.Ordinal);
+        Assert.Contains("data-firmware-action=\"change\"", html, StringComparison.Ordinal);
+        Assert.Contains("data-firmware-action=\"clear\"", html, StringComparison.Ordinal);
+        Assert.Contains("data-firmware-action=\"set\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(KeyA, html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(KeyB, html, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Firmware_actions_are_hidden_without_the_update_right()
+    {
+        (Guid manufacturer, Guid model) = await CatalogModelAsync();
+        await OpenModelProfileAsync(model, DeviceStandardCode.Generic, null, null);
+        await DeliverFirmwareAsync(model, Guid.CreateVersion7(), "3.1.0");
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(
+            AuthorizationScope.RootId, ManufacturerPermissions.Read.Permission, DeviceModelProfilePermissions.Read.Permission);
+
+        string html = await GetModelAsync(manufacturer, model, caller);
+
+        Assert.Contains("From Connector", html, StringComparison.Ordinal);
+        Assert.Contains("3.1.0", html, StringComparison.Ordinal);
+        Assert.Contains("From model", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("data-firmware-action", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Set_firmware_dialog_keeps_the_choice_on_a_stale_version_then_saves()
+    {
+        (_, Guid model) = await CatalogModelAsync();
+        Guid profile = await OpenModelProfileAsync(model, DeviceStandardCode.Generic, null, null);
+        var firmware = Guid.CreateVersion7();
+        await DeliverFirmwareAsync(model, firmware, "1.2.0");
+        (Guid connection, _) = await CreateConnectionProfileAsync();
+
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        ErrorOr<Versioned<DeviceModelConnectionResponse>> loaded =
+            await dispatcher.SendVersionedAsync(new GetDeviceModelProfileByModelIdQueryCommand(model));
+        Assert.False(loaded.IsError);
+        Assert.Contains(loaded.Value.Value.Firmwares, item => item.FirmwareVersionId == firmware && item.ConnectionProfileId is null);
+
+        // Something else moves the record after the panel loaded it.
+        Assert.False((await dispatcher.SendVersionedAsync(
+            new SetDefaultKeysCommand(new DeviceModelProfileId(profile), KeyA, null, null), loaded.Value.Version)).IsError);
+
+        ((IHostEnvironmentNavigationManager)scope.ServiceProvider.GetRequiredService<NavigationManager>())
+            .Initialize("http://localhost/", "http://localhost/dm/manufacturers");
+        await using var renderer = new HtmlRenderer(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            await renderer.RenderComponentAsync<ProviderHost>(ParameterView.Empty);
+            IDialogReference reference = await scope.ServiceProvider.GetRequiredService<IDialogService>().ShowAsync<SetFirmwareConnectionDialog>(
+                "Set",
+                new DialogParameters<SetFirmwareConnectionDialog>
+                {
+                    { dialog => dialog.ProfileId, profile },
+                    { dialog => dialog.FirmwareVersionId, firmware },
+                    { dialog => dialog.Version, loaded.Value.Version },
+                });
+            var dialog = (SetFirmwareConnectionDialog)reference.Dialog!;
+            typeof(SetFirmwareConnectionDialog).GetField("connectionProfile", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(dialog, (Guid?)connection);
+
+            await dialog.SaveAsync();
+
+            Assert.False(reference.Result.IsCompleted, "a stale answer keeps the dialog open");
+            Assert.NotEqual(loaded.Value.Version, dialog.HeldVersion);
+
+            await dialog.SaveAsync();
+
+            Assert.False((await reference.Result)!.Canceled);
+        });
+
+        using IServiceScope check = factory.Services.CreateScope();
+        DeviceModelProfile stored = await check.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>()
+            .GetByModelAsync(new DeviceModelReference(model)) ?? throw new InvalidOperationException("no profile");
+        Assert.Equal(new ConnectionProfileId(connection), stored.ConnectionFor(new FirmwareVersionReference(firmware)));
     }
 
     [Fact]
@@ -149,6 +256,37 @@ public sealed class DeviceModelConnectionPanelTests(SerginWebApiFactory<Program>
         DeviceModelProfile stored = await check.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>()
             .GetByModelAsync(new DeviceModelReference(model)) ?? throw new InvalidOperationException("no profile");
         Assert.Equal(DeviceStandardCode.Fid2, stored.Standard);
+    }
+
+    private async Task DeliverFirmwareAsync(Guid model, Guid firmware, string version)
+        => await new DeviceManagementCopyTests(factory).DeliverAsync(
+            "dm.firmware-version.added.v1",
+            new FirmwareVersionAddedIntegrationEvent(Guid.CreateVersion7(), DateTime.UtcNow.AddMinutes(-5), firmware, model, version));
+
+    private async Task<(Guid Id, string Name)> CreateConnectionProfileAsync()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        string name = $"fw-profile-{Guid.CreateVersion7()}";
+        ErrorOr<CreateConnectionProfileCommandResponse> created = await scope.ServiceProvider.GetRequiredService<ISerginDispatcher>().SendAsync(
+            new CreateConnectionProfileCommand(
+                new ConnectionProfileName(name), new ClientSap((ushort)RandomNumberGenerator.GetInt32(1000, 60000)), new ClientSystemTitle("SRGHES01"),
+                new SecurityPolicy(3), new TimeoutSeconds(30), new MaxPduSize(1024), false));
+        Assert.False(created.IsError, created.IsError ? created.FirstError.Description : string.Empty);
+
+        return (created.Value.Id, name);
+    }
+
+    private async Task SetFirmwareConnectionAsync(Guid model, Guid firmware, Guid connection)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        ErrorOr<Versioned<DeviceModelConnectionResponse>> loaded =
+            await dispatcher.SendVersionedAsync(new GetDeviceModelProfileByModelIdQueryCommand(model));
+        Assert.False(loaded.IsError);
+        ErrorOr<Versioned<SetFirmwareConnectionCommandResponse>> set = await dispatcher.SendVersionedAsync(
+            new SetFirmwareConnectionCommand(new DeviceModelProfileId(loaded.Value.Value.Profile.Id), new FirmwareVersionReference(firmware), new ConnectionProfileId(connection)),
+            loaded.Value.Version);
+        Assert.False(set.IsError, set.IsError ? set.FirstError.Description : string.Empty);
     }
 
     private async Task<(Guid Manufacturer, Guid Model)> CatalogModelAsync()

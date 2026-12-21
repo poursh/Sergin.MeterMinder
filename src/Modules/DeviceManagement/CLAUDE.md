@@ -47,6 +47,13 @@ Cross-module rules are in the root `.claude/CLAUDE.md` and `docs/architecture/`.
 - Generated manufacturer views need `FirmwareVersion` declared: `FirmwareVersionsSection` draws nothing. The model page's panel is added by key.
 - The model-to-firmware foreign key is `DeleteBehavior.ClientCascade` (database `ON DELETE RESTRICT`). `Restrict` would null a dropped version's key and the row-version interceptor could not find its manufacturer.
 
+### Reported firmware and firmware state
+
+- The Connector's `cn.device.firmware-reported.v1` is consumed by `DeviceFirmwareReportedConsumer`, which keeps one row per device in `dm.device_firmware_report` (`DeviceFirmwareReport`: the text, the read time, the event's own time). The newest **read** wins; a late older report changes nothing, and a report for an unknown or deleted device is dropped. The event record, `DeviceFirmwareReportedIntegrationEvent`, is declared here in `Application.Contracts/Devices/Events` because DM consumes it and references no Connector type. The Connector's worker names it to its event registry; `Hosts.All` does not.
+- `DeviceQueryResponse` and the list item carry the report (text, read time) and `FirmwareState`, computed in SQL by `DeviceQueryRepository` from the device's expected version, its model's live versions and the report: `NotReported`, `NoVersionsDefined`, `Matches`, `Unknown`, `Differs`, `NotExpected`, decided in that order. A mismatch is `Differs` or `Unknown`; a model with no live version is never one. The enum's names travel as text: do not reorder or rename.
+- The device list has the firmware state column and `DeviceFirmwareMismatchFilter`. The report lags the Connector by the outbox delay, and only while `Hosts.All` relays the `cn` outbox. An unchanged Read now publishes nothing, so the report's read time is the time of the last **change**.
+- Pages: `FirmwareVersionsSection` on the model page (add, edit, remove a version; versions are model facts), `DeviceFirmwarePanel` on the device page (expected, reported, state, and `SetExpectedFirmwareDialog`). The Connector's own Firmware strip and per-firmware connection profile section are added to the same pages by panel key from its module.
+
 ## Slices
 
 Routes are WebApi routes. Permission names: `DevicePermissions` and `ManufacturerPermissions` (Read, Update, Delete), plus `DevicePermissions.ReadProfile`.

@@ -2,12 +2,14 @@ using Microsoft.AspNetCore.Components;
 using MudBlazor;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.ClearFirmwareConnection;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.ClearKey;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetAudit;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetByModel;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles;
 using Sergin.SharedKernel.Application.Concurrency;
 using Sergin.SharedKernel.Application.Securities.Authorization;
@@ -242,6 +244,74 @@ public sealed partial class DeviceModelConnectionPanel
             else
             {
                 Snackbar.Add(Localizer.Text(DeviceModelProfileUiTexts.KeyCleared), Severity.Success);
+            }
+        }
+        finally
+        {
+            busy = false;
+        }
+
+        await ReloadAsync();
+    }
+
+    /// <summary>The Set firmware connection dialog's parameters: the version's row, and the profile version this panel read.</summary>
+    internal DialogParameters<SetFirmwareConnectionDialog> SetFirmwareParameters(FirmwareConnectionItem firmware) => new()
+    {
+        { dialog => dialog.ProfileId, Record!.Id },
+        { dialog => dialog.FirmwareVersionId, firmware.FirmwareVersionId },
+        { dialog => dialog.Current, firmware.ConnectionProfileId },
+        { dialog => dialog.Version, LoadedVersion! },
+    };
+
+    private async Task SetFirmwareAsync(FirmwareConnectionItem firmware)
+    {
+        if (busy || Record is null || LoadedVersion is null)
+        {
+            return;
+        }
+
+        busy = true;
+
+        try
+        {
+            IDialogReference dialog = await DialogService.ShowAsync<SetFirmwareConnectionDialog>(
+                Localizer.Text(DeviceModelProfileUiTexts.SetFirmwareConnectionTitle, new { firmware.Version }),
+                SetFirmwareParameters(firmware),
+                new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true });
+
+            await dialog.Result;
+        }
+        finally
+        {
+            busy = false;
+        }
+
+        await ReloadAsync();
+    }
+
+    // One write at the version this panel read, then the profile is read again either way, as after a key is cleared.
+    private async Task ClearFirmwareAsync(FirmwareConnectionItem firmware)
+    {
+        if (busy || Record is null || LoadedVersion is null)
+        {
+            return;
+        }
+
+        busy = true;
+
+        try
+        {
+            ErrorOr<Versioned<ClearFirmwareConnectionCommandResponse>> result = await Dispatcher.SendVersionedAsync(
+                new ClearFirmwareConnectionCommand(new DeviceModelProfileId(Record.Id), new FirmwareVersionReference(firmware.FirmwareVersionId)),
+                LoadedVersion);
+
+            if (result.IsError)
+            {
+                ErrorPresenter.Notify(result.Errors);
+            }
+            else
+            {
+                Snackbar.Add(Localizer.Text(DeviceModelProfileUiTexts.FirmwareConnectionCleared), Severity.Success);
             }
         }
         finally
