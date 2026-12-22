@@ -28,7 +28,9 @@ public sealed class ObjectListFingerprintTests(SerginWebApiFactory<Program> fact
 
     private static readonly CosemObjectRow Register = new(3, "1-0:2.8.0.255", 0);
 
-    private readonly ObjectListStore store = new(Environment.GetEnvironmentVariable("Sergin__ConnectionStrings__Database")!);
+    private static readonly string ConnectionString = Environment.GetEnvironmentVariable("Sergin__ConnectionStrings__Database")!;
+
+    private readonly ObjectListStore store = new(ConnectionString);
 
     [Fact]
     public async Task Stored_equals_fresh_after_each_write()
@@ -161,6 +163,70 @@ public sealed class ObjectListFingerprintTests(SerginWebApiFactory<Program> fact
             new { });
 
         Assert.Equal(0, stale);
+    }
+
+    // Two transactions add objects to one read record. The second waits on the record's row lock; once the first commits it
+    // must hash both writes, not the snapshot it started with.
+    [Fact]
+    public async Task Concurrent_writes_to_one_owner_end_fresh()
+    {
+        Guid profile = await DeviceReadAsync([ObjectListCases.Clock]);
+
+        await RaceAsync(
+            first: "INSERT INTO cn.cosem_object (device_profile_id, class_id, version, obis, attribute_access, method_access, read_at_utc) VALUES (@profile, 3, 0, '1-0:1.8.0.255', '[]', '[]', now());",
+            second: "INSERT INTO cn.cosem_object (device_profile_id, class_id, version, obis, attribute_access, method_access, read_at_utc) VALUES (@profile, 3, 0, '1-0:2.8.0.255', '[]', '[]', now());",
+            profile);
+
+        await AssertFreshAsync(Owner.Device, profile, "after two concurrent writes");
+    }
+
+    // Two first reads of one profile, as two Connector instances would write them: objects, then the record upsert. The
+    // loser's upsert meets the winner's record; it must leave the fingerprint of all the rows, not the winner's alone.
+    [Fact]
+    public async Task Concurrent_first_reads_end_fresh()
+    {
+        var profile = Guid.CreateVersion7();
+        const string Upsert =
+            """
+            INSERT INTO cn.device_object_list_read (device_profile_id, read_at_utc, object_count) VALUES (@profile, now(), 1)
+            ON CONFLICT (device_profile_id) DO UPDATE SET read_at_utc = EXCLUDED.read_at_utc, object_count = EXCLUDED.object_count;
+            """;
+
+        await RaceAsync(
+            first: "INSERT INTO cn.cosem_object (device_profile_id, class_id, version, obis, attribute_access, method_access, read_at_utc) VALUES (@profile, 8, 0, '0-0:1.0.0.255', '[]', '[]', now());" + Upsert,
+            second: "INSERT INTO cn.cosem_object (device_profile_id, class_id, version, obis, attribute_access, method_access, read_at_utc) VALUES (@profile, 3, 0, '1-0:1.8.0.255', '[]', '[]', now());" + Upsert,
+            profile);
+
+        await AssertFreshAsync(Owner.Device, profile, "after two concurrent first reads");
+    }
+
+    /// <summary>
+    /// Runs <paramref name="first"/> in an open transaction, then <paramref name="second"/> in another, which must block on the
+    /// first; commits the first, lets the second finish, and commits it.
+    /// </summary>
+    private static async Task RaceAsync(string first, string second, Guid profile)
+    {
+        await using var a = new Npgsql.NpgsqlConnection(ConnectionString);
+        await a.OpenAsync();
+        await using Npgsql.NpgsqlTransaction ta = await a.BeginTransactionAsync();
+        await a.ExecuteAsync(first, new { profile }, ta);
+
+        Task blocked = WriteAndCommitAsync(second, profile);
+        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        bool waited = !blocked.IsCompleted;
+
+        await ta.CommitAsync();
+        await blocked;
+        Assert.True(waited, "The second write should wait on the first one's lock.");
+    }
+
+    private static async Task WriteAndCommitAsync(string sql, Guid profile)
+    {
+        await using var connection = new Npgsql.NpgsqlConnection(ConnectionString);
+        await connection.OpenAsync();
+        await using Npgsql.NpgsqlTransaction transaction = await connection.BeginTransactionAsync();
+        await connection.ExecuteAsync(sql, new { profile }, transaction);
+        await transaction.CommitAsync();
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------------------

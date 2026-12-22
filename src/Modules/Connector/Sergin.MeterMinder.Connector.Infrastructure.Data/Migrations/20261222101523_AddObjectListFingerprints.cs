@@ -16,6 +16,8 @@ public partial class AddObjectListFingerprints : Migration
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         // The rule: an object is its class id, OBIS code and version (never its access modes). The empty set has a value too.
+        // The per-owner functions are VOLATILE on purpose: each call reads with a fresh snapshot, so a write that waited on an
+        // owner row's lock hashes the rows the other transaction committed meanwhile, not the snapshot it started with.
         migrationBuilder.Sql(
             """
             CREATE FUNCTION cn.object_list_fingerprint(class_ids integer[], obises text[], versions integer[]) RETURNS uuid
@@ -25,13 +27,13 @@ public partial class AddObjectListFingerprints : Migration
             $$;
 
             CREATE FUNCTION cn.firmware_objects_fingerprint(owner_id uuid) RETURNS uuid
-            LANGUAGE sql STABLE AS $$
+            LANGUAGE sql VOLATILE AS $$
                 SELECT cn.object_list_fingerprint(array_agg(class_id), array_agg(obis), array_agg(version::integer))
                 FROM cn.firmware_cosem_object WHERE firmware_version_id = owner_id
             $$;
 
             CREATE FUNCTION cn.device_objects_fingerprint(owner_id uuid) RETURNS uuid
-            LANGUAGE sql STABLE AS $$
+            LANGUAGE sql VOLATILE AS $$
                 SELECT cn.object_list_fingerprint(array_agg(class_id), array_agg(obis), array_agg(version::integer))
                 FROM cn.cosem_object WHERE device_profile_id = owner_id
             $$;
@@ -48,11 +50,12 @@ public partial class AddObjectListFingerprints : Migration
             ALTER TABLE cn.device_object_list_read ALTER COLUMN objects_fingerprint SET NOT NULL;
             """);
 
-        // An owner row takes the fingerprint of the rows that exist when it is inserted: EF writes a list before its objects,
-        // the object list store writes a read record after its objects. An owner update never touches the column.
+        // An owner row takes the fingerprint of its rows whenever it is inserted or updated: EF writes a list before its
+        // objects, the object list store writes a read record after its objects, and an ON CONFLICT DO UPDATE that met another
+        // transaction's record recomputes it here instead of keeping that transaction's value.
         migrationBuilder.Sql(
             """
-            CREATE FUNCTION cn.firmware_object_list_fingerprint_on_insert() RETURNS trigger
+            CREATE FUNCTION cn.firmware_object_list_fingerprint_on_write() RETURNS trigger
             LANGUAGE plpgsql AS $$
             BEGIN
                 NEW.objects_fingerprint := cn.firmware_objects_fingerprint(NEW.firmware_version_id);
@@ -60,10 +63,10 @@ public partial class AddObjectListFingerprints : Migration
             END
             $$;
 
-            CREATE TRIGGER firmware_object_list_fingerprint_on_insert BEFORE INSERT ON cn.firmware_object_list
-            FOR EACH ROW EXECUTE FUNCTION cn.firmware_object_list_fingerprint_on_insert();
+            CREATE TRIGGER firmware_object_list_fingerprint_on_write BEFORE INSERT OR UPDATE ON cn.firmware_object_list
+            FOR EACH ROW EXECUTE FUNCTION cn.firmware_object_list_fingerprint_on_write();
 
-            CREATE FUNCTION cn.device_object_list_read_fingerprint_on_insert() RETURNS trigger
+            CREATE FUNCTION cn.device_object_list_read_fingerprint_on_write() RETURNS trigger
             LANGUAGE plpgsql AS $$
             BEGIN
                 NEW.objects_fingerprint := cn.device_objects_fingerprint(NEW.device_profile_id);
@@ -71,8 +74,8 @@ public partial class AddObjectListFingerprints : Migration
             END
             $$;
 
-            CREATE TRIGGER device_object_list_read_fingerprint_on_insert BEFORE INSERT ON cn.device_object_list_read
-            FOR EACH ROW EXECUTE FUNCTION cn.device_object_list_read_fingerprint_on_insert();
+            CREATE TRIGGER device_object_list_read_fingerprint_on_write BEFORE INSERT OR UPDATE ON cn.device_object_list_read
+            FOR EACH ROW EXECUTE FUNCTION cn.device_object_list_read_fingerprint_on_write();
             """);
 
         // Once per statement, for the owners the statement touched. A trigger with transition tables fires on one event only,
@@ -154,10 +157,10 @@ public partial class AddObjectListFingerprints : Migration
             DROP TRIGGER firmware_cosem_object_fingerprint_on_insert ON cn.firmware_cosem_object;
             DROP FUNCTION cn.firmware_cosem_object_fingerprint_refresh();
 
-            DROP TRIGGER device_object_list_read_fingerprint_on_insert ON cn.device_object_list_read;
-            DROP FUNCTION cn.device_object_list_read_fingerprint_on_insert();
-            DROP TRIGGER firmware_object_list_fingerprint_on_insert ON cn.firmware_object_list;
-            DROP FUNCTION cn.firmware_object_list_fingerprint_on_insert();
+            DROP TRIGGER device_object_list_read_fingerprint_on_write ON cn.device_object_list_read;
+            DROP FUNCTION cn.device_object_list_read_fingerprint_on_write();
+            DROP TRIGGER firmware_object_list_fingerprint_on_write ON cn.firmware_object_list;
+            DROP FUNCTION cn.firmware_object_list_fingerprint_on_write();
 
             ALTER TABLE cn.device_object_list_read DROP COLUMN objects_fingerprint;
             ALTER TABLE cn.firmware_object_list DROP COLUMN objects_fingerprint;

@@ -51,7 +51,7 @@ Each line has its test in Task 1.
 **Interfaces:**
 - Produces: `cn.object_list_fingerprint(integer[], text[], integer[]) → uuid`; columns `cn.firmware_object_list.objects_fingerprint` and `cn.device_object_list_read.objects_fingerprint`, always equal to the function over the owner's rows.
 
-- [ ] **Step 1: Write the failing tests** in `ObjectListFingerprintTests` (`[Collection(nameof(IntegrationTestCollection))]`, `SerginWebApiFactory<Program>`, rows inserted with raw SQL as `ObjectListStateTests` does). A helper `FreshAsync(owner)` computes `cn.object_list_fingerprint(array_agg(...))` over the owner's rows; `StoredAsync(owner)` reads the column.
+- [x] **Step 1: Write the failing tests** in `ObjectListFingerprintTests` (`[Collection(nameof(IntegrationTestCollection))]`, `SerginWebApiFactory<Program>`, rows inserted with raw SQL as `ObjectListStateTests` does). A helper `FreshAsync(owner)` computes `cn.object_list_fingerprint(array_agg(...))` over the owner's rows; `StoredAsync(owner)` reads the column.
 
   | Test | Arrange | Assert |
   |---|---|---|
@@ -66,19 +66,19 @@ Each line has its test in Task 1.
   | `Every_stored_row_is_fresh` | the shared database as it is (Review Focus 3) | no row in either owner table where stored ≠ fresh |
   | `Order_does_not_matter` | same set inserted in two orders for two owners | equal fingerprints |
 
-- [ ] **Step 2: Run them to see them fail**
+- [x] **Step 2: Run them to see them fail**
 
   Run: `dotnet test tests/Sergin.MeterMinder.IntegrationTests.All/Sergin.MeterMinder.IntegrationTests.All.csproj --filter "FullyQualifiedName~ObjectListFingerprintTests"`
   Expected: FAIL, `function cn.object_list_fingerprint(...) does not exist` or `column "objects_fingerprint" does not exist`.
 
-- [ ] **Step 3: Write the migration** per D1–D5: the function, the columns (`ADD COLUMN ... uuid`, `UPDATE` both tables from the function, then `SET NOT NULL`), the trigger functions and triggers. Fix the namespace to file-scoped.
+- [x] **Step 3: Write the migration** per D1–D5: the function, the columns (`ADD COLUMN ... uuid`, `UPDATE` both tables from the function, then `SET NOT NULL`), the trigger functions and triggers. Fix the namespace to file-scoped.
 
-- [ ] **Step 4: Run the new tests and the existing object list tests**
+- [x] **Step 4: Run the new tests and the existing object list tests**
 
   Run: `dotnet test ... --filter "FullyQualifiedName~ObjectListFingerprintTests|FullyQualifiedName~ObjectList|FullyQualifiedName~FirmwareObjectList"`
   Expected: all pass. The existing ones pass unchanged.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
   ```bash
   git add src/Modules/Connector/Sergin.MeterMinder.Connector.Infrastructure.Data/Migrations tests/Sergin.MeterMinder.IntegrationTests.All/Connector/ObjectListFingerprintTests.cs
@@ -95,18 +95,18 @@ Each line has its test in Task 1.
 - Consumes: the two columns from Task 1.
 - Produces: `ObjectListStateSql.State` with the same names (`NoFirmwareList`, `NotDiscovered`, `Differs`, `Matches`) and the same `Joins`.
 
-- [ ] **Step 1: Change `State`.** Keep its first two branches. Replace the `EXISTS` and count branches with `WHEN ol.objects_fingerprint <> rr.objects_fingerprint THEN 'Differs' ELSE 'Matches'`. Rewrite the summary: the state compares the stored fingerprints, kept by triggers; it reads no object rows.
+- [x] **Step 1: Change `State`.** Keep its first two branches. Replace the `EXISTS` and count branches with `WHEN ol.objects_fingerprint <> rr.objects_fingerprint THEN 'Differs' ELSE 'Matches'`. Rewrite the summary: the state compares the stored fingerprints, kept by triggers; it reads no object rows.
 
-- [ ] **Step 2: Run the state and list tests** (these prove the change; no new test is needed because `ObjectListCases` already runs every case through the SQL)
+- [x] **Step 2: Run the state and list tests** (these prove the change; no new test is needed because `ObjectListCases` already runs every case through the SQL)
 
   Run: `dotnet test ... --filter "FullyQualifiedName~ObjectListStateTests|FullyQualifiedName~ObjectListComparisonTests|FullyQualifiedName~DeviceProfileList|FullyQualifiedName~FirmwareObjectList|FullyQualifiedName~ObjectListFingerprintTests"`
   Expected: all pass.
 
-- [ ] **Step 3: Update the Connector CLAUDE.md.**
+- [x] **Step 3: Update the Connector CLAUDE.md.**
   - In the "State" paragraph: the list, the count and the filter compare `objects_fingerprint` on both owner tables; `cn.object_list_fingerprint` and the triggers keep them right for every writer; a change to the rule needs a migration that replaces the function and refills both columns; the columns are not in the EF model.
   - Line 58: replace "an empty number is sent as -1 so the command's own bounds refuse it under its field" with "an empty Class or Version is refused under its field and nothing is sent".
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
   ```bash
   git add src/Modules/Connector/Sergin.MeterMinder.Connector.Infrastructure/FirmwareObjectLists/ObjectListStateSql.cs src/Modules/Connector/CLAUDE.md
@@ -115,6 +115,6 @@ Each line has its test in Task 1.
 
 ### Task 3: Full suites
 
-- [ ] **Step 1: Build.** `dotnet build Sergin.MeterMinder.slnx`. Expected: 0 warnings, 0 errors.
-- [ ] **Step 2: Run the suites one after another.** PG (`tests/Sergin.MeterMinder.IntegrationTests.All`), then LOOP (`tests/Sergin.MeterMinder.Connector.IntegrationTests`). Expected: all pass, with the same skips as main (3).
-- [ ] **Step 3: Seed check.** Start a throwaway `postgres:17` container on a free port (never `Sergin_DB` or the compose stack). Run `Hosts.All` once with `Sergin__ConnectionStrings__Database` pointing at it, so every module migrates, then stop that process by its id. Run `docker-compose/.files/seed/dev-seed.sql` into it with `psql`, then run the `Every_stored_row_is_fresh` query by hand. Expected: zero rows. Remove the container.
+- [x] **Step 1: Build.** `dotnet build Sergin.MeterMinder.slnx`. Expected: 0 warnings, 0 errors.
+- [x] **Step 2: Run the suites one after another.** PG (`tests/Sergin.MeterMinder.IntegrationTests.All`), then LOOP (`tests/Sergin.MeterMinder.Connector.IntegrationTests`). Expected: all pass, with the same skips as main (3).
+- [x] **Step 3: Seed check.** Start a throwaway `postgres:17` container on a free port (never `Sergin_DB` or the compose stack). Run `Hosts.All` once with `Sergin__ConnectionStrings__Database` pointing at it, so every module migrates, then stop that process by its id. Run `docker-compose/.files/seed/dev-seed.sql` into it with `psql`, then run the `Every_stored_row_is_fresh` query by hand. Expected: zero rows. Remove the container.
