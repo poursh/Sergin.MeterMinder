@@ -1,4 +1,6 @@
 using MediatR;
+using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.GetOne;
 using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
 
@@ -23,5 +25,19 @@ internal static class CosemDeviceReach
         }
 
         return device;
+    }
+
+    /// <summary>
+    /// The refusal a COSEM read gives, after reach, when the caller does not hold <c>cosem-read</c> on the current scope (the
+    /// pipeline checks it on the unscoped profile, where a grant on any scope passes), or null when the caller holds it. It
+    /// carries the code the COSEM writes return, so a read and a write refuse alike.
+    /// </summary>
+    public static async Task<Error?> CheckReadRightAsync(DeviceProfileScopeCheck scope, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+
+        return await scope.HoldsOnCurrentScopeAsync(DeviceProfilePermissions.CosemRead, cancellationToken)
+            ? null
+            : Error.Forbidden(CosemErrorCodes.NotPermittedOnScope, DeviceProfileTexts.NotPermittedOnScope.Detail.Default);
     }
 }

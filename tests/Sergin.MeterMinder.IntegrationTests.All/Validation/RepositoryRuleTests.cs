@@ -9,6 +9,7 @@ using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels;
 using Sergin.MeterMinder.DeviceManagement.Infrastructure.Data;
 using Sergin.MeterMinder.IntegrationTests.All.Concurrency;
 using Sergin.SharedKernel.Application;
+using Sergin.SharedKernel.Application.Concurrency;
 using Sergin.SharedKernel.Application.Commands.Queries;
 using Sergin.SharedKernel.IntegrationTests;
 using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
@@ -173,8 +174,8 @@ public sealed class RepositoryRuleTests(SerginWebApiFactory<Program> factory)
     /// <summary>
     /// The validator's check is advisory. Inserting straight through the repository — no pipeline, no
     /// validator — is what a concurrent duplicate that slipped between the check and the save looks like,
-    /// and the unique index on dm.device.device_id refuses it. It still surfaces as DbUpdateException
-    /// over a 23505, not as ErrorOr: translating Postgres SqlStates is a separate, cross-cutting slice.
+    /// and the unique index on dm.device.device_id refuses it. Below the pipeline it surfaces as
+    /// UniqueKeyConflictException naming the index; a command turns it into a Conflict (UniqueKeyConflictTests).
     /// </summary>
     [Fact]
     public async Task UniqueIndex_IsTheGuaranteeWhenTheValidatorIsBypassed()
@@ -197,10 +198,10 @@ public sealed class RepositoryRuleTests(SerginWebApiFactory<Program> factory)
 
         devices.Insert(Device.Create(deviceId, modelId, DateTime.UtcNow));
 
-        DbUpdateException exception =
-            await Assert.ThrowsAsync<DbUpdateException>(() => unitOfWork.SaveChangesAsync());
+        UniqueKeyConflictException exception =
+            await Assert.ThrowsAsync<UniqueKeyConflictException>(() => unitOfWork.SaveChangesAsync());
 
-        PostgresException postgres = Assert.IsType<PostgresException>(exception.InnerException);
+        PostgresException postgres = Assert.IsType<PostgresException>(exception.InnerException?.InnerException);
         Assert.Equal(PostgresErrorCodes.UniqueViolation, postgres.SqlState);
     }
 

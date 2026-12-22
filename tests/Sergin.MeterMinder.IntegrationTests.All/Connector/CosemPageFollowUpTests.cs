@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Globalization;
 using Dapper;
 using ErrorOr;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,6 +20,7 @@ using Sergin.SharedKernel.Domain.Tasks;
 using Sergin.SharedKernel.Infrastracture.Data;
 using Sergin.SharedKernel.IntegrationTests;
 using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
+using Sergin.SharedKernel.Presentation.Localizations;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 
@@ -125,9 +127,42 @@ public sealed class CosemPageFollowUpTests(SerginWebApiFactory<Program> factory)
             Selection = CosemSelection.ByRange(new DateTime(2026, 12, 13, 20, 30, 0, DateTimeKind.Utc), new DateTime(2026, 12, 14, 20, 30, 0, DateTimeKind.Utc)),
         };
 
-        string label = CosemRequestText.Label(english, item, TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran"));
+        ICultureFormatter formatter = scope.ServiceProvider.GetRequiredService<ICultureFormatter>();
+        var tehran = TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran");
 
-        Assert.EndsWith("by date 2026-12-14 00:00 – 2026-12-15 00:00", label, StringComparison.Ordinal);
+        string label = CosemRequestText.Label(english, item, formatter, tehran);
+
+        Assert.EndsWith("by date 14 Dec 2026 00:00 – 15 Dec 2026 00:00", label, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(2026)]
+    [InlineData(1970)]
+    public void RequestHistory_FaCulture_ShowsPersianDates(int year)
+    {
+        CultureInfo original = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo("fa-IR");
+        try
+        {
+            using IServiceScope scope = factory.Services.CreateScope();
+            IStringLocalizer english = scope.ServiceProvider.GetRequiredService<IStringLocalizer>();
+            ICultureFormatter formatter = scope.ServiceProvider.GetRequiredService<ICultureFormatter>();
+            var from = new DateTime(year, 12, 13, 20, 30, 0, DateTimeKind.Utc);
+            var to = new DateTime(year, 12, 14, 20, 30, 0, DateTimeKind.Utc);
+            CosemRequestItem item = Item(CosemRequestStatus.Succeeded) with { CatalogEntry = null, Selection = CosemSelection.ByRange(from, to) };
+            var zone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran");
+
+            string label = CosemRequestText.Label(english, item, formatter, zone);
+
+            string expectedFrom = formatter.DateTime(new DateTimeOffset(from), zone);
+            string expectedTo = formatter.DateTime(new DateTimeOffset(to), zone);
+            Assert.EndsWith($"by date {expectedFrom} – {expectedTo}", label, StringComparison.Ordinal);
+            Assert.DoesNotContain($"{year}-12-14", label, StringComparison.Ordinal);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
     }
 
     [Fact]
@@ -137,10 +172,10 @@ public sealed class CosemPageFollowUpTests(SerginWebApiFactory<Program> factory)
         IStringLocalizer english = scope.ServiceProvider.GetRequiredService<IStringLocalizer>();
         CosemRequestItem item = Item(CosemRequestStatus.Succeeded) with { Selection = CosemSelection.ByEntry(95, 96) };
 
-        string label = CosemRequestText.Label(english, item, TimeZoneInfo.Utc);
+        string label = CosemRequestText.Label(english, item, scope.ServiceProvider.GetRequiredService<ICultureFormatter>(), TimeZoneInfo.Utc);
 
         Assert.EndsWith("rows 95–96", label, StringComparison.Ordinal);
-        Assert.Equal(CosemRequestText.Label(english, item with { Selection = null }, TimeZoneInfo.Utc) + " rows 95–96", label);
+        Assert.Equal(CosemRequestText.Label(english, item with { Selection = null }, scope.ServiceProvider.GetRequiredService<ICultureFormatter>(), TimeZoneInfo.Utc) + " rows 95–96", label);
     }
 
     [Theory]

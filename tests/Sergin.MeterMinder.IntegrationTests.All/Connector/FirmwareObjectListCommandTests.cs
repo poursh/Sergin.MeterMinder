@@ -127,6 +127,30 @@ public sealed class FirmwareObjectListCommandTests(SerginWebApiFactory<Program> 
     }
 
     [Fact]
+    public async Task Add_BadClassBadObisBadVersion_ReturnsThreeFieldErrors()
+    {
+        Guid firmware = await FirmwareAsync();
+        Assert.False((await CreateAsync(firmware)).IsError);
+
+        ErrorOr<Versioned<AddFirmwareObjectCommandResponse>> refused =
+            await SendAsync(firmware, new AddFirmwareObjectCommand(Ref(firmware), 70000, "bad", 300));
+
+        Assert.All(refused.Errors, error => Assert.Equal(ErrorType.Validation, error.Type));
+        Assert.Equal(["ClassId", "Obis", "Version"], refused.Errors.Select(error => error.Code).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Add_BadObisOnMissingList_ReturnsOnlyObisError()
+    {
+        var unknownFirmware = Guid.CreateVersion7();
+
+        ErrorOr<Versioned<AddFirmwareObjectCommandResponse>> refused =
+            await SendAsync(unknownFirmware, new AddFirmwareObjectCommand(Ref(unknownFirmware), 8, "bad", 0));
+
+        Assert.Equal("Obis", Assert.Single(refused.Errors).Code);
+    }
+
+    [Fact]
     public async Task Obis_spellings_are_one_object()
     {
         Guid firmware = await FirmwareAsync();

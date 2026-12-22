@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
 using MudBlazor;
@@ -204,7 +203,7 @@ public sealed partial class CosemPage : IAsyncDisposable
         {
             if (source.ReadAtUtc is { } readAt)
             {
-                return Localizer.Text(CosemUiTexts.FromMeter, new { ReadAt = Stamp(readAt) });
+                return Localizer.Text(CosemUiTexts.FromMeter, new { ReadAt = Time(readAt) });
             }
 
             if (source.FirmwareVersion is { } version)
@@ -252,6 +251,7 @@ public sealed partial class CosemPage : IAsyncDisposable
                     CosemUiTexts.PromoteDiffers, new { Reported = firmware.ReportedFirmware, Expected = firmware.Version }),
                 PromoteBlock.NotDiscovered => Localizer.Text(CosemUiTexts.PromoteNotDiscovered),
                 PromoteBlock.DiscoveredUnderOther => UnderOtherText(firmware.ReadFirmware),
+                _ when firmware.Comparison.State == ObjectListState.Matches => Localizer.Text(CosemUiTexts.PromoteAlreadyMatches),
                 _ => null,
             };
         }
@@ -259,10 +259,6 @@ public sealed partial class CosemPage : IAsyncDisposable
 
     private string UnderOtherText(string? read) =>
         read is null ? Localizer.Text(CosemUiTexts.PromoteUnderUnknown) : Localizer.Text(CosemUiTexts.PromoteUnderOther, new { Read = read });
-
-    private string Stamp(DateTime utc) => TimeZoneInfo
-        .ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), timeZone)
-        .ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 
     private string? StandardText => header?.Standard is { } standard ? Localizer.Text(DeviceProfileTexts.StandardValues.For(standard)) : null;
 
@@ -465,7 +461,7 @@ public sealed partial class CosemPage : IAsyncDisposable
     internal async Task PromoteAsync()
     {
         if (Working || header?.ProfileId is not { } profileId || firmware is not { FirmwareVersionId: { } firmwareId, Version: { } version, PromoteBlock: PromoteBlock.None }
-            || source.ReadAtUtc is not { } readAt)
+            || firmware.Comparison.State == ObjectListState.Matches || source.ReadAtUtc is not { } readAt)
         {
             return;
         }
@@ -488,7 +484,7 @@ public sealed partial class CosemPage : IAsyncDisposable
                 ? Localizer.Text(CosemUiTexts.PromoteCreateConfirm, new { Version = version, New = discoveredCount, Device = header.DeviceIdText })
                 : Localizer.Text(
                     CosemUiTexts.PromoteReplaceConfirm,
-                    new { Old = held.Value.Value.Objects.Count, Version = version, New = discoveredCount, Device = header.DeviceIdText, Time = Stamp(readAt) });
+                    new { Old = held.Value.Value.Objects.Count, Version = version, New = discoveredCount, Device = header.DeviceIdText, Time = Time(readAt) });
 
             if (!await ConfirmPromoteAsync(message) || disposed || device != DeviceId)
             {
@@ -743,7 +739,7 @@ public sealed partial class CosemPage : IAsyncDisposable
         string subtitle = Localizer.Text(CosemUiTexts.Sent, new { Time = Time(item.RequestedAtUtc) })
             + " · " + Localizer.Text(CosemUiTexts.StatusText(item.Status));
 
-        await ShowResultAsync(CosemRequestText.Label(Localizer, item, timeZone), subtitle, CosemRequestText.ResultView(Localizer, item));
+        await ShowResultAsync(CosemRequestText.Label(Localizer, item, Formatter, timeZone), subtitle, CosemRequestText.ResultView(Localizer, item));
     }
 
     private string Time(DateTime utc) =>

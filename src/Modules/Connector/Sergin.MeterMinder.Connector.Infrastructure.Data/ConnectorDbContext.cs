@@ -65,8 +65,8 @@ internal sealed class ConnectorDbContext(DbContextOptions<ConnectorDbContext> op
             ChangeTracker.Clear();
             return false;
         }
-        catch (DbUpdateException exception) when (
-            exception.InnerException is Npgsql.PostgresException { SqlState: "23505", ConstraintName: { } constraint }
+        catch (UniqueKeyConflictException exception) when (
+            exception.ConstraintName is { } constraint
             && (constraint.StartsWith(DeviceProfileEntityTypeConfiguration.IndexPrefix, StringComparison.Ordinal)
                 || constraint.StartsWith(DeviceModelProfileEntityTypeConfiguration.IndexPrefix, StringComparison.Ordinal)
                 || copyPrimaryKeys.Contains(constraint)))

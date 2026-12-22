@@ -30,9 +30,9 @@ public static class FirmwareObjectListUiTexts
 
     public static readonly TextDefinition SourceManualShort = category.Text("SourceManualShort", "Manual");
 
-    public static readonly TextDefinition DevicesExpecting = category.Text("DevicesExpecting", "{Count} devices expect this firmware");
+    public static readonly TextDefinition DevicesExpecting = category.Text("DevicesExpecting", "Devices expecting: {Count}");
 
-    public static readonly TextDefinition DevicesDiffering = category.Text("DevicesDiffering", "{Count} differ");
+    public static readonly TextDefinition DevicesDiffering = category.Text("DevicesDiffering", "Differ: {Count}");
 
     public static readonly TextDefinition NoList = category.Text("NoList", "This firmware version has no object list.");
 
@@ -92,7 +92,7 @@ public static class FirmwareObjectListUiTexts
     /// <summary>The model table's column.</summary>
     public static readonly TextDefinition ObjectListColumn = category.Text("ObjectListColumn", "Object list");
 
-    public static readonly TextDefinition CountAndSource = category.Text("CountAndSource", "{Count} objects · {Source}");
+    public static readonly TextDefinition CountAndSource = category.Text("CountAndSource", "Objects: {Count} · {Source}");
 
     /// <summary>Shown where there is nothing: no list, no model name.</summary>
     public static readonly TextDefinition Dash = category.Text("Dash", "—");

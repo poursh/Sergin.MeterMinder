@@ -1,5 +1,4 @@
 using ErrorOr;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Sergin.MeterMinder.DeviceManagement.Application;
@@ -7,6 +6,7 @@ using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels;
 using Sergin.MeterMinder.IntegrationTests.All.Concurrency;
 using Sergin.SharedKernel.Application;
+using Sergin.SharedKernel.Application.Concurrency;
 using Sergin.SharedKernel.Application.Commands.Queries;
 using Sergin.SharedKernel.IntegrationTests;
 using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
@@ -130,9 +130,8 @@ public sealed class DeviceModelTests(SerginWebApiFactory<Program> factory)
     /// <summary>
     /// The aggregate's check is not the guarantee. Two scopes each load the same manufacturer with its models,
     /// each add the same name — both see no duplicate — and each save: the second SaveChangesAsync hits the
-    /// unique index. This is the race between two AddDeviceModel requests, made deterministic. It still
-    /// surfaces as DbUpdateException over a 23505, not as ErrorOr: translating Postgres SqlStates is a
-    /// separate, cross-cutting slice.
+    /// unique index. This is the race between two AddDeviceModel requests, made deterministic. Below the
+    /// pipeline it surfaces as UniqueKeyConflictException naming the index; a command turns it into a Conflict.
     /// </summary>
     [Fact]
     public async Task UniqueIndex_IsTheGuaranteeUnderTheRace()
@@ -159,11 +158,12 @@ public sealed class DeviceModelTests(SerginWebApiFactory<Program> factory)
 
         await first.ServiceProvider.GetRequiredService<IDeviceManagementUnitOfWork>().SaveChangesAsync();
 
-        DbUpdateException exception = await Assert.ThrowsAsync<DbUpdateException>(
+        UniqueKeyConflictException exception = await Assert.ThrowsAsync<UniqueKeyConflictException>(
             () => second.ServiceProvider.GetRequiredService<IDeviceManagementUnitOfWork>().SaveChangesAsync());
 
-        PostgresException postgres = Assert.IsType<PostgresException>(exception.InnerException);
+        PostgresException postgres = Assert.IsType<PostgresException>(exception.InnerException?.InnerException);
         Assert.Equal(PostgresErrorCodes.UniqueViolation, postgres.SqlState);
+        Assert.Equal(postgres.ConstraintName, exception.ConstraintName);
     }
 
     [Fact]

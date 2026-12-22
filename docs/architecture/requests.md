@@ -13,7 +13,8 @@ Registered in `AddSerginCore`, in this order:
 1. `TaskCommandGuardBehavior`: refuses a task sent inline (`Tasks.MustRunAsTask`).
 2. `PermissionCheckPipelineBehavior`: checks the permissions the request's configuration requires.
 3. `ExpectedVersionPipelineBehavior`: refuses a missing version (428) or a stale one (412).
-4. `ValidationPipelineBehavior`: runs the request's FluentValidation validator.
+4. `UniqueKeyConflictPipelineBehavior`: a save that hits a unique index answers a Conflict (`General.UniqueKeyTaken`).
+5. `ValidationPipelineBehavior`: runs the request's FluentValidation validator.
 
 These run for requests only, not for domain-event handlers.
 
@@ -82,7 +83,7 @@ builder.RequirePermissions(DevicePermissions.Delete);
   ```
 
 - Validators take repositories through the constructor.
-- Repository rules are advisory. The unique index or foreign key is the guarantee. A race still ends as a `DbUpdateException`.
+- Repository rules are advisory. The unique index is the guarantee: a duplicate that slips past the validator ends as a Conflict (`General.UniqueKeyTaken`).
 - A rule inside one aggregate belongs to the aggregate, not the validator. `Manufacturer.AddModel` refuses a duplicate name itself.
 - `ProvisionExternalUserCommandValidator` has no uniqueness rule on purpose: it links an existing user.
 - List queries have validators too (`ListQueryValidator<TQuery>`). Other queries have none.

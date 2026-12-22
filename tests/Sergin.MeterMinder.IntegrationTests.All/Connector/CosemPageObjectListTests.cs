@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Globalization;
 using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using MudBlazor;
@@ -11,6 +12,7 @@ using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
 using Sergin.MeterMinder.IntegrationTests.All.Authorization;
 using Sergin.SharedKernel.Domain.Securities;
 using Sergin.SharedKernel.Infrastracture.Data;
+using Sergin.SharedKernel.Presentation.Localizations;
 using Sergin.SharedKernel.IntegrationTests;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
@@ -124,7 +126,7 @@ public sealed class CosemPageObjectListTests(SerginWebApiFactory<Program> factor
 
         string html = await opened.Page.HtmlAsync();
 
-        Assert.Contains("From the meter, read 2026-12-20 10:30", html, StringComparison.Ordinal);
+        Assert.Contains("From the meter, read 20 Dec 2026 10:30", html, StringComparison.Ordinal);
         Assert.DoesNotContain("No guided commands", html, StringComparison.Ordinal);
         Assert.DoesNotContain("Any object", html, StringComparison.Ordinal);
         Assert.NotNull(await opened.Page.ButtonAsync("discover"));
@@ -172,6 +174,50 @@ public sealed class CosemPageObjectListTests(SerginWebApiFactory<Program> factor
         Assert.Contains(reason, html, StringComparison.Ordinal);
     }
 
+    // A meter whose objects already equal the list has nothing to promote: the button says so and a click sends nothing.
+    [Fact]
+    public async Task Promote_MeterMatchesList_DisabledWithAlreadyMatches()
+    {
+        await using Opened opened = await OpenAsync(new() { Firmware = deviceRows, Device = deviceRows });
+
+        string html = await opened.Page.HtmlAsync();
+        string button = (await opened.Page.ButtonAsync(Promote))!;
+        await (await opened.Page.ClickAsync(Promote)).WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.Contains("disabled", button, StringComparison.Ordinal);
+        Assert.Contains("Already matches the list", html, StringComparison.Ordinal);
+        Assert.Empty(opened.Dialogs.Messages);
+        Assert.Equal(Sorted(deviceRows), await ListAsync(opened.FirmwareId));
+        Assert.Empty(opened.Page.Errors);
+    }
+
+    // Persian culture: the caption's read time is the culture formatter's, not the ISO text; a 1970 time does not throw.
+    [Theory]
+    [InlineData(2026)]
+    [InlineData(1970)]
+    public async Task CosemPage_FaCulture_ShowsPersianDates(int year)
+    {
+        CultureInfo original = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo("fa-IR");
+        try
+        {
+            var read = new DateTime(year, 12, 20, 10, 30, 0, DateTimeKind.Utc);
+            await using Opened opened = await OpenAsync(new() { Firmware = firmwareRows, Device = deviceRows, ReadAt = read });
+            ICultureFormatter formatter = opened.Page.Services.GetRequiredService<ICultureFormatter>();
+
+            string html = await opened.Page.HtmlAsync();
+
+            string expected = formatter.DateTime(new DateTimeOffset(read), TimeZoneInfo.Utc);
+            Assert.Contains($"From the meter, read {expected}", html, StringComparison.Ordinal);
+            Assert.DoesNotContain($"{year}-12-20 10:30", html, StringComparison.Ordinal);
+            Assert.Empty(opened.Page.Errors);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
+    }
+
     [Fact]
     public async Task Promote_is_enabled_and_named_when_nothing_blocks()
     {
@@ -191,7 +237,7 @@ public sealed class CosemPageObjectListTests(SerginWebApiFactory<Program> factor
         await (await opened.Page.ClickAsync(Promote)).WaitAsync(TimeSpan.FromSeconds(60));
 
         Assert.Equal(
-            $"Replaces 3 objects of firmware {Version} with 3 from {opened.DeviceText} (Discovered 2026-12-20 10:30).",
+            $"Replaces 3 objects of firmware {Version} with 3 from {opened.DeviceText} (Discovered 20 Dec 2026 10:30).",
             Assert.Single(opened.Dialogs.Messages));
         Assert.Equal(Sorted(deviceRows), await ListAsync(opened.FirmwareId));
         string html = await opened.Page.HtmlAsync();
@@ -299,6 +345,8 @@ public sealed class CosemPageObjectListTests(SerginWebApiFactory<Program> factor
         public string? Reported { get; init; } = Version;
 
         public string? ReadUnder { get; init; } = Version;
+
+        public DateTime ReadAt { get; init; } = readAt;
     }
 
     private sealed class Opened(LiveCosemPage page, FakeDialogs dialogs, Guid firmwareId, string deviceText) : IAsyncDisposable
@@ -361,7 +409,7 @@ public sealed class CosemPageObjectListTests(SerginWebApiFactory<Program> factor
                 INSERT INTO cn.device_object_list_read (device_profile_id, read_at_utc, object_count, firmware)
                 VALUES (@profile, @readAt, @count, @readUnder);
                 """,
-                new { profile, readAt, count = discovered.Length, readUnder = setup.ReadUnder });
+                new { profile, readAt = setup.ReadAt, count = discovered.Length, readUnder = setup.ReadUnder });
 
             foreach (CosemObjectRow row in discovered)
             {
@@ -370,7 +418,7 @@ public sealed class CosemPageObjectListTests(SerginWebApiFactory<Program> factor
                     INSERT INTO cn.cosem_object (device_profile_id, class_id, version, obis, attribute_access, method_access, read_at_utc)
                     VALUES (@profile, @classId, @version, @obis, '[]'::jsonb, '[]'::jsonb, @readAt);
                     """,
-                    new { profile, classId = (int)row.ClassId, version = (short)row.Version, obis = row.Obis, readAt });
+                    new { profile, classId = (int)row.ClassId, version = (short)row.Version, obis = row.Obis, readAt = setup.ReadAt });
             }
         }
 

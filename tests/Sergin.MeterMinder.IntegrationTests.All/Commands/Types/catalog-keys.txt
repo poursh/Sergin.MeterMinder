@@ -43,6 +43,8 @@ common.errors.unauthorized.detail
 common.errors.unauthorized.title
 common.errors.unexpected.detail
 common.errors.unexpected.title
+common.errors.unique-key-taken.detail
+common.errors.unique-key-taken.title
 common.errors.validation.title
 common.errors.version-not-published.detail
 common.errors.version-not-published.title
@@ -655,6 +657,7 @@ connector.device-profiles.cosem.objects.standard-event-log
 connector.device-profiles.cosem.objects.voltage-l1
 connector.device-profiles.cosem.offline
 connector.device-profiles.cosem.online
+connector.device-profiles.cosem.promote-already-matches
 connector.device-profiles.cosem.promote-button
 connector.device-profiles.cosem.promote-button-unnamed
 connector.device-profiles.cosem.promote-changed

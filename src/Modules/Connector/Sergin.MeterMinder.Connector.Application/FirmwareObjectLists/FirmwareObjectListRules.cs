@@ -33,6 +33,17 @@ internal static class FirmwareObjectListRules
     internal static IRuleBuilderOptions<T, int> MustBeObjectVersion<T>(this IRuleBuilder<T, int> ruleBuilder)
         => ruleBuilder.InclusiveBetween(0, MaxVersion);
 
+    /// <summary>
+    /// The one place that says when a command's own fields are well formed. A lookup runs only under it, so a repository is never
+    /// asked while a format or bounds rule of the same command fails and every field error shows at once.
+    /// </summary>
+    internal static bool IsWellFormed(int classId, string obis, int version)
+        => IsWellFormed(classId, obis) && version is >= 0 and <= MaxVersion;
+
+    /// <summary>The same for a command with no version of its own.</summary>
+    internal static bool IsWellFormed(int classId, string obis)
+        => classId is >= 0 and <= MaxClassId && !Obis.Parse(obis).IsError;
+
     /// <summary>The row a command's class id, OBIS spelling and version name, with the OBIS in its one stored spelling.</summary>
     internal static ErrorOr<CosemObjectRow> RowOf(int classId, string obis, int version)
     {
