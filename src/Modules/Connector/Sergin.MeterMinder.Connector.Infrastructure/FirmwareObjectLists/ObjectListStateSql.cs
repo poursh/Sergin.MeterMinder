@@ -18,20 +18,16 @@ internal static class ObjectListStateSql
         """;
 
     /// <summary>
-    /// The state's name. An object is its class id and OBIS code; a row that differs only in its access modes is equal. Both
-    /// tables hold an object once per owner (their primary keys), so equal counts with no missing row mean equal sets. The
-    /// counts are of the rows: the read record's <c>object_count</c> may be stale. It reads every object of both lists, so a
-    /// list query computes it only for the rows it answers, unless it filters by it.
+    /// The state's name. An object is its class id, OBIS code and version; access modes never count. It compares the stored
+    /// fingerprints (<c>objects_fingerprint</c>), which the migration <c>AddObjectListFingerprints</c> keeps equal to
+    /// <c>cn.object_list_fingerprint</c> over each owner's rows with triggers, so it reads no object row and costs the same for
+    /// every list size: a list query may filter and count by it.
     /// </summary>
     internal const string State =
         """
         CASE WHEN ol.firmware_version_id IS NULL THEN 'NoFirmwareList'
              WHEN rr.read_at_utc IS NULL THEN 'NotDiscovered'
-             WHEN EXISTS (SELECT 1 FROM cn.firmware_cosem_object x WHERE x.firmware_version_id = ol.firmware_version_id
-                          AND NOT EXISTS (SELECT 1 FROM cn.cosem_object y WHERE y.device_profile_id = p.id
-                                          AND y.class_id = x.class_id AND y.obis = x.obis AND y.version = x.version))
-               OR (SELECT count(*) FROM cn.cosem_object y WHERE y.device_profile_id = p.id)
-                  <> (SELECT count(*) FROM cn.firmware_cosem_object x WHERE x.firmware_version_id = ol.firmware_version_id)
-             THEN 'Differs' ELSE 'Matches' END
+             WHEN ol.objects_fingerprint <> rr.objects_fingerprint THEN 'Differs'
+             ELSE 'Matches' END
         """;
 }
