@@ -123,7 +123,7 @@ public sealed partial class FirmwareObjectDialog
         }
     }
 
-    // A number left empty is the dialog's to refuse; the rest is the command's, which shows its errors beside these.
+    // A number left empty is the dialog's to refuse; the rest is the command's. Nothing is sent while a number is empty, so the command's other field errors appear on the next Save.
     private List<Error> EmptyFieldErrors()
     {
         List<Error> empty = [];

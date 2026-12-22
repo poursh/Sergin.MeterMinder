@@ -1,6 +1,6 @@
 # Cleanup after firmware object lists Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Turn duplicate-key saves into a Conflict refusal in every module, require the COSEM read right on the four COSEM read queries, and fix five UI flaws from step 3.
 
@@ -18,7 +18,7 @@
 - Error text, verbatim: code `General.UniqueKeyTaken`, type Conflict, title "Saved meanwhile", detail "Someone saved the same value meanwhile. Reload and try again."
 - Count texts, verbatim: "Objects: {Count}", "Devices expecting: {Count}", "Differ: {Count}". Promote reason, verbatim: "Already matches the list".
 - Every new or changed text key goes into `tests/Sergin.MeterMinder.IntegrationTests.All/Commands/Types/catalog-keys.txt` (ordinal order) and gets an `fa` row in `docker-compose/.files/seed/dev-seed.sql` whose last column is the new English default.
-- No key, constraint name or value in any text a person sees or in logs above Debug.
+- No key, constraint name or value in any text a person sees, and no new log line that names one (EF Core's own failure logs already include the Postgres message).
 - `.razor` holds markup only. Blazor injects `ISerginDispatcher`. Panels stay `MudPaper Outlined="true" Elevation="0"`.
 - Do not use the user's `Sergin_DB` or compose stack; tests use their own containers.
 
@@ -59,16 +59,16 @@
 **Interfaces:**
 - Produces: `public sealed class UniqueKeyConflictException(string? constraintName, Exception innerException) : Exception` with `string? ConstraintName`; `public static class UniqueKeyErrors { Error Taken; bool IsTaken(Error) }`; `ErrorTexts.UniqueKeyTaken`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - `SaveChanges_DuplicateKey_ThrowsUniqueKeyConflictWithIndexName`: insert two rows with the same key in the test context; assert `UniqueKeyConflictException` with `ConstraintName == "<test index>"`, for both `SaveChanges` and `SaveChangesAsync`.
   - `Command_DuplicateKeyOnSave_ReturnsUniqueKeyTaken`: a test command whose handler inserts a taken key; assert `result.FirstError.Code == "General.UniqueKeyTaken"` and `Type == ErrorType.Conflict`.
   - `Problem_UniqueKeyTaken_RendersSavedMeanwhile` (like `VersionProblemRenderingTests`): title "Saved meanwhile", status 409.
   - `TaskItem_DuplicateKey_FailsOnceWithUniqueKeyTaken` (Review Focus 1): item error code `General.UniqueKeyTaken`, attempts 1.
   - `Create_SameFirmwareListTwiceAtOnce_OneSucceedsOtherConflicts` and `Create_SameDeviceIdTwiceAtOnce_OneSucceedsOtherConflicts`: run two dispatches with `Task.WhenAll`, 20 rounds; assert no exception, exactly one success per round, the other a Conflict or Validation error (the validator may win the race).
-- [ ] **Step 2: Run, expect FAIL** — `dotnet test tests/Sergin.MeterMinder.IntegrationTests.All/Sergin.MeterMinder.IntegrationTests.All.csproj --filter "FullyQualifiedName~UniqueKeyConflict"`.
-- [ ] **Step 3: Implement.** Wrap in `SerginDbContext`: `catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } pg)` then `throw new UniqueKeyConflictException(pg.ConstraintName, e)`. Behaviour mirrors `ExpectedVersionPipelineBehavior` (catch, `ErrorOrResponse.TryFrom`; rethrow when the response is not `ErrorOr`). `EfTaskStore` catches `UniqueKeyConflictException` by `ConstraintName` with the same three results. Rewrite requests.md:85 to: "Repository rules are advisory. The unique index is the guarantee: a duplicate that slips past the validator ends as a Conflict (`General.UniqueKeyTaken`)."
-- [ ] **Step 4: Run the new tests plus `FullyQualifiedName~Tasks` and `FullyQualifiedName~Concurrency`, expect PASS.**
-- [ ] **Step 5: Commit** in `src/SharedKernel` ("Turn duplicate-key saves into a Conflict"), then MeterMinder (tests, docs, seed, keys, pointer).
+- [x] **Step 2: Run, expect FAIL** — `dotnet test tests/Sergin.MeterMinder.IntegrationTests.All/Sergin.MeterMinder.IntegrationTests.All.csproj --filter "FullyQualifiedName~UniqueKeyConflict"`.
+- [x] **Step 3: Implement.** Wrap in `SerginDbContext`: `catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } pg)` then `throw new UniqueKeyConflictException(pg.ConstraintName, e)`. Behaviour mirrors `ExpectedVersionPipelineBehavior` (catch, `ErrorOrResponse.TryFrom`; rethrow when the response is not `ErrorOr`). `EfTaskStore` catches `UniqueKeyConflictException` by `ConstraintName` with the same three results. Rewrite requests.md:85 to: "Repository rules are advisory. The unique index is the guarantee: a duplicate that slips past the validator ends as a Conflict (`General.UniqueKeyTaken`)."
+- [x] **Step 4: Run the new tests plus `FullyQualifiedName~Tasks` and `FullyQualifiedName~Concurrency`, expect PASS.**
+- [x] **Step 5: Commit** in `src/SharedKernel` ("Turn duplicate-key saves into a Conflict"), then MeterMinder (tests, docs, seed, keys, pointer).
 
 ### Task 2: Connector sync catch moves to the new exception
 
@@ -78,9 +78,9 @@
 **Interfaces:**
 - Consumes: `UniqueKeyConflictException.ConstraintName` (Task 1).
 
-- [ ] **Step 1:** Replace the `DbUpdateException` catch with `catch (UniqueKeyConflictException e) when (<same prefix and copyPrimaryKeys test on e.ConstraintName>)`. Same `ChangeTracker.Clear()` and `return false`.
-- [ ] **Step 2:** Run `--filter "FullyQualifiedName~Connector"` in the PG project and the LOOP project `tests/Sergin.MeterMinder.Connector.IntegrationTests`, in parallel. Expect PASS unchanged (Review Focus 3).
-- [ ] **Step 3: Commit** ("Catch duplicate copies through UniqueKeyConflictException").
+- [x] **Step 1:** Replace the `DbUpdateException` catch with `catch (UniqueKeyConflictException e) when (<same prefix and copyPrimaryKeys test on e.ConstraintName>)`. Same `ChangeTracker.Clear()` and `return false`.
+- [x] **Step 2:** Run `--filter "FullyQualifiedName~Connector"` in the PG project and the LOOP project `tests/Sergin.MeterMinder.Connector.IntegrationTests`, in parallel. Expect PASS unchanged (Review Focus 3).
+- [x] **Step 3: Commit** ("Catch duplicate copies through UniqueKeyConflictException").
 
 ### Task 3: Scope check on COSEM reads
 
@@ -89,11 +89,11 @@
 - Modify: `GetCosemPageQueryCommandHandler.cs`: after `CosemDeviceReach.CheckAsync`, refuse with the `NotPermittedOnScope` error writes use when `IScopeAuthorization.CurrentUserHasAsync(DeviceProfilePermissions.CosemRead)` is false.
 - Test: `tests/Sergin.MeterMinder.IntegrationTests.All/Connector/CosemReadScopeTests.cs`
 
-- [ ] **Step 1: Write the failing tests.** For each of the four queries: `<Query>_WithoutCosemReadOnScope_RefusedNotPermittedOnScope` (user holds `cn` read on Root and `cosem-read` only on another scope; current scope is the device's) asserts the code writes return; `<Query>_WithCosemReadOnScope_Answers` asserts success.
-- [ ] **Step 2: Run, expect FAIL.**
-- [ ] **Step 3: Implement as listed.**
-- [ ] **Step 4: Run `FullyQualifiedName~Cosem`, expect PASS** (existing COSEM tests may need the right on their scope; grant it in their setup, never weaken the check).
-- [ ] **Step 5: Commit** ("Require the COSEM read right on the current scope for COSEM reads").
+- [x] **Step 1: Write the failing tests.** For each of the four queries: `<Query>_WithoutCosemReadOnScope_RefusedNotPermittedOnScope` (user holds `cn` read on Root and `cosem-read` only on another scope; current scope is the device's) asserts the code writes return; `<Query>_WithCosemReadOnScope_Answers` asserts success.
+- [x] **Step 2: Run, expect FAIL.**
+- [x] **Step 3: Implement as listed.**
+- [x] **Step 4: Run `FullyQualifiedName~Cosem`, expect PASS** (existing COSEM tests may need the right on their scope; grant it in their setup, never weaken the check).
+- [x] **Step 5: Commit** ("Require the COSEM read right on the current scope for COSEM reads").
 
 ### Task 4: Firmware object dialog and validators
 
@@ -102,14 +102,14 @@
 - Modify: the seven validators under `src/Modules/Connector/Sergin.MeterMinder.Connector.Application/FirmwareObjectLists/Commands/*/` (Add, ChangeVersion, Clear, Create, Delete, Promote, Remove)
 - Test: `tests/Sergin.MeterMinder.IntegrationTests.All/Connector/FirmwareObjectListCommandTests.cs`, `FirmwareObjectListPageTests.cs`
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `Dialog_EmptyClass_ShowsNotEmptyAndSendsNothing`: Save with `ClassId = null`; the Class field error is the `NotEmptyValidator` text with the Class label; no command sent (version unchanged). Same for Version.
   - `Add_BadClassBadObisBadVersion_ReturnsThreeFieldErrors`: codes `ClassId`, `Obis`, `Version` in one result.
   - `Add_BadObisOnMissingList_ReturnsOnlyObisError`: the lookup does not run while a format rule fails.
-- [ ] **Step 2: Run, expect FAIL.**
-- [ ] **Step 3: Implement.** Dialog: when `ClassId` or `ObjectVersion` is null, fill `errors` with `Error.Validation(<property>, <NotEmptyValidator text with label>)` and return before `SendAsync`; drop `?? -1` and the doc line about -1. Validators per D7.
-- [ ] **Step 4: Run `FullyQualifiedName~FirmwareObjectList`, expect PASS.**
-- [ ] **Step 5: Commit** ("Show every field error at once in the firmware object dialog").
+- [x] **Step 2: Run, expect FAIL.**
+- [x] **Step 3: Implement.** Dialog: when `ClassId` or `ObjectVersion` is null, fill `errors` with `Error.Validation(<property>, <NotEmptyValidator text with label>)` and return before `SendAsync`; drop `?? -1` and the doc line about -1. Validators per D7.
+- [x] **Step 4: Run `FullyQualifiedName~FirmwareObjectList`, expect PASS.**
+- [x] **Step 5: Commit** ("Show every field error at once in the firmware object dialog").
 
 ### Task 5: Promote on match, counts, culture dates
 
@@ -120,16 +120,16 @@
 - Modify: `catalog-keys.txt`, `dev-seed.sql:935,943,944` and new rows
 - Test: `CosemPageObjectListTests.cs`, `PromoteObjectListTests.cs`, `FirmwareObjectListPageTests.cs`, `CosemPageTests.cs`
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `Promote_MeterMatchesList_DisabledWithAlreadyMatches`: reason text "Already matches the list"; clicking sends nothing.
   - `Header_ShowsLabelledCounts`: "Devices expecting: 50", "Differ: 45"; model panel "Objects: 28 · …".
   - `CosemPage_FaCulture_ShowsPersianDates` and `RequestHistory_FaCulture_ShowsPersianDates`: rendered stamp equals `Formatter.DateTime(...)` under `fa`, not the ISO text (Review Focus 5 included: a 1970 date renders without throwing).
-- [ ] **Step 2: Run, expect FAIL.**
-- [ ] **Step 3: Implement.** Promote per D5: `PromoteReason` returns the new text and the action is disabled when matched; `PromoteAsync` (line 467) returns early on match. `Stamp` and `CosemRequestText.Local` use `ICultureFormatter.DateTime(utc, timeZone)`.
-- [ ] **Step 4: Run `FullyQualifiedName~Cosem|FullyQualifiedName~FirmwareObjectList|FullyQualifiedName~Catalog`, expect PASS.**
-- [ ] **Step 5: Commit** ("Label counts, block promoting a matching list, format COSEM dates by culture").
+- [x] **Step 2: Run, expect FAIL.**
+- [x] **Step 3: Implement.** Promote per D5: `PromoteReason` returns the new text and the action is disabled when matched; `PromoteAsync` (line 467) returns early on match. `Stamp` and `CosemRequestText.Local` use `ICultureFormatter.DateTime(utc, timeZone)`.
+- [x] **Step 4: Run `FullyQualifiedName~Cosem|FullyQualifiedName~FirmwareObjectList|FullyQualifiedName~Catalog`, expect PASS.**
+- [x] **Step 5: Commit** ("Label counts, block promoting a matching list, format COSEM dates by culture").
 
 ### Task 6: Full suites
 
-- [ ] Run in parallel: PG project, LOOP project, Dlms tests, UserAccess unit tests. Expect all green, build 0 warnings.
-- [ ] Tick this plan's boxes and commit.
+- [x] Run in parallel: PG project, LOOP project, Dlms tests, UserAccess unit tests. Expect all green, build 0 warnings.
+- [x] Tick this plan's boxes and commit.

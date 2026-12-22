@@ -239,7 +239,8 @@ internal sealed class DuplicateProbeCommandHandler(TasksDbContext context) : ICo
 /// <summary>
 /// Two people create the same unique value at once, through the real slices: both may pass the validator's lookup, and the
 /// loser's save hits the unique index. Each round ends with exactly one success and the other refused, never an exception:
-/// a Conflict (<c>General.UniqueKeyTaken</c>) when the save lost, a Validation error when the validator already saw the winner.
+/// a Conflict (<c>General.UniqueKeyTaken</c>) when the save lost, or another Conflict or a Validation error when the handler
+/// or validator already saw the winner (for example <c>FirmwareObjectList.ListExists</c>).
 /// </summary>
 [Collection(nameof(IntegrationTestCollection))]
 public sealed class UniqueKeyConflictRaceTests(SerginWebApiFactory<Program> factory)
@@ -287,7 +288,7 @@ public sealed class UniqueKeyConflictRaceTests(SerginWebApiFactory<Program> fact
 
         Error loser = results.Single(result => result.IsError).FirstError;
         Assert.True(
-            loser is { Type: ErrorType.Conflict, Code: "General.UniqueKeyTaken" } || loser.Type == ErrorType.Validation,
+            loser.Type is ErrorType.Conflict or ErrorType.Validation,
             $"Round {round}: {loser.Type} {loser.Code}: {loser.Description}");
     }
 

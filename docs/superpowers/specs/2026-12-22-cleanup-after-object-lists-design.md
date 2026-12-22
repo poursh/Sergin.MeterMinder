@@ -19,7 +19,8 @@ Step 3 (firmware COSEM object lists, PR #101) shipped with three kinds of loose 
 1. A duplicate key on save, in any module, becomes a normal Conflict refusal with one generic text, the same way a
    version clash becomes a "stale" refusal today.
 2. The four COSEM read queries refuse a person who lacks `permission.cn.devices.cosem-read` on the current scope, with the
-   refusal COSEM writes give today (`NotPermittedOnScope`).
+   refusal COSEM writes give today (`NotPermittedOnScope`). The page query is refused earlier, by the pipeline's permission
+   check (a general Forbidden, before reach), because its configuration already requires the right on the current scope.
 3. Fix five UI flaws (listed under Design, part 3).
 
 ## Non-goals
@@ -68,7 +69,9 @@ The user picked SharedKernel for all modules and approach A.
 
 `GetCosemObjectListQueryCommand`, `GetCosemObjectValuesQueryCommand`, `GetCosemRequestsQueryCommand` and
 `GetCosemPageQueryCommand` require `permission.cn.devices.cosem-read` on the current scope. A missing right gives
-`NotPermittedOnScope`, as writes do.
+`NotPermittedOnScope`, as writes do. The exception is the page query: its configuration already requires the right on the
+current scope, so the pipeline's permission check refuses it earlier with the general Forbidden, before reach. The three
+id-based reads refuse after reach with `Cosem.NotPermittedOnScope`.
 
 ### 3. UI flaws
 

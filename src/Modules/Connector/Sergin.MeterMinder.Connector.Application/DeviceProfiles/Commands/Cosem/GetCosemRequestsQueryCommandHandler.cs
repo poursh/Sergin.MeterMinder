@@ -10,7 +10,7 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem
 /// <summary>
 /// A page of the profile's requests and the current one, each named with its requester's display name (the short id when
 /// the directory does not know the person). A retired profile, or one whose device the caller does not reach in
-/// DeviceManagement, is not found.
+/// DeviceManagement, is not found; a caller without the COSEM read right on the current scope is refused after that.
 /// </summary>
 internal sealed class GetCosemRequestsQueryCommandHandler(
     ISender sender, ICosemRequestQueryRepository repository, DeviceProfileScopeCheck scope, IUserDirectory users)
