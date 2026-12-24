@@ -74,6 +74,32 @@ public sealed class WorkerHostTests
         Assert.Equal("cn.device.read.v1", registry.NameOf(typeof(DeviceReadIntegrationEvent)));
     }
 
+    // Rows written before the energy became optional wait in the outbox too, so both shapes must be readable.
+    [Theory]
+    [InlineData("123456", 123456L)]
+    [InlineData("null", null)]
+    public void Stored_read_event_is_readable_with_and_without_energy(string stored, long? expected)
+    {
+        HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Sergin:ConnectionStrings:Database"] = "Host=localhost",
+            ["Sergin:ApplicationName"] = "test",
+        });
+        builder.AddConnectorWorker();
+        using IHost host = builder.Build();
+        IIntegrationEventSerializer serializer = host.Services.GetRequiredService<IIntegrationEventSerializer>();
+        string content = $$"""
+            {"id":"019b0000-0000-7000-8000-000000000001","occurredOnUtc":"2026-12-06T10:30:00Z","deviceId":"019b0000-0000-7000-8000-000000000002",
+             "logicalDeviceName":"SRG0010710000001","meterClock":"2026-12-06T10:29:58+00:00","serialNumber":"10000001","activeEnergyImportWh":{{stored}}}
+            """;
+
+        DeviceReadIntegrationEvent read = Assert.IsType<DeviceReadIntegrationEvent>(serializer.Deserialize("cn.device.read.v1", content));
+
+        Assert.Equal(expected, read.ActiveEnergyImportWh);
+        Assert.Contains($"\"activeEnergyImportWh\":{stored}", serializer.Serialize(read), StringComparison.Ordinal);
+    }
+
     // Both hosts share the database and Hosts.All relays the cn outbox to its consumers (DeviceManagement's firmware report
     // among them). The worker has no such consumer, so a relay here would mark those rows processed with no handler.
     [Fact]

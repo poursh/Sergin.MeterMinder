@@ -64,6 +64,11 @@ public sealed partial class SimulatedGateway(
             {
                 if (!GatewayFrame.IsForMeter(frame))
                 {
+                    if (options.PushMetersDuringReads && behind.Length > 0)
+                    {
+                        await ForwardPushAsync(stream, writeLock, behind[0], cancellationToken);
+                    }
+
                     await WriteAsync(stream, writeLock, Answer(own, frame), cancellationToken);
                     continue;
                 }
@@ -116,6 +121,26 @@ public sealed partial class SimulatedGateway(
         }
 
         await SimulatedMeter.WriteAllAsync(stream, own.ConnectivityPushMessages(), cancellationToken);
+    }
+
+    /// <summary>Forwards a meter's connectivity push while the gateway serves requests, so it takes the meter's turn as a frame does.</summary>
+    private static async Task ForwardPushAsync(NetworkStream stream, SemaphoreSlim writeLock, MeterBehind meter, CancellationToken cancellationToken)
+    {
+        byte[][] messages;
+        await meter.Turn.WaitAsync(cancellationToken);
+        try
+        {
+            messages = meter.Servers[SimulatedMeterServer.ManagementClient].ConnectivityPushMessages();
+        }
+        finally
+        {
+            meter.Turn.Release();
+        }
+
+        foreach (byte[] message in messages)
+        {
+            await WriteAsync(stream, writeLock, message, cancellationToken);
+        }
     }
 
     /// <summary>Answers one frame for one meter. Ends quietly when the connection closes, so it never faults.</summary>

@@ -9,13 +9,14 @@ the listener with `AddConnectorListener()`. For each meter that connects it:
 1. waits for the connectivity push and looks up the **Ready** device profile whose system title the push carries in
    clear; no such profile (unknown, Pending, retired, or keys this host's key ring cannot read) refuses the connection
    (`connector.identification.unknown-title`, `connector.keys.unreadable`). An installation push sent before it is
-   logged and skipped;
+   logged and skipped. So is a push of a meter registered under a gateway (DCU), Ready or Pending: it is not verified, its
+   counter is not stored (`connector.identification.behind-gateway`), and the next push must arrive within the same timeout;
 2. verifies the push's AES-GCM tag with the profile's effective keys (its own, else its device model profile's), checks the title against the name, and accepts the push
    counter only if the profile's `HighestPushCounter` is none yet or below it, saving the new value before going on
    (one conditional `UPDATE`, so a replay is refused even across restarts and between connections);
 3. logs in as the management client with the profile's effective connection profile (its own, else its device model profile's, else the default one; client SAP, client system title, security
    policy, response timeout, max PDU size), reads the clock (`0-0:1.0.0.255`), device ID 1 (`0-0:96.1.0.255`) and
-   active energy import (`1-0:1.8.0.255`), and records the read on the profile, which writes `cn.device.read.v1` to the
+   active energy import (`1-0:1.8.0.255`, not asked of a gateway, which has none), and records the read on the profile, which writes `cn.device.read.v1` to the
    outbox in the same save;
 4. keeps the TCP connection open and counts the meter as online (`connector.devices.online` gauge, meter
    `Sergin.MeterMinder.Connector`).

@@ -42,6 +42,16 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
     public Guid AddReady(string logicalDeviceName, string encryptionKeyHex = TestKeys.EncryptionKeyHex, string authenticationKeyHex = TestKeys.AuthenticationKeyHex, ushort maxPduSize = 1024)
         => Add(logicalDeviceName, Status.Ready, encryptionKeyHex, authenticationKeyHex, maxPduSize);
 
+    /// <summary>A Ready gateway (DCU).</summary>
+    public Guid AddGateway(string logicalDeviceName, int maxParallel = 1)
+        => Add(logicalDeviceName, Status.Ready, TestKeys.EncryptionKeyHex, TestKeys.AuthenticationKeyHex, 1024, isGateway: true, maxParallel);
+
+    /// <summary>A meter registered under a gateway, at its address there; <paramref name="ready"/> false leaves it Pending.</summary>
+    public Guid AddBehindGateway(string logicalDeviceName, string gatewayName, byte[] physicalAddress, bool ready = true)
+        => Add(
+            logicalDeviceName, ready ? Status.Ready : Status.Pending, TestKeys.EncryptionKeyHex, TestKeys.AuthenticationKeyHex, 1024,
+            route: new GatewayRoute(gatewayName, 0, physicalAddress));
+
     public Guid AddPending(string logicalDeviceName) => Add(logicalDeviceName, Status.Pending, TestKeys.EncryptionKeyHex, TestKeys.AuthenticationKeyHex, 1024);
 
     /// <summary>A Ready profile whose keys cannot be unprotected: the lookup answers null, as <c>EfDeviceDirectory</c> does.</summary>
@@ -62,6 +72,23 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
         {
             Entry? entry = byName.Values.SingleOrDefault(e => e.SystemTitle.AsSpan().SequenceEqual(systemTitle));
             return Task.FromResult(entry is { Status: Status.Ready } ? entry.Endpoint : null);
+        }
+    }
+
+    public Task<DeviceEndpoint?> FindByProfileAsync(Guid profileId, CancellationToken cancellationToken)
+    {
+        lock (gate)
+        {
+            Entry? entry = byName.Values.SingleOrDefault(e => e.Endpoint.ProfileId == profileId);
+            return Task.FromResult(entry is { Status: Status.Ready } ? entry.Endpoint : null);
+        }
+    }
+
+    public Task<bool> IsBehindGatewayAsync(byte[] systemTitle, CancellationToken cancellationToken)
+    {
+        lock (gate)
+        {
+            return Task.FromResult(byName.Values.Any(e => e.Endpoint.Route is not null && e.SystemTitle.AsSpan().SequenceEqual(systemTitle)));
         }
     }
 
@@ -100,12 +127,14 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
         return Task.CompletedTask;
     }
 
-    private Guid Add(string logicalDeviceName, Status status, string encryptionKeyHex, string authenticationKeyHex, ushort maxPduSize)
+    private Guid Add(
+        string logicalDeviceName, Status status, string encryptionKeyHex, string authenticationKeyHex, ushort maxPduSize,
+        bool isGateway = false, int maxParallel = 1, GatewayRoute? route = null)
     {
         var endpoint = new DeviceEndpoint(
             Guid.CreateVersion7(), logicalDeviceName, Convert.FromHexString(encryptionKeyHex), Convert.FromHexString(authenticationKeyHex),
             ClientSap: 1, TestKeys.HesSystemTitle, SecurityPolicy: 3, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5), MaxPduSize: maxPduSize,
-            FirmwareObis: "1-0:0.2.0.255");
+            FirmwareObis: "1-0:0.2.0.255", isGateway, maxParallel, route);
 
         lock (gate)
         {

@@ -241,11 +241,14 @@ public sealed class SimulatedGatewayTests : IDisposable
         Assert.True(clock.ElapsedMilliseconds >= 2 * delay - 40, $"Both answers came within {clock.ElapsedMilliseconds} ms.");
     }
 
-    private async Task ReadFrameAsync(NetworkStream stream)
+    private async Task<byte[]> ReadFrameAsync(NetworkStream stream)
     {
         byte[] header = new byte[FirstApduByte];
         await stream.ReadExactlyAsync(header, stop.Token);
-        await stream.ReadExactlyAsync(new byte[(header[6] << 8) | header[7]], stop.Token);
+        byte[] apdu = new byte[(header[6] << 8) | header[7]];
+        await stream.ReadExactlyAsync(apdu, stop.Token);
+
+        return [.. header, .. apdu];
     }
 
     [Theory]
@@ -306,6 +309,24 @@ public sealed class SimulatedGatewayTests : IDisposable
     }
 
     [Fact]
+    public async Task Meter_push_is_forwarded_between_a_request_and_its_answer()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        running = Gateway(new SimulatorGatewayOptions { PushMetersDuringReads = true }).RunAsync("127.0.0.1", port, stop.Token);
+        using TcpClient client = await listener.AcceptTcpClientAsync(stop.Token);
+        NetworkStream stream = client.GetStream();
+        await ReadFrameAsync(stream);
+
+        await stream.WriteAsync(OwnRequest(), stop.Token);
+
+        byte[] push = await ReadFrameAsync(stream);
+        Assert.Equal("SRG0010710001001", RawHes.FirstOctetStringOfPush(push, MeterOf(FirstMeter).SystemTitle));
+        Assert.Equal(AssociationResponse, (await ReadFrameAsync(stream))[FirstApduByte]);
+    }
+
+    [Fact]
     public async Task Closed_socket_ends_the_frames_that_still_wait()
     {
         await StartAsync(new SimulatorGatewayOptions { ResponseDelayMilliseconds = 60_000 });
@@ -334,6 +355,26 @@ public sealed class SimulatedGatewayTests : IDisposable
         uint[] serials = await SerialsOfAFleetAsync(connections: 3, new() { ["Gateways:Count"] = "2", ["Gateways:MetersPerGateway"] = "2" });
 
         Assert.Equal([1U, 2U, 10_000_001U, 10_001_001U, 10_001_002U, 10_001_003U, 10_001_004U], serials);
+    }
+
+    [Fact]
+    public async Task Fleet_may_have_no_direct_meter_when_it_has_a_gateway()
+    {
+        uint[] serials = await SerialsOfAFleetAsync(connections: 1, new() { ["Meters:Count"] = "0", ["Gateways:Count"] = "1", ["Gateways:MetersPerGateway"] = "1" });
+
+        Assert.Equal([1U, 10_001_001U], serials);
+    }
+
+    [Theory]
+    [InlineData("0", "0")]
+    [InlineData("-1", "1")]
+    public async Task Wrong_meter_count_fails_start_naming_it(string meters, string gateways)
+    {
+        using IHost fleet = BuildFleet(1, "unused.json", new() { ["Meters:Count"] = meters, ["Gateways:Count"] = gateways });
+
+        OptionsValidationException error = await Assert.ThrowsAsync<OptionsValidationException>(() => fleet.StartAsync(stop.Token));
+
+        Assert.Contains("Simulator:Meters:Count", error.Message, StringComparison.Ordinal);
     }
 
     [Theory]

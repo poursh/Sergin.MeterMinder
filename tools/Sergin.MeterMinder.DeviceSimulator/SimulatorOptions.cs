@@ -93,6 +93,12 @@ public sealed class SimulatorGatewayOptions
 
     /// <summary>On every connection, the gateway forwards the connectivity push of its first meter before it sends its own pushes.</summary>
     public bool PushMetersFirst { get; set; }
+
+    /// <summary>
+    /// The gateway forwards a connectivity push of its first meter before each answer to a request for itself, so a push
+    /// arrives while the Connector waits for that answer.
+    /// </summary>
+    public bool PushMetersDuringReads { get; set; }
 }
 
 /// <summary>Names the offending key, so a bad setting fails start with a message that says what to fix.</summary>
@@ -131,9 +137,9 @@ internal sealed class SimulatorOptionsValidator : IValidateOptions<SimulatorOpti
             failures.Add("Simulator:ObjectListMismatchShare must be between 0 and 1.");
         }
 
-        if (options.Meters.Count < 1)
+        if (options.Meters.Count < (options.Gateways.Count > 0 ? 0 : 1))
         {
-            failures.Add("Simulator:Meters:Count must be at least 1.");
+            failures.Add("Simulator:Meters:Count must be at least 1, or 0 when Simulator:Gateways:Count is above 0.");
         }
 
         if (options.Meters.FirstSerial + (uint)Math.Max(options.Meters.Count - 1, 0) > MeterIdentity.MaxSerial)

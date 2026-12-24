@@ -475,8 +475,11 @@ public sealed record EffectiveConnection(ConnectionProfileId? Id, ConnectionProf
 /// <summary>A device profile changed; its handler re-runs readiness in the same save.</summary>
 public sealed record DeviceProfileChanged(Guid Id, DateTime OccurredOnUtc, DeviceProfileId ProfileId) : IDomainEvent;
 
-/// <summary>What one read of a meter returned: its clock, its serial number (device ID 1) and active energy import.</summary>
-public sealed record DeviceReadValues(DateTimeOffset MeterClock, string SerialNumber, long ActiveEnergyImportWh) : IValueObject;
+/// <summary>
+/// What one read of a device returned: its clock, its serial number (device ID 1) and active energy import, which is null for
+/// a gateway: it measures none.
+/// </summary>
+public sealed record DeviceReadValues(DateTimeOffset MeterClock, string SerialNumber, long? ActiveEnergyImportWh) : IValueObject;
 
 /// <summary>A meter was read; translated to <c>cn.device.read.v1</c> in the save that records it.</summary>
 public sealed record DeviceReadDomainEvent(

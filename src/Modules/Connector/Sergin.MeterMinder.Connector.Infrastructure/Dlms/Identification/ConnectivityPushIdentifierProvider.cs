@@ -15,6 +15,9 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 /// profile whose keys verify it; its invocation counter must be above the profile's highest, and is stored before the
 /// meter is identified. An installation push (§5.1, the logical device name alone) may come first on a meter's first run;
 /// it is checked the same way, logged and skipped, so the meter's next frame is a reply, not a push.
+/// A gateway (DCU) is identified in the same way, but it may forward pushes of its meters. A push of a device registered under a
+/// gateway never identifies the connection: it is skipped unverified, whether its profile is Ready or Pending, and its counter
+/// is not stored. The next push must still arrive within the same deadline.
 /// </summary>
 internal sealed partial class ConnectivityPushIdentifierProvider(
     IDeviceDirectory directory,
@@ -47,9 +50,17 @@ internal sealed partial class ConnectivityPushIdentifierProvider(
                 {
                     byte[] systemTitle = PushAuthenticator.ReadSystemTitle(frame);
                     DeviceEndpoint? endpoint = await directory.FindReadyAsync(systemTitle, expiry.Token);
+                    string title = Convert.ToHexString(systemTitle);
+
+                    // Asked again only for a push that names no Ready profile: a Pending meter's must not refuse its gateway.
+                    if (endpoint is { Route: not null } || endpoint is null && await directory.IsBehindGatewayAsync(systemTitle, expiry.Token))
+                    {
+                        LogBehindGateway(logger, title);
+                        continue;
+                    }
+
                     if (endpoint is null)
                     {
-                        string title = Convert.ToHexString(systemTitle);
                         LogUnknownTitle(logger, title);
                         return Result.Error<string>($"No Ready device profile has system title {title}: refused.");
                     }
@@ -70,7 +81,7 @@ internal sealed partial class ConnectivityPushIdentifierProvider(
                 }
             }
         }
-        catch (TimeoutException)
+        catch (Exception ex) when (ex is TimeoutException || ex is OperationCanceledException && expiry.IsCancellationRequested)
         {
             return Result.Error<string>($"No connectivity push arrived within {timeoutSeconds} s.");
         }
@@ -118,6 +129,10 @@ internal sealed partial class ConnectivityPushIdentifierProvider(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Meter {LogicalDeviceName} sent its installation push.")]
     private static partial void LogInstallationPush(ILogger logger, string logicalDeviceName);
+
+    [LoggerMessage(EventName = "connector.identification.behind-gateway", Level = LogLevel.Information,
+        Message = "connector.identification.behind-gateway: the device with system title {SystemTitle} is registered under a gateway, so its push does not identify this connection; it is skipped.")]
+    private static partial void LogBehindGateway(ILogger logger, string systemTitle);
 
     [LoggerMessage(EventName = "connector.identification.unknown-title", Level = LogLevel.Warning,
         Message = "connector.identification.unknown-title: no Ready device profile has system title {SystemTitle}; the connection is refused.")]

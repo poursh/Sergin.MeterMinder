@@ -15,6 +15,20 @@ public interface IDeviceDirectory
     /// </summary>
     Task<DeviceEndpoint?> FindReadyAsync(byte[] systemTitle, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The Ready profile with this id, by the same rules as <see cref="FindReadyAsync"/>; null when it is Pending or retired, or
+    /// cannot be used. For a meter whose gateway is deleted or has no profile here, the endpoint still has its
+    /// <see cref="DeviceEndpoint.Route"/>, with <see cref="GatewayRoute.IsGatewayKnown"/> false: it is never taken for a meter
+    /// that connects itself.
+    /// </summary>
+    Task<DeviceEndpoint?> FindByProfileAsync(Guid profileId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Whether this system title belongs to a live profile under a gateway, Ready or Pending. Such a device never identifies a
+    /// connection. It is true also when the gateway itself has no profile here.
+    /// </summary>
+    Task<bool> IsBehindGatewayAsync(byte[] systemTitle, CancellationToken cancellationToken);
+
     /// <summary>Stores <paramref name="counter"/> as the profile's highest push counter if it is above it; false for a replay.</summary>
     Task<bool> TryAcceptPushCounterAsync(Guid profileId, uint counter, CancellationToken cancellationToken);
 
@@ -32,6 +46,9 @@ public interface IDeviceDirectory
 /// Everything the listener needs to verify a meter's push and talk to it: the profile's name and keys in clear, and its
 /// connection profile. Held in memory for the connection only; its keys are never logged.
 /// </summary>
+/// <param name="IsGateway">The device's model is of the gateway kind, so it has no energy to read.</param>
+/// <param name="MaxParallelAssociations">How many associations a gateway serves at once; a meter ignores it.</param>
+/// <param name="Route">How to reach a meter behind a gateway; null for a device with a connection of its own.</param>
 public sealed record DeviceEndpoint(
     Guid ProfileId,
     string LogicalDeviceName,
@@ -43,9 +60,22 @@ public sealed record DeviceEndpoint(
     TimeSpan IdentificationTimeout,
     TimeSpan ResponseTimeout,
     ushort MaxPduSize,
-    string FirmwareObis)
+    string FirmwareObis,
+    bool IsGateway = false,
+    int MaxParallelAssociations = 1,
+    GatewayRoute? Route = null)
 {
     // The compiler's printer would list the key bytes' type only, but a record's ToString is too easy to log: name the meter alone.
     public override string ToString()
         => string.Create(CultureInfo.InvariantCulture, $"DeviceEndpoint {{ ProfileId = {ProfileId}, LogicalDeviceName = {LogicalDeviceName} }}");
+}
+
+/// <summary>Where a meter behind a gateway (DCU) is reached: the gateway's connection, and the meter's address on its network.</summary>
+/// <param name="GatewayName">
+/// The gateway's logical device name, which its connection is registered under. Empty when the gateway has no live profile or
+/// no name here, so no connection can be its own.
+/// </param>
+public sealed record GatewayRoute(string GatewayName, byte NetworkId, byte[] PhysicalAddress)
+{
+    public bool IsGatewayKnown => GatewayName.Length > 0;
 }

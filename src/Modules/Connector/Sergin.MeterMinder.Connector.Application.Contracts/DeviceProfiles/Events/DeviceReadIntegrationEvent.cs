@@ -3,8 +3,9 @@ using Sergin.SharedKernel.Application.Events.Integration;
 namespace Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Events;
 
 /// <summary>
-/// The Connector read a meter. <c>DeviceId</c> is DeviceManagement's device id, <c>OccurredOnUtc</c> when the read finished,
-/// <c>MeterClock</c> the meter's own clock. Never carries a key.
+/// The Connector read a device. <c>DeviceId</c> is DeviceManagement's device id, <c>OccurredOnUtc</c> when the read finished,
+/// <c>MeterClock</c> the device's own clock. <c>ActiveEnergyImportWh</c> is null for a gateway, which measures no energy: a
+/// consumer must not take that for zero. Never carries a key.
 /// </summary>
 [IntegrationEventName("cn.device.read.v1")]
 public sealed record DeviceReadIntegrationEvent(
@@ -14,4 +15,4 @@ public sealed record DeviceReadIntegrationEvent(
     string LogicalDeviceName,
     DateTimeOffset MeterClock,
     string SerialNumber,
-    long ActiveEnergyImportWh) : IIntegrationEvent;
+    long? ActiveEnergyImportWh) : IIntegrationEvent;

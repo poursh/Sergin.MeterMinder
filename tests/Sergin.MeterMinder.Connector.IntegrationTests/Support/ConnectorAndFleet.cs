@@ -22,6 +22,7 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
     private readonly Action<IServiceCollection>? configure;
     private readonly List<IHost> fleets = [];
     private readonly List<Dictionary<string, string?>> fleetSettings = [];
+    private uint gateways;
     private readonly string stateDirectory = Directory.CreateTempSubdirectory("connector-").FullName;
     private IHost connector;
 
@@ -50,6 +51,8 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
     public InMemoryObjectListStore ObjectLists { get; }
 
     public OnlineDevices OnlineDevices => connector.Services.GetRequiredService<OnlineDevices>();
+
+    public MeterReader MeterReader => connector.Services.GetRequiredService<MeterReader>();
 
     public MeterSessions MeterSessions => connector.Services.GetRequiredService<MeterSessions>();
 
@@ -83,6 +86,44 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
     {
         var meters = new SimulatorMeterOptions();
         return new MeterIdentity(meters.Manufacturer, meters.ManufacturerNumber, meters.Type, meters.FunctionType, meters.ProductionYear, serial).LogicalDeviceName;
+    }
+
+    /// <summary>The logical device name the simulator gives the gateway with <paramref name="serial"/>.</summary>
+    public static string GatewayNameOf(uint serial)
+    {
+        var meters = new SimulatorMeterOptions();
+        return new MeterIdentity(meters.Manufacturer, meters.ManufacturerNumber, MeterType.Gateway, meters.FunctionType, meters.ProductionYear, serial).LogicalDeviceName;
+    }
+
+    /// <summary>
+    /// Starts one gateway with <paramref name="meters"/> meters behind it and no direct meter, each with its profile: the first
+    /// gateway has serial 1 and meters from 10 001 001, the next one serial 2 and meters from 10 001 101. <paramref name="simulator"/>
+    /// sets more <c>Simulator:</c> keys (<c>Gateways:PushMetersFirst</c>, say).
+    /// </summary>
+    public async Task AddGatewayAsync(int meters, Dictionary<string, string?>? simulator = null, int maxParallel = 1, bool metersReady = true)
+    {
+        uint firstMeter = 10_001_001 + gateways * 100;
+        uint serial = ++gateways;
+        string name = GatewayNameOf(serial);
+        Profiles.AddGateway(name, maxParallel);
+        for (uint meter = firstMeter; meter < firstMeter + (uint)meters; meter++)
+        {
+            Profiles.AddBehindGateway(NameOf(meter), name, SimulatedGateway.AddressOf(meter), metersReady);
+        }
+
+        var settings = new Dictionary<string, string?>
+        {
+            ["Gateways:Count"] = "1",
+            ["Gateways:FirstSerial"] = serial.ToString(CultureInfo.InvariantCulture),
+            ["Gateways:MetersPerGateway"] = meters.ToString(CultureInfo.InvariantCulture),
+            ["Gateways:FirstMeterSerial"] = firstMeter.ToString(CultureInfo.InvariantCulture),
+        };
+        foreach ((string key, string? value) in simulator ?? [])
+        {
+            settings[key] = value;
+        }
+
+        await AddFleetAsync(0, stateName: $"gateway-{serial}", registerReady: false, simulator: settings);
     }
 
     /// <summary>Starts a fleet; unless <paramref name="registerReady"/> is false, each of its meters first gets a Ready profile with the test keys. <paramref name="simulator"/> sets more <c>Simulator:</c> keys (the firmware version, say); <paramref name="maxPduSize"/> is the PDU size the profiles ask for.</summary>

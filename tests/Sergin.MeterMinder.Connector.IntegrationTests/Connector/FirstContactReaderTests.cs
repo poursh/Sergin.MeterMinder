@@ -45,7 +45,9 @@ public sealed class FirstContactReaderTests : IDisposable
         var identified = new IdentifiedDevices();
         identified.Remember((await directory.FindReadyAsync(identity.SystemTitle, stop.Token))!);
         using var online = new OnlineDevices(NullLogger<OnlineDevices>.Instance);
-        var reader = new FirstContactReader(new ConnectorDeviceConfigurationProvider(identified), identified, directory, online, new InMemoryObjectListStore(), new MeterSessions(), new DefaultDateTimeProvider(), NullLogger<FirstContactReader>.Instance);
+        var clock = new DefaultDateTimeProvider();
+        var meterReader = new MeterReader(directory, online, new InMemoryObjectListStore(), new MeterSessions(), clock, NullLogger<MeterReader>.Instance);
+        var reader = new FirstContactReader(identified, online, meterReader, clock, NullLogger<FirstContactReader>.Instance);
 
         await reader.OnConnectedAsync(connection, stop.Token);
 
@@ -67,7 +69,7 @@ public sealed class FirstContactReaderTests : IDisposable
     [Fact]
     public void ParseClock_AddsTheDeviationToTheLocalTime()
     {
-        (DateTimeOffset clock, bool deviationKnown) = FirstContactReader.ParseClock("07EA0C0E07011E0000FF2E00");
+        (DateTimeOffset clock, bool deviationKnown) = MeterReader.ParseClock("07EA0C0E07011E0000FF2E00");
 
         Assert.True(deviationKnown);
         Assert.Equal(new DateTimeOffset(2026, 12, 13, 22, 0, 0, TimeSpan.Zero), clock.ToUniversalTime());
@@ -78,7 +80,7 @@ public sealed class FirstContactReaderTests : IDisposable
     [Fact]
     public void ParseClock_DeviationNotSpecifiedIsReportedUnknown()
     {
-        (DateTimeOffset clock, bool deviationKnown) = FirstContactReader.ParseClock("07EA0C0E07011E0000800000");
+        (DateTimeOffset clock, bool deviationKnown) = MeterReader.ParseClock("07EA0C0E07011E0000800000");
 
         Assert.False(deviationKnown);
         Assert.Equal(new DateTime(2026, 12, 14, 1, 30, 0, DateTimeKind.Unspecified), clock.DateTime);
