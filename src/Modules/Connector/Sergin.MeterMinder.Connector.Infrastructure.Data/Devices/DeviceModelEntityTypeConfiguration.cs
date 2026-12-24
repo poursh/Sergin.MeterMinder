@@ -24,6 +24,13 @@ internal sealed class DeviceModelEntityTypeConfiguration : IEntityTypeConfigurat
             .HasConversion<ManufacturerReferenceConverter>()
             .IsRequired();
 
+        // The default is for a row written without the column (dev-seed.sql) and for those copied before it existed, which Sync
+        // corrects.
+        builder.Property(m => m.Kind)
+            .HasConversion<DeviceKindConverter>()
+            .HasDefaultValue(DeviceKind.Meter)
+            .IsRequired();
+
         // The concurrency token: a sync loads a row long before it saves, and a consumer may write the row in between;
         // the stale save is then refused rather than overwriting a newer event or moving the time back.
         builder.Property(m => m.SourceOccurredAtUtc).IsRequired().IsConcurrencyToken();

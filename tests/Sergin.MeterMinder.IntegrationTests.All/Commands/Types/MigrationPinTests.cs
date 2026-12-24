@@ -21,12 +21,12 @@ public sealed class MigrationPinTests(SerginWebApiFactory<Program> factory)
     [
         "AddDeviceModel", "AddFirmwareObject", "AddFirmwareVersion", "ChangeFirmwareObjectVersion", "ChangeTranslation", "ClearDefaultKey", "ClearDeviceConnectionProfile", "ClearDeviceKey", "ClearFirmwareConnection", "ClearFirmwareObjectList", "DeleteConnectionProfile", "DeleteDevice", "DeleteFirmwareObjectList", "DeleteLanguage", "DeleteManufacturer", "DeleteRole",
         "DeleteTranslation", "GrantRolePermission", "PromoteCosemObjectList", "PublishLanguage", "RemoveDeviceModel", "RemoveFirmwareObject", "RemoveFirmwareVersion", "RenameDeviceModel",
-        "RegisterDeviceUnderGateway", "RenameLanguage", "RenameRole", "RenameScope", "RevokeRolePermission", "SetDefaultKeys", "SetDeviceExpectedFirmware", "SetFirmwareConnection", "SetLanguageDirection", "SetDeviceKeys",
+        "RegisterDeviceUnderGateway", "RenameLanguage", "RenameRole", "RenameScope", "RevokeRolePermission", "SetDefaultKeys", "SetDeviceExpectedFirmware", "SetFirmwareConnection", "SetGatewayAddress", "SetLanguageDirection", "SetDeviceKeys",
         "SetRoleInheritable", "UnpublishLanguage", "UnregisterDeviceFromGateway", "UpdateConnectionProfile", "UpdateDevice", "UpdateFirmwareVersion", "UpdateManufacturer", "UpdateDeviceModelProfile", "UpdateDeviceProfile",
     ];
 
     [Fact]
-    public void GuardedSet_IsExactlyTheFortyThreeCommands()
+    public void GuardedSet_IsExactlyTheFortyFourCommands()
     {
         CommandConfigurationRegistry registry = factory.Services.GetRequiredService<CommandConfigurationRegistry>();
 

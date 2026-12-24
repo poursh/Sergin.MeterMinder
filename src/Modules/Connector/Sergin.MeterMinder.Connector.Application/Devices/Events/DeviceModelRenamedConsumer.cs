@@ -26,6 +26,7 @@ internal sealed class DeviceModelRenamedConsumer(
             modelId,
             integrationEvent.Name,
             manufacturerId,
+            kind: null,
             integrationEvent.OccurredOnUtc);
 
         writer.WriteManufacturer(

@@ -21,15 +21,23 @@ internal sealed class DeviceCopyWriter(IDeviceRepository copy)
         return true;
     }
 
+    /// <param name="kind">The model's kind, or null when the source does not say (a rename).</param>
     public bool WriteModel(
-        DeviceModel? existing, DeviceModelReference id, string name, ManufacturerReference manufacturerId, DateTime occurredOnUtc)
+        DeviceModel? existing,
+        DeviceModelReference id,
+        string name,
+        ManufacturerReference manufacturerId,
+        DeviceKind? kind,
+        DateTime occurredOnUtc)
     {
         if (existing is not null)
         {
-            return existing.Apply(name, manufacturerId, occurredOnUtc);
+            bool kindTaken = kind is { } known && existing.TakeKind(known);
+
+            return existing.Apply(name, manufacturerId, occurredOnUtc) || kindTaken;
         }
 
-        copy.Insert(DeviceModel.Record(id, name, manufacturerId, occurredOnUtc));
+        copy.Insert(DeviceModel.Record(id, name, manufacturerId, occurredOnUtc, kind ?? DeviceKind.Meter));
 
         return true;
     }

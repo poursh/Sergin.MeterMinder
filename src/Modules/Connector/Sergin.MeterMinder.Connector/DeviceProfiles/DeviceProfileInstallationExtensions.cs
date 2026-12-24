@@ -25,6 +25,7 @@ using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceProfiles.Endpoints.
 using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceProfiles.Endpoints.GetAudit;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceProfiles.Endpoints.GetList;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceProfiles.Endpoints.GetOne;
+using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceProfiles.Endpoints.SetGatewayAddress;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceProfiles.Endpoints.SetKeys;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceProfiles.Endpoints.Update;
 
@@ -76,6 +77,7 @@ internal static class DeviceProfileInstallationExtensions
         new GetDeviceProfileAuditEndpoint().MapEndpoint(routeBuilder);
         new UpdateDeviceProfileEndpoint().MapEndpoint(routeBuilder);
         new SetDeviceKeysEndpoint().MapEndpoint(routeBuilder);
+        new SetGatewayAddressEndpoint().MapEndpoint(routeBuilder);
         new ClearDeviceKeyEndpoint().MapEndpoint(routeBuilder);
         new ClearDeviceConnectionProfileEndpoint().MapEndpoint(routeBuilder);
 

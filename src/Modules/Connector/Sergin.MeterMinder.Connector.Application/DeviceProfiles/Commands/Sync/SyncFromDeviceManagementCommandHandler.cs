@@ -13,13 +13,15 @@ using Sergin.SharedKernel.Application.Commands.Queries;
 using Sergin.SharedKernel.Application.Tasks;
 using Sergin.SharedKernel.Application.Times;
 using Sergin.SharedKernel.Domain.Localizations;
+using DmDeviceKind = Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels.DeviceKind;
 
 namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Sync;
 
 /// <summary>
 /// Pages DeviceManagement's lists through their Contracts queries (through <see cref="ISender"/>: the Connector never reads
 /// <c>dm</c>, and the caller needs DM's read permissions too): every live device model with its manufacturer's name, every
-/// live firmware version, then the devices in the caller's current scope, with the firmware each expects. Each is written into the copy of DM's names at the run's own time, taken
+/// live firmware version, then the devices in the caller's current scope, with the firmware each expects and the gateway each
+/// is under. Each is written into the copy of DM's names at the run's own time, taken
 /// before the first read, so a row an event wrote after that time is newer and kept; the sync never removes or tombstones
 /// a row. Then it opens a profile, as <c>DeviceCreatedConsumer</c> would have, for every listed device that has none: on its
 /// model, with the name pre-filled when the model's standard reads a free one from the device id. A device with a profile,
@@ -172,7 +174,7 @@ internal sealed partial class SyncFromDeviceManagementCommandHandler(
                 var modelId = new DeviceModelReference(item.Id);
                 var manufacturerId = new ManufacturerReference(item.ManufacturerId);
 
-                if (writer.WriteModel(existingModels.GetValueOrDefault(modelId), modelId, item.Name, manufacturerId, syncedAtUtc))
+                if (writer.WriteModel(existingModels.GetValueOrDefault(modelId), modelId, item.Name, manufacturerId, KindOf(item.Kind), syncedAtUtc))
                 {
                     copied++;
                 }
@@ -199,6 +201,18 @@ internal sealed partial class SyncFromDeviceManagementCommandHandler(
 
         return (copied, profilesOpened);
     }
+
+    private static DeviceKind KindOf(DmDeviceKind kind) => kind switch
+    {
+        DmDeviceKind.Meter => DeviceKind.Meter,
+        DmDeviceKind.Gateway => DeviceKind.Gateway,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown device kind."),
+    };
+
+    // By the gateway's id: its device id text is null also when the gateway is deleted or out of the caller's reach, and the
+    // meter is still under it.
+    private static DeviceReference? RegisteredGateway(GetDeviceListItem device)
+        => device.GatewayId is { } gatewayId ? new DeviceReference(gatewayId) : null;
 
     private async Task<ErrorOr<int>> CopyFirmwareAsync(DeviceCopyWriter writer, DateTime syncedAtUtc, CancellationToken cancellationToken)
     {
@@ -246,7 +260,8 @@ internal sealed partial class SyncFromDeviceManagementCommandHandler(
         List<GetDeviceListItem> Missing,
         Dictionary<DeviceReference, DeviceModelReference> ModelOf,
         Dictionary<DeviceReference, string> TextOf,
-        Dictionary<DeviceReference, FirmwareVersionReference?> ExpectedOf);
+        Dictionary<DeviceReference, FirmwareVersionReference?> ExpectedOf,
+        Dictionary<DeviceReference, DeviceReference?> GatewayOf);
 
     private async Task<ErrorOr<CopiedDevices>> CopyDevicesAsync(
         DeviceCopyWriter writer, DateTime syncedAtUtc, CancellationToken cancellationToken)
@@ -256,6 +271,7 @@ internal sealed partial class SyncFromDeviceManagementCommandHandler(
         Dictionary<DeviceReference, DeviceModelReference> modelOf = [];
         Dictionary<DeviceReference, string> textOf = [];
         Dictionary<DeviceReference, FirmwareVersionReference?> expectedOf = [];
+        Dictionary<DeviceReference, DeviceReference?> gatewayOf = [];
         int page = 1;
         bool more = true;
 
@@ -280,6 +296,7 @@ internal sealed partial class SyncFromDeviceManagementCommandHandler(
                 modelOf[id] = new DeviceModelReference(device.DeviceModelId);
                 textOf[id] = device.DeviceId;
                 expectedOf[id] = device.ExpectedFirmwareId is { } expectedId ? new FirmwareVersionReference(expectedId) : null;
+                gatewayOf[id] = RegisteredGateway(device);
 
                 if (writer.WriteDevice(
                     existing.GetValueOrDefault(id), id, device.DeviceId, new DeviceModelReference(device.DeviceModelId), syncedAtUtc))
@@ -298,7 +315,7 @@ internal sealed partial class SyncFromDeviceManagementCommandHandler(
             page++;
         }
 
-        return new CopiedDevices(copied, missing, modelOf, textOf, expectedOf);
+        return new CopiedDevices(copied, missing, modelOf, textOf, expectedOf, gatewayOf);
     }
 
     // A profile opened before the model was recorded gets it from the copy of its device, else (a device the run inserted
@@ -339,12 +356,14 @@ internal sealed partial class SyncFromDeviceManagementCommandHandler(
             var modelId = new DeviceModelReference(device.DeviceModelId);
             LogicalDeviceName? name = await NameFromAsync(models.GetValueOrDefault(modelId), device.DeviceId, namesTaken, cancellationToken);
 
-            opened.Add(DeviceProfile.Open(
+            var profile = DeviceProfile.Open(
                 new DeviceReference(device.Id),
                 modelId,
                 name,
                 device.ExpectedFirmwareId is { } expectedId ? new FirmwareVersionReference(expectedId) : null,
-                syncedAtUtc));
+                syncedAtUtc);
+            profile.ApplyGateway(RegisteredGateway(device), syncedAtUtc);
+            opened.Add(profile);
         }
 
         foreach (DeviceProfile profile in opened)
@@ -380,13 +399,19 @@ internal sealed partial class SyncFromDeviceManagementCommandHandler(
         IReadOnlyDictionary<DeviceModelReference, DeviceModelProfile> models = await modelProfiles.GetByModelsAsync(
             [.. live.Select(profile => profile.DeviceModelId).OfType<DeviceModelReference>().Distinct()], cancellationToken);
 
-        // The firmware each listed device expects, taken when newer than what an event last wrote (the run's own time is the
-        // source time). It raises nothing, so it moves neither readiness nor the keys.
+        // The firmware each listed device expects and the gateway it is under, each taken when newer than what an event last
+        // wrote (the run's own time is the source time). The firmware moves neither readiness nor the keys; a changed gateway
+        // clears the address, and the batch below judges it.
         foreach (DeviceProfile profile in live)
         {
             if (devices.ExpectedOf.TryGetValue(profile.DeviceId, out FirmwareVersionReference? expected))
             {
                 profile.ApplyExpectedFirmware(expected, syncedAtUtc);
+            }
+
+            if (devices.GatewayOf.TryGetValue(profile.DeviceId, out DeviceReference? gateway))
+            {
+                profile.ApplyGateway(gateway, syncedAtUtc);
             }
         }
 

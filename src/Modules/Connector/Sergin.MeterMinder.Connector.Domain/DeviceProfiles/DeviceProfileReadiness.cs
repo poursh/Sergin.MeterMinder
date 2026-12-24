@@ -7,7 +7,8 @@ namespace Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 /// <summary>
 /// The one readiness rule of a device profile, in C# only (never repeated in SQL): the first check the profile fails is its
 /// pending reason. In order: a name; a name valid for the standard; under a deriving standard, a derived title no other live
-/// profile holds, else an entered title; the three effective keys (own, else the model's default).
+/// profile holds, else an entered title; the three effective keys (own, else the model's default); for a meter under a gateway,
+/// its address there.
 /// </summary>
 public static class DeviceProfileReadiness
 {
@@ -57,6 +58,11 @@ public static class DeviceProfileReadiness
             || profile.EffectiveKey(DeviceKeyKind.Master, model) is null)
         {
             return Pending(DeviceProfilePendingReason.KeyMissing, title);
+        }
+
+        if (profile.GatewayDeviceId is not null && profile.GatewayPhysicalAddress is null)
+        {
+            return Pending(DeviceProfilePendingReason.NoGatewayAddress, title);
         }
 
         return new DeviceProfileReadinessResult(DeviceProfileStatus.Ready, null, title);

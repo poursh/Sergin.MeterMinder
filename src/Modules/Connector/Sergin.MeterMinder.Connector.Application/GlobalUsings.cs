@@ -23,6 +23,7 @@ global using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.C
 global using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetAudit;
 global using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetList;
 global using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
+global using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.SetGatewayAddress;
 global using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Sync;
 global using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.SetKeys;
 global using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Update;

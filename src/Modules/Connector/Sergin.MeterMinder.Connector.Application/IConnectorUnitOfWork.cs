@@ -2,6 +2,9 @@ namespace Sergin.MeterMinder.Connector.Application;
 
 public interface IConnectorUnitOfWork : IUnitOfWork
 {
+    /// <summary>The unique index over a gateway, a network id and a physical address, as a refused save names it.</summary>
+    const string GatewayAddressIndex = "ix_device_profile_gateway_address";
+
     /// <summary>
     /// Saves, answering <see langword="false"/> instead of throwing when another writer got there since the caller checked:
     /// a device profile unique index (<c>ix_device_profile_*</c>: the device, the name or the system title) or a copy's

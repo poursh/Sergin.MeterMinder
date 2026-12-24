@@ -41,6 +41,21 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
     /// <summary>The source time of the event or sync that last wrote <see cref="ExpectedFirmwareId"/>; null until one did.</summary>
     public DateTime? ExpectedFirmwareSourceAtUtc { get; private set; }
 
+    /// <summary>
+    /// The gateway DeviceManagement says the meter is registered under, from its copy; null for one that connects itself. The
+    /// gateway may have no profile here, or be deleted there.
+    /// </summary>
+    public DeviceReference? GatewayDeviceId { get; private set; }
+
+    /// <summary>The source time of the event or sync that last wrote <see cref="GatewayDeviceId"/>; null until one did.</summary>
+    public DateTime? GatewaySourceAtUtc { get; private set; }
+
+    /// <summary>The meter's network at its gateway. Set and cleared with <see cref="GatewayPhysicalAddress"/>.</summary>
+    public GatewayNetworkId? GatewayNetworkId { get; private set; }
+
+    /// <summary>The meter's address on that network; null until entered, which keeps a meter under a gateway Pending.</summary>
+    public GatewayPhysicalAddress? GatewayPhysicalAddress { get; private set; }
+
     /// <summary>The connection profile the device names itself; null takes its model's, then the default record.</summary>
     public ConnectionProfileId? ConnectionProfileId { get; private set; }
 
@@ -135,6 +150,50 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
         ExpectedFirmwareSourceAtUtc = at;
 
         return true;
+    }
+
+    /// <summary>
+    /// Takes the gateway DeviceManagement says the meter is under (null: none) when the event is strictly newer than what was
+    /// last written, so unordered deliveries leave the newest. Returns whether it did. A changed gateway clears the address,
+    /// which could reach another meter behind the new one.
+    /// </summary>
+    public bool ApplyGateway(DeviceReference? gatewayDeviceId, DateTime occurredOnUtc)
+    {
+        DateTime at = SourceTime.Of(occurredOnUtc);
+
+        if (GatewaySourceAtUtc is { } last && at <= last)
+        {
+            return false;
+        }
+
+        GatewaySourceAtUtc = at;
+
+        if (gatewayDeviceId != GatewayDeviceId)
+        {
+            GatewayDeviceId = gatewayDeviceId;
+            GatewayNetworkId = null;
+            GatewayPhysicalAddress = null;
+            RaiseChanged();
+        }
+
+        return true;
+    }
+
+    /// <summary>Records how the meter's gateway addresses it.</summary>
+    /// <exception cref="InvalidOperationException">The device is under no gateway, so it has no address there.</exception>
+    public void SetGatewayAddress(GatewayNetworkId networkId, GatewayPhysicalAddress address)
+    {
+        ArgumentNullException.ThrowIfNull(networkId);
+        ArgumentNullException.ThrowIfNull(address);
+
+        if (GatewayDeviceId is null)
+        {
+            throw new InvalidOperationException("A device under no gateway has no address there.");
+        }
+
+        GatewayNetworkId = networkId;
+        GatewayPhysicalAddress = address;
+        RaiseChanged();
     }
 
     /// <summary>Names the meter. Whether the name is valid, and the title under a deriving standard, are readiness's.</summary>

@@ -46,7 +46,8 @@ public static class DeviceProfileTexts
         (DeviceProfilePendingReason.NameInvalidForStandard, "Name not valid for the device standard", null),
         (DeviceProfilePendingReason.NoSystemTitle, "No system title", null),
         (DeviceProfilePendingReason.SystemTitleInUse, "System title used by another device", null),
-        (DeviceProfilePendingReason.KeyMissing, "A key is missing", null));
+        (DeviceProfilePendingReason.KeyMissing, "A key is missing", null),
+        (DeviceProfilePendingReason.NoGatewayAddress, "The meter is under a gateway and has no address there", null));
 
     public static readonly FieldText Standard = Category.Field("Standard", "Device standard");
 
@@ -95,6 +96,11 @@ public static class DeviceProfileTexts
     public static readonly FieldText AuthenticationKeyHex = Category.Field("AuthenticationKeyHex", "Authentication key");
 
     public static readonly FieldText MasterKeyHex = Category.Field("MasterKeyHex", "Master key");
+
+    public static readonly FieldText NetworkId = Category.Field("NetworkId", "Network id");
+
+    public static readonly FieldText PhysicalAddressHex = Category.Field(
+        "PhysicalAddressHex", "Physical address", hint: "1 to 32 bytes in hexadecimal, such as 0A 0B 0C 01.");
 
     public static readonly FieldText CatalogEntry = Category.Field("CatalogEntry", "Object");
 
@@ -151,6 +157,18 @@ public static class DeviceProfileTexts
     /// <summary><c>UpdateDeviceProfileCommandValidator</c>: a title entered for a device whose standard derives it.</summary>
     public static readonly TextDefinition SystemTitleDerived = errors.Text(
         "SystemTitleDerived", "The system title follows from the name for this device standard.");
+
+    /// <summary><c>DeviceProfileErrorKeys.GatewayAddressFormat</c>: a text that is no physical address.</summary>
+    public static readonly TextDefinition GatewayAddressFormat = errors.Text(
+        "GatewayAddressFormat", "A physical address is 1 to 32 bytes, entered as pairs of hexadecimal digits.");
+
+    /// <summary><c>SetGatewayAddressCommand</c>: another live meter of the gateway has the address on that network.</summary>
+    public static readonly TextDefinition GatewayAddressTaken = errors.Text(
+        "GatewayAddressTaken", "Another meter of this Gateway/DCU already has the address {Address} on network {NetworkId}.");
+
+    /// <summary><c>SetGatewayAddressCommandValidator</c>: the device connects itself.</summary>
+    public static readonly TextDefinition NotUnderGateway = errors.Text(
+        "NotUnderGateway", "This device is not registered under a Gateway/DCU, so it has no address there.");
 
     /// <summary><c>Cosem.RequestInProgress</c>: the profile already has a pending or claimed COSEM request.</summary>
     public static readonly ErrorTextPair RequestInProgress = Pair(

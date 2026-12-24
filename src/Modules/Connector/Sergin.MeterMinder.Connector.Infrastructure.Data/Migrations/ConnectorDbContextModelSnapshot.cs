@@ -387,6 +387,23 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expected_firmware_source_at_utc");
 
+                    b.Property<Guid?>("GatewayDeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("gateway_device_id");
+
+                    b.Property<byte?>("GatewayNetworkId")
+                        .HasColumnType("smallint")
+                        .HasColumnName("gateway_network_id");
+
+                    b.Property<byte[]>("GatewayPhysicalAddress")
+                        .HasColumnType("bytea")
+                        .HasColumnName("gateway_physical_address");
+
+                    b.Property<DateTime?>("GatewaySourceAtUtc")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("gateway_source_at_utc");
+
                     b.Property<long?>("HighestPushCounter")
                         .HasColumnType("bigint")
                         .HasColumnName("highest_push_counter");
@@ -466,6 +483,11 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasDatabaseName("ix_device_profile_system_title")
                         .HasFilter("deleted_at_utc IS NULL");
 
+                    b.HasIndex("GatewayDeviceId", "GatewayNetworkId", "GatewayPhysicalAddress")
+                        .IsUnique()
+                        .HasDatabaseName("ix_device_profile_gateway_address")
+                        .HasFilter("deleted_at_utc IS NULL AND gateway_physical_address IS NOT NULL");
+
                     b.ToTable("device_profile", "cn", t =>
                         {
                             t.HasCheckConstraint("ck_device_profile_soft_delete", "(deleted_at_utc IS NULL) = (deleted_by IS NULL)");
@@ -520,6 +542,13 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                     b.Property<Guid>("DeviceModelId")
                         .HasColumnType("uuid")
                         .HasColumnName("device_model_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("meter")
+                        .HasColumnName("kind");
 
                     b.Property<Guid>("ManufacturerId")
                         .HasColumnType("uuid")
