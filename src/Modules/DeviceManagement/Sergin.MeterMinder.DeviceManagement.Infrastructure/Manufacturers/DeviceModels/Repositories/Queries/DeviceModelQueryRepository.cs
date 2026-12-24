@@ -49,7 +49,7 @@ internal sealed class DeviceModelQueryRepository(
         // Keyed by both ids: a model addressed under the wrong manufacturer is null, hence NotFound.
         string queries =
            """
-            SELECT dm_.id, dm_.manufacturer_id AS manufacturerId, m.name AS manufacturerName, dm_.name
+            SELECT dm_.id, dm_.manufacturer_id AS manufacturerId, m.name AS manufacturerName, dm_.name, dm_.kind
             FROM dm.device_model dm_
             JOIN dm.manufacturer m ON m.id = dm_.manufacturer_id
             WHERE dm_.id = @Id AND dm_.manufacturer_id = @ManufacturerId AND dm_.deleted_at_utc IS NULL;
@@ -77,7 +77,8 @@ internal sealed class DeviceModelQueryRepository(
             SELECT count(*) FROM dm.device_model dm_ WHERE dm_.manufacturer_id = @ManufacturerId AND dm_.deleted_at_utc IS NULL{criteria.Where};
 
             SELECT dm_.id, dm_.name,
-                   (SELECT count(*)::int FROM dm.device d WHERE d.device_model_id = dm_.id AND d.deleted_at_utc IS NULL) AS deviceCount
+                   (SELECT count(*)::int FROM dm.device d WHERE d.device_model_id = dm_.id AND d.deleted_at_utc IS NULL) AS deviceCount,
+                   dm_.kind
             FROM dm.device_model dm_
             WHERE dm_.manufacturer_id = @ManufacturerId AND dm_.deleted_at_utc IS NULL{criteria.Where}
             {criteria.OrderBy}
@@ -111,7 +112,7 @@ internal sealed class DeviceModelQueryRepository(
             JOIN dm.manufacturer m ON m.id = dm_.manufacturer_id
             WHERE dm_.deleted_at_utc IS NULL AND m.deleted_at_utc IS NULL{criteria.Where};
 
-            SELECT dm_.id, dm_.name, m.id AS manufacturerId, m.name AS manufacturerName
+            SELECT dm_.id, dm_.name, m.id AS manufacturerId, m.name AS manufacturerName, dm_.kind
             FROM dm.device_model dm_
             JOIN dm.manufacturer m ON m.id = dm_.manufacturer_id
             WHERE dm_.deleted_at_utc IS NULL AND m.deleted_at_utc IS NULL{criteria.Where}

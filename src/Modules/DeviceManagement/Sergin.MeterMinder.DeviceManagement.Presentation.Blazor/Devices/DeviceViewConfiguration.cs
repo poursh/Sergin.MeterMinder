@@ -69,6 +69,7 @@ internal sealed class DeviceViewConfiguration : IAggregateViewConfiguration<Devi
             list.Field(x => x.ReportedFirmware).Hidden();
             list.Field(x => x.ReportedFirmwareAtUtc).Hidden();
             list.Field(x => x.ExpectedFirmwareId).Hidden();
+            list.Filter(DeviceListFields.Kind, typeof(DeviceKindFilter));
             list.Filter(DeviceListFields.FirmwareMismatch, typeof(DeviceFirmwareMismatchFilter));
             list.Filter(DeviceListFields.ScopeId, typeof(DeviceScopeFilter)).SearchPlaceholder(DeviceUiTexts.SearchPlaceholder);
         });

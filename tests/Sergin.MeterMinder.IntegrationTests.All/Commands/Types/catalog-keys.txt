@@ -960,6 +960,7 @@ device-management.devices.fields.device-model-id.placeholder
 device-management.devices.fields.device-model-name.label
 device-management.devices.fields.firmware-mismatch.label
 device-management.devices.fields.firmware-state.label
+device-management.devices.fields.kind.label
 device-management.devices.fields.manufacturer-id.label
 device-management.devices.fields.manufacturer-id.placeholder
 device-management.devices.fields.manufacturer-name.label
@@ -996,6 +997,8 @@ device-management.devices.select-manufacturer-first
 device-management.devices.set-expected-firmware
 device-management.devices.singular
 device-management.devices.title
+device-management.devices.values.device-kind.gateway
+device-management.devices.values.device-kind.meter
 device-management.devices.values.firmware-state.differs
 device-management.devices.values.firmware-state.matches
 device-management.devices.values.firmware-state.no-versions-defined
@@ -1012,6 +1015,8 @@ device-management.manufacturers.device-models.devices-column
 device-management.manufacturers.device-models.empty
 device-management.manufacturers.device-models.errors.in-use
 device-management.manufacturers.device-models.errors.name-in-use
+device-management.manufacturers.device-models.fields.kind.hint
+device-management.manufacturers.device-models.fields.kind.label
 device-management.manufacturers.device-models.fields.manufacturer-name.label
 device-management.manufacturers.device-models.fields.name.label
 device-management.manufacturers.device-models.firmware-versions.actions-column
@@ -1049,6 +1054,8 @@ device-management.manufacturers.device-models.rename-title
 device-management.manufacturers.device-models.search-placeholder
 device-management.manufacturers.device-models.singular
 device-management.manufacturers.device-models.title
+device-management.manufacturers.device-models.values.device-kind.gateway
+device-management.manufacturers.device-models.values.device-kind.meter
 device-management.manufacturers.edit-title
 device-management.manufacturers.errors.in-use
 device-management.manufacturers.fields.address.label

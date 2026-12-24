@@ -82,6 +82,7 @@ public sealed class DeviceGrpcService(ISender sender) : DeviceService.DeviceServ
         }
 
         data.FirmwareState = response.FirmwareState.ToString();
+        data.Kind = response.Kind.ToString();
 
         return data;
     }

@@ -55,6 +55,7 @@ internal sealed class DeviceQueryRepository(
             [DeviceListFields.DeviceId] = "d.device_id",
             [DeviceListFields.DeviceModelName] = "dm_.name",
             [DeviceListFields.ManufacturerName] = "m_.name",
+            [DeviceListFields.Kind] = "dm_.kind",
             [DeviceListFields.ManufacturerId] = "m_.id",
             [DeviceListFields.DeviceModelId] = "d.device_model_id",
             [DeviceListFields.ScopeId] = "d.scope_id",
@@ -85,6 +86,7 @@ internal sealed class DeviceQueryRepository(
                    f_.release_date AS expectedFirmwareReleaseDate,
                    r.firmware AS reportedFirmware, r.read_at_utc AS reportedFirmwareAtUtc,
                    {{FirmwareStateSql}} AS firmwareState,
+                   dm_.kind,
                    d.row_version AS rowVersion
             FROM dm.device d
             JOIN dm.device_model dm_ ON dm_.id = d.device_model_id
@@ -135,7 +137,7 @@ internal sealed class DeviceQueryRepository(
                    m_.id AS manufacturerId, m_.name AS manufacturerName,
                    r.firmware AS reportedFirmware, r.read_at_utc AS reportedFirmwareAtUtc,
                    {FirmwareStateSql} AS firmwareState,
-                   d.expected_firmware_id AS expectedFirmwareId
+                   d.expected_firmware_id AS expectedFirmwareId, dm_.kind
             {from}{criteria.Where}
             {criteria.OrderBy}
             LIMIT @PageSize OFFSET @Offset;

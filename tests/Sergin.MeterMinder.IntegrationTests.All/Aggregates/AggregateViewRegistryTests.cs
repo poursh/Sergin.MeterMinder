@@ -392,7 +392,7 @@ public sealed class AggregateViewRegistryTests(SerginWebApiFactory<Program> fact
         Assert.Equal(DeviceModelUiTexts.New, model.AddTitle);
         Assert.Equal(DeviceModelUiTexts.RenameTitle, model.EditTitle);
         Assert.Equal("Name", model.ListTitleField);
-        Assert.Equal(["Name"], model.AddFields.Select(field => field.Name));
+        Assert.Equal(["Name", "Kind"], model.AddFields.Select(field => field.Name));
         Assert.Equal(["Name"], model.EditFields.Select(field => field.Name));
 
         var manufacturer = Guid.CreateVersion7();

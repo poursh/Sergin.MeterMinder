@@ -42,4 +42,6 @@ message DeviceData {
   optional string reported_firmware = 10;
   optional string reported_firmware_at_utc = 11;
   optional string firmware_state = 12;
+  // The DeviceKind member name; absent reads as Meter.
+  optional string kind = 13;
 }

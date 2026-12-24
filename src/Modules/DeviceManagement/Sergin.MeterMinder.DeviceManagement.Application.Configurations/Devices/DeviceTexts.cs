@@ -1,3 +1,4 @@
+using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels;
 using Sergin.SharedKernel.Application.Localizations;
 using FirmwareStateKind = Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.FirmwareState;
 
@@ -22,6 +23,13 @@ public static class DeviceTexts
         Category.Field("ManufacturerId", "Manufacturer", placeholder: "Select a manufacturer");
 
     public static readonly FieldText ManufacturerName = Category.Field("ManufacturerName", "Manufacturer");
+
+    /// <summary>The list column, filter and detail field of the model's kind.</summary>
+    public static readonly FieldText Kind = Category.Field("Kind", "Type");
+
+    public static readonly EnumTexts<DeviceKind> KindValues = Category.Values(
+        (DeviceKind.Meter, "Meter", null),
+        (DeviceKind.Gateway, "Gateway/DCU", null));
 
     public static readonly FieldText ScopeId = Category.Field("ScopeId", "Scope");
 

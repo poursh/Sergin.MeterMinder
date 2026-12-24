@@ -153,8 +153,8 @@ public sealed class DeviceModelTests(SerginWebApiFactory<Program> factory)
         Assert.NotNull(loadedFirst);
         Assert.NotNull(loadedSecond);
 
-        Assert.False(loadedFirst.AddModel(name, DateTime.UtcNow).IsError);
-        Assert.False(loadedSecond.AddModel(name, DateTime.UtcNow).IsError);
+        Assert.False(loadedFirst.AddModel(name, DeviceKind.Meter, DateTime.UtcNow).IsError);
+        Assert.False(loadedSecond.AddModel(name, DeviceKind.Meter, DateTime.UtcNow).IsError);
 
         await first.ServiceProvider.GetRequiredService<IDeviceManagementUnitOfWork>().SaveChangesAsync();
 

@@ -1,0 +1,9 @@
+@* The device list's type filter: meters or gateways. Cleared sends no filter. *@
+@using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels
+<MudSelect T="string" Label="@Localizer.Text(DeviceTexts.Kind.Label)" Value="Value" ValueChanged="ValueChanged" Clearable="true"
+           Variant="Variant.Outlined" Margin="Margin.Dense" ToStringFunc="@(value => value is null ? string.Empty : LabelOf(value))">
+    @foreach (DeviceKind kind in Enum.GetValues<DeviceKind>())
+    {
+        <MudSelectItem T="string" Value="@kind.ToName()">@Localizer.Text(DeviceTexts.KindValues.For(kind))</MudSelectItem>
+    }
+</MudSelect>
