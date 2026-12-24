@@ -1,12 +1,11 @@
 using FluentValidation;
 using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
-using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels;
 
 namespace Sergin.MeterMinder.DeviceManagement.Application.Devices.Commands.Delete;
 
 // A soft delete fires no foreign key, so dm.device.gateway_id's RESTRICT does not stop a gateway with meters from going:
-// this rule does. The meters count in every scope, but only for a gateway the caller can reach; any other device is the
-// handler's not-found, with no count given away.
+// this rule does. The meters count in every scope and whatever kind the device is now, since its model may have changed in a
+// race, but only for a device the caller can reach; any other is the handler's not-found, with no count given away.
 internal sealed class DeleteDeviceCommandValidator : AbstractValidator<DeleteDeviceCommand>
 {
     public DeleteDeviceCommandValidator(IDeviceRepository devices)
@@ -16,7 +15,7 @@ internal sealed class DeleteDeviceCommandValidator : AbstractValidator<DeleteDev
         RuleFor(x => x.Id)
             .CustomAsync(async (id, context, cancellationToken) =>
             {
-                if (await devices.GetKindAsync(id, cancellationToken) is DeviceKind.Gateway)
+                if (await devices.GetKindAsync(id, cancellationToken) is not null)
                 {
                     await context.RefuseWhileItHasMetersAsync(devices, id, cancellationToken);
                 }

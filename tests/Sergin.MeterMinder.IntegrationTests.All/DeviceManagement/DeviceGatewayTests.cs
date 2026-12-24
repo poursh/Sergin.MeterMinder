@@ -181,6 +181,41 @@ public sealed class DeviceGatewayTests(SerginWebApiFactory<Program> factory)
     }
 
     [Fact]
+    public async Task Meter_under_a_deleted_gateway_does_not_name_it_and_can_leave()
+    {
+        Catalog catalog = await CatalogAsync();
+        Guid gateway = await DeviceAsync(catalog, "gateway", catalog.GatewayModel);
+        Guid meter = await DeviceAsync(catalog, "meter", catalog.MeterModel);
+        AssertSucceeded(await RegisterAsync(meter, gateway));
+
+        // What a register and a delete of the gateway at the same moment can leave behind.
+        await ExecuteAsync("UPDATE dm.device SET deleted_at_utc = now(), deleted_by = created_by WHERE id = @Id", new { Id = gateway });
+
+        DeviceQueryResponse detail = await GetAsync(meter);
+        Assert.Equal(gateway, detail.GatewayId);
+        Assert.Null(detail.GatewayDeviceId);
+
+        AssertSucceeded(await UnregisterAsync(meter));
+        Assert.Null((await GetAsync(meter)).GatewayId);
+    }
+
+    [Fact]
+    public async Task Device_with_meters_is_not_deleted_whatever_its_kind()
+    {
+        Catalog catalog = await CatalogAsync();
+        Guid gateway = await DeviceAsync(catalog, "gateway", catalog.GatewayModel);
+        Guid meter = await DeviceAsync(catalog, "meter", catalog.MeterModel);
+        AssertSucceeded(await RegisterAsync(meter, gateway));
+
+        // What a register and a model change of the gateway at the same moment can leave behind.
+        await ExecuteAsync(
+            "UPDATE dm.device SET device_model_id = @Model WHERE id = @Id", new { Id = gateway, Model = catalog.MeterModel.Value });
+
+        AssertRefused(
+            await DeleteAsync(gateway), "1 meters are registered under this gateway. Unregister them first.");
+    }
+
+    [Fact]
     public async Task Gateway_with_meters_cannot_take_a_meter_model()
     {
         RbacScenario tree = await RbacScenario.BuildAsync(factory);
@@ -317,6 +352,14 @@ public sealed class DeviceGatewayTests(SerginWebApiFactory<Program> factory)
         await Assert.ThrowsAnyAsync<DbException>(() => connection.ExecuteAsync("DELETE FROM dm.device WHERE id = @Id", new { Id = gateway }));
         Assert.Equal(1, await connection.QuerySingleAsync<int>(
             "SELECT count(*)::int FROM pg_indexes WHERE schemaname = 'dm' AND indexname = 'ix_device_gateway_id'"));
+    }
+
+    private async Task ExecuteAsync(string sql, object parameters)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+
+        Assert.Equal(1, await connection.ExecuteAsync(sql, parameters));
     }
 
     private static RegisterDeviceUnderGatewayCommand RegisterCommand(Guid meter, Guid gateway) =>
