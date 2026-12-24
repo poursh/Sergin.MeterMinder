@@ -985,6 +985,7 @@ device-management.devices.gateway-meters-none-seen
 device-management.devices.gateway-meters-title
 device-management.devices.gateway-title
 device-management.devices.gateways
+device-management.devices.meter-not-registered
 device-management.devices.meters-in-other-scopes
 device-management.devices.more-to-register
 device-management.devices.new

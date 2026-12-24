@@ -13,9 +13,10 @@ namespace Sergin.MeterMinder.DeviceManagement.Presentation.Blazor.Devices.Compon
 /// Registers meters under a gateway. Opened from a gateway it offers the meters that are under no gateway, one or more to
 /// pick; opened from a meter it offers the gateways, one to pick. The devices are searched on the server. Register sends one
 /// <see cref="RegisterDeviceUnderGatewayCommand"/> per meter, at the version read just before it, so one refusal does not stop
-/// the others; with any refusal the dialog stays open and lists the refused meters with their reasons.
+/// the others; with any refusal the dialog stays open and lists the refused meters with their reasons. It cannot be dismissed
+/// while it sends; when a navigation closes it then, the refusals are notified instead.
 /// </summary>
-public sealed partial class RegisterMetersDialog
+public sealed partial class RegisterMetersDialog : IDisposable
 {
     /// <summary>The most devices one search shows; the search narrows down the rest.</summary>
     internal const int MaxShown = 20;
@@ -38,6 +39,7 @@ public sealed partial class RegisterMetersDialog
     private int searches;
     private bool busy;
     private bool sent;
+    private bool gone;
 
     [CascadingParameter]
     private IMudDialogInstance MudDialog { get; set; } = default!;
@@ -88,6 +90,8 @@ public sealed partial class RegisterMetersDialog
 
     private bool IsPicked(GetDeviceListItem device) => picked.Exists(pick => pick.Id == device.Id);
 
+    public void Dispose() => gone = true;
+
     protected override Task OnInitializedAsync() => LoadAsync();
 
     internal async Task SearchAsync(string? value)
@@ -126,6 +130,8 @@ public sealed partial class RegisterMetersDialog
 
         try
         {
+            await MudDialog.HoldOpenAsync();
+
             List<Refusal> refused = [];
             int registered = 0;
 
@@ -157,10 +163,21 @@ public sealed partial class RegisterMetersDialog
                 return;
             }
 
+            if (gone)
+            {
+                foreach (Refusal refusal in refused)
+                {
+                    Snackbar.Add(Localizer.Text(DeviceUiTexts.MeterNotRegistered, new { refusal.DeviceId, refusal.Reason }), Severity.Error);
+                }
+
+                return;
+            }
+
             // The picks start over: a refused meter that is still free is offered again by the new read.
             Refusals = refused;
             picked.Clear();
             await LoadAsync();
+            await MudDialog.LetCloseAsync();
         }
         finally
         {

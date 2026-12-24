@@ -4,7 +4,10 @@ using Sergin.SharedKernel.Domain;
 
 namespace Sergin.MeterMinder.DeviceManagement.Presentation.Blazor.Devices.Components;
 
-/// <summary>Opens the two dialogs a gateway's page and a meter's page share, and waits until they close.</summary>
+/// <summary>
+/// Opens the two dialogs a gateway's page and a meter's page share, and waits until they close. While one sends, it is held
+/// open: MudBlazor closes a dialog on Escape or a click outside whatever its content is doing, and the answer would be lost.
+/// </summary>
 internal static class GatewayDialogs
 {
     private static readonly DialogOptions options = new() { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
@@ -36,4 +39,9 @@ internal static class GatewayDialogs
 
         await dialog.Result;
     }
+
+    public static Task HoldOpenAsync(this IMudDialogInstance dialog) =>
+        dialog.SetOptionsAsync(options with { CloseOnEscapeKey = false, BackdropClick = false });
+
+    public static Task LetCloseAsync(this IMudDialogInstance dialog) => dialog.SetOptionsAsync(options);
 }

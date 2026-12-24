@@ -54,6 +54,8 @@ public sealed partial class UnregisterMeterDialog
 
         try
         {
+            await MudDialog.HoldOpenAsync();
+
             ErrorOr<Versioned<UnregisterDeviceFromGatewayCommandResponse>> result = await Dispatcher.SendVersionedAsync(
                 new UnregisterDeviceFromGatewayCommand(new DeviceIntenralId(MeterId)), MeterVersion);
 

@@ -134,6 +134,10 @@ public static class DeviceUiTexts
     /// <summary>Heads the refused meters, each with its reason.</summary>
     public static readonly TextDefinition NotRegistered = category.Text("NotRegistered", "Not registered:");
 
+    /// <summary>Notifies one refused meter when the dialog that would list it is gone.</summary>
+    public static readonly TextDefinition MeterNotRegistered =
+        category.Text("MeterNotRegistered", "{DeviceId} was not registered: {Reason}");
+
     public static readonly TextDefinition Unregister = category.Text("Unregister", "Unregister");
 
     /// <summary>What a screen reader hears for the Unregister button of one row.</summary>
