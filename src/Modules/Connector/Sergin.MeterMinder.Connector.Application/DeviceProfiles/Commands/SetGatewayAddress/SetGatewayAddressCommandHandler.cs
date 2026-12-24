@@ -1,6 +1,8 @@
+using System.Globalization;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.SharedKernel.Application.Commands;
 using Sergin.SharedKernel.Application.Concurrency;
+using Sergin.SharedKernel.Application.Localizations;
 using Sergin.SharedKernel.Domain.Localizations;
 
 namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.SetGatewayAddress;
@@ -48,10 +50,17 @@ internal sealed class SetGatewayAddressCommandHandler(
         return new SetGatewayAddressCommandResponse(profile.Id.Value);
     }
 
-    private static Error Taken(GatewayNetworkId networkId, GatewayPhysicalAddress address) => Error.Validation(
-        nameof(SetGatewayAddressCommand.PhysicalAddressHex),
-        $"Another meter of this Gateway/DCU already has the address {address} on network {networkId.Value}.",
-        ErrorText.Of(
-            DeviceProfileTexts.GatewayAddressTaken.Key.Value,
-            new Dictionary<string, object?>(StringComparer.Ordinal) { ["Address"] = address.ToString(), ["NetworkId"] = networkId.Value }));
+    private static Error Taken(GatewayNetworkId networkId, GatewayPhysicalAddress address)
+    {
+        Dictionary<string, object?> arguments = new(StringComparer.Ordinal)
+        {
+            ["Address"] = address.ToString(),
+            ["NetworkId"] = networkId.Value,
+        };
+
+        return Error.Validation(
+            nameof(SetGatewayAddressCommand.PhysicalAddressHex),
+            TextPlaceholders.Format(DeviceProfileTexts.GatewayAddressTaken.Default, arguments, CultureInfo.InvariantCulture),
+            ErrorText.Of(DeviceProfileTexts.GatewayAddressTaken.Key.Value, arguments));
+    }
 }

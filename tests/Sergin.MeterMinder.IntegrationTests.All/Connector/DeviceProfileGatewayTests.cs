@@ -333,6 +333,22 @@ public sealed class DeviceProfileGatewayTests(SerginWebApiFactory<Program> facto
         Assert.Equal(AddressA, stored.GatewayPhysicalAddress?.ToString());
     }
 
+    // DeviceManagement's answer is older than the link the Connector holds: the meter moved after Sync read it.
+    [Fact]
+    public async Task Sync_keeps_a_newer_link_and_its_address()
+    {
+        Registered world = await RegisteredMeterAsync();
+        var newer = Guid.CreateVersion7();
+        await LinkAsync(world.Meter, newer, DateTime.UtcNow.AddHours(1));
+        await SetAddressAsync(world.Profile, 0, AddressA);
+
+        await SyncAsync();
+
+        DeviceProfile stored = await commands.LoadAsync(world.Profile);
+        Assert.Equal(newer, stored.GatewayDeviceId?.Value);
+        Assert.Equal(AddressA, stored.GatewayPhysicalAddress?.ToString());
+    }
+
     // The rename event carries no kind, so a copy it opened takes the kind from the late add, whose name is older.
     [Fact]
     public async Task Model_kind_is_taken_from_an_add_a_rename_overtook()

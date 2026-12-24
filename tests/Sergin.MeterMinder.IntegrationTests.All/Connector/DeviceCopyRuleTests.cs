@@ -1,6 +1,7 @@
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using CnDevice = Sergin.MeterMinder.Connector.Domain.Devices.Device;
+using CnDeviceKind = Sergin.MeterMinder.Connector.Domain.Devices.DeviceKind;
 using CnDeviceModel = Sergin.MeterMinder.Connector.Domain.Devices.DeviceModel;
 using ManufacturerReference = Sergin.MeterMinder.Connector.Domain.Devices.ManufacturerReference;
 
@@ -59,7 +60,7 @@ public sealed class DeviceCopyRuleTests
     [Fact]
     public void RemovedModel_IgnoresALaterApply()
     {
-        var copy = CnDeviceModel.Record(model, "name", manufacturer, t);
+        var copy = CnDeviceModel.Record(model, "name", manufacturer, t, CnDeviceKind.Meter);
         Assert.True(copy.MarkRemoved(t.AddSeconds(1)));
 
         Assert.False(copy.Apply("renamed", manufacturer, t.AddSeconds(2)));
@@ -69,7 +70,7 @@ public sealed class DeviceCopyRuleTests
     [Fact]
     public void MarkRemoved_AppliesEvenWhenOlder()
     {
-        var copy = CnDeviceModel.Record(model, "name", manufacturer, t.AddSeconds(2));
+        var copy = CnDeviceModel.Record(model, "name", manufacturer, t.AddSeconds(2), CnDeviceKind.Meter);
 
         Assert.True(copy.MarkRemoved(t.AddSeconds(1)));
         Assert.Equal(t.AddSeconds(1), copy.RemovedAtUtc);

@@ -24,7 +24,7 @@ public sealed class DeviceModel
     public DateTime SourceOccurredAtUtc { get; private set; }
 
     public static DeviceModel Record(
-        DeviceModelReference id, string name, ManufacturerReference manufacturerId, DateTime occurredOnUtc, DeviceKind kind = DeviceKind.Meter)
+        DeviceModelReference id, string name, ManufacturerReference manufacturerId, DateTime occurredOnUtc, DeviceKind kind)
         => new()
         {
             DeviceModelId = id,
@@ -34,9 +34,10 @@ public sealed class DeviceModel
             SourceOccurredAtUtc = SourceTime.Of(occurredOnUtc),
         };
 
+    /// <summary>A tombstone for a model never copied. The remove event says no kind, so it is recorded as a meter model.</summary>
     public static DeviceModel RecordRemoved(DeviceModelReference id, string name, ManufacturerReference manufacturerId, DateTime occurredOnUtc)
     {
-        DeviceModel model = Record(id, name, manufacturerId, occurredOnUtc);
+        DeviceModel model = Record(id, name, manufacturerId, occurredOnUtc, DeviceKind.Meter);
         model.RemovedAtUtc = model.SourceOccurredAtUtc;
 
         return model;

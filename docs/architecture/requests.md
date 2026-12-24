@@ -101,3 +101,4 @@ builder.RequirePermissions(DevicePermissions.Delete);
 - Not found is bare `Error.NotFound()`.
 - A domain error a person sees carries its text key: `Error.Validation(nameof(X.Name), "<English>", ErrorText.Of(<Aggregate>ErrorKeys.NameInUse))`.
 - Do not translate Postgres error codes in one handler. That is a separate cross-cutting change.
+- One exception: a handler that expects one particular duplicate may catch `UniqueKeyConflictException` with a filter on its `ConstraintName`, to answer the error its validator gives (`SetGatewayAddressCommandHandler`). Any other duplicate stays with the pipeline.
