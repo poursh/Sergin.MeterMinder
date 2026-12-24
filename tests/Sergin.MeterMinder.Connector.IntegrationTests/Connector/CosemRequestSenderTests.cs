@@ -202,9 +202,9 @@ public class CosemRequestSenderTests
     {
         string answer = Block(lastBlock: true, 1, "00").Replace("\"C1\"", $"\"{answered}\"", StringComparison.Ordinal);
 
-        Assert.Equal(expected, CosemRequestSender.Answers([answer], "C2"));
-        Assert.Equal(expected, CosemRequestSender.Answers([$"<SetResponse><SetResponseNormal><InvokeIdAndPriority Value=\"{answered}\" /><Result Value=\"Success\" /></SetResponseNormal></SetResponse>"], "C2"));
-        Assert.Equal(expected, CosemRequestSender.Answers([$"<ActionResponse><ActionResponseNormal><InvokeIdAndPriority Value=\"{answered}\" /><Result Value=\"Success\" /></ActionResponseNormal></ActionResponse>"], "C2"));
+        Assert.Equal(expected, GatewayInvokeIds.Answers([answer], "C2"));
+        Assert.Equal(expected, GatewayInvokeIds.Answers([$"<SetResponse><SetResponseNormal><InvokeIdAndPriority Value=\"{answered}\" /><Result Value=\"Success\" /></SetResponseNormal></SetResponse>"], "C2"));
+        Assert.Equal(expected, GatewayInvokeIds.Answers([$"<ActionResponse><ActionResponseNormal><InvokeIdAndPriority Value=\"{answered}\" /><Result Value=\"Success\" /></ActionResponseNormal></ActionResponse>"], "C2"));
     }
 
     // A late block of an earlier read, in the middle of this one's.
@@ -214,8 +214,8 @@ public class CosemRequestSenderTests
         string own = Block(lastBlock: false, 1, "00").Replace("\"C1\"", "\"C2\"", StringComparison.Ordinal);
         string late = Block(lastBlock: true, 2, "00");
 
-        Assert.True(CosemRequestSender.Answers([own, own], "C2"));
-        Assert.False(CosemRequestSender.Answers([own, late], "C2"));
+        Assert.True(GatewayInvokeIds.Answers([own, own], "C2"));
+        Assert.False(GatewayInvokeIds.Answers([own, late], "C2"));
     }
 
     private static string Block(bool lastBlock, int number, string rawHex)

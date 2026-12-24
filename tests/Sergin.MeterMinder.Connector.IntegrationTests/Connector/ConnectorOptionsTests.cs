@@ -30,6 +30,8 @@ public class ConnectorOptionsTests
     [InlineData("ReceiveTimeoutSeconds", "0")]
     [InlineData("IdentificationTimeoutSeconds", "0")]
     [InlineData("SchemaWaitSeconds", "-1")]
+    [InlineData("GatewayMeterReadAgeHours", "0")]
+    [InlineData("GatewayMeterCheckMinutes", "0")]
     public async Task Options_BadValue_FailsStartNamingTheKey(string key, string value)
     {
         using IHost host = Build(new() { ["Sergin:Connector:Port"] = "0", [$"Sergin:Connector:{key}"] = value });
@@ -49,6 +51,8 @@ public class ConnectorOptionsTests
         Assert.Equal(0, options.Port);
         Assert.Equal(10, options.IdentificationTimeoutSeconds);
         Assert.Equal(30, options.ReceiveTimeoutSeconds);
+        Assert.Equal(24, options.GatewayMeterReadAgeHours);
+        Assert.Equal(15, options.GatewayMeterCheckMinutes);
     }
 
     // The schema check and the Development seed read cn; a listener given its own directory (these tests) has no database.

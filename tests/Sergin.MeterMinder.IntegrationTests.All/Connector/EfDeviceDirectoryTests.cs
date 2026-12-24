@@ -258,6 +258,39 @@ public sealed class EfDeviceDirectoryTests(SerginWebApiFactory<Program> factory)
     }
 
     [Fact]
+    public async Task Meters_to_read_are_the_gateways_ready_ones_not_read_lately_oldest_first()
+    {
+        (DeviceProfile gateway, _) = await SaveProfileAsync(UniqueName(), NewKey(), NewKey(), NewKey());
+        DeviceProfile lately = await SaveMeterBehindAsync(gateway.DeviceId, [0x01], TimeSpan.FromHours(23));
+        DeviceProfile old = await SaveMeterBehindAsync(gateway.DeviceId, [0x02], TimeSpan.FromHours(25));
+        DeviceProfile older = await SaveMeterBehindAsync(gateway.DeviceId, [0x03], TimeSpan.FromDays(3));
+        DeviceProfile never = await SaveMeterBehindAsync(gateway.DeviceId, [0x00, 0xFF]);
+        await SaveMeterBehindAsync(gateway.DeviceId, address: null);
+        DeviceProfile retired = await SaveMeterBehindAsync(gateway.DeviceId, [0x05]);
+        await RetireAsync(retired.Id);
+        await SaveMeterBehindAsync(new DeviceReference(Guid.CreateVersion7()), [0x01]);
+
+        IReadOnlyList<GatewayMeterToRead> due = await Directory().ListMetersToReadAsync(gateway.Id.Value, TimeSpan.FromHours(24), CancellationToken.None);
+        IReadOnlyList<GatewayMeterToRead> all = await Directory().ListMetersToReadAsync(gateway.Id.Value, TimeSpan.FromHours(1), CancellationToken.None);
+
+        Assert.Equal([never.Id.Value, older.Id.Value, old.Id.Value], due.Select(meter => meter.ProfileId));
+        Assert.Equal((3, "00FF"), (due[0].NetworkId, Convert.ToHexString(due[0].PhysicalAddress)));
+        Assert.Equal([never.Id.Value, older.Id.Value, old.Id.Value, lately.Id.Value], all.Select(meter => meter.ProfileId));
+    }
+
+    [Fact]
+    public async Task Retired_gateway_has_no_meters_to_read()
+    {
+        (DeviceProfile gateway, _) = await SaveProfileAsync(UniqueName(), NewKey(), NewKey(), NewKey());
+        await SaveMeterBehindAsync(gateway.DeviceId, [0x01]);
+        Assert.Single(await Directory().ListMetersToReadAsync(gateway.Id.Value, TimeSpan.FromHours(24), CancellationToken.None));
+
+        await RetireAsync(gateway.Id);
+
+        Assert.Empty(await Directory().ListMetersToReadAsync(gateway.Id.Value, TimeSpan.FromHours(24), CancellationToken.None));
+    }
+
+    [Fact]
     public async Task Pending_profile_has_no_endpoint_by_id()
     {
         (DeviceProfile ready, _) = await SaveProfileAsync(UniqueName(), NewKey(), NewKey(), NewKey());
@@ -524,7 +557,7 @@ public sealed class EfDeviceDirectoryTests(SerginWebApiFactory<Program> factory)
     }
 
     /// <summary>A meter with its own keys under <paramref name="gateway"/>, on network 3; without an address it is Pending.</summary>
-    private async Task<DeviceProfile> SaveMeterBehindAsync(DeviceReference gateway, byte[]? address)
+    private async Task<DeviceProfile> SaveMeterBehindAsync(DeviceReference gateway, byte[]? address, TimeSpan? lastRead = null)
     {
         await EnsureDefaultConnectionProfileAsync();
         var name = new LogicalDeviceName(UniqueName());
@@ -535,6 +568,12 @@ public sealed class EfDeviceDirectoryTests(SerginWebApiFactory<Program> factory)
         if (address is not null)
         {
             profile.SetGatewayAddress(new GatewayNetworkId(3), new GatewayPhysicalAddress(address));
+        }
+
+        if (lastRead is { } ago)
+        {
+            DateTime readAt = DateTime.UtcNow - ago;
+            profile.RecordRead(new DeviceReadValues(readAt, "10000001", 1), readAt);
         }
 
         using IServiceScope scope = factory.Services.CreateScope();

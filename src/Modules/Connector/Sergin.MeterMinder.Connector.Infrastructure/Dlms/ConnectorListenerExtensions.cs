@@ -59,8 +59,10 @@ public static class ConnectorListenerExtensions
         builder.Services.AddSingleton<IdentifiedDevices>();
         builder.Services.AddSingleton<OnlineDevices>();
         builder.Services.AddSingleton<MeterSessions>();
+        builder.Services.AddSingleton<GatewayInvokeIds>();
         builder.Services.AddSingleton<MeterReader>();
         builder.Services.AddSingleton<IDeviceConnectedHandler, FirstContactReader>();
+        builder.Services.AddSingleton<GatewayMeterReads>();
 
         // The unclaimed window is the task side's own setting (Sergin:Connector:Cosem): a row past it is never claimed.
         builder.Services.TryAddSingleton<ICosemRequestQueue>(services => new CosemRequestQueue(

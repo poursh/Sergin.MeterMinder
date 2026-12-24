@@ -52,6 +52,8 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
 
     public OnlineDevices OnlineDevices => connector.Services.GetRequiredService<OnlineDevices>();
 
+    public GatewayInvokeIds InvokeIds => connector.Services.GetRequiredService<GatewayInvokeIds>();
+
     public MeterReader MeterReader => connector.Services.GetRequiredService<MeterReader>();
 
     public ICosemRequestSender Sender => connector.Services.GetRequiredService<ICosemRequestSender>();
@@ -100,9 +102,10 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
     /// <summary>
     /// Starts one gateway with <paramref name="meters"/> meters behind it and no direct meter, each with its profile: the first
     /// gateway has serial 1 and meters from 10 001 001, the next one serial 2 and meters from 10 001 101. <paramref name="simulator"/>
-    /// sets more <c>Simulator:</c> keys (<c>Gateways:PushMetersFirst</c>, say).
+    /// sets more <c>Simulator:</c> keys (<c>Gateways:PushMetersFirst</c>, say). The meters count as just read, so that the Connector
+    /// does not read them by itself, unless <paramref name="metersRead"/> is false: then they are as the directory has them.
     /// </summary>
-    public async Task AddGatewayAsync(int meters, Dictionary<string, string?>? simulator = null, int maxParallel = 1, bool metersReady = true)
+    public async Task AddGatewayAsync(int meters, Dictionary<string, string?>? simulator = null, int maxParallel = 1, bool metersReady = true, bool metersRead = true)
     {
         uint firstMeter = 10_001_001 + gateways * 100;
         uint serial = ++gateways;
@@ -111,6 +114,10 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         for (uint meter = firstMeter; meter < firstMeter + (uint)meters; meter++)
         {
             Profiles.AddBehindGateway(NameOf(meter), name, SimulatedGateway.AddressOf(meter), metersReady);
+            if (metersRead)
+            {
+                Profiles.SetLastRead(NameOf(meter), TimeSpan.Zero);
+            }
         }
 
         var settings = new Dictionary<string, string?>

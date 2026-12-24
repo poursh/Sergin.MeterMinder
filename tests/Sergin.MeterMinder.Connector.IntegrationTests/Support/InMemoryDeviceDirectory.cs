@@ -13,7 +13,34 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
     private readonly Dictionary<string, Entry> byName = new(StringComparer.Ordinal);
     private readonly List<(Guid ProfileId, DeviceReading Reading)> reads = [];
     private readonly List<(Guid ProfileId, string Raw, DateTimeOffset ReadAtUtc)> firmwares = [];
+    private readonly Dictionary<Guid, DateTimeOffset> lastReads = [];
+    private readonly List<Guid> lookups = [];
     private readonly Lock gate = new();
+    private int checks;
+
+    /// <summary>How many times a gateway's due meters were listed.</summary>
+    public int Checks => Volatile.Read(ref checks);
+
+    /// <summary>When true, a read cannot be recorded, as with a database that went away.</summary>
+    public bool RecordThrows { get; set; }
+
+    /// <summary>How many times the endpoint of this device was looked up by its profile: once for each read or request behind a gateway.</summary>
+    public int LookupsOf(string logicalDeviceName)
+    {
+        lock (gate)
+        {
+            return lookups.Count(id => id == byName[logicalDeviceName].Endpoint.ProfileId);
+        }
+    }
+
+    /// <summary>Makes this device last read that long ago.</summary>
+    public void SetLastRead(string logicalDeviceName, TimeSpan ago)
+    {
+        lock (gate)
+        {
+            lastReads[byName[logicalDeviceName].Endpoint.ProfileId] = DateTimeOffset.UtcNow - ago;
+        }
+    }
 
     public IReadOnlyCollection<(Guid ProfileId, DeviceReading Reading)> Reads
     {
@@ -106,6 +133,7 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
     {
         lock (gate)
         {
+            lookups.Add(profileId);
             Entry? entry = byName.Values.SingleOrDefault(e => e.Endpoint.ProfileId == profileId);
             return Task.FromResult(entry is { Status: Status.Ready } ? entry.Endpoint : null);
         }
@@ -142,11 +170,37 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
         }
     }
 
-    public Task RecordReadAsync(Guid profileId, DeviceReading reading, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<GatewayMeterToRead>> ListMetersToReadAsync(Guid gatewayProfileId, TimeSpan age, CancellationToken cancellationToken)
     {
         lock (gate)
         {
+            Interlocked.Increment(ref checks);
+            string gatewayName = byName.Values.Single(e => e.Endpoint.ProfileId == gatewayProfileId).Endpoint.LogicalDeviceName;
+            DateTimeOffset before = DateTimeOffset.UtcNow - age;
+
+            return Task.FromResult<IReadOnlyList<GatewayMeterToRead>>(
+            [
+                .. byName.Values
+                    .Where(e => e.Status == Status.Ready && e.Endpoint.Route?.GatewayName == gatewayName)
+                    .Select(e => (e.Endpoint, LastRead: lastReads.GetValueOrDefault(e.Endpoint.ProfileId, DateTimeOffset.MinValue)))
+                    .Where(meter => meter.LastRead < before)
+                    .OrderBy(meter => meter.LastRead).ThenBy(meter => meter.Endpoint.ProfileId)
+                    .Select(meter => new GatewayMeterToRead(meter.Endpoint.ProfileId, meter.Endpoint.Route!.NetworkId, meter.Endpoint.Route.PhysicalAddress)),
+            ]);
+        }
+    }
+
+    public Task RecordReadAsync(Guid profileId, DeviceReading reading, CancellationToken cancellationToken)
+    {
+        if (RecordThrows)
+        {
+            throw new InvalidOperationException("The database is down.");
+        }
+
+        lock (gate)
+        {
             reads.Add((profileId, reading));
+            lastReads[profileId] = reading.ReadAtUtc;
         }
 
         return Task.CompletedTask;

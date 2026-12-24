@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,6 +11,7 @@ using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
+using Sergin.SharedKernel.Infrastracture.Data;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
@@ -180,6 +182,30 @@ internal sealed partial class EfDeviceDirectory(
 
         return new GatewayRoute(gatewayName?.Value ?? string.Empty, profile.GatewayNetworkId!.Value, profile.GatewayPhysicalAddress!.Value);
     }
+
+    /// <summary>The age is measured on the database's clock.</summary>
+    public async Task<IReadOnlyList<GatewayMeterToRead>> ListMetersToReadAsync(Guid gatewayProfileId, TimeSpan age, CancellationToken cancellationToken)
+    {
+        const string query =
+            """
+            SELECT m.id, m.gateway_network_id AS networkId, m.gateway_physical_address AS physicalAddress
+            FROM cn.device_profile g
+            JOIN cn.device_profile m ON m.gateway_device_id = g.device_id AND m.deleted_at_utc IS NULL
+            WHERE g.id = @GatewayProfileId AND g.deleted_at_utc IS NULL
+              AND m.status = 'Ready' AND m.gateway_physical_address IS NOT NULL
+              AND (m.last_read_at_utc IS NULL OR m.last_read_at_utc < now() - make_interval(secs => @AgeSeconds))
+            ORDER BY m.last_read_at_utc NULLS FIRST, m.id;
+            """;
+
+        using IServiceScope scope = scopes.CreateScope();
+        using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+        IEnumerable<MeterToReadRow> rows = await connection.QueryAsync<MeterToReadRow>(
+            new CommandDefinition(query, new { GatewayProfileId = gatewayProfileId, AgeSeconds = age.TotalSeconds }, cancellationToken: cancellationToken));
+
+        return [.. rows.Select(row => new GatewayMeterToRead(row.Id, (byte)row.NetworkId, row.PhysicalAddress))];
+    }
+
+    private sealed record MeterToReadRow(Guid Id, short NetworkId, byte[] PhysicalAddress);
 
     /// <summary>
     /// One conditional UPDATE, accepting any counter (0 included) when none was accepted yet: of two connections presenting the same counter, Postgres lets exactly one change the row, and

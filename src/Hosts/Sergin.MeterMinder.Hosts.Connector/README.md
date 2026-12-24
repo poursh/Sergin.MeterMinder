@@ -22,7 +22,8 @@ the listener with `AddConnectorListener()`. For each meter that connects it:
    `Sergin.MeterMinder.Connector`).
 5. sends the operator's COSEM requests (`cn.cosem_request`) to the meters connected here, one at a time per meter
    (below), and to the meters under a gateway (DCU) connected here, through it, as many at once as its connection profile's
-   `MaxParallelAssociations`.
+   `MaxParallelAssociations`;
+6. reads the meters under a gateway connected here as in step 3, about once a day each, when no request needs the gateway.
 
 Settings and keys are read per connection, so an edit on the `/cn/` pages applies on the meter's next dial-in. The keys
 are protected with ASP.NET Core Data Protection; the key ring is in `cn.data_protection_keys`, shared with `Hosts.All`.
@@ -48,6 +49,8 @@ policy applies.
 | `Port` | 4056 | Listener port. |
 | `IdentificationTimeoutSeconds` | 10 | A connection with no connectivity push by then is closed. A listener option, not a connection setting: until the push names the meter there are no settings. |
 | `ReceiveTimeoutSeconds` | 30 | How long to wait for a meter's reply. An idle connection is never closed for inactivity. |
+| `GatewayMeterReadAgeHours` | 24 | A meter under a gateway is read when it was never read, or last read longer ago than this. |
+| `GatewayMeterCheckMinutes` | 15 | How often the meters of a connected gateway are checked for that. |
 
 A bad value stops start and names the key. Keys and the client system title are no longer configuration: they are a
 device profile's (or its model profile's) and its connection profile's.

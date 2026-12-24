@@ -46,7 +46,7 @@ public sealed class FirstContactReaderTests : IDisposable
         identified.Remember((await directory.FindReadyAsync(identity.SystemTitle, stop.Token))!);
         using var online = new OnlineDevices(NullLogger<OnlineDevices>.Instance);
         var clock = new DefaultDateTimeProvider();
-        var meterReader = new MeterReader(directory, online, new InMemoryObjectListStore(), new MeterSessions(), clock, NullLogger<MeterReader>.Instance);
+        var meterReader = new MeterReader(directory, online, new InMemoryObjectListStore(), new MeterSessions(), new GatewayInvokeIds(), clock, NullLogger<MeterReader>.Instance);
         var reader = new FirstContactReader(identified, online, meterReader, clock, NullLogger<FirstContactReader>.Instance);
 
         await reader.OnConnectedAsync(connection, stop.Token);

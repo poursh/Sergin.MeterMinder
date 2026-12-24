@@ -132,7 +132,7 @@ The Connector shows device id text, model and manufacturer without reading `dm`.
 
 ## The listener (`Connector.Infrastructure/Dlms/`)
 
-`AddConnectorListener()` binds `Sergin:Connector` (`Port`, `ReceiveTimeoutSeconds`, `IdentificationTimeoutSeconds`). Start order:
+`AddConnectorListener()` binds `Sergin:Connector` (`Port`, `ReceiveTimeoutSeconds`, `IdentificationTimeoutSeconds`, `GatewayMeterReadAgeHours`, `GatewayMeterCheckMinutes`). Start order:
 
 1. `ConnectorSchemaCheck`: stops start when `cn.device_profile` is missing.
 2. `ConnectorDevSeeder`: Development only, when `DevSeed:Count` > 0.
@@ -291,10 +291,25 @@ finds its row and waits for it again: a request is queued and sent once. At most
   library repeats when it asks for the next block, and an answer with a different one in any block fails the request
   (`AnswerToEarlierRequest`). A late answer met while associating fails it too (`AnswerUnreadable`), and its own answers are
   then late for the next one: requests sent back to back can keep failing until the meter has been quiet for a moment. A direct
-  meter keeps C1.
+  meter keeps C1. `GatewayInvokeIds` gives the ids and checks the answers, for the requests and for `MeterReader`'s reads alike.
 - **Stored errors never name the gateway**: the reader may not see it. On this path a request that cannot be
   built or encoded is `RequestNotSent` (tried before the association), a timeout is `MeterTimedOut`, and any later exception that
   is no `IOException` is `AnswerUnreadable`; the original of the last two goes to the log.
+- **The Connector's own reads** (`GatewayMeterReads`): a meter under a gateway never connects, so the Connector that holds the
+  gateway's connection reads it. Due: Ready, and never read or `last_read_at_utc` older than `GatewayMeterReadAgeHours` (24, on
+  the database's clock), oldest first. The due meters are listed when the gateway's slots open and every
+  `GatewayMeterCheckMinutes` (15), never on another wake-up.
+  - Only the worker's loop hands out slots. It claims first, then gives each slot left over to the next due meter; when the claim
+    itself fails, to none. A finished read wakes the loop, so a request waits for no more than the reads already running.
+  - One read is one slot, whatever it reads: clock, serial and energy, then firmware (about 14 answers together), then the object
+    list when due (about 7 more, and one per block). Each answer may take up to the meter's response timeout, and nothing limits
+    the whole, so a slow meter with a long list can hold the slot for minutes, once per firmware. A silent one holds it for one
+    timeout.
+  - A meter that did not answer is not tried again on the same connection of the gateway, unless its address changes. One that
+    answered is judged by its last read alone, so a read that could not be recorded is repeated at the next check.
+  - The link is read again just before the read. A meter that moved, or is not Ready, is left for the next check.
+  - A meter with a request running through the gateway keeps its place in the list and takes no slot.
+  - Two Connectors that both hold a connection of one gateway may both read a meter: `MeterSessions` and the list are per process.
 - **Deploy order**: migrate with `Hosts.All` first. A Connector on a database without `last_seen_at_utc` cannot claim: it logs
   and tries again. An older Connector beside a new one claims by name alone, so stop it before meters go under gateways.
 

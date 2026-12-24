@@ -25,6 +25,9 @@ internal sealed class InMemoryCosemRequestQueue(InMemoryDeviceDirectory? directo
         Failed,
     }
 
+    /// <summary>When true, nothing can be claimed, as with a database that went away.</summary>
+    public bool ClaimThrows { get; set; }
+
     /// <summary>How many times a claimed row was handed back.</summary>
     public int Releases => Volatile.Read(ref releases);
 
@@ -120,6 +123,11 @@ internal sealed class InMemoryCosemRequestQueue(InMemoryDeviceDirectory? directo
     public Task<IReadOnlyList<CosemWork>> ClaimAsync(
         IReadOnlyCollection<string> directNames, IReadOnlyCollection<GatewayCapacity> gateways, string claimedBy, int max, CancellationToken cancellationToken)
     {
+        if (ClaimThrows)
+        {
+            throw new InvalidOperationException("The database is down.");
+        }
+
         lock (gate)
         {
             List<(Row Row, string? Gateway)> picked =

@@ -1,8 +1,10 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Sergin.Dlms.Connections;
 using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.MeterMinder.Connector.IntegrationTests.Support;
+using Sergin.SharedKernel.Infrastructure.Times;
 
 namespace Sergin.MeterMinder.Connector.IntegrationTests.Connector;
 
@@ -13,8 +15,14 @@ public class CosemRequestWorkerTests
     public async Task Unexpected_failure_of_the_claim_loop_ends_the_worker()
     {
         using var online = new OnlineDevices(NullLogger<OnlineDevices>.Instance);
+        var directory = new InMemoryDeviceDirectory();
+        var sessions = new MeterSessions();
+        var reader = new MeterReader(
+            directory, online, new InMemoryObjectListStore(), sessions, new GatewayInvokeIds(), new DefaultDateTimeProvider(), NullLogger<MeterReader>.Instance);
+        var reads = new GatewayMeterReads(
+            directory, new IdentifiedDevices(), reader, Options.Create(new ConnectorListenerOptions()), NullLogger<GatewayMeterReads>.Instance);
         using var worker = new CosemRequestWorker(
-            new BrokenQueue(), online, new MeterSessions(), new InMemoryDeviceDirectory(), new NoSender(), NullLogger<CosemRequestWorker>.Instance);
+            new BrokenQueue(), online, sessions, directory, new NoSender(), reads, NullLogger<CosemRequestWorker>.Instance);
 
         await worker.StartAsync(CancellationToken.None);
 

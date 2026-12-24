@@ -1,7 +1,4 @@
-using System.Collections.Concurrent;
-using System.Globalization;
 using System.Net.Sockets;
-using System.Xml;
 using System.Xml.Linq;
 using ErrorOr;
 using Microsoft.Extensions.Logging;
@@ -38,17 +35,10 @@ public sealed record CosemSendResult(bool Succeeded, string? ResultCode, string?
 /// invoke id than the one before it, and an answer with a different one is never taken for its result.
 /// </para>
 /// </summary>
-internal sealed partial class CosemRequestSender(IDeviceConfigurationProvider configurations, IDateTimeProvider clock, ILogger<CosemRequestSender> logger)
+internal sealed partial class CosemRequestSender(
+    IDeviceConfigurationProvider configurations, GatewayInvokeIds invokeIds, IDateTimeProvider clock, ILogger<CosemRequestSender> logger)
     : ICosemRequestSender
 {
-    private const string DirectInvokeId = "C1";
-
-    // Of the 16 invoke ids, the library takes 0 (association) and 1 (frame counter, next block), and MeterReader 1.
-    private const int FirstInvokeId = 2;
-    private const int InvokeIds = 14;
-
-    private readonly ConcurrentDictionary<Guid, int> sentThroughGateway = new();
-
     public async Task<CosemSendResult> SendAsync(DeviceConnection connection, CosemWork work, DeviceEndpoint? behindGateway, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(connection);
@@ -75,7 +65,7 @@ internal sealed partial class CosemRequestSender(IDeviceConfigurationProvider co
     private async Task<CosemSendResult> SendThroughGatewayAsync(
         DeviceConnection connection, CosemWork work, DeviceEndpoint meter, CancellationToken cancellationToken)
     {
-        string invokeId = NextInvokeId(meter.ProfileId);
+        string invokeId = invokeIds.Next(meter.ProfileId);
         if (Prepare(work, meter, invokeId) is not var (configuration, request))
         {
             return new CosemSendResult(false, null, null, DeviceProfileTexts.RequestNotSent.Default);
@@ -94,7 +84,7 @@ internal sealed partial class CosemRequestSender(IDeviceConfigurationProvider co
 
             string[] responses = ResponsesOf(sent);
 
-            return Answers(responses, invokeId)
+            return GatewayInvokeIds.Answers(responses, invokeId)
                 ? Interpret(work.Operation, responses)
                 : new CosemSendResult(false, null, null, DeviceProfileTexts.AnswerToEarlierRequest.Default);
         }
@@ -137,39 +127,6 @@ internal sealed partial class CosemRequestSender(IDeviceConfigurationProvider co
     }
 
     private static string[] ResponsesOf(Result<ResponseResult[]> sent) => sent.Data is [{ } response] ? response.Responses : [];
-
-    private string NextInvokeId(Guid profileId)
-    {
-        int count = sentThroughGateway.AddOrUpdate(profileId, 0, static (_, last) => (last + 1) % InvokeIds);
-
-        return string.Create(CultureInfo.InvariantCulture, $"C{FirstInvokeId + count:X}");
-    }
-
-    /// <summary>
-    /// False when the answer, or any block of it, carries an invoke id (the low four bits) other than the request's. An answer
-    /// without one is left to <see cref="Interpret"/>, which reads no result in it.
-    /// </summary>
-    internal static bool Answers(string[] responses, string invokeId)
-    {
-        ArgumentNullException.ThrowIfNull(responses);
-        ArgumentException.ThrowIfNullOrEmpty(invokeId);
-
-        return responses.All(response => Carries(response, invokeId));
-    }
-
-    private static bool Carries(string response, string invokeId)
-    {
-        try
-        {
-            string? answered = XElement.Parse(response).Descendants("InvokeIdAndPriority").FirstOrDefault()?.Attribute("Value")?.Value;
-
-            return answered is not { Length: > 0 } || char.ToUpperInvariant(answered[^1]) == char.ToUpperInvariant(invokeId[^1]);
-        }
-        catch (XmlException)
-        {
-            return true;
-        }
-    }
 
     /// <summary>
     /// What the meter's answer to one request means. A Get answered in several blocks is joined into one answer; several
@@ -222,7 +179,7 @@ internal sealed partial class CosemRequestSender(IDeviceConfigurationProvider co
     /// <paramref name="utcNow"/> as a COSEM date-time (deviation 0, clock status 0x00). A Get with an access selector carries
     /// its <c>AccessSelection</c>; a selector on a Set or Action throws <see cref="InvalidOperationException"/>.
     /// </summary>
-    internal static string BuildRequest(CosemWork work, DateTime utcNow, string invokeIdAndPriority = DirectInvokeId)
+    internal static string BuildRequest(CosemWork work, DateTime utcNow, string invokeIdAndPriority = GatewayInvokeIds.Direct)
     {
         ArgumentNullException.ThrowIfNull(work);
 

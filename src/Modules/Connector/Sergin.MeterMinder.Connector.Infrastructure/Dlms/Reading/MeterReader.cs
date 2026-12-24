@@ -22,12 +22,17 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 /// association reads the firmware (its own step, <c>read-firmware</c>), so a meter that refuses or lacks that object still has
 /// its clock, serial and energy recorded, and a third one the object list when one is due. A step that fails is logged and
 /// recorded in <see cref="OnlineDevices"/>, and ends the read. The connection stays open either way.
+/// <para>
+/// Each request to a meter behind a gateway carries an invoke id of its own (<see cref="GatewayInvokeIds"/>). An answer with
+/// another one belongs to an earlier request: it fails the step and is never recorded.
+/// </para>
 /// </summary>
 internal sealed partial class MeterReader(
     IDeviceDirectory directory,
     OnlineDevices online,
     IObjectListStore objectLists,
     MeterSessions sessions,
+    GatewayInvokeIds invokeIds,
     IDateTimeProvider clock,
     ILogger<MeterReader> logger)
 {
@@ -37,13 +42,9 @@ internal sealed partial class MeterReader(
     private const string DiscoverStep = "discover-objects";
 
     // A gateway measures no energy: asking for it would fail the whole read.
-    private static readonly ApduRequest[] gatewayReads =
-    [
-        Get(8, "0-0:1.0.0*255"),
-        Get(1, "0-0:96.1.0*255"),
-    ];
+    private static readonly (ushort ClassId, string Obis)[] gatewayReads = [(8, "0-0:1.0.0*255"), (1, "0-0:96.1.0*255")];
 
-    private static readonly ApduRequest[] meterReads = [.. gatewayReads, Get(3, "1-0:1.8.0*255")];
+    private static readonly (ushort ClassId, string Obis)[] meterReads = [.. gatewayReads, (3, "1-0:1.8.0*255")];
 
     /// <summary>Runs the steps. The caller must not hold the device's <see cref="MeterSessions"/> lock: this takes it for the whole read.</summary>
     /// <param name="connection">
@@ -51,13 +52,17 @@ internal sealed partial class MeterReader(
     /// meter's view of it, so never pass a view.
     /// </param>
     /// <param name="connectedAtUtc">When <paramref name="connection"/> started.</param>
-    /// <returns>False when a step failed.</returns>
+    /// <returns>
+    /// Whether the device answered the first step: its clock and serial number, and a meter's energy. True also when the read could
+    /// not be recorded, or a later step failed.
+    /// </returns>
     public async Task<bool> ReadAsync(DeviceEndpoint endpoint, DeviceConnection connection, DateTime connectedAtUtc, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
         ArgumentNullException.ThrowIfNull(connection);
 
         string id = endpoint.LogicalDeviceName;
+        bool answered = false;
 
         try
         {
@@ -66,14 +71,9 @@ internal sealed partial class MeterReader(
 
             using DeviceConnection? view = OpenView(endpoint, connection);
             using var device = new DeviceContext(ConnectorDeviceConfiguration.For(endpoint), view ?? connection, logger);
-            Result<ResponseResult[]> result = await device.SendRequestAsync(endpoint.IsGateway ? gatewayReads : meterReads, cancellationToken);
-            if (!result.IsSuccessfull)
-            {
-                Fail(id, Step, result.ErrorReason.ErrorMessage);
-                return false;
-            }
+            ResponseResult[] answers = await GetAsync(endpoint, device, endpoint.IsGateway ? gatewayReads : meterReads, cancellationToken);
 
-            (DateTimeOffset meterClock, bool deviationKnown) = ParseClock(DataOf(result.Data[0]).Hex);
+            (DateTimeOffset meterClock, bool deviationKnown) = ParseClock(DataOf(answers[0]).Hex);
             if (!deviationKnown)
             {
                 LogDeviationNotSpecified(logger, id, meterClock.DateTime);
@@ -82,21 +82,51 @@ internal sealed partial class MeterReader(
             var reading = new DeviceReading(
                 id,
                 meterClock,
-                Encoding.ASCII.GetString(Convert.FromHexString(DataOf(result.Data[1]).Hex)),
-                endpoint.IsGateway ? null : long.Parse(DataOf(result.Data[2]).Hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture),
+                Encoding.ASCII.GetString(Convert.FromHexString(DataOf(answers[1]).Hex)),
+                endpoint.IsGateway ? null : long.Parse(DataOf(answers[2]).Hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture),
                 new DateTimeOffset(DateTime.SpecifyKind(clock.UtcNow, DateTimeKind.Utc)));
 
-            return await RecordAsync(endpoint, reading, cancellationToken)
-                && await ReadFirmwareAsync(endpoint, device, cancellationToken)
-                && await DiscoverObjectsAsync(endpoint, device, connectedAtUtc, cancellationToken);
+            answered = true;
+
+            if (await RecordAsync(endpoint, reading, cancellationToken) && await ReadFirmwareAsync(endpoint, device, cancellationToken))
+            {
+                await DiscoverObjectsAsync(endpoint, device, connectedAtUtc, cancellationToken);
+            }
         }
 #pragma warning disable CA1031 // a meter that cannot be read is logged; its connection and every other meter carry on
         catch (Exception ex) when (ex is not OperationCanceledException)
 #pragma warning restore CA1031
         {
             Fail(id, Step, ex.Message);
-            return false;
         }
+
+        return answered;
+    }
+
+    /// <summary>Reads attribute 2 of these objects in one association, in this order.</summary>
+    /// <exception cref="InvalidOperationException">The meter refused the association or a request.</exception>
+    /// <exception cref="InvalidDataException">Behind a gateway, an answer belongs to an earlier request.</exception>
+    private async Task<ResponseResult[]> GetAsync(
+        DeviceEndpoint endpoint, DeviceContext device, (ushort ClassId, string Obis)[] objects, CancellationToken cancellationToken)
+    {
+        bool behindGateway = endpoint.Route is not null;
+        string[] ids = [.. objects.Select(_ => behindGateway ? invokeIds.Next(endpoint.ProfileId) : GatewayInvokeIds.Direct)];
+        ApduRequest[] requests =
+        [
+            .. objects.Zip(ids, (target, id) => new GetRequestNormal(
+                new Unsigned8(id),
+                new CosemAttributeDescriptor((Unsigned16)target.ClassId, ObisCodeOctetString.CreateFromObjectId(target.Obis), (Integer8)2))),
+        ];
+
+        Result<ResponseResult[]> result = await device.SendRequestAsync(requests, cancellationToken);
+        if (!result.IsSuccessfull)
+        {
+            throw new InvalidOperationException(result.ErrorReason.ErrorMessage);
+        }
+
+        return !behindGateway || result.Data.Zip(ids).All(answer => GatewayInvokeIds.Answers(answer.First.Responses, answer.Second))
+            ? result.Data
+            : throw new InvalidDataException("The answer belongs to an earlier request.");
     }
 
     /// <summary>
@@ -165,13 +195,8 @@ internal sealed partial class MeterReader(
     {
         try
         {
-            Result<ResponseResult[]> result = await device.SendRequestAsync(Get(1, endpoint.FirmwareObis), cancellationToken);
-            if (!result.IsSuccessfull)
-            {
-                throw new InvalidOperationException(result.ErrorReason.ErrorMessage);
-            }
-
-            (string type, string hex) = DataOf(result.Data[0]);
+            ResponseResult[] answers = await GetAsync(endpoint, device, [(1, endpoint.FirmwareObis)], cancellationToken);
+            (string type, string hex) = DataOf(answers[0]);
             ErrorOr<string> text = CosemData.AsciiText(type, hex);
             if (text.IsError)
             {
@@ -200,8 +225,7 @@ internal sealed partial class MeterReader(
     /// the store refuses is a failure at <see cref="DiscoverStep"/>, recorded beside the last good read so it is not retried at
     /// every connection; the first read and the firmware stand and the meter stays usable. Cancellation records nothing.
     /// </summary>
-    /// <returns>False when a list was due and could not be read or stored.</returns>
-    private async Task<bool> DiscoverObjectsAsync(DeviceEndpoint endpoint, DeviceContext device, DateTime connectedAtUtc, CancellationToken cancellationToken)
+    private async Task DiscoverObjectsAsync(DeviceEndpoint endpoint, DeviceContext device, DateTime connectedAtUtc, CancellationToken cancellationToken)
     {
         Guid profileId = endpoint.ProfileId;
         string? firmware = null;
@@ -210,16 +234,11 @@ internal sealed partial class MeterReader(
             firmware = await objectLists.FindDueAsync(profileId, connectedAtUtc, DateTime.SpecifyKind(clock.UtcNow, DateTimeKind.Utc), cancellationToken);
             if (firmware is null)
             {
-                return true;
+                return;
             }
 
-            Result<ResponseResult[]> result = await device.SendRequestAsync(Get(15, "0-0:40.0.0*255"), cancellationToken);
-            if (!result.IsSuccessfull)
-            {
-                throw new InvalidOperationException(result.ErrorReason.ErrorMessage);
-            }
-
-            CosemSendResult answer = CosemRequestSender.Interpret(CosemOperation.Get, result.Data is [{ } response] ? response.Responses : []);
+            ResponseResult[] answers = await GetAsync(endpoint, device, [(15, "0-0:40.0.0*255")], cancellationToken);
+            CosemSendResult answer = CosemRequestSender.Interpret(CosemOperation.Get, answers is [{ } response] ? response.Responses : []);
             if (!answer.Succeeded)
             {
                 throw new InvalidOperationException(answer.Error ?? $"The meter refused the object list ({answer.ResultCode}).");
@@ -230,8 +249,6 @@ internal sealed partial class MeterReader(
             {
                 throw new InvalidDataException("The meter's object list is not in the expected shape.");
             }
-
-            return true;
         }
 #pragma warning disable CA1031 // an object list that cannot be read is logged; the first read, the connection and every other meter carry on
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -239,8 +256,6 @@ internal sealed partial class MeterReader(
         {
             Fail(endpoint.LogicalDeviceName, DiscoverStep, ex.Message);
             await RecordDiscoverFailureAsync(endpoint, firmware, cancellationToken);
-
-            return false;
         }
     }
 
@@ -270,9 +285,6 @@ internal sealed partial class MeterReader(
         online.Failed(id, step, error);
         LogFailed(logger, id, step, error);
     }
-
-    private static GetRequestNormal Get(ushort classId, string obis)
-        => new(new Unsigned8("C1"), new CosemAttributeDescriptor((Unsigned16)classId, ObisCodeOctetString.CreateFromObjectId(obis), (Integer8)2));
 
     /// <summary>The first data element of a Get response: its type name and its hex value.</summary>
     private static (string Type, string Hex) DataOf(ResponseResult response)

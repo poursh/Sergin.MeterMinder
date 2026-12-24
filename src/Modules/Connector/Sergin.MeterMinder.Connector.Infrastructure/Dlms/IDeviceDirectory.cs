@@ -35,6 +35,12 @@ public interface IDeviceDirectory
     /// <summary>Stores <paramref name="counter"/> as the profile's highest push counter if it is above it; false for a replay.</summary>
     Task<bool> TryAcceptPushCounterAsync(Guid profileId, uint counter, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The Ready meters under this gateway that were never read, or last read longer ago than <paramref name="age"/>, oldest first.
+    /// Empty when the gateway has no live profile.
+    /// </summary>
+    Task<IReadOnlyList<GatewayMeterToRead>> ListMetersToReadAsync(Guid gatewayProfileId, TimeSpan age, CancellationToken cancellationToken);
+
     /// <summary>Records the read on the profile, which publishes <c>cn.device.read.v1</c>.</summary>
     Task RecordReadAsync(Guid profileId, DeviceReading reading, CancellationToken cancellationToken);
 
@@ -72,6 +78,9 @@ public sealed record DeviceEndpoint(
     public override string ToString()
         => string.Create(CultureInfo.InvariantCulture, $"DeviceEndpoint {{ ProfileId = {ProfileId}, LogicalDeviceName = {LogicalDeviceName} }}");
 }
+
+/// <summary>A meter behind a gateway whose read is due, and its address there when it was listed.</summary>
+public sealed record GatewayMeterToRead(Guid ProfileId, byte NetworkId, byte[] PhysicalAddress);
 
 /// <summary>Where a meter behind a gateway (DCU) is reached: the gateway's connection, and the meter's address on its network.</summary>
 /// <param name="GatewayName">

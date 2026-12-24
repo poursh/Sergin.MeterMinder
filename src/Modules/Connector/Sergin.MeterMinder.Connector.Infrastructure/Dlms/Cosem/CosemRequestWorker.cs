@@ -35,6 +35,11 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 /// A request that waits for a slot, or for a slow gateway, can outlast the task side's windows. So every <see cref="CosemOptions.TouchSeconds"/>, on a
 /// timer of its own, the worker gives a sign of life to the pending requests of the gateways connected here and to the ones it
 /// runs through them (<see cref="ICosemRequestQueue.TouchAsync"/>). A direct meter's requests get none.
+/// <para>
+/// A slot the claim left over goes to the next of the gateway's meters that is due for the Connector's own read
+/// (<see cref="GatewayMeterReads"/>), one meter per slot. This loop is the only place that hands out slots, and it claims before
+/// every read, so a request waits for no more than the reads that already run.
+/// </para>
 /// </summary>
 internal sealed partial class CosemRequestWorker(
     ICosemRequestQueue queue,
@@ -42,6 +47,7 @@ internal sealed partial class CosemRequestWorker(
     MeterSessions sessions,
     IDeviceDirectory directory,
     ICosemRequestSender sender,
+    GatewayMeterReads reads,
     ILogger<CosemRequestWorker> logger) : BackgroundService
 {
     internal const int MaxClaim = 32;
@@ -58,8 +64,8 @@ internal sealed partial class CosemRequestWorker(
     private readonly Lock gate = new();
     private readonly List<Task> running = [];
 
-    // The requests claimed through a gateway and not ended yet, whatever they wait for.
-    private readonly ConcurrentDictionary<Guid, byte> throughGateways = new();
+    // The requests claimed through a gateway and not ended yet, whatever they wait for, each with its meter's profile.
+    private readonly ConcurrentDictionary<Guid, Guid> throughGateways = new();
     private readonly SemaphoreSlim freed = new(0, 1);
 
     public override void Dispose()
@@ -101,7 +107,10 @@ internal sealed partial class CosemRequestWorker(
         }
     }
 
-    /// <summary>Claims for the direct devices not busy here and for the free slots of the gateways, starts the runs, and answers how many it claimed.</summary>
+    /// <summary>
+    /// Claims for the direct devices not busy here and for the free slots of the gateways, starts the runs, gives the slots left over
+    /// to the meters due for a read, and answers how many requests it claimed.
+    /// </summary>
     private async Task<int> ClaimAndStartAsync(CancellationToken stoppingToken)
     {
         string[] directNames;
@@ -110,7 +119,9 @@ internal sealed partial class CosemRequestWorker(
             directNames = [.. online.DirectNames.Where(name => !busy.Contains(name))];
         }
 
-        Dictionary<string, TakenSlots> gateways = TakeSlots();
+        IReadOnlyCollection<OnlineDevices.OnlineGateway> connected = online.Gateways;
+        reads.Keep(connected);
+        Dictionary<string, TakenSlots> gateways = TakeSlots(connected);
         try
         {
             if (directNames.Length == 0 && gateways.Count == 0)
@@ -118,12 +129,19 @@ internal sealed partial class CosemRequestWorker(
                 return 0;
             }
 
-            IReadOnlyList<CosemWork> claimed = await ClaimAsync(directNames, gateways, stoppingToken);
+            if (await ClaimAsync(directNames, gateways, stoppingToken) is not { } claimed)
+            {
+                // Whether a request waits is not known, so no slot goes to a read.
+                return 0;
+            }
+
             StartDirect(claimed.Where(work => work.GatewayName is null), stoppingToken);
             foreach (CosemWork work in claimed.Where(work => work.GatewayName is not null))
             {
                 StartThroughGateway(work, gateways, stoppingToken);
             }
+
+            StartReads(gateways.Values, stoppingToken);
 
             return claimed.Count;
         }
@@ -138,10 +156,10 @@ internal sealed partial class CosemRequestWorker(
     }
 
     /// <summary>Every slot that is free now, by gateway: taken before the claim, so two claims never count the same one.</summary>
-    private Dictionary<string, TakenSlots> TakeSlots()
+    private static Dictionary<string, TakenSlots> TakeSlots(IReadOnlyCollection<OnlineDevices.OnlineGateway> connected)
     {
         var gateways = new Dictionary<string, TakenSlots>(StringComparer.Ordinal);
-        foreach (OnlineDevices.OnlineGateway gateway in online.Gateways)
+        foreach (OnlineDevices.OnlineGateway gateway in connected)
         {
             var slots = new Stack<IDisposable>();
 #pragma warning disable CA2000 // the caller returns what is left of the stack, and a run returns the slot it popped
@@ -160,7 +178,8 @@ internal sealed partial class CosemRequestWorker(
         return gateways;
     }
 
-    private async Task<IReadOnlyList<CosemWork>> ClaimAsync(
+    /// <summary>What was claimed; null when the queue could not be asked.</summary>
+    private async Task<IReadOnlyList<CosemWork>?> ClaimAsync(
         string[] directNames, Dictionary<string, TakenSlots> gateways, CancellationToken stoppingToken)
     {
         GatewayCapacity[] capacities = [.. gateways.Select(gateway => new GatewayCapacity(gateway.Key, gateway.Value.Slots.Count))];
@@ -173,7 +192,7 @@ internal sealed partial class CosemRequestWorker(
 #pragma warning restore CA1031
         {
             LogClaimFailed(logger, ex);
-            return [];
+            return null;
         }
     }
 
@@ -202,7 +221,7 @@ internal sealed partial class CosemRequestWorker(
         }
 
         // Not through Task.Run: the run queues for the meter's lock before this returns, so one meter's requests keep their order.
-        throughGateways.TryAdd(work.Id, 0);
+        throughGateways.TryAdd(work.Id, work.DeviceProfileId);
         running.Add(RunThroughGatewayAsync(work, taken.Gateway, slot, stoppingToken));
     }
 
@@ -216,6 +235,44 @@ internal sealed partial class CosemRequestWorker(
         finally
         {
             throughGateways.TryRemove(work.Id, out _);
+            slot.Dispose();
+            Free();
+        }
+    }
+
+    /// <summary>The Connector's own reads, in the slots no request took. The check for due meters runs beside the claims and takes none.</summary>
+    private void StartReads(IEnumerable<TakenSlots> gateways, CancellationToken stoppingToken)
+    {
+        HashSet<Guid> busyMeters = [.. throughGateways.Values];
+        foreach (TakenSlots taken in gateways)
+        {
+            if (reads.TryStartCheck(taken.Gateway, stoppingToken, out Task? check))
+            {
+                running.Add(FreeAfterAsync(check));
+            }
+
+            while (taken.Slots.Count > 0 && reads.TakeNext(taken.Gateway, busyMeters) is { } meter)
+            {
+                running.Add(RunReadAsync(taken.Gateway, meter, taken.Slots.Pop(), stoppingToken));
+            }
+        }
+    }
+
+    private async Task FreeAfterAsync(Task check)
+    {
+        await check;
+        Free();
+    }
+
+    private async Task RunReadAsync(
+        OnlineDevices.OnlineGateway gateway, GatewayMeterToRead meter, IDisposable slot, CancellationToken stoppingToken)
+    {
+        try
+        {
+            await reads.ReadAsync(gateway, meter, stoppingToken);
+        }
+        finally
+        {
             slot.Dispose();
             Free();
         }

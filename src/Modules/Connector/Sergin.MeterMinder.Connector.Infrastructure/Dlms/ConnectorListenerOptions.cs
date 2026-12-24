@@ -26,6 +26,12 @@ public sealed class ConnectorListenerOptions
     /// Development sets a wait, since a debugger launch starts both hosts together and restarts neither.
     /// </summary>
     public double SchemaWaitSeconds { get; set; }
+
+    /// <summary>A meter behind a gateway (DCU) is read when it was never read, or last read longer ago than this.</summary>
+    public double GatewayMeterReadAgeHours { get; set; } = 24;
+
+    /// <summary>How often a connected gateway's meters are looked through for ones to read.</summary>
+    public double GatewayMeterCheckMinutes { get; set; } = 15;
 }
 
 /// <summary>Names the offending key, so a bad setting fails start with a message that says what to fix.</summary>
@@ -53,6 +59,16 @@ internal sealed class ConnectorListenerOptionsValidator : IValidateOptions<Conne
         if (options.SchemaWaitSeconds < 0)
         {
             failures.Add($"{ConnectorListenerOptions.SectionName}:SchemaWaitSeconds must not be negative.");
+        }
+
+        if (options.GatewayMeterReadAgeHours <= 0)
+        {
+            failures.Add($"{ConnectorListenerOptions.SectionName}:GatewayMeterReadAgeHours must be above zero.");
+        }
+
+        if (options.GatewayMeterCheckMinutes <= 0)
+        {
+            failures.Add($"{ConnectorListenerOptions.SectionName}:GatewayMeterCheckMinutes must be above zero.");
         }
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
