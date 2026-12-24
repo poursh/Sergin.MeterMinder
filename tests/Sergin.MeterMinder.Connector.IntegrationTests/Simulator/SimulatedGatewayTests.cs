@@ -174,6 +174,20 @@ public sealed class SimulatedGatewayTests : IDisposable
         await AssertTheGatewayAnswersAsync();
     }
 
+    // The view waits on network 0, the only one the gateway answers from, so an answer to this frame would reach it.
+    [Fact]
+    public async Task Known_address_on_another_network_is_discarded()
+    {
+        await StartAsync();
+        byte[] address = SimulatedGateway.AddressOf(FirstMeter);
+        byte[] request = WrapperFrame.Build(16, 1, [0xE6, 5, (byte)address.Length, .. address, .. associationRequest]);
+        using DeviceConnection view = hes.Connection.OpenGatewayView("meter", new GatewayAddress(0, address), silence);
+
+        await Assert.ThrowsAsync<IOException>(() => view.SendAndWaitForResponse(request, stop.Token));
+
+        await AssertTheGatewayAnswersAsync();
+    }
+
     [Fact]
     public async Task Silent_meter_never_answers()
     {

@@ -78,7 +78,8 @@ public sealed partial class SimulatedGateway(
 
                 if (!meter.IsSilent)
                 {
-                    serving.RemoveAll(task => task.IsCompleted);
+                    // A faulted task stays, so the wait in the finally block still reports it.
+                    serving.RemoveAll(task => task.IsCompletedSuccessfully);
 #pragma warning disable CA2025 // the finally block awaits every one of these tasks before anything they use is disposed
                     serving.Add(ServeAsync(stream, writeLock, meter, inner, closing.Token));
 #pragma warning restore CA2025
