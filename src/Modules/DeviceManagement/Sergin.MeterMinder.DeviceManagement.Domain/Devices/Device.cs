@@ -17,6 +17,10 @@ public class Device : AggregateRoot<DeviceIntenralId>
     // reference across the aggregate boundary, like DeviceModelId, so only the id is held.
     public FirmwareVersionId? ExpectedFirmwareId { get; private set; }
 
+    // The gateway the meter is registered under, or none. Another device, so only the id is held; that it is a gateway, and
+    // this device a meter, is checked by the command validators, since the kind belongs to the model.
+    public DeviceIntenralId? GatewayId { get; private set; }
+
     public static Device Create(DeviceId deviceId, DeviceModelInternalId deviceModelId, DateTime createdAtUtc)
     {
         var device = new Device
@@ -65,6 +69,29 @@ public class Device : AggregateRoot<DeviceIntenralId>
 
         Raise(new DeviceExpectedFirmwareSetDomainEvent(Guid.CreateVersion7(), changedAtUtc, Id, firmwareId));
     }
+
+    /// <summary>Records the meter under a gateway. Raises the change only when the gateway is another one.</summary>
+    public void RegisterUnder(DeviceIntenralId gatewayId, DateTime changedAtUtc)
+    {
+        Guard.Against.Null(gatewayId);
+
+        SetGateway(gatewayId, changedAtUtc);
+    }
+
+    /// <summary>Takes the meter from its gateway. Raises nothing for a meter that is under none.</summary>
+    public void Unregister(DateTime changedAtUtc) => SetGateway(null, changedAtUtc);
+
+    private void SetGateway(DeviceIntenralId? gatewayId, DateTime changedAtUtc)
+    {
+        if (gatewayId == GatewayId)
+        {
+            return;
+        }
+
+        GatewayId = gatewayId;
+
+        Raise(new DeviceGatewaySetDomainEvent(Guid.CreateVersion7(), changedAtUtc, Id, gatewayId));
+    }
 }
 
 public sealed record DeviceCreatedDomainEvent(
@@ -79,6 +106,9 @@ public sealed record DeviceUpdatedDomainEvent(
 
 public sealed record DeviceExpectedFirmwareSetDomainEvent(
     Guid Id, DateTime OccurredOnUtc, DeviceIntenralId DeviceId, FirmwareVersionId? ExpectedFirmwareId) : IDomainEvent;
+
+public sealed record DeviceGatewaySetDomainEvent(
+    Guid Id, DateTime OccurredOnUtc, DeviceIntenralId DeviceId, DeviceIntenralId? GatewayId) : IDomainEvent;
 
 public sealed record DeviceDeletedDomainEvent(Guid Id, DateTime OccurredOnUtc, DeviceIntenralId DeviceId) : IDomainEvent;
 

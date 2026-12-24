@@ -3,6 +3,7 @@ using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels;
 using Sergin.MeterMinder.DeviceManagement.Infrastructure.Data;
+using Sergin.SharedKernel.Domain;
 using Sergin.SharedKernel.Infrastructure.Data.EFCore.Aggregates;
 using Sergin.SharedKernel.Infrastructure.Data.EFCore.Repositories;
 
@@ -16,7 +17,7 @@ internal class DeviceRepository(IDeviceManagementDbContext dbContext)
         return Set.SingleOrDefaultAsync(d => d.DeviceId == deviceId, cancellationToken);
     }
 
-    // The four checks below look across every scope, deleted rows still hidden: a model in use by a device the
+    // The checks below, down to CountMetersOfGatewayAsync, look across every scope, deleted rows still hidden: a model in use by a device the
     // caller cannot see is still in use, and a device id taken in another scope is still taken.
     public Task<bool> AnyUsingManufacturerAsync(ManufacturerId manufacturerId, CancellationToken cancellationToken = default)
     {
@@ -35,6 +36,22 @@ internal class DeviceRepository(IDeviceManagementDbContext dbContext)
 
     public Task<bool> IsTakenByOtherAsync(DeviceId key, DeviceIntenralId exceptId, CancellationToken cancellationToken = default)
         => InEveryScope.AnyAsync(d => d.DeviceId == key && d.Id != exceptId, cancellationToken);
+
+    public Task<int> CountMetersOfGatewayAsync(DeviceIntenralId gatewayId, CancellationToken cancellationToken = default)
+        => InEveryScope.CountAsync(d => d.GatewayId == gatewayId, cancellationToken);
+
+    // Through Set, so within the caller's reach: a device out of it has no kind to tell.
+    public Task<DeviceKind?> GetKindAsync(DeviceIntenralId id, CancellationToken cancellationToken = default)
+        => Set.Where(d => d.Id == id)
+            .Join(SetOf<DeviceModel>(), d => d.DeviceModelId, model => model.Id, (_, model) => (DeviceKind?)model.Kind)
+            .SingleOrDefaultAsync(cancellationToken);
+
+    public Task<bool> IsAtVersionAsync(DeviceIntenralId id, RowVersion version, CancellationToken cancellationToken = default)
+    {
+        Guid stored = version.Value;
+
+        return Set.AnyAsync(d => d.Id == id && EF.Property<Guid>(d, RowVersionColumns.RowVersion) == stored, cancellationToken);
+    }
 
     private IQueryable<Device> InEveryScope => Set.IgnoreQueryFilters([ScopeColumns.QueryFilterName]);
 }

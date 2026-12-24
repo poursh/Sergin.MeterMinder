@@ -43,6 +43,8 @@ public sealed class GetDeviceByIdGrpcInvoker(DeviceService.DeviceServiceClient c
         FirmwareState state = data.HasFirmwareState ? Enum.Parse<FirmwareState>(data.FirmwareState) : FirmwareState.NotReported;
 
         DeviceKind kind = data.HasKind ? Enum.Parse<DeviceKind>(data.Kind) : DeviceKind.Meter;
+        Guid? gatewayId = data.HasGatewayId ? Guid.Parse(data.GatewayId) : null;
+        string? gatewayDeviceId = data.HasGatewayDeviceId ? data.GatewayDeviceId : null;
 
         return new DeviceQueryResponse(
             Guid.Parse(data.Id),
@@ -57,6 +59,8 @@ public sealed class GetDeviceByIdGrpcInvoker(DeviceService.DeviceServiceClient c
             reported,
             reportedAt,
             state,
-            kind);
+            kind,
+            gatewayId,
+            gatewayDeviceId);
     }
 }

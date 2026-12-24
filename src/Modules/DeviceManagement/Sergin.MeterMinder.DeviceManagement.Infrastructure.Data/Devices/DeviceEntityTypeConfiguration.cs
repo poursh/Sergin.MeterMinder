@@ -45,5 +45,18 @@ internal sealed class DeviceEntityTypeConfiguration : IEntityTypeConfiguration<D
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(d => d.ExpectedFirmwareId);
+
+        // Optional: only a meter behind a gateway has one. Restrict for the same reason; a soft delete fires no foreign key,
+        // so DeleteDeviceCommandValidator is what keeps a gateway that has meters.
+        builder.Property(d => d.GatewayId)
+            .HasConversion<DeviceInternalIdConverter>();
+
+        builder.HasOne<Device>()
+            .WithMany()
+            .HasForeignKey(d => d.GatewayId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(d => d.GatewayId);
     }
 }

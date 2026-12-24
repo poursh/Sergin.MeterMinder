@@ -61,4 +61,23 @@ public static class DeviceTexts
     public static readonly TextDefinition FirmwareOfOtherModel =
         errors.Text("FirmwareOfOtherModel", "The firmware version is not one of the device's model.");
 
+    /// <summary><c>RegisterDeviceUnderGatewayCommandValidator</c>: the target's model is not of kind Gateway.</summary>
+    public static readonly TextDefinition NotGateway = errors.Text("NotGateway", "This device is not a gateway.");
+
+    /// <summary><c>RegisterDeviceUnderGatewayCommandValidator</c>: the device to register is itself a gateway.</summary>
+    public static readonly TextDefinition GatewayUnderGateway =
+        errors.Text("GatewayUnderGateway", "A gateway cannot be registered under a gateway.");
+
+    /// <summary>The meter must leave its gateway first; <c>{gateway}</c> is the gateway's device id.</summary>
+    public static readonly TextDefinition AlreadyUnderGateway =
+        errors.Text("AlreadyUnderGateway", "This meter is already registered under {gateway}. Unregister it first.");
+
+    /// <summary><see cref="AlreadyUnderGateway"/> when the gateway is out of the caller's reach, so it is not named.</summary>
+    public static readonly TextDefinition AlreadyUnderHiddenGateway = errors.Text(
+        "AlreadyUnderHiddenGateway",
+        "This meter is already registered under a gateway you cannot see from here. Unregister it first.");
+
+    /// <summary>A gateway with meters is neither deleted nor made a meter; <c>{count}</c> covers every scope.</summary>
+    public static readonly TextDefinition GatewayHasMeters = errors.Text(
+        "GatewayHasMeters", "{count} meters are registered under this gateway. Unregister them first.");
 }

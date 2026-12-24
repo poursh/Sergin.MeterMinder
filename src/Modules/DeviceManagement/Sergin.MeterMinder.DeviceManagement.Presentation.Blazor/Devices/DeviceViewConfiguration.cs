@@ -1,7 +1,9 @@
 using MudBlazor;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.ReadProfile;
+using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.RegisterUnderGateway;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.SetExpectedFirmware;
+using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.UnregisterFromGateway;
 using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
 using Sergin.MeterMinder.DeviceManagement.Presentation.Blazor.Devices.Components;
@@ -23,6 +25,10 @@ internal sealed class DeviceViewConfiguration : IAggregateViewConfiguration<Devi
 
         // Dispatched from code until the device's pages have a picker of the model's firmware versions.
         view.Command<SetDeviceExpectedFirmwareCommand>().Hidden();
+
+        // Dispatched from the gateway panels' own dialogs: registering needs a picker, and both must warn that the gateway is not told.
+        view.Command<RegisterDeviceUnderGatewayCommand>().Hidden();
+        view.Command<UnregisterDeviceFromGatewayCommand>().Hidden();
 
         view.Command<ReadDeviceProfileCommand>()
             .Label(DeviceUiTexts.ReadProfile)

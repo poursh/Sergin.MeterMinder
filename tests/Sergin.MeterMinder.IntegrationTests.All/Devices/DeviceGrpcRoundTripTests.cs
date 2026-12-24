@@ -199,6 +199,25 @@ public sealed class DeviceGrpcRoundTripTests : IAsyncLifetime
         Assert.Equal(kind, remote.Value.Kind);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Grpc_round_trip_carries_the_gateway(bool registered, bool named)
+    {
+        var deviceGuid = Guid.CreateVersion7();
+        DeviceQueryResponse expected = new(
+            deviceGuid, "DEV-12", Guid.CreateVersion7(), "XYZ-12", Guid.CreateVersion7(), "ACME",
+            GatewayId: registered ? Guid.CreateVersion7() : null, GatewayDeviceId: named ? "DCU-1" : null);
+        repository.Add(new DeviceIntenralId(deviceGuid), expected, RowVersion.Create());
+
+        ISender remoteSender = BuildRemoteProvider([DevicesReadPermission]).GetRequiredService<ISender>();
+        ErrorOr<DeviceQueryResponse> remote = await remoteSender.Send(new GetDeviceByIdQueryCommand(new DeviceIntenralId(deviceGuid)));
+
+        Assert.False(remote.IsError, remote.IsError ? remote.FirstError.Description : string.Empty);
+        Assert.Equal(expected, remote.Value);
+    }
+
     [Fact]
     public async Task RemoteDispatch_ForMissingDevice_ReturnsNotFound()
     {

@@ -949,7 +949,12 @@ device-management.devices.delete-many-title
 device-management.devices.delete-title
 device-management.devices.device-changed
 device-management.devices.edit-title
+device-management.devices.errors.already-under-gateway
+device-management.devices.errors.already-under-hidden-gateway
 device-management.devices.errors.firmware-of-other-model
+device-management.devices.errors.gateway-has-meters
+device-management.devices.errors.gateway-under-gateway
+device-management.devices.errors.not-gateway
 device-management.devices.expected-firmware
 device-management.devices.expected-firmware-saved
 device-management.devices.expected-not-set

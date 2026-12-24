@@ -84,6 +84,16 @@ public sealed class DeviceGrpcService(ISender sender) : DeviceService.DeviceServ
         data.FirmwareState = response.FirmwareState.ToString();
         data.Kind = response.Kind.ToString();
 
+        if (response.GatewayId is { } gatewayId)
+        {
+            data.GatewayId = gatewayId.ToString();
+        }
+
+        if (response.GatewayDeviceId is { } gatewayDeviceId)
+        {
+            data.GatewayDeviceId = gatewayDeviceId;
+        }
+
         return data;
     }
 }
