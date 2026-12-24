@@ -66,6 +66,7 @@ internal sealed class DeviceQueryRepository(
             [DeviceListFields.DeviceModelName] = "dm_.name",
             [DeviceListFields.ManufacturerName] = "m_.name",
             [DeviceListFields.Kind] = "dm_.kind",
+            [DeviceListFields.UnderGateway] = "(CASE WHEN d.gateway_id IS NULL THEN 'false' ELSE 'true' END)",
             [DeviceListFields.ManufacturerId] = "m_.id",
             [DeviceListFields.DeviceModelId] = "d.device_model_id",
             [DeviceListFields.ScopeId] = "d.scope_id",

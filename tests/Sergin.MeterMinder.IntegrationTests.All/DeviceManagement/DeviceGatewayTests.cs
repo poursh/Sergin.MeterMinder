@@ -321,6 +321,28 @@ public sealed class DeviceGatewayTests(SerginWebApiFactory<Program> factory)
     }
 
     [Fact]
+    public async Task Device_list_filters_by_being_under_a_gateway()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        Catalog catalog = await CatalogAsync();
+        Guid gateway = await DeviceAsync(catalog, "gateway", catalog.GatewayModel, tree.North);
+        Guid hiddenGateway = await DeviceAsync(catalog, "hidden", catalog.GatewayModel, tree.South);
+        Guid free = await DeviceAsync(catalog, "free", catalog.MeterModel, tree.North);
+        Guid under = await DeviceAsync(catalog, "under", catalog.MeterModel, tree.North);
+        Guid underHidden = await DeviceAsync(catalog, "under-hidden", catalog.MeterModel, tree.North);
+        AssertSucceeded(await RegisterAsync(under, gateway, tree.Company));
+        AssertSucceeded(await RegisterAsync(underHidden, hiddenGateway, tree.Company));
+
+        IReadOnlyCollection<GetDeviceListItem> none = await ListAsync(catalog, tree.North, UnderGateway("false"));
+        IReadOnlyCollection<GetDeviceListItem> some = await ListAsync(catalog, tree.North, UnderGateway("true"));
+
+        Assert.Equal(new[] { gateway, free }.Order(), none.Select(item => item.Id).Order());
+
+        // A meter under a gateway that cannot be seen from here is not free either.
+        Assert.Equal(new[] { under, underHidden }.Order(), some.Select(item => item.Id).Order());
+    }
+
+    [Fact]
     public async Task Second_register_with_old_version_is_a_conflict()
     {
         Catalog catalog = await CatalogAsync();
@@ -390,14 +412,18 @@ public sealed class DeviceGatewayTests(SerginWebApiFactory<Program> factory)
         return detail.Value;
     }
 
-    private async Task<IReadOnlyCollection<GetDeviceListItem>> ListAsync(Catalog catalog, Guid? scopeId = null)
+    private async Task<IReadOnlyCollection<GetDeviceListItem>> ListAsync(
+        Catalog catalog, Guid? scopeId = null, Filtering? filtering = null)
     {
         ErrorOr<ListQueryResponse<GetDeviceListItem>> list = await SendAsync(
-            new GetDeviceListQueryCommand(Paggination.Create(10, 1), new Term(catalog.Marker)), scopeId);
+            new GetDeviceListQueryCommand(Paggination.Create(10, 1), new Term(catalog.Marker), filtering), scopeId);
         AssertSucceeded(list);
 
         return list.Value.Data;
     }
+
+    private static Filtering UnderGateway(string value) =>
+        Filtering.Create($$"""[{"id":"{{DeviceListFields.UnderGateway}}","value":"{{value}}","mode":"equals"}]""");
 
     private async Task<RowVersion> VersionAsync(Guid device)
     {

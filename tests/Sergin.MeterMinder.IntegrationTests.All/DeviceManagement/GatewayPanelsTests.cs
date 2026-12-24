@@ -1,0 +1,440 @@
+using System.Net;
+using ErrorOr;
+using MediatR;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Rendering;
+using Microsoft.AspNetCore.Components.Routing;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.Components.Web.HtmlRendering;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using MudBlazor;
+using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.RegisterUnderGateway;
+using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.UnregisterFromGateway;
+using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
+using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
+using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels;
+using Sergin.MeterMinder.DeviceManagement.Presentation.Blazor.Devices.Components;
+using Sergin.MeterMinder.IntegrationTests.All.Authorization;
+using Sergin.MeterMinder.IntegrationTests.All.Concurrency;
+using Sergin.MeterMinder.IntegrationTests.All.Lists;
+using Sergin.SharedKernel.Application.Concurrency;
+using Sergin.SharedKernel.Application.Securities.Authorization;
+using Sergin.SharedKernel.Application.Securities.Users;
+using Sergin.SharedKernel.Domain;
+using Sergin.SharedKernel.IntegrationTests;
+using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
+
+namespace Sergin.MeterMinder.IntegrationTests.All.DeviceManagement;
+
+/// <summary>
+/// The gateway panels on a device's page: a gateway lists its meters, a meter names its gateway, and the two dialogs that
+/// register and unregister warn that the gateway itself is not told. No action without the right to update devices.
+/// </summary>
+[Collection(nameof(IntegrationTestCollection))]
+public sealed class GatewayPanelsTests(SerginWebApiFactory<Program> factory)
+{
+    private const string MetersPanel = "dm-gateway-meters-panel";
+    private const string GatewayPanel = "dm-device-gateway-panel";
+
+    private const string RegisterWarning =
+        "This changes the record in MeterMinder only. The DCU is not told. Make sure the DCU itself is set up to serve this meter. "
+        + "Then enter the meter's address in its Connection panel.";
+
+    private const string UnregisterWarning =
+        "This changes the record in MeterMinder only. The DCU is not told and may still serve this meter. "
+        + "The address in the Connection panel is cleared.";
+
+    [Fact]
+    public async Task Gateway_page_lists_its_meters()
+    {
+        Catalog catalog = await CatalogAsync();
+        Guid gateway = await DeviceAsync(catalog, "gateway", catalog.GatewayModel);
+        Assert.Contains("No meters are registered under this gateway/DCU yet.", await GetDeviceAsync(gateway), StringComparison.Ordinal);
+
+        Guid first = await DeviceAsync(catalog, "first", catalog.MeterModel);
+        Guid second = await DeviceAsync(catalog, "second", catalog.MeterModel);
+        await DeviceAsync(catalog, "free", catalog.MeterModel);
+        await RegisterAsync(first, gateway);
+        await RegisterAsync(second, gateway);
+
+        string html = await GetDeviceAsync(gateway);
+
+        Assert.Contains(MetersPanel, html, StringComparison.Ordinal);
+        Assert.DoesNotContain(GatewayPanel, html, StringComparison.Ordinal);
+        Assert.Contains("Meters (2)", html, StringComparison.Ordinal);
+        Assert.Contains($"href=\"/dm/devices/{first}\"", html, StringComparison.Ordinal);
+        Assert.Contains($"href=\"/dm/devices/{second}\"", html, StringComparison.Ordinal);
+        Assert.Contains(catalog.IdText("first"), html, StringComparison.Ordinal);
+        Assert.Contains($"meter-{catalog.Marker}", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(catalog.IdText("free"), html, StringComparison.Ordinal);
+        Assert.Contains("Register meters", html, StringComparison.Ordinal);
+        Assert.Contains($"aria-label=\"Unregister {catalog.IdText("first")}\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("you cannot see from here", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Gateway_page_says_how_many_are_in_other_scopes()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        Catalog catalog = await CatalogAsync();
+        Guid gateway = await DeviceAsync(catalog, "gateway", catalog.GatewayModel, tree.North);
+        await RegisterAsync(await DeviceAsync(catalog, "far", catalog.MeterModel, tree.South), gateway);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read);
+
+        string one = await GetDeviceAsync(gateway, caller);
+
+        Assert.Contains("Meters (0)", one, StringComparison.Ordinal);
+        Assert.Contains("No meters of this gateway/DCU can be seen from here.", one, StringComparison.Ordinal);
+        Assert.Contains("1 more meter is in a scope you cannot see from here.", one, StringComparison.Ordinal);
+        Assert.DoesNotContain(catalog.IdText("far"), one, StringComparison.Ordinal);
+
+        await RegisterAsync(await DeviceAsync(catalog, "farther", catalog.MeterModel, tree.South), gateway);
+        await RegisterAsync(await DeviceAsync(catalog, "near", catalog.MeterModel, tree.Feeder1), gateway);
+
+        string two = await GetDeviceAsync(gateway, caller);
+
+        Assert.Contains("Meters (1)", two, StringComparison.Ordinal);
+        Assert.Contains(catalog.IdText("near"), two, StringComparison.Ordinal);
+        Assert.Contains("2 more meters are in scopes you cannot see from here.", two, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Meter_page_links_to_its_gateway()
+    {
+        Catalog catalog = await CatalogAsync();
+        Guid gateway = await DeviceAsync(catalog, "gateway", catalog.GatewayModel);
+        Guid meter = await DeviceAsync(catalog, "meter", catalog.MeterModel);
+
+        string direct = await GetDeviceAsync(meter);
+
+        Assert.Contains("This meter connects directly.", direct, StringComparison.Ordinal);
+        Assert.Contains("Register under a gateway/DCU", direct, StringComparison.Ordinal);
+
+        await RegisterAsync(meter, gateway);
+        string html = await GetDeviceAsync(meter);
+
+        Assert.Contains("This meter is reached through this gateway/DCU:", html, StringComparison.Ordinal);
+        Assert.Contains($"href=\"/dm/devices/{gateway}\"", html, StringComparison.Ordinal);
+        Assert.Contains(catalog.IdText("gateway"), html, StringComparison.Ordinal);
+        Assert.Contains("Unregister", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Register under a gateway/DCU", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Meter_page_does_not_name_a_gateway_out_of_reach_but_can_unregister()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        Catalog catalog = await CatalogAsync();
+        Guid gateway = await DeviceAsync(catalog, "gateway", catalog.GatewayModel, tree.South);
+        Guid meter = await DeviceAsync(catalog, "meter", catalog.MeterModel, tree.North);
+        await RegisterAsync(meter, gateway);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read, RbacScenario.Update);
+
+        string html = await GetDeviceAsync(meter, caller);
+
+        Assert.Contains("This meter is under a gateway/DCU that cannot be seen from here.", html, StringComparison.Ordinal);
+        Assert.DoesNotContain($"/dm/devices/{gateway}", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(catalog.IdText("gateway"), html, StringComparison.Ordinal);
+        Assert.Contains("Unregister", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Meters_panel_is_absent_on_a_meter()
+    {
+        Catalog catalog = await CatalogAsync();
+        Guid meter = await DeviceAsync(catalog, "meter", catalog.MeterModel);
+
+        string html = await GetDeviceAsync(meter);
+
+        Assert.DoesNotContain(MetersPanel, html, StringComparison.Ordinal);
+        Assert.Contains(GatewayPanel, html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Register_dialog_shows_the_warning_and_only_free_meters()
+    {
+        Catalog catalog = await CatalogAsync();
+        Guid gateway = await DeviceAsync(catalog, "gateway", catalog.GatewayModel);
+        Guid other = await DeviceAsync(catalog, "other", catalog.GatewayModel);
+        Guid free = await DeviceAsync(catalog, "free", catalog.MeterModel);
+        Guid taken = await DeviceAsync(catalog, "taken", catalog.MeterModel);
+        await RegisterAsync(taken, other);
+
+        await RunRegisterDialogAsync(gateway, async (dialog, reference, html) =>
+        {
+            await dialog.SearchAsync(catalog.Marker);
+            Assert.Equal([free], dialog.Candidates.Select(item => item.Id));
+
+            Assert.Contains(RegisterWarning, html(), StringComparison.Ordinal);
+
+            dialog.Toggle(Assert.Single(dialog.Candidates));
+            await dialog.RegisterAsync();
+
+            Assert.False((await reference.Result)!.Canceled);
+        });
+
+        Assert.Equal(gateway, (await LoadAsync(free)).Value.GatewayId);
+    }
+
+    [Fact]
+    public async Task Register_dialog_on_a_meter_offers_the_gateways()
+    {
+        Catalog catalog = await CatalogAsync();
+        Guid gateway = await DeviceAsync(catalog, "gateway", catalog.GatewayModel);
+        Guid other = await DeviceAsync(catalog, "other", catalog.GatewayModel);
+        Guid meter = await DeviceAsync(catalog, "meter", catalog.MeterModel);
+
+        await RunRegisterDialogAsync(meter, async (dialog, reference, html) =>
+        {
+            await dialog.SearchAsync(catalog.Marker);
+            Assert.Equal([gateway, other], dialog.Candidates.Select(item => item.Id));
+            Assert.Contains(RegisterWarning, html(), StringComparison.Ordinal);
+
+            // One gateway only: the second pick replaces the first.
+            dialog.PickGateway(other);
+            dialog.PickGateway(gateway);
+            await dialog.RegisterAsync();
+
+            Assert.False((await reference.Result)!.Canceled);
+        });
+
+        Assert.Equal(gateway, (await LoadAsync(meter)).Value.GatewayId);
+    }
+
+    [Fact]
+    public async Task One_refusal_does_not_stop_the_other_meters()
+    {
+        Catalog catalog = await CatalogAsync();
+        Guid gateway = await DeviceAsync(catalog, "gateway", catalog.GatewayModel);
+        Guid other = await DeviceAsync(catalog, "other", catalog.GatewayModel);
+        Guid first = await DeviceAsync(catalog, "a-first", catalog.MeterModel);
+        Guid second = await DeviceAsync(catalog, "b-second", catalog.MeterModel);
+        Guid third = await DeviceAsync(catalog, "c-third", catalog.MeterModel);
+
+        await RunRegisterDialogAsync(gateway, async (dialog, reference, _) =>
+        {
+            await dialog.SearchAsync(catalog.Marker);
+            Assert.Equal([first, second, third], dialog.Candidates.Select(item => item.Id));
+
+            foreach (GetDeviceListItem meter in dialog.Candidates)
+            {
+                dialog.Toggle(meter);
+            }
+
+            // Someone registers the first meter elsewhere while the dialog is open.
+            await RegisterAsync(first, other);
+            await dialog.RegisterAsync();
+
+            RegisterMetersDialog.Refusal refusal = Assert.Single(dialog.Refusals);
+            Assert.Equal(catalog.IdText("a-first"), refusal.DeviceId);
+            Assert.Equal($"This meter is already registered under {catalog.IdText("other")}. Unregister it first.", refusal.Reason);
+            Assert.False(reference.Result.IsCompleted, "a refusal keeps the dialog open");
+            Assert.Empty(dialog.Candidates);
+        });
+
+        Assert.Equal(other, (await LoadAsync(first)).Value.GatewayId);
+        Assert.Equal(gateway, (await LoadAsync(second)).Value.GatewayId);
+        Assert.Equal(gateway, (await LoadAsync(third)).Value.GatewayId);
+    }
+
+    [Fact]
+    public async Task Unregister_dialog_shows_the_warning()
+    {
+        Catalog catalog = await CatalogAsync();
+        Guid gateway = await DeviceAsync(catalog, "gateway", catalog.GatewayModel);
+        Guid meter = await DeviceAsync(catalog, "meter", catalog.MeterModel);
+        await RegisterAsync(meter, gateway);
+        Versioned<DeviceQueryResponse> loaded = await LoadAsync(meter);
+
+        await RunUnregisterDialogAsync(loaded, async (dialog, reference, html) =>
+        {
+            Assert.Contains(UnregisterWarning, html(), StringComparison.Ordinal);
+            Assert.Equal(gateway, (await LoadAsync(meter)).Value.GatewayId);
+
+            await dialog.ConfirmAsync();
+
+            Assert.False((await reference.Result)!.Canceled);
+        });
+
+        Assert.Null((await LoadAsync(meter)).Value.GatewayId);
+    }
+
+    [Fact]
+    public async Task Unregister_of_a_meter_that_moved_to_another_gateway_changes_nothing()
+    {
+        Catalog catalog = await CatalogAsync();
+        Guid gateway = await DeviceAsync(catalog, "gateway", catalog.GatewayModel);
+        Guid other = await DeviceAsync(catalog, "other", catalog.GatewayModel);
+        Guid meter = await DeviceAsync(catalog, "meter", catalog.MeterModel);
+        await RegisterAsync(meter, gateway);
+        Versioned<DeviceQueryResponse> loaded = await LoadAsync(meter);
+
+        // Someone moves the meter after the panel read it.
+        await SendAsync(new UnregisterDeviceFromGatewayCommand(new DeviceIntenralId(meter)), loaded.Version);
+        await RegisterAsync(meter, other);
+
+        await RunUnregisterDialogAsync(loaded, async (dialog, reference, _) =>
+        {
+            await dialog.ConfirmAsync();
+
+            Assert.True((await reference.Result)!.Canceled);
+        });
+
+        Assert.Equal(other, (await LoadAsync(meter)).Value.GatewayId);
+    }
+
+    [Fact]
+    public async Task Reader_without_update_sees_no_buttons()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        Catalog catalog = await CatalogAsync();
+        Guid gateway = await DeviceAsync(catalog, "gateway", catalog.GatewayModel, tree.North);
+        Guid meter = await DeviceAsync(catalog, "meter", catalog.MeterModel, tree.North);
+        Guid free = await DeviceAsync(catalog, "free", catalog.MeterModel, tree.North);
+        await RegisterAsync(meter, gateway);
+        TestCaller reader = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read);
+
+        string gatewayPage = await GetDeviceAsync(gateway, reader);
+        string meterPage = await GetDeviceAsync(meter, reader);
+        string freePage = await GetDeviceAsync(free, reader);
+
+        Assert.Contains(catalog.IdText("meter"), gatewayPage, StringComparison.Ordinal);
+        Assert.DoesNotContain("Register meters", gatewayPage, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unregister", gatewayPage, StringComparison.Ordinal);
+        Assert.Contains(catalog.IdText("gateway"), meterPage, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unregister", meterPage, StringComparison.Ordinal);
+        Assert.Contains("This meter connects directly.", freePage, StringComparison.Ordinal);
+        Assert.DoesNotContain("Register under a gateway/DCU", freePage, StringComparison.Ordinal);
+    }
+
+    private async Task RunRegisterDialogAsync(Guid device, Func<RegisterMetersDialog, IDialogReference, Func<string>, Task> act)
+    {
+        DeviceQueryResponse loaded = (await LoadAsync(device)).Value;
+
+        await RunDialogAsync(new DialogParameters<RegisterMetersDialog> { { dialog => dialog.Device, loaded } }, act);
+    }
+
+    private Task RunUnregisterDialogAsync(
+        Versioned<DeviceQueryResponse> meter, Func<UnregisterMeterDialog, IDialogReference, Func<string>, Task> act) =>
+        RunDialogAsync(
+            new DialogParameters<UnregisterMeterDialog>
+            {
+                { dialog => dialog.MeterId, meter.Value.Id },
+                { dialog => dialog.MeterVersion, meter.Version },
+            },
+            act);
+
+    // The last argument of act reads the page as it is rendered at that moment, the open dialog included.
+    private async Task RunDialogAsync<TDialog>(
+        DialogParameters<TDialog> parameters, Func<TDialog, IDialogReference, Func<string>, Task> act)
+        where TDialog : ComponentBase
+    {
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        ((IHostEnvironmentNavigationManager)scope.ServiceProvider.GetRequiredService<NavigationManager>())
+            .Initialize("http://localhost/", "http://localhost/dm/devices");
+        await using var renderer = new HtmlRenderer(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            HtmlRootComponent page = await renderer.RenderComponentAsync<ProviderHost>(ParameterView.Empty);
+            IDialogReference reference = await scope.ServiceProvider.GetRequiredService<IDialogService>()
+                .ShowAsync<TDialog>("Dialog", parameters);
+
+            await act((TDialog)reference.Dialog!, reference, () => WebUtility.HtmlDecode(page.ToHtmlString()));
+        });
+    }
+
+    private async Task<Catalog> CatalogAsync()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        string marker = CatalogSeed.Marker();
+        ManufacturerId manufacturer = await CatalogSeed.ManufacturerAsync(dispatcher, $"maker-{marker}");
+        DeviceModelInternalId meterModel = await CatalogSeed.ModelAsync(dispatcher, manufacturer, $"meter-{marker}");
+        ErrorOr<AddDeviceModelCommandResponse> gatewayModel = await dispatcher.SendAtManufacturerVersionAsync(
+            manufacturer.Value, new AddDeviceModelCommand(manufacturer, new DeviceModelName($"gateway-{marker}"), DeviceKind.Gateway));
+        Assert.False(gatewayModel.IsError);
+
+        return new Catalog(marker, meterModel, new DeviceModelInternalId(gatewayModel.Value.Id));
+    }
+
+    // A device in the given scope (the root when none).
+    private async Task<Guid> DeviceAsync(Catalog catalog, string name, DeviceModelInternalId model, Guid? scopeId = null)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+
+        if (scopeId is { } id)
+        {
+            scope.ServiceProvider.GetRequiredService<IAuthorizationScopeContext>().Set(id);
+        }
+
+        return await CatalogSeed.DeviceAsync(
+            scope.ServiceProvider.GetRequiredService<ISerginDispatcher>(), catalog.IdText(name), model);
+    }
+
+    private async Task RegisterAsync(Guid meter, Guid gateway) =>
+        await SendAsync(
+            new RegisterDeviceUnderGatewayCommand(new DeviceIntenralId(meter), new DeviceIntenralId(gateway)),
+            (await LoadAsync(meter)).Version);
+
+    private async Task SendAsync<TResponse>(IRequest<ErrorOr<TResponse>> command, RowVersion version)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ErrorOr<Versioned<TResponse>> sent =
+            await scope.ServiceProvider.GetRequiredService<ISerginDispatcher>().SendVersionedAsync(command, version);
+        Assert.False(sent.IsError, sent.IsError ? sent.FirstError.Description : string.Empty);
+    }
+
+    private async Task<Versioned<DeviceQueryResponse>> LoadAsync(Guid device)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ErrorOr<Versioned<DeviceQueryResponse>> loaded = await scope.ServiceProvider.GetRequiredService<ISerginDispatcher>()
+            .SendVersionedAsync(new GetDeviceByIdQueryCommand(new DeviceIntenralId(device)));
+        Assert.False(loaded.IsError);
+
+        return loaded.Value;
+    }
+
+    private async Task<string> GetDeviceAsync(Guid device, IUserContext? caller = null)
+    {
+        await using WebApplicationFactory<Program> host = factory.WithWebHostBuilder(builder =>
+        {
+            if (caller is not null)
+            {
+                builder.ConfigureTestServices(services => services.AddSingleton<IUserContextFactory>(new FixedUserContextFactory(caller)));
+            }
+        });
+
+        using HttpClient client = host.CreateClient();
+        using HttpResponseMessage response = await client.GetAsync(new Uri($"/dm/devices/{device}", UriKind.Relative));
+        string html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+
+        Assert.True(response.StatusCode == HttpStatusCode.OK, $"The device page answered {response.StatusCode}.");
+
+        return html;
+    }
+
+    private sealed record Catalog(string Marker, DeviceModelInternalId MeterModel, DeviceModelInternalId GatewayModel)
+    {
+        public string IdText(string name) => $"{Marker}-{name}";
+    }
+
+    private sealed class FixedUserContextFactory(IUserContext caller) : IUserContextFactory
+    {
+        public IUserContext CreateUserContext() => caller;
+    }
+
+    private sealed class ProviderHost : ComponentBase
+    {
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            builder.OpenComponent<MudPopoverProvider>(0);
+            builder.CloseComponent();
+            builder.OpenComponent<MudDialogProvider>(1);
+            builder.CloseComponent();
+        }
+    }
+}

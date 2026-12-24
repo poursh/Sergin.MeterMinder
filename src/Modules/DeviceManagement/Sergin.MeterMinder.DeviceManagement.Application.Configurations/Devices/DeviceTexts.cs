@@ -31,6 +31,12 @@ public static class DeviceTexts
         (DeviceKind.Meter, "Meter", null),
         (DeviceKind.Gateway, "Gateway/DCU", null));
 
+    /// <summary>The list column of the gateway a meter is registered under, by its device id.</summary>
+    public static readonly FieldText GatewayDeviceId = Category.Field("GatewayDeviceId", "Gateway/DCU");
+
+    /// <summary>The list filter that tells a device under a gateway from one under none.</summary>
+    public static readonly FieldText UnderGateway = Category.Field("UnderGateway", "Under a gateway/DCU");
+
     public static readonly FieldText ScopeId = Category.Field("ScopeId", "Scope");
 
     public static readonly FieldText CreatedAtUtc = Category.Field("CreatedAtUtc", "Created");

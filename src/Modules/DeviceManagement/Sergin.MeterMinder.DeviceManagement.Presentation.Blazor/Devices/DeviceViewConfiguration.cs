@@ -52,6 +52,9 @@ internal sealed class DeviceViewConfiguration : IAggregateViewConfiguration<Devi
             detail.Field(x => x.ManufacturerName).Link(x => $"/dm/manufacturers/{x.ManufacturerId}");
             detail.Field(x => x.ReportedFirmware).WhenEmpty(DeviceUiTexts.NotReported);
             detail.Field(x => x.FirmwareState).Component<DeviceFirmwareStateValue>();
+
+            // The Gateway/DCU panel shows it, with its link and what an unseen gateway needs said.
+            detail.Field(x => x.GatewayDeviceId).Hidden();
         });
 
         // A device's model is a child of its manufacturer: a manufacturer picker, then that manufacturer's models.
