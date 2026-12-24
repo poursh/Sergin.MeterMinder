@@ -105,7 +105,7 @@ public class GatewayFirstContactTests
         Assert.False(read);
         DeviceFailure failure = Assert.Single(system.OnlineDevices.Failures);
         Assert.Equal((meter, "associate-and-read"), (failure.LogicalDeviceName, failure.Step));
-        Assert.Contains(gateway, failure.Error, StringComparison.Ordinal);
+        Assert.Equal("The connection of the meter's gateway is closed.", failure.Error);
     }
 
     private static async Task AssertTheGatewayIsReadAsync(ConnectorAndFleet system)

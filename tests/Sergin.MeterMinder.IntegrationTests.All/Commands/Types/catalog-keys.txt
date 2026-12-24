@@ -758,6 +758,7 @@ connector.device-profiles.edit-connection
 connector.device-profiles.edit-title
 connector.device-profiles.effective-value
 connector.device-profiles.errors.answer-to-earlier-request
+connector.device-profiles.errors.answer-unreadable
 connector.device-profiles.errors.changed-meanwhile
 connector.device-profiles.errors.connector-silent.detail
 connector.device-profiles.errors.connector-silent.title
@@ -782,6 +783,7 @@ connector.device-profiles.errors.gateway-not-connected.title
 connector.device-profiles.errors.gateway-unknown
 connector.device-profiles.errors.key-format
 connector.device-profiles.errors.meter-not-ready
+connector.device-profiles.errors.meter-timed-out
 connector.device-profiles.errors.name-invalid-for-standard
 connector.device-profiles.errors.needs-selective-access.detail
 connector.device-profiles.errors.needs-selective-access.title

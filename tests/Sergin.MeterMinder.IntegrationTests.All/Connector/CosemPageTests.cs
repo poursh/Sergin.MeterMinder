@@ -173,10 +173,17 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
         });
         string direct = await LiveHistoryAsync(1, (profile, device) =>
             InsertFinishedAsync(profile, device, "clock.time.get", 8, ClockObis, 2, DateTime.UtcNow, status: "pending"));
+        string gatewaysOwn = await LiveHistoryAsync(1, async (profile, device) =>
+        {
+            await ExecuteAsync(
+                "UPDATE cn.device_model SET kind = 'gateway' WHERE device_model_id = (SELECT device_model_id FROM cn.device_profile WHERE id = @Id);", profile);
+            await InsertFinishedAsync(profile, device, "clock.time.get", 8, ClockObis, 2, DateTime.UtcNow, status: "pending");
+        });
 
         Assert.Contains("Waiting for the gateway", behind, StringComparison.Ordinal);
         Assert.DoesNotContain("Waiting for the Connector", behind, StringComparison.Ordinal);
         Assert.Contains("Waiting for the Connector", direct, StringComparison.Ordinal);
+        Assert.Contains("Waiting for the gateway", gatewaysOwn, StringComparison.Ordinal);
     }
 
     [Fact]

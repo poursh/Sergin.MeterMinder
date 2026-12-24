@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Sergin.Dlms.Connections;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Application.CosemRequests;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
 
@@ -11,7 +12,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
 /// <summary>
 /// Sends the operator's COSEM requests to the meters connected to this Connector, or to a gateway (DCU) connected to it. It
-/// claims pending requests on start, on <c>cn_cosem_request</c>, when a meter or a slot it used is free again, and at the latest
+/// claims pending requests on start, on <c>cn_cosem_request</c>, when a meter or a slot is free, and at the latest
 /// every <see cref="Poll"/>: up to <see cref="MaxClaim"/> for the direct devices not already busy here, and for each gateway up
 /// to its free <see cref="GatewaySlots"/>, taken before the claim. Different meters run in parallel; one meter's requests run one
 /// at a time, in the order they were queued, each under the meter's <see cref="MeterSessions"/> lock.
@@ -31,7 +32,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 /// to pending. One whose send has started, of any operation, is failed with <see cref="StoppedInFlight"/>: the meter may
 /// have carried it out, and the Connector never sends a request twice. Shutdown itself is not logged as an error.</item>
 /// </list>
-/// A request that waits for a slot, or for a slow gateway, can outlast the task side's windows. So every <see cref="Poll"/>, on a
+/// A request that waits for a slot, or for a slow gateway, can outlast the task side's windows. So every <see cref="CosemOptions.TouchSeconds"/>, on a
 /// timer of its own, the worker gives a sign of life to the pending requests of the gateways connected here and to the ones it
 /// runs through them (<see cref="ICosemRequestQueue.TouchAsync"/>). A direct meter's requests get none.
 /// </summary>
@@ -49,6 +50,7 @@ internal sealed partial class CosemRequestWorker(
     internal const string StoppedInFlight = "Connector stopped while the request was in flight; the meter may have carried it out.";
 
     private static readonly TimeSpan Poll = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan TouchInterval = TimeSpan.FromSeconds(CosemOptions.TouchSeconds);
     private static readonly TimeSpan ShutdownWrite = TimeSpan.FromSeconds(5);
 
     private readonly string claimedBy = string.Create(CultureInfo.InvariantCulture, $"{Environment.MachineName}:{Environment.ProcessId}");
@@ -68,7 +70,10 @@ internal sealed partial class CosemRequestWorker(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        Task touching = TouchRegularlyAsync(stoppingToken);
+        // Ends with the claim loop, however that ends: without claims a sign of life would only keep requests waiting for nothing.
+        using var claiming = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+        Task touching = TouchRegularlyAsync(claiming.Token);
+        online.SlotsOpened += OnSlotsOpened;
 
         try
         {
@@ -88,6 +93,9 @@ internal sealed partial class CosemRequestWorker(
         }
         finally
         {
+            online.SlotsOpened -= OnSlotsOpened;
+            await claiming.CancelAsync();
+
             // Each meter's run hands back what it did not finish; none of them throws.
             await Task.WhenAll([touching, .. running]);
         }
@@ -216,7 +224,7 @@ internal sealed partial class CosemRequestWorker(
     /// <summary>Never throws, and never holds up a claim: it has a timer of its own.</summary>
     private async Task TouchRegularlyAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(Poll);
+        using var timer = new PeriodicTimer(TouchInterval);
         try
         {
             while (await timer.WaitForNextTickAsync(stoppingToken))
@@ -477,6 +485,8 @@ internal sealed partial class CosemRequestWorker(
             return false;
         }
     }
+
+    private void OnSlotsOpened(object? sender, EventArgs e) => Free();
 
     private void Free()
     {

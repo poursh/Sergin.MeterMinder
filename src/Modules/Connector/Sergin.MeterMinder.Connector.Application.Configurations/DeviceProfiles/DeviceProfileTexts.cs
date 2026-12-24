@@ -230,6 +230,15 @@ public static class DeviceProfileTexts
     public static readonly TextDefinition AnswerToEarlierRequest = errors.Text(
         "AnswerToEarlierRequest", "The answer belongs to an earlier request. The meter may have carried this one out.");
 
+    /// <summary>The Connector: what came through the gateway could not be read, which a late answer to an earlier request can cause.</summary>
+    public static readonly TextDefinition AnswerUnreadable = errors.Text(
+        "AnswerUnreadable",
+        "The meter's answer could not be read. It may belong to an earlier request. The meter may have carried this one out. Wait a moment before you send again.");
+
+    /// <summary>The Connector: no answer came through the gateway within the meter's response timeout.</summary>
+    public static readonly TextDefinition MeterTimedOut = errors.Text(
+        "MeterTimedOut", "The meter did not answer in time. It may have carried the request out.");
+
     /// <summary><c>Cosem.ConnectorSilent</c>: a Connector took the request and stopped answering.</summary>
     public static readonly ErrorTextPair ConnectorSilent = Pair(
         "ConnectorSilent", "Connector not answering", "The Connector stopped answering.");

@@ -24,9 +24,9 @@ public sealed partial class CosemHistory
     [Parameter]
     public int TotalCount { get; set; }
 
-    /// <summary>The requests go through the gateway the meter is registered under: a waiting one waits for that gateway.</summary>
+    /// <summary>The requests take a slot of a gateway, the meter's or the device itself: a waiting one waits for that gateway.</summary>
     [Parameter]
-    public bool BehindGateway { get; set; }
+    public bool ThroughGateway { get; set; }
 
     /// <summary>The viewer's time zone.</summary>
     [Parameter]

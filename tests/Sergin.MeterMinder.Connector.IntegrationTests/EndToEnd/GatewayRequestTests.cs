@@ -49,7 +49,8 @@ public class GatewayRequestTests
         Assert.Equal(["false", "true"], outputs.Select(ValueOf));
     }
 
-    // The answer of an object list comes in blocks, each of them with the gateway's prefix.
+    // The answer of an object list comes in blocks, each of them with the gateway's prefix. The simulated meter does not answer a
+    // request for the next block that carries another invoke id than the Get.
     [Fact]
     public async Task Answer_in_blocks_is_joined()
     {
@@ -113,7 +114,7 @@ public class GatewayRequestTests
 
         Assert.Equal((Status.Failed, 1), (rows[0].Status, rows[0].Claims));
         Assert.Null(rows[0].ResultCode);
-        Assert.Contains("did not answer within 00:00:00.5", rows[0].Error, StringComparison.Ordinal);
+        Assert.Equal(DeviceProfileTexts.MeterTimedOut.Default, rows[0].Error);
         AssertSucceeded(rows[1]);
         Assert.Equal("10001002", SerialOf(rows[1]));
         Assert.Equal(before, ConnectionOf(system));
@@ -177,6 +178,8 @@ public class GatewayRequestTests
 
         Assert.Equal(Status.Failed, late.Status);
         Assert.All([next, backToBack], row => Assert.True(row.Status == Status.Failed || SerialOf(row) == "10001001", row.ResultXml));
+        Assert.Equal(DeviceProfileTexts.AnswerUnreadable.Default, backToBack.Error);
+        Assert.DoesNotContain("Object reference", next.Error ?? string.Empty, StringComparison.Ordinal);
         AssertSucceeded(last);
         Assert.Equal("10001001", SerialOf(last));
     }
@@ -337,6 +340,39 @@ public class GatewayRequestTests
         Assert.Equal(failed, system.Requests.Get(id));
         Assert.Equal((0, 1), (system.Requests.Releases, failed.Claims));
         Assert.Empty(system.AssociationsOf(0).Open);
+    }
+
+    // The error is stored on the request and shown to a reader who may not see the gateway.
+    [Fact]
+    public async Task Closed_gateway_is_not_named_in_the_error()
+    {
+        await using ConnectorAndFleet system = await StartAsync(meters: 1);
+        DeviceConnection connection = system.OnlineDevices.Gateways.Single().Connection;
+        DeviceEndpoint? meter = await system.Profiles.FindByProfileAsync(system.Profiles.LinkOf(Meter(0))!.Value.ProfileId, CancellationToken.None);
+        Assert.NotNull(meter);
+        var work = new CosemWork(Guid.CreateVersion7(), meter.ProfileId, Meter(0), CosemOperation.Get, 1, SerialNumber, 2, null, GatewayName: gateway);
+        await system.StopFleetsAsync();
+        await system.WaitForAsync(online => online.OnlineCount == 0, wait);
+
+        IOException error = await Assert.ThrowsAsync<IOException>(() => system.Sender.SendAsync(connection, work, meter, CancellationToken.None));
+
+        Assert.DoesNotContain(gateway, error.Message, StringComparison.Ordinal);
+    }
+
+    // Queued while the gateway is still read: its first request must not wait for the worker's next poll.
+    [Fact]
+    public async Task Request_is_claimed_as_soon_as_the_gateway_has_been_read()
+    {
+        await using ConnectorAndFleet system = await ConnectorAndFleet.StartConnectorAsync();
+        IAsyncDisposable reading = await system.MeterSessions.EnterAsync(gateway, CancellationToken.None);
+        await system.AddGatewayAsync(1);
+        await system.WaitForAsync(online => online.Gateways.Count == 1, wait);
+        Guid id = Serial(system, 0);
+
+        await reading.DisposeAsync();
+        await WaitForSlotsAsync(system, gateway);
+
+        await system.Requests.WaitForAsync(id, status => status != Status.Pending, TimeSpan.FromSeconds(1));
     }
 
     [Fact]

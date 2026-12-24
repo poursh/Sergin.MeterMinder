@@ -35,6 +35,7 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
 
     private readonly MeterState state;
     private readonly TimeProvider time;
+    private readonly BlockTransferGuard blocks;
     private readonly GXDLMSAssociationLogicalName management;
     private readonly GXDLMSAssociationLogicalName publicAssociation;
     private readonly GXDLMSClock clock = new("0.0.1.0.0.255");
@@ -53,6 +54,7 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
     {
         this.state = state;
         this.time = time;
+        blocks = new BlockTransferGuard(security);
 
         Ciphering.SystemTitle = identity.SystemTitle;
         Ciphering.BlockCipherKey = security.EncryptionKey;
@@ -226,9 +228,17 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
         return profile;
     }
 
-    /// <summary>Handles one wrapper frame and returns the reply, or null when there is nothing to send.</summary>
+    /// <summary>
+    /// Handles one wrapper frame and returns the reply, or null when there is nothing to send: also for the next block asked
+    /// for with another invoke id than the Get's.
+    /// </summary>
     public byte[]? Handle(byte[] frame)
     {
+        if (blocks.IsForeignNextBlock(frame))
+        {
+            return null;
+        }
+
         bool ciphered = CipheredFrame.TryReadInvocationCounter(frame, out uint received);
 
         // A ciphered request must carry a counter above the last one accepted (FID2 §17.4.1); Gurux refuses it

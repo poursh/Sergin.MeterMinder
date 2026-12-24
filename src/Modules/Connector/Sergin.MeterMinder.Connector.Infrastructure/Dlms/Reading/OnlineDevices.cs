@@ -53,6 +53,9 @@ public sealed partial class OnlineDevices : IDisposable
 
     public IReadOnlyCollection<DeviceFailure> Failures => [.. failures.Values];
 
+    /// <summary>Raised when a gateway starts to take requests, on the thread that read it.</summary>
+    internal event EventHandler? SlotsOpened;
+
     /// <summary>The names of the open connections that are no gateway's.</summary>
     internal IReadOnlyCollection<string> DirectNames =>
         [.. connections.Where(pair => !pair.Value.IsGateway && pair.Value.Connection.IsConnected).Select(pair => pair.Key)];
@@ -83,9 +86,10 @@ public sealed partial class OnlineDevices : IDisposable
     internal void OpenSlots(DeviceConnection connection, int capacity)
     {
         if (connections.TryGetValue(connection.DeviceId, out Open? open) && open.IsGateway && open.Slots is null
-            && ReferenceEquals(open.Connection, connection))
+            && ReferenceEquals(open.Connection, connection)
+            && connections.TryUpdate(connection.DeviceId, open with { Slots = new GatewaySlots(capacity) }, open))
         {
-            connections.TryUpdate(connection.DeviceId, open with { Slots = new GatewaySlots(capacity) }, open);
+            SlotsOpened?.Invoke(this, EventArgs.Empty);
         }
     }
 

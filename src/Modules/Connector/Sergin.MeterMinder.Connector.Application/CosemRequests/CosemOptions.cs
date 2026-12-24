@@ -9,7 +9,16 @@ public sealed class CosemOptions
 {
     public const string SectionName = "Sergin:Connector:Cosem";
 
-    /// <summary>A request no Connector claimed within this time, counted from when it was queued, expires as "not connected".</summary>
+    /// <summary>
+    /// How often the Connector gives a sign of life to the requests that wait for a gateway connected to it, or run through it, in
+    /// seconds. Not a setting: both hosts count on it.
+    /// </summary>
+    public const int TouchSeconds = 5;
+
+    /// <summary>The least <see cref="UnclaimedSeconds"/>: one late or lost sign of life must not expire a request.</summary>
+    public const int MinUnclaimedSeconds = 2 * TouchSeconds;
+
+    /// <summary>A request no Connector claimed within this time, counted from when it was queued or last given a sign of life, expires as "not connected". At least <see cref="MinUnclaimedSeconds"/>.</summary>
     public int UnclaimedSeconds { get; set; } = 30;
 
     /// <summary>The task re-reads its request at least this often, in case a result notification was lost.</summary>
@@ -31,9 +40,9 @@ internal sealed class CosemOptionsValidator : IValidateOptions<CosemOptions>
 
         var failures = new List<string>();
 
-        if (options.UnclaimedSeconds <= 0)
+        if (options.UnclaimedSeconds < CosemOptions.MinUnclaimedSeconds)
         {
-            failures.Add($"{CosemOptions.SectionName}:UnclaimedSeconds must be above zero.");
+            failures.Add($"{CosemOptions.SectionName}:UnclaimedSeconds must be at least {CosemOptions.MinUnclaimedSeconds}.");
         }
 
         if (options.PollSeconds <= 0)

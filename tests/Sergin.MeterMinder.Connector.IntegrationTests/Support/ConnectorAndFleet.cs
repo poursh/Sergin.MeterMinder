@@ -54,6 +54,8 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
 
     public MeterReader MeterReader => connector.Services.GetRequiredService<MeterReader>();
 
+    public ICosemRequestSender Sender => connector.Services.GetRequiredService<ICosemRequestSender>();
+
     public MeterSessions MeterSessions => connector.Services.GetRequiredService<MeterSessions>();
 
     /// <summary>Starts a Connector; <paramref name="configure"/> registers services before the listener (a fake sender, say), on every restart too.</summary>

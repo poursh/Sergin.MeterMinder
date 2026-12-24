@@ -330,7 +330,7 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
             Task.Run(() => queue.ClaimAsync([], [new(gateway.Name, 3)], "claimer-a", 32, CancellationToken.None)),
             Task.Run(() => other.ClaimAsync([], [new(gateway.Name, 3)], "claimer-b", 32, CancellationToken.None)));
 
-        Assert.All(claims, claimed => Assert.InRange(claimed.Count, 0, 3));
+        Assert.All(claims, claimed => Assert.Equal(3, claimed.Count));
         Assert.Empty(claims[0].Select(w => w.Id).Intersect(claims[1].Select(w => w.Id)));
         Assert.Equal(
             (claims[0].Count + claims[1].Count).ToString(System.Globalization.CultureInfo.InvariantCulture),

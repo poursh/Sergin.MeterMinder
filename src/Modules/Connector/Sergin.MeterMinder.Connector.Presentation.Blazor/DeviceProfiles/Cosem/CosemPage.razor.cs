@@ -178,6 +178,9 @@ public sealed partial class CosemPage : IAsyncDisposable
 
     private CosemCatalog? Catalog => header is { Standard: { } standard } shown ? DeviceStandards.CatalogOf(standard, shown.Kind) : null;
 
+    // A gateway's own requests take one of its slots too, so they wait for it as its meters' do.
+    private bool ThroughGateway => header is { BehindGateway: true } or { Kind: DeviceKind.Gateway };
+
     // Reads are always allowed here (the page's query checked the read right); sets and actions follow the other two.
     private CosemRights Rights => new(true, canWrite, canFreeForm);
 
@@ -737,7 +740,7 @@ public sealed partial class CosemPage : IAsyncDisposable
     private async Task OpenResultAsync(CosemRequestItem item)
     {
         string subtitle = Localizer.Text(CosemUiTexts.Sent, new { Time = Time(item.RequestedAtUtc) })
-            + " · " + Localizer.Text(CosemUiTexts.StatusText(item.Status, header?.BehindGateway ?? false));
+            + " · " + Localizer.Text(CosemUiTexts.StatusText(item.Status, ThroughGateway));
 
         await ShowResultAsync(CosemRequestText.Label(Localizer, item, Formatter, timeZone), subtitle, CosemRequestText.ResultView(Localizer, item));
     }

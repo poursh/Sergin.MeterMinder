@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Net.Sockets;
 using System.Xml;
 using System.Xml.Linq;
 using ErrorOr;
@@ -36,7 +37,7 @@ public sealed record CosemSendResult(bool Succeeded, string? ResultCode, string?
 /// invoke id than the one before it, and an answer with a different one is never taken for its result.
 /// </para>
 /// </summary>
-internal sealed class CosemRequestSender(IDeviceConfigurationProvider configurations, IDateTimeProvider clock, ILogger<CosemRequestSender> logger)
+internal sealed partial class CosemRequestSender(IDeviceConfigurationProvider configurations, IDateTimeProvider clock, ILogger<CosemRequestSender> logger)
     : ICosemRequestSender
 {
     private const string DirectInvokeId = "C1";
@@ -52,26 +53,60 @@ internal sealed class CosemRequestSender(IDeviceConfigurationProvider configurat
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(work);
 
-        DeviceConfiguration configuration = behindGateway is null
-            ? await configurations.GetConfig(work.LogicalDeviceName)
-            : ConnectorDeviceConfiguration.For(behindGateway);
-        using DeviceConnection? view = behindGateway is null ? null : MeterReader.OpenView(behindGateway, connection);
-        using var device = new DeviceContext(configuration, view ?? connection, logger);
-        string invokeId = behindGateway is null ? DirectInvokeId : NextInvokeId(behindGateway.ProfileId);
-
-        // The HES time is the time the request leaves, not when it was queued.
-        Result<ResponseResult[]> sent = await device.SendRequestAsync(BuildRequest(work, clock.UtcNow, invokeId), cancellationToken);
-        if (!sent.IsSuccessfull)
+        if (behindGateway is not null)
         {
-            return new CosemSendResult(false, null, null, sent.ErrorReason.ErrorMessage);
+            return await SendThroughGatewayAsync(connection, work, behindGateway, cancellationToken);
         }
 
-        string[] responses = sent.Data is [{ } response] ? response.Responses : [];
+        using var device = new DeviceContext(await configurations.GetConfig(work.LogicalDeviceName), connection, logger);
 
-        return behindGateway is not null && !Answers(responses, invokeId)
-            ? new CosemSendResult(false, null, null, DeviceProfileTexts.AnswerToEarlierRequest.Default)
-            : Interpret(work.Operation, responses);
+        // The HES time is the time the request leaves, not when it was queued.
+        Result<ResponseResult[]> sent = await device.SendRequestAsync(BuildRequest(work, clock.UtcNow), cancellationToken);
+
+        return sent.IsSuccessfull ? Interpret(work.Operation, ResponsesOf(sent)) : new CosemSendResult(false, null, null, sent.ErrorReason.ErrorMessage);
     }
+
+    /// <summary>
+    /// The errors here are stored for a reader who may not see the gateway, and who must know whether the meter may have acted: a
+    /// timeout and an answer that cannot be read have texts of their own, and what the library threw goes to the log.
+    /// </summary>
+    private async Task<CosemSendResult> SendThroughGatewayAsync(
+        DeviceConnection connection, CosemWork work, DeviceEndpoint meter, CancellationToken cancellationToken)
+    {
+        string invokeId = NextInvokeId(meter.ProfileId);
+        string request = BuildRequest(work, clock.UtcNow, invokeId);
+        using DeviceConnection? view = MeterReader.OpenView(meter, connection);
+
+        try
+        {
+            using var device = new DeviceContext(ConnectorDeviceConfiguration.For(meter), view ?? connection, logger);
+            Result<ResponseResult[]> sent = await device.SendRequestAsync(request, cancellationToken);
+            if (!sent.IsSuccessfull)
+            {
+                return new CosemSendResult(false, null, null, sent.ErrorReason.ErrorMessage);
+            }
+
+            string[] responses = ResponsesOf(sent);
+
+            return Answers(responses, invokeId)
+                ? Interpret(work.Operation, responses)
+                : new CosemSendResult(false, null, null, DeviceProfileTexts.AnswerToEarlierRequest.Default);
+        }
+        catch (IOException ex) when (ex.InnerException is SocketException { SocketErrorCode: SocketError.TimedOut })
+        {
+            LogTimedOut(logger, ex, work.Id, work.LogicalDeviceName);
+            return new CosemSendResult(false, null, null, DeviceProfileTexts.MeterTimedOut.Default);
+        }
+#pragma warning disable CA1031 // the library throws whatever its parser meets in an answer that is not the one it waits for
+        catch (Exception ex) when (ex is not (IOException or OperationCanceledException))
+#pragma warning restore CA1031
+        {
+            LogUnreadable(logger, ex, work.Id, work.LogicalDeviceName);
+            return new CosemSendResult(false, null, null, DeviceProfileTexts.AnswerUnreadable.Default);
+        }
+    }
+
+    private static string[] ResponsesOf(Result<ResponseResult[]> sent) => sent.Data is [{ } response] ? response.Responses : [];
 
     private string NextInvokeId(Guid profileId)
     {
@@ -81,23 +116,22 @@ internal sealed class CosemRequestSender(IDeviceConfigurationProvider configurat
     }
 
     /// <summary>
-    /// False when the answer carries an invoke id (the low four bits) other than the request's. The first block of an answer in
-    /// blocks tells it: the library asks for the others with an id of its own. An answer without one is left to
-    /// <see cref="Interpret"/>, which reads no result in it.
+    /// False when the answer, or any block of it, carries an invoke id (the low four bits) other than the request's. An answer
+    /// without one is left to <see cref="Interpret"/>, which reads no result in it.
     /// </summary>
     internal static bool Answers(string[] responses, string invokeId)
     {
         ArgumentNullException.ThrowIfNull(responses);
         ArgumentException.ThrowIfNullOrEmpty(invokeId);
 
-        if (responses.Length == 0)
-        {
-            return true;
-        }
+        return responses.All(response => Carries(response, invokeId));
+    }
 
+    private static bool Carries(string response, string invokeId)
+    {
         try
         {
-            string? answered = XElement.Parse(responses[0]).Descendants("InvokeIdAndPriority").FirstOrDefault()?.Attribute("Value")?.Value;
+            string? answered = XElement.Parse(response).Descendants("InvokeIdAndPriority").FirstOrDefault()?.Attribute("Value")?.Value;
 
             return answered is not { Length: > 0 } || char.ToUpperInvariant(answered[^1]) == char.ToUpperInvariant(invokeId[^1]);
         }
@@ -209,6 +243,12 @@ internal sealed class CosemRequestSender(IDeviceConfigurationProvider configurat
 
         return request.ToString();
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Meter {LogicalDeviceName} did not answer COSEM request {RequestId} through its gateway in time.")]
+    private static partial void LogTimedOut(ILogger logger, Exception exception, Guid requestId, string logicalDeviceName);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "What came through the gateway for COSEM request {RequestId} to meter {LogicalDeviceName} could not be read.")]
+    private static partial void LogUnreadable(ILogger logger, Exception exception, Guid requestId, string logicalDeviceName);
 
     private static XElement Value(CosemWork work, DateTime utcNow)
     {

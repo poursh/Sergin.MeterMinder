@@ -107,6 +107,7 @@ public sealed class CosemPageFollowUpTests(SerginWebApiFactory<Program> factory)
         foreach (TextDefinition connectors in new[]
         {
             DeviceProfileTexts.GatewayLinkChanged, DeviceProfileTexts.MeterNotReady, DeviceProfileTexts.GatewayUnknown, DeviceProfileTexts.AnswerToEarlierRequest,
+            DeviceProfileTexts.AnswerUnreadable, DeviceProfileTexts.MeterTimedOut,
         })
         {
             Assert.Equal(connectors.Key.Value, CosemRequestText.Failure(keys, Item(CosemRequestStatus.Failed, error: connectors.Default)));

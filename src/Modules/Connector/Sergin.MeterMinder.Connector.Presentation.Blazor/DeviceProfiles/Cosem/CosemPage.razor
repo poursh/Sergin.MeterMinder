@@ -75,7 +75,7 @@
                                 <CosemObjectPanel CosemObject="selected" Source="source" Catalog="catalog" Rights="Rights" Values="values" SendingKey="@sendingKey"
                                                   Busy="Working" TimeZone="timeZone" OnSend="SendRowAsync" OnView="ViewAsync" OnGetAll="GetAllAsync" />
                             }
-                            <CosemHistory @key="DeviceId" Items="history" TotalCount="total" TimeZone="timeZone" BehindGateway="header.BehindGateway"
+                            <CosemHistory @key="DeviceId" Items="history" TotalCount="total" TimeZone="timeZone" ThroughGateway="ThroughGateway"
                                           OnResult="OpenResultAsync" LoadPage="LoadHistoryPageAsync" />
                         </MudStack>
                     </MudItem>

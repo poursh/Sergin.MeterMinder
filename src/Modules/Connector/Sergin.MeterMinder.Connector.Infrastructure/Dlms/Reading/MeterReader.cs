@@ -99,7 +99,10 @@ internal sealed partial class MeterReader(
         }
     }
 
-    /// <summary>The meter's view of its gateway's connection, with the meter's own response timeout; null for a device that connects itself.</summary>
+    /// <summary>
+    /// The meter's view of its gateway's connection, with the meter's own response timeout; null for a device that connects itself.
+    /// </summary>
+    /// <exception cref="IOException">The gateway's connection is closed. The message never names the gateway: it is stored on a request, whose reader may not see that gateway.</exception>
     internal static DeviceConnection? OpenView(DeviceEndpoint endpoint, DeviceConnection connection)
     {
         if (endpoint.Route is not { } route)
@@ -107,9 +110,21 @@ internal sealed partial class MeterReader(
             return null;
         }
 
-        return connection.IsConnected
-            ? connection.OpenGatewayView(endpoint.LogicalDeviceName, new GatewayAddress(route.NetworkId, route.PhysicalAddress), endpoint.ResponseTimeout)
-            : throw new IOException($"The connection of the gateway '{route.GatewayName}' is closed.");
+        const string closed = "The connection of the meter's gateway is closed.";
+        if (!connection.IsConnected)
+        {
+            throw new IOException(closed);
+        }
+
+        try
+        {
+            return connection.OpenGatewayView(endpoint.LogicalDeviceName, new GatewayAddress(route.NetworkId, route.PhysicalAddress), endpoint.ResponseTimeout);
+        }
+        catch (InvalidOperationException ex)
+        {
+            // Closed since the check: the connection has no socket left, and says so with the gateway's name.
+            throw new IOException(closed, ex);
+        }
     }
 
     /// <summary>A read that cannot be recorded did not leave the Connector, so it counts as a failure at its own step; false then.</summary>

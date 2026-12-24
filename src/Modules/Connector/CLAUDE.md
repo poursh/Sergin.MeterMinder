@@ -251,7 +251,8 @@ finds its row and waits for it again: a request is queued and sent once. At most
 ### The Connector side (`CosemRequestWorker`, in `Hosts.Connector`)
 
 - **Claim**: up to 32 pending rows for direct meters connected here and not busy here, oldest first, on start, on
-  `cn_cosem_request`, when a meter here is free again, and every 5 s. The pick is a `MATERIALIZED` CTE with
+  `cn_cosem_request`, when a meter here is free again, when a gateway here has been read, and every 5 s. The pick is a
+  `MATERIALIZED` CTE with
   `FOR UPDATE SKIP LOCKED` (as `IN (subquery)` the planner may re-run it and claim more than the limit). The update sets
   `claimed_at_utc = now()`: the database clock, never the host's, since the task measures silence on it.
 - **Never a stale row**: the claim skips a pending row queued more than `UnclaimedSeconds` ago (database clock). The
@@ -284,11 +285,15 @@ finds its row and waits for it again: a request is queued and sent once. At most
 - A gateway that hung up **or redialled** before the send: the row goes back to `pending`. After the send started, it fails.
 - **Sign of life**: every 5 s, on a timer of its own, the worker touches the pending rows of the gateways connected here and
   the rows it runs through them (`TouchAsync`), so a wait for a slot does not expire. A finished or already stale row is never
-  touched. Keep `UnclaimedSeconds` well above 5.
+  touched. `UnclaimedSeconds` below 10 stops start.
 - **Late answers**: the gateway's connection survives a timeout, so an answer may come during the next request. Another meter's
-  is dropped by its address (`Sergin.Dlms`). For the same meter each request carries another invoke id (C2 to CF), and an answer
-  with a different one fails the request (`AnswerToEarlierRequest`). A late answer met while associating fails it too, and its own
-  answers are then late for the next one: requests sent back to back can keep failing until the meter has been quiet for a moment. A direct meter keeps C1.
+  is dropped by its address (`Sergin.Dlms`). For the same meter each request carries another invoke id (C2 to CF), which the
+  library repeats when it asks for the next block, and an answer with a different one in any block fails the request
+  (`AnswerToEarlierRequest`). A late answer met while associating fails it too (`AnswerUnreadable`), and its own answers are
+  then late for the next one: requests sent back to back can keep failing until the meter has been quiet for a moment. A direct
+  meter keeps C1.
+- **Stored errors never name the gateway**: the reader may not see it. On this path a timeout is `MeterTimedOut` and any exception
+  that is no `IOException` is `AnswerUnreadable`; the original goes to the log.
 - **Deploy order**: migrate with `Hosts.All` first. A Connector on a database without `last_seen_at_utc` cannot claim: it logs
   and tries again. An older Connector beside a new one claims by name alone, so stop it before meters go under gateways.
 

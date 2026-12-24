@@ -595,10 +595,10 @@ public static class CosemUiTexts
     /// <summary>What the person confirms before entry <paramref name="key"/> is sent, or null when it has no text of its own.</summary>
     public static TextDefinition? EntryConfirm(string key) => byKey.TryGetValue(key, out (TextDefinition Label, TextDefinition? Confirm) texts) ? texts.Confirm : null;
 
-    /// <summary>The name of a request status. A meter behind a gateway waits for that gateway.</summary>
-    public static TextDefinition StatusText(CosemRequestStatus status, bool behindGateway) => status switch
+    /// <summary>The name of a request status. A request that takes a slot of a gateway waits for that gateway.</summary>
+    public static TextDefinition StatusText(CosemRequestStatus status, bool throughGateway) => status switch
     {
-        CosemRequestStatus.Pending when behindGateway => StatusPendingGateway,
+        CosemRequestStatus.Pending when throughGateway => StatusPendingGateway,
         CosemRequestStatus.Pending => StatusPending,
         CosemRequestStatus.Claimed => StatusClaimed,
         CosemRequestStatus.Succeeded => StatusSucceeded,
