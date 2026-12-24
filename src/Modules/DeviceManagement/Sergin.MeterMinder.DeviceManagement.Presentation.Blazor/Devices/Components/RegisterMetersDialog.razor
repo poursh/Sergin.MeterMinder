@@ -13,7 +13,7 @@
                     }
                 </MudAlert>
             }
-            <MudTextField T="string" Value="term" ValueChanged="SearchAsync" DebounceInterval="300" Immediate="true" Disabled="busy"
+            <MudTextField @ref="searchField" T="string" Value="term" ValueChanged="SearchAsync" DebounceInterval="300" Immediate="true" Disabled="busy"
                           Label="@ListLabel" Placeholder="@Localizer.Text(DeviceUiTexts.SearchPlaceholder)"
                           Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined"
                           Margin="Margin.Dense" Clearable="true" />

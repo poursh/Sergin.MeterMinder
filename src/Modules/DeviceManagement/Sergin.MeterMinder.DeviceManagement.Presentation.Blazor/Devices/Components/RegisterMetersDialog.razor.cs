@@ -40,6 +40,8 @@ public sealed partial class RegisterMetersDialog : IDisposable
     private bool busy;
     private bool sent;
     private bool gone;
+    private bool focusSearch;
+    private MudTextField<string>? searchField;
 
     [CascadingParameter]
     private IMudDialogInstance MudDialog { get; set; } = default!;
@@ -93,6 +95,23 @@ public sealed partial class RegisterMetersDialog : IDisposable
     public void Dispose() => gone = true;
 
     protected override Task OnInitializedAsync() => LoadAsync();
+
+    // Disabling Register while it sends drops the keyboard to the page, where Escape no longer reaches the dialog. The render after
+    // a refusal has the inputs enabled again, so the first of them takes the keyboard back.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!focusSearch || busy)
+        {
+            return;
+        }
+
+        focusSearch = false;
+
+        if (searchField is not null)
+        {
+            await searchField.FocusAsync();
+        }
+    }
 
     internal async Task SearchAsync(string? value)
     {
@@ -178,6 +197,7 @@ public sealed partial class RegisterMetersDialog : IDisposable
             picked.Clear();
             await LoadAsync();
             await MudDialog.LetCloseAsync();
+            focusSearch = true;
         }
         finally
         {
