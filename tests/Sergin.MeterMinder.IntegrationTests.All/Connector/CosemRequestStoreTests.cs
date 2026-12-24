@@ -400,7 +400,94 @@ public sealed class CosemRequestStoreTests(SerginWebApiFactory<Program> factory)
         Assert.Equal("pending", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{other.Id}';"));
     }
 
+    // Queued long ago, but a Connector that reaches its meter's gateway saw it just now: it waits for a slot there.
+    [Fact]
+    public async Task Touched_pending_request_outlives_the_window()
+    {
+        CosemRequest request = await QueueNewAsync(new DeviceProfileId(Guid.CreateVersion7()));
+        await AgeAsync(request, "requested_at_utc = now() - interval '1 hour', last_seen_at_utc = now() - interval '10 seconds'");
+
+        Assert.False(await Store().TryExpireUnclaimedAsync(request.Id, TimeSpan.FromSeconds(60), CancellationToken.None));
+        Assert.Equal("pending", await StatusAsync(request));
+
+        Assert.True(await Store().TryExpireUnclaimedAsync(request.Id, TimeSpan.FromSeconds(5), CancellationToken.None));
+        Assert.Equal("expired", await StatusAsync(request));
+    }
+
+    [Fact]
+    public async Task Touched_claimed_request_is_not_silent()
+    {
+        CosemRequest request = await QueueNewAsync(new DeviceProfileId(Guid.CreateVersion7()));
+        await AgeAsync(request, "status = 'claimed', claimed_at_utc = now() - interval '1 hour', last_seen_at_utc = now() - interval '10 seconds'");
+
+        Assert.False(await Store().TryFailSilentAsync(request.Id, TimeSpan.FromSeconds(60), "silent", CancellationToken.None));
+        Assert.Equal("claimed", await StatusAsync(request));
+
+        Assert.True(await Store().TryFailSilentAsync(request.Id, TimeSpan.FromSeconds(5), "silent", CancellationToken.None));
+        Assert.Equal("failed", await StatusAsync(request));
+    }
+
+    // Rows of an older version, and every direct meter's, have no last_seen_at_utc.
+    [Fact]
+    public async Task Untouched_rows_expire_as_before()
+    {
+        CosemRequest pending = await QueueNewAsync(new DeviceProfileId(Guid.CreateVersion7()));
+        CosemRequest claimed = await QueueNewAsync(new DeviceProfileId(Guid.CreateVersion7()));
+        await AgeAsync(pending, "requested_at_utc = now() - interval '10 seconds'");
+        await AgeAsync(claimed, "status = 'claimed', claimed_at_utc = now() - interval '10 seconds'");
+
+        Assert.False(await Store().TryExpireUnclaimedAsync(pending.Id, TimeSpan.FromSeconds(60), CancellationToken.None));
+        Assert.True(await Store().TryExpireUnclaimedAsync(pending.Id, TimeSpan.FromSeconds(5), CancellationToken.None));
+        Assert.False(await Store().TryFailSilentAsync(claimed.Id, TimeSpan.FromSeconds(60), "silent", CancellationToken.None));
+        Assert.True(await Store().TryFailSilentAsync(claimed.Id, TimeSpan.FromSeconds(5), "silent", CancellationToken.None));
+        Assert.Equal(DeviceProfileTexts.NotConnected.Detail.Default, await ScalarAsync($"SELECT error FROM cn.cosem_request WHERE id = '{pending.Id}';"));
+    }
+
+    [Fact]
+    public async Task Sweep_uses_the_same_rule()
+    {
+        var waiting = new DeviceProfileId(Guid.CreateVersion7());
+        var running = new DeviceProfileId(Guid.CreateVersion7());
+        CosemRequest pending = await QueueNewAsync(waiting);
+        CosemRequest claimed = await QueueNewAsync(running);
+        await AgeAsync(pending, "requested_at_utc = now() - interval '1 hour', last_seen_at_utc = now()");
+        await AgeAsync(claimed, "status = 'claimed', claimed_at_utc = now() - interval '1 hour', last_seen_at_utc = now()");
+
+        Assert.True(await AnyUnfinishedAsync(waiting));
+        Assert.True(await AnyUnfinishedAsync(running));
+
+        await AgeAsync(pending, "last_seen_at_utc = now() - interval '1 minute'");
+        await AgeAsync(claimed, "last_seen_at_utc = now() - interval '1 minute'");
+
+        Assert.False(await AnyUnfinishedAsync(waiting));
+        Assert.False(await AnyUnfinishedAsync(running));
+        Assert.Equal(("expired", "failed"), (await StatusAsync(pending), await StatusAsync(claimed)));
+    }
+
+    // By the link the profile has when the request ends, whoever ends it.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Expired_request_of_a_meter_under_a_gateway_names_the_gateway_connection(bool swept)
+    {
+        await using var profiles = new CosemTestProfiles();
+        var profile = new DeviceProfileId(Guid.CreateVersion7());
+        await profiles.InsertAsync(profile.Value, "Q" + Guid.CreateVersion7().ToString("N")[^15..], Guid.CreateVersion7());
+        CosemRequest request = await QueueNewAsync(profile);
+        await AgeAsync(request, "requested_at_utc = now() - interval '1 hour'");
+
+        Assert.True(swept
+            ? !await AnyUnfinishedAsync(profile)
+            : await Store().TryExpireUnclaimedAsync(request.Id, TimeSpan.FromSeconds(5), CancellationToken.None));
+
+        Assert.Equal("The gateway of this meter is not connected.", await ScalarAsync($"SELECT error FROM cn.cosem_request WHERE id = '{request.Id}';"));
+    }
+
     public void Dispose() => scope.Dispose();
+
+    private static Task AgeAsync(CosemRequest request, string set) => ExecuteAsync($"UPDATE cn.cosem_request SET {set} WHERE id = '{request.Id}';");
+
+    private Task<string?> StatusAsync(CosemRequest request) => ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{request.Id}';");
 
     private async Task<CosemRequest> QueueNewAsync(DeviceProfileId profile)
     {

@@ -434,7 +434,7 @@ public sealed partial class GatewayConnectionPanelTests(SerginWebApiFactory<Prog
         return (Task)method.Invoke(container, method.GetParameters().Length == 0 ? [] : [new MouseEventArgs()])!;
     }
 
-    private async Task<World> WorldAsync()
+    internal async Task<World> WorldAsync()
     {
         using IServiceScope scope = factory.Services.CreateScope();
         ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
@@ -449,7 +449,7 @@ public sealed partial class GatewayConnectionPanelTests(SerginWebApiFactory<Prog
     }
 
     /// <summary>A device in the given scope (the root when none), once the Connector has opened its profile and copied its model.</summary>
-    private async Task<Device> DeviceAsync(World world, string name, DeviceModelInternalId model, Guid? scopeId = null)
+    internal async Task<Device> DeviceAsync(World world, string name, DeviceModelInternalId model, Guid? scopeId = null)
     {
         Guid id;
 
@@ -471,7 +471,7 @@ public sealed partial class GatewayConnectionPanelTests(SerginWebApiFactory<Prog
     }
 
     /// <summary>A meter registered under <paramref name="gateway"/> in DeviceManagement, once the Connector's profile of it says so.</summary>
-    private async Task<Device> MeterAsync(World world, string name, Device gateway, Guid? scopeId = null)
+    internal async Task<Device> MeterAsync(World world, string name, Device gateway, Guid? scopeId = null)
     {
         Device meter = await DeviceAsync(world, name, world.MeterModel, scopeId);
 
@@ -603,14 +603,14 @@ public sealed partial class GatewayConnectionPanelTests(SerginWebApiFactory<Prog
         });
     }
 
-    private sealed record World(string Marker, DeviceModelInternalId MeterModel, DeviceModelInternalId GatewayModel)
+    internal sealed record World(string Marker, DeviceModelInternalId MeterModel, DeviceModelInternalId GatewayModel)
     {
         public string IdText(string name) => $"{Marker}-{name}";
     }
 
     /// <param name="Id">DeviceManagement's internal id.</param>
     /// <param name="Profile">The Connector's profile of it.</param>
-    private sealed record Device(Guid Id, Guid Profile, string IdText);
+    internal sealed record Device(Guid Id, Guid Profile, string IdText);
 
     private sealed class FixedUserContextFactory(IUserContext caller) : IUserContextFactory
     {

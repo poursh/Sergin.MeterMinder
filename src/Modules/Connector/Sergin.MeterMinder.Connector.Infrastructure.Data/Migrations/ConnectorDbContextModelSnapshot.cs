@@ -189,6 +189,10 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("index");
 
+                    b.Property<DateTime?>("LastSeenAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_at_utc");
+
                     b.Property<string>("LogicalDeviceName")
                         .IsRequired()
                         .HasColumnType("text")

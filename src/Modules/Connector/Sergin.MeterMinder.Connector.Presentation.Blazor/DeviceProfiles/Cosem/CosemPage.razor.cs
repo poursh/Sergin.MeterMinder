@@ -176,7 +176,7 @@ public sealed partial class CosemPage : IAsyncDisposable
     // The tree's content: the meter's stored object list, else the standard's (none for Generic).
     private IReadOnlyList<CosemObjectDefinition> Objects => source.Objects;
 
-    private CosemCatalog? Catalog => header?.Standard is { } standard ? DeviceStandards.Get(standard).Catalog : null;
+    private CosemCatalog? Catalog => header is { Standard: { } standard } shown ? DeviceStandards.CatalogOf(standard, shown.Kind) : null;
 
     // Reads are always allowed here (the page's query checked the read right); sets and actions follow the other two.
     private CosemRights Rights => new(true, canWrite, canFreeForm);
@@ -737,7 +737,7 @@ public sealed partial class CosemPage : IAsyncDisposable
     private async Task OpenResultAsync(CosemRequestItem item)
     {
         string subtitle = Localizer.Text(CosemUiTexts.Sent, new { Time = Time(item.RequestedAtUtc) })
-            + " · " + Localizer.Text(CosemUiTexts.StatusText(item.Status));
+            + " · " + Localizer.Text(CosemUiTexts.StatusText(item.Status, header?.BehindGateway ?? false));
 
         await ShowResultAsync(CosemRequestText.Label(Localizer, item, Formatter, timeZone), subtitle, CosemRequestText.ResultView(Localizer, item));
     }
@@ -805,7 +805,7 @@ public sealed partial class CosemPage : IAsyncDisposable
 
         problem = null;
         header = loaded.Value;
-        source = CosemTreeSource.Standard(header.Standard is { } standard ? DeviceStandards.Get(standard).Objects : CosemObjectList.Empty);
+        source = CosemTreeSource.Standard(header.Standard is { } standard ? DeviceStandards.ObjectsOf(standard, header.Kind) : CosemObjectList.Empty);
 
         // On the current scope, where the page's query checked the read right: one rule for every right the page shows.
         canWrite = await Authorization.CurrentUserHasAsync(DeviceProfilePermissions.CosemWrite);
@@ -839,7 +839,7 @@ public sealed partial class CosemPage : IAsyncDisposable
             return true;
         }
 
-        source = CosemTreeSource.From(stored.Value, DeviceStandards.Get(standard).Objects);
+        source = CosemTreeSource.From(stored.Value, DeviceStandards.ObjectsOf(standard, header.Kind));
         firmware = stored.Value.Firmware;
         discoveredCount = stored.Value.Objects.Count;
         return true;

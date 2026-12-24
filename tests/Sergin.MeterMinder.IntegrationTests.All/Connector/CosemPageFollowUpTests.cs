@@ -12,6 +12,7 @@ using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 using Sergin.MeterMinder.IntegrationTests.All.Authorization;
+using Sergin.SharedKernel.Application.Localizations;
 using Sergin.SharedKernel.Application.Securities.Authorization;
 using Sergin.SharedKernel.Application.Securities.Users;
 using Sergin.SharedKernel.Application.Tasks.Queries;
@@ -87,6 +88,12 @@ public sealed class CosemPageFollowUpTests(SerginWebApiFactory<Program> factory)
         CosemRequestItem expired = Item(CosemRequestStatus.Expired, error: DeviceProfileTexts.NotConnected.Detail.Default);
 
         Assert.Equal(DeviceProfileTexts.NotConnected.Detail.Key.Value, CosemRequestText.Failure(keys, expired));
+
+        CosemRequestItem behindGateway = Item(CosemRequestStatus.Expired, error: DeviceProfileTexts.GatewayNotConnected.Detail.Default);
+        Assert.Equal(DeviceProfileTexts.GatewayNotConnected.Detail.Key.Value, CosemRequestText.Failure(keys, behindGateway));
+        Assert.Equal(
+            DeviceProfileTexts.GatewayNotConnected.Detail.Key.Value,
+            CosemRequestText.RunItemFailure(keys, CosemErrorCodes.GatewayNotConnected, "The gateway of this meter is not connected."));
     }
 
     [Fact]
@@ -97,6 +104,14 @@ public sealed class CosemPageFollowUpTests(SerginWebApiFactory<Program> factory)
 
         Assert.Equal(DeviceProfileTexts.ConnectorSilent.Detail.Key.Value, CosemRequestText.Failure(keys, silent));
         Assert.Equal(DeviceProfileTexts.RequestFailed.Detail.Key.Value, CosemRequestText.Failure(keys, dropped));
+        foreach (TextDefinition connectors in new[]
+        {
+            DeviceProfileTexts.GatewayLinkChanged, DeviceProfileTexts.MeterNotReady, DeviceProfileTexts.GatewayUnknown, DeviceProfileTexts.AnswerToEarlierRequest,
+        })
+        {
+            Assert.Equal(connectors.Key.Value, CosemRequestText.Failure(keys, Item(CosemRequestStatus.Failed, error: connectors.Default)));
+        }
+
         Assert.Null(CosemRequestText.Failure(keys, Item(CosemRequestStatus.Succeeded)));
     }
 

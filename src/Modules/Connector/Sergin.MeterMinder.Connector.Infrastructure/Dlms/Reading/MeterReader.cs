@@ -100,7 +100,7 @@ internal sealed partial class MeterReader(
     }
 
     /// <summary>The meter's view of its gateway's connection, with the meter's own response timeout; null for a device that connects itself.</summary>
-    private static DeviceConnection? OpenView(DeviceEndpoint endpoint, DeviceConnection connection)
+    internal static DeviceConnection? OpenView(DeviceEndpoint endpoint, DeviceConnection connection)
     {
         if (endpoint.Route is not { } route)
         {

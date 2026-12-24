@@ -2,7 +2,7 @@ using FluentValidation;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Application.CosemRequests;
-using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.SharedKernel.Application.Commands.Types;
 using Sergin.SharedKernel.Application.Localizations.Validation;
@@ -33,6 +33,7 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem
 internal sealed class CosemRequestCheck(
     IDeviceProfileRepository profiles,
     IDeviceModelProfileRepository modelProfiles,
+    IDeviceRepository copies,
     ICosemRequestStore requests,
     CosemLimitsReader limits,
     DeviceProfileScopeCheck scope,
@@ -89,7 +90,7 @@ internal sealed class CosemRequestCheck(
         });
     }
 
-    /// <summary>The entry <paramref name="key"/> names in the catalog of the profile's standard, or null.</summary>
+    /// <summary>The entry <paramref name="key"/> names in the catalog the profile's standard has for the device's kind, or null.</summary>
     public async Task<CosemCatalogEntry?> FindEntryAsync(DeviceProfileId id, string key, CancellationToken cancellationToken)
     {
         DeviceProfile? profile = await LoadAsync(id, cancellationToken);
@@ -102,7 +103,7 @@ internal sealed class CosemRequestCheck(
             ? await modelProfiles.GetByModelAsync(modelId, cancellationToken)
             : null;
 
-        return DeviceStandards.Get(model?.Standard ?? DeviceStandardCode.Generic).Catalog.Find(key);
+        return (await copies.CatalogForAsync(profile.DeviceModelId, model, cancellationToken)).Find(key);
     }
 
     private async Task<bool> IsRetryAsync(CancellationToken cancellationToken)

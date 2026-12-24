@@ -65,6 +65,12 @@ public sealed class CosemRequest
 
     public DateTime? CompletedAtUtc { get; private set; }
 
+    /// <summary>
+    /// The database's time at which a Connector last said it can still reach the gateway of this unfinished request's meter
+    /// (while it waits for a slot there, or is being sent). Null for a request that never went through a gateway.
+    /// </summary>
+    public DateTime? LastSeenAtUtc { get; private set; }
+
     public static CosemRequest Queue(
         DeviceProfileId deviceProfileId,
         Guid dmDeviceId,

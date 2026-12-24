@@ -5,7 +5,7 @@ using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands
 using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Application.CosemRequests;
 using Sergin.MeterMinder.Connector.Domain.CosemRequests;
-using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.SharedKernel.Application.Localizations.Common;
 using Sergin.SharedKernel.Application.Securities.Users;
@@ -27,8 +27,9 @@ internal sealed record CosemTarget(CosemOperation Operation, ushort ClassId, str
 /// <item>Wait: on the result signal or every <see cref="CosemOptions.PollSeconds"/>, whichever comes first, keep the task
 /// alive and re-read the row. The signal is subscribed once, before the first read, so a result between a read and the
 /// next wait is not missed; the poll covers a notification lost on the wire.</item>
-/// <item>Pending past <see cref="CosemOptions.UnclaimedSeconds"/> since it was queued, measured in SQL on the database's
-/// clock (<see cref="ICosemRequestStore.TryExpireUnclaimedAsync"/>): <c>pending → expired</c>, "not connected". If a
+/// <item>Pending past <see cref="CosemOptions.UnclaimedSeconds"/> since it was queued or last seen by a Connector that
+/// reaches the meter's gateway, measured in SQL on the database's clock
+/// (<see cref="ICosemRequestStore.TryExpireUnclaimedAsync"/>): <c>pending → expired</c>, "not connected" (the meter, or its gateway). If a
 /// Connector claimed it meanwhile, the update changes nothing and the wait goes on.</item>
 /// <item>Claimed past the connection profile's response timeout plus <see cref="CosemOptions.ClaimedGraceSeconds"/> since the
 /// claim, measured in SQL on the database's clock (<see cref="ICosemRequestStore.TryFailSilentAsync"/>; a claim with no stamp
@@ -50,6 +51,7 @@ internal sealed class CosemRequestRunner(
     IDateTimeProvider clock,
     IDeviceProfileRepository profiles,
     IDeviceModelProfileRepository modelProfiles,
+    IDeviceRepository copies,
     CosemLimitsReader limitsReader,
     IOptions<CosemOptions> options)
 {
@@ -114,7 +116,7 @@ internal sealed class CosemRequestRunner(
             ? await modelProfiles.GetByModelAsync(modelId, cancellationToken)
             : null;
 
-        ErrorOr<CosemTarget> target = pick(DeviceStandards.Get(model?.Standard ?? DeviceStandardCode.Generic).Catalog);
+        ErrorOr<CosemTarget> target = pick(await copies.CatalogForAsync(profile.DeviceModelId, model, cancellationToken));
         if (target.IsError)
         {
             return target.Errors;
@@ -166,7 +168,7 @@ internal sealed class CosemRequestRunner(
             {
                 // Both windows are measured in SQL on the database's clock: the host's clock is never compared with a stamp.
                 if (row.Status is CosemRequestStatus.Pending
-                    && await store.TryExpireUnclaimedAsync(id, limits.Unclaimed, DeviceProfileTexts.NotConnected.Detail.Default, cancellationToken))
+                    && await store.TryExpireUnclaimedAsync(id, limits.Unclaimed, cancellationToken))
                 {
                     // Expired now; the update changes nothing if a Connector claimed it meanwhile.
                     row = await ReloadAsync(id, cancellationToken);
@@ -208,6 +210,8 @@ internal sealed class CosemRequestRunner(
             CosemErrorCodes.DeviceAnswered,
             resultCode,
             ErrorText.Of(DeviceProfileTexts.DeviceAnswered.Detail.Key.Value, Arguments("ResultCode", resultCode))),
+        CosemRequestStatus.Expired when row.Error == DeviceProfileTexts.GatewayNotConnected.Detail.Default =>
+            Failure(CosemErrorCodes.GatewayNotConnected, DeviceProfileTexts.GatewayNotConnected),
         CosemRequestStatus.Expired => Failure(CosemErrorCodes.NotConnected, DeviceProfileTexts.NotConnected),
         _ => Error.Failure(
             CosemErrorCodes.RequestFailed,

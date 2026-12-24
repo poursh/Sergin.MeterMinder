@@ -8,7 +8,8 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem
 
 /// <summary>
 /// The page's header: DeviceManagement's answer for the device (its id text, and whether the caller reaches it), then the
-/// device's live profile and the keys of its standard's catalog. A device without a live profile is still answered, with no
+/// device's live profile and the keys of its standard's catalog.
+/// A gateway is named only as DeviceManagement names it to this caller. A device without a live profile is still answered, with no
 /// profile, so the page can say so.
 /// </summary>
 internal sealed class GetCosemPageQueryCommandHandler(ISender sender, ICosemRequestQueryRepository repository)
@@ -30,6 +31,12 @@ internal sealed class GetCosemPageQueryCommandHandler(ISender sender, ICosemRequ
             return new CosemPageResponse(null, device.Value.DeviceId, null, null, null, null, []);
         }
 
+        // DM's text is null for a gateway out of the caller's reach. The Connector's copy of the link may be behind DM's: then the
+        // text is another gateway's.
+        string? gatewayText = profile.GatewayDeviceId is not null && profile.GatewayDeviceId == device.Value.GatewayId
+            ? device.Value.GatewayDeviceId
+            : null;
+
         return new CosemPageResponse(
             new DeviceProfileId(profile.Id),
             device.Value.DeviceId,
@@ -37,6 +44,10 @@ internal sealed class GetCosemPageQueryCommandHandler(ISender sender, ICosemRequ
             profile.Status,
             profile.PendingReason,
             profile.LastReadAtUtc,
-            [.. DeviceStandards.Get(profile.Standard).Catalog.Entries.Select(entry => entry.Key)]);
+            [.. DeviceStandards.CatalogOf(profile.Standard, profile.Kind).Entries.Select(entry => entry.Key)],
+            profile.Kind,
+            profile.GatewayDeviceId is not null,
+            gatewayText is null ? null : profile.GatewayDeviceId,
+            gatewayText);
     }
 }

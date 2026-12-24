@@ -73,7 +73,7 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         }
 
         var directory = new InMemoryDeviceDirectory();
-        var requests = new InMemoryCosemRequestQueue();
+        var requests = new InMemoryCosemRequestQueue(directory);
         var objectLists = new InMemoryObjectListStore();
         IHost connector = BuildConnector(settings, directory, requests, objectLists, configure);
         await connector.StartAsync();
@@ -195,6 +195,9 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         connector = BuildConnector(connectorSettings, Profiles, Requests, ObjectLists, configure);
         await connector.StartAsync();
     }
+
+    /// <summary>The associations the meters behind the gateways of one fleet held.</summary>
+    public GatewayAssociations AssociationsOf(int fleet) => fleets[fleet].Services.GetRequiredService<GatewayAssociations>();
 
     /// <summary>Stops one fleet, so its meters hang up while the others stay connected.</summary>
     public Task StopFleetAsync(int index) => fleets[index].StopAsync();

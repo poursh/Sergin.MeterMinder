@@ -30,19 +30,29 @@ internal sealed class CosemRequestStore(IDbConnectionFactory connectionFactory) 
         claimed_by AS claimedBy, completed_at_utc AS completedAtUtc
         """;
 
+    // Why nobody took the request, by the link its profile has now: @GatewayNotConnected or @NotConnected.
+    private const string UnclaimedError =
+        """
+        CASE WHEN EXISTS (
+            SELECT 1 FROM cn.device_profile p
+            WHERE p.id = cosem_request.device_profile_id AND p.deleted_at_utc IS NULL AND p.gateway_device_id IS NOT NULL)
+        THEN @GatewayNotConnected ELSE @NotConnected END
+        """;
+
     // The rows of one profile that nothing finishes any more, ended on the database's clock: pending past the unclaimed window
     // (no Connector will take it: the claim skips it too) and claimed past the silent window (from the claim, or from the
-    // queueing for a claim with no stamp). Each changed row notifies cn_cosem_result, like any other status change.
+    // queueing for a claim with no stamp). Both windows start again at a sign of life from a Connector that reaches the meter's
+    // gateway (last_seen_at_utc; GREATEST ignores NULL). Each changed row notifies cn_cosem_result, like any other status change.
     private const string Sweep =
-        """
+        $"""
         WITH swept AS (
             UPDATE cn.cosem_request
             SET status = CASE WHEN status = 'pending' THEN 'expired' ELSE 'failed' END,
-                error = CASE WHEN status = 'pending' THEN @NotConnected ELSE @ConnectorSilent END,
+                error = CASE WHEN status = 'pending' THEN {UnclaimedError} ELSE @ConnectorSilent END,
                 completed_at_utc = now()
             WHERE device_profile_id = @Profile
-              AND ((status = 'pending' AND requested_at_utc < now() - make_interval(secs => @UnclaimedSeconds))
-                OR (status = 'claimed' AND COALESCE(claimed_at_utc, requested_at_utc) < now() - make_interval(secs => @SilentSeconds)))
+              AND ((status = 'pending' AND GREATEST(requested_at_utc, last_seen_at_utc) < now() - make_interval(secs => @UnclaimedSeconds))
+                OR (status = 'claimed' AND GREATEST(COALESCE(claimed_at_utc, requested_at_utc), last_seen_at_utc) < now() - make_interval(secs => @SilentSeconds)))
             RETURNING id)
         SELECT pg_notify(@Channel, id::text) FROM swept;
         """;
@@ -236,7 +246,7 @@ internal sealed class CosemRequestStore(IDbConnectionFactory connectionFactory) 
                 """
                 UPDATE cn.cosem_request
                 SET status = 'failed', error = @Error, completed_at_utc = now()
-                WHERE id = @Id AND status = 'claimed' AND claimed_at_utc < now() - make_interval(secs => @Seconds);
+                WHERE id = @Id AND status = 'claimed' AND GREATEST(claimed_at_utc, last_seen_at_utc) < now() - make_interval(secs => @Seconds);
                 """,
                 new { Id = id, Error = error, Seconds = limit.TotalSeconds },
                 transaction,
@@ -257,19 +267,25 @@ internal sealed class CosemRequestStore(IDbConnectionFactory connectionFactory) 
         return changed > 0;
     }
 
-    public async Task<bool> TryExpireUnclaimedAsync(Guid id, TimeSpan limit, string error, CancellationToken cancellationToken)
+    public async Task<bool> TryExpireUnclaimedAsync(Guid id, TimeSpan limit, CancellationToken cancellationToken)
     {
         await using DbConnection connection = await connectionFactory.CreateConnectionAsync();
         await using DbTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
 
         int changed = await connection.ExecuteAsync(
             new CommandDefinition(
-                """
+                $"""
                 UPDATE cn.cosem_request
-                SET status = 'expired', error = @Error, completed_at_utc = now()
-                WHERE id = @Id AND status = 'pending' AND requested_at_utc < now() - make_interval(secs => @Seconds);
+                SET status = 'expired', error = {UnclaimedError}, completed_at_utc = now()
+                WHERE id = @Id AND status = 'pending' AND GREATEST(requested_at_utc, last_seen_at_utc) < now() - make_interval(secs => @Seconds);
                 """,
-                new { Id = id, Error = error, Seconds = limit.TotalSeconds },
+                new
+                {
+                    Id = id,
+                    NotConnected = DeviceProfileTexts.NotConnected.Detail.Default,
+                    GatewayNotConnected = DeviceProfileTexts.GatewayNotConnected.Detail.Default,
+                    Seconds = limit.TotalSeconds,
+                },
                 transaction,
                 cancellationToken: cancellationToken));
 
@@ -321,6 +337,7 @@ internal sealed class CosemRequestStore(IDbConnectionFactory connectionFactory) 
                     UnclaimedSeconds = limits.Unclaimed.TotalSeconds,
                     SilentSeconds = limits.Silent.TotalSeconds,
                     NotConnected = DeviceProfileTexts.NotConnected.Detail.Default,
+                    GatewayNotConnected = DeviceProfileTexts.GatewayNotConnected.Detail.Default,
                     ConnectorSilent = DeviceProfileTexts.ConnectorSilent.Detail.Default,
                     Channel = ResultChannel,
                 },

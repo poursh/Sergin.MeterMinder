@@ -3,6 +3,7 @@ using System.Text.Json;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Discovery;
 using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
 using Sergin.MeterMinder.Connector.Infrastructure.FirmwareObjectLists;
@@ -39,11 +40,12 @@ internal sealed class CosemRequestQueryRepository(IDbConnectionFactory connectio
 
         // The standard is the live model profile's, Generic without one: the same rule as the profile's detail.
         const string query =
-            """
+            $"""
             SELECT p.id, coalesce(mp.standard, 'generic') AS standard, p.status, p.pending_reason AS pendingReason,
-                   p.last_read_at_utc AS lastReadAtUtc
+                   p.last_read_at_utc AS lastReadAtUtc, coalesce(m.kind, '{DeviceKindNames.Meter}') AS kind, p.gateway_device_id AS gatewayDeviceId
             FROM cn.device_profile p
             LEFT JOIN cn.device_model_profile mp ON mp.device_model_id = p.device_model_id AND mp.deleted_at_utc IS NULL
+            LEFT JOIN cn.device_model m ON m.device_model_id = p.device_model_id
             WHERE p.device_id = @DmDeviceId AND p.deleted_at_utc IS NULL;
             """;
 

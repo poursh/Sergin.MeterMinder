@@ -29,6 +29,9 @@ public interface IDeviceDirectory
     /// </summary>
     Task<bool> IsBehindGatewayAsync(byte[] systemTitle, CancellationToken cancellationToken);
 
+    /// <summary>Whether this live profile is under a gateway, Ready or Pending: then a connection of its own must not be used.</summary>
+    Task<bool> IsBehindGatewayAsync(Guid profileId, CancellationToken cancellationToken);
+
     /// <summary>Stores <paramref name="counter"/> as the profile's highest push counter if it is above it; false for a replay.</summary>
     Task<bool> TryAcceptPushCounterAsync(Guid profileId, uint counter, CancellationToken cancellationToken);
 

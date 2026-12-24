@@ -42,6 +42,7 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
     private static readonly TimeSpan RunTimeout = TimeSpan.FromSeconds(60);
 
     private readonly CosemCommandValidationTests profiles = new(factory);
+    private readonly GatewayConnectionPanelTests gateways = new(factory);
 
     [Fact]
     public async Task Page_renders_objects_for_fid2()
@@ -96,6 +97,86 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
 
         Assert.Contains("No guided commands for this device standard", html, StringComparison.Ordinal);
         Assert.DoesNotContain(AnyObject, html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Page_names_the_gateway()
+    {
+        GatewayConnectionPanelTests.World world = await gateways.WorldAsync();
+        GatewayConnectionPanelTests.Device gateway = await gateways.DeviceAsync(world, "gateway", world.GatewayModel);
+        GatewayConnectionPanelTests.Device meter = await gateways.MeterAsync(world, "meter", gateway);
+
+        string html = await GetPageAsync(meter.Id);
+        string gatewaysOwn = await GetPageAsync(gateway.Id);
+
+        Assert.Contains(">Gateway/DCU<", html, StringComparison.Ordinal);
+        Assert.Contains($"href=\"/dm/devices/{gateway.Id}\"", html, StringComparison.Ordinal);
+        Assert.Contains($">{gateway.IdText}<", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(">Gateway/DCU<", gatewaysOwn, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Page_does_not_name_a_gateway_the_reader_cannot_see()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        GatewayConnectionPanelTests.World world = await gateways.WorldAsync();
+        GatewayConnectionPanelTests.Device gateway = await gateways.DeviceAsync(world, "gateway", world.GatewayModel, tree.South);
+        GatewayConnectionPanelTests.Device meter = await gateways.MeterAsync(world, "meter", gateway, tree.North);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read, DeviceProfilePermissions.CosemRead.Permission);
+
+        string html = await RenderAsync(meter.Id, caller, tree.North);
+
+        Assert.Contains("Cannot be seen from here", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(gateway.IdText, html, StringComparison.Ordinal);
+        Assert.DoesNotContain(gateway.Id.ToString(), html, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Gateway_offers_no_disconnect()
+    {
+        GatewayConnectionPanelTests.World world = await gateways.WorldAsync();
+        GatewayConnectionPanelTests.Device gateway = await gateways.DeviceAsync(world, "gateway", world.GatewayModel);
+        await UseFid2Async(gateway.Profile);
+
+        string html = await GetPageAsync(gateway.Id);
+
+        Assert.Contains(">FID2<", html, StringComparison.Ordinal);
+        Assert.Contains(ClockObis, html, StringComparison.Ordinal);
+        Assert.Contains("data-command=\"discover\"", html, StringComparison.Ordinal);
+        Assert.Contains(AnyObject, html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Disconnect control", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("0-0:96.3.10.255", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(BufferObis, html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Unclaimed_request_says_the_gateway_is_not_connected()
+    {
+        string html = await LiveHistoryAsync(1, async (profile, device) =>
+        {
+            await PutUnderAGatewayAsync(profile);
+            await InsertFinishedAsync(profile, device, "clock.time.get", 8, ClockObis, 2, DateTime.UtcNow.AddMinutes(-1), status: "expired");
+            await ExecuteAsync("UPDATE cn.cosem_request SET error = 'The gateway of this meter is not connected.' WHERE device_profile_id = @Id;", profile);
+        });
+
+        Assert.Contains("The gateway of this meter is not connected.", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("The meter is not connected.", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Waiting_request_says_waiting_for_the_gateway()
+    {
+        string behind = await LiveHistoryAsync(1, async (profile, device) =>
+        {
+            await PutUnderAGatewayAsync(profile);
+            await InsertFinishedAsync(profile, device, "clock.time.get", 8, ClockObis, 2, DateTime.UtcNow, status: "pending");
+        });
+        string direct = await LiveHistoryAsync(1, (profile, device) =>
+            InsertFinishedAsync(profile, device, "clock.time.get", 8, ClockObis, 2, DateTime.UtcNow, status: "pending"));
+
+        Assert.Contains("Waiting for the gateway", behind, StringComparison.Ordinal);
+        Assert.DoesNotContain("Waiting for the Connector", behind, StringComparison.Ordinal);
+        Assert.Contains("Waiting for the Connector", direct, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -827,6 +908,33 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
                 ResultXml = status == "succeeded" ? resultXml : null,
                 Status = status,
             });
+    }
+
+    /// <summary>The Connector's copy of a link alone: enough for what the page says of the requests.</summary>
+    private Task PutUnderAGatewayAsync(Guid profile)
+        => ExecuteAsync("UPDATE cn.device_profile SET gateway_device_id = gen_random_uuid() WHERE id = @Id;", profile);
+
+    private async Task UseFid2Async(Guid profile)
+    {
+        const string model = "SELECT device_model_id FROM cn.device_profile WHERE id = @Id";
+        await WaitUntilAsync(
+            async () =>
+            {
+                using IServiceScope scope = factory.Services.CreateScope();
+                using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+
+                return await connection.ExecuteAsync(
+                    $"UPDATE cn.device_model_profile SET standard = 'fid2' WHERE device_model_id = ({model});", new { Id = profile }) == 1;
+            },
+            "The model never got its profile.");
+    }
+
+    /// <summary>The page as the development user sees it.</summary>
+    private async Task<string> GetPageAsync(Guid device)
+    {
+        using HttpClient client = factory.CreateClient();
+
+        return WebUtility.HtmlDecode(await client.GetStringAsync(Route(device)));
     }
 
     private async Task ExecuteAsync(string sql, Guid id)

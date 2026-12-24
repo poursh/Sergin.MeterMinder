@@ -29,23 +29,25 @@ public interface ICosemRequestStore
         Guid id, CosemRequestStatus from, CosemRequestStatus to, string? error, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Moves a claimed request to failed with <paramref name="error"/> when its claim is older than <paramref name="limit"/>,
-    /// measured in SQL on the database's clock only, so no host clock is compared with a claim stamp. A claimed row with no
+    /// Moves a claimed request to failed with <paramref name="error"/> when its claim, and the last sign of life its Connector
+    /// gave it (a request sent through a gateway), are older than <paramref name="limit"/>, measured in SQL on the database's clock only, so no host clock is compared with a claim stamp. A claimed row with no
     /// <c>claimed_at_utc</c> is stamped <c>now()</c> on first sight and measured from there. Notifies <c>cn_cosem_result</c>
     /// only when the request failed; true then.
     /// </summary>
     Task<bool> TryFailSilentAsync(Guid id, TimeSpan limit, string error, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Moves a pending request to expired with <paramref name="error"/> when it was queued more than <paramref name="limit"/>
-    /// ago, measured in SQL on the database's clock. Notifies <c>cn_cosem_result</c> only when the request expired; true then.
+    /// Moves a pending request to expired when it was queued, and last seen by a Connector that reaches its meter's gateway, more
+    /// than <paramref name="limit"/> ago, measured in SQL on the database's clock. Its error says that the meter is not connected,
+    /// or that its gateway is not, by the profile's link now. Notifies <c>cn_cosem_result</c> only when the request expired; true then.
     /// </summary>
-    Task<bool> TryExpireUnclaimedAsync(Guid id, TimeSpan limit, string error, CancellationToken cancellationToken);
+    Task<bool> TryExpireUnclaimedAsync(Guid id, TimeSpan limit, CancellationToken cancellationToken);
 
     /// <summary>
     /// Whether the profile has a pending or claimed request, after sweeping the ones nobody finishes any more: a runner that
     /// waits for a row is the only other thing that ends it, and a run cancelled or recovered without its handler leaves it.
-    /// Pending past <see cref="CosemLimits.Unclaimed"/> becomes expired ("not connected"); claimed past
+    /// Pending past <see cref="CosemLimits.Unclaimed"/> becomes expired ("not connected", as in
+    /// <see cref="TryExpireUnclaimedAsync"/>); claimed past
     /// <see cref="CosemLimits.Silent"/> becomes failed ("the Connector stopped answering"). Both on the database's clock,
     /// each notifying <c>cn_cosem_result</c>.
     /// </summary>

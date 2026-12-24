@@ -69,6 +69,16 @@ internal sealed partial class EfDeviceDirectory(
             .AnyAsync(p => p.SystemTitle == title && p.GatewayDeviceId != null, cancellationToken);
     }
 
+    public async Task<bool> IsBehindGatewayAsync(Guid profileId, CancellationToken cancellationToken)
+    {
+        var id = new DeviceProfileId(profileId);
+
+        using IServiceScope scope = scopes.CreateScope();
+
+        return await scope.ServiceProvider.GetRequiredService<IConnectorDbContext>().Set<DeviceProfile>()
+            .AnyAsync(p => p.Id == id && p.GatewayDeviceId != null, cancellationToken);
+    }
+
     /// <summary>The endpoint of a live Ready profile, or null when there is none or it cannot be used (logged when a setting is at fault).</summary>
     private async Task<DeviceEndpoint?> LoadReadyAsync(IConnectorDbContext context, DeviceProfileId id, CancellationToken cancellationToken)
     {

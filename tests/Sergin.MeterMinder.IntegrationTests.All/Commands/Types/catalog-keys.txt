@@ -740,6 +740,7 @@ connector.device-profiles.cosem.statuses.claimed
 connector.device-profiles.cosem.statuses.expired
 connector.device-profiles.cosem.statuses.failed
 connector.device-profiles.cosem.statuses.pending
+connector.device-profiles.cosem.statuses.pending-gateway
 connector.device-profiles.cosem.statuses.succeeded
 connector.device-profiles.cosem.sync-to-hes
 connector.device-profiles.cosem.title
@@ -756,6 +757,7 @@ connector.device-profiles.derived
 connector.device-profiles.edit-connection
 connector.device-profiles.edit-title
 connector.device-profiles.effective-value
+connector.device-profiles.errors.answer-to-earlier-request
 connector.device-profiles.errors.changed-meanwhile
 connector.device-profiles.errors.connector-silent.detail
 connector.device-profiles.errors.connector-silent.title
@@ -774,7 +776,12 @@ connector.device-profiles.errors.device-answered.detail
 connector.device-profiles.errors.device-answered.title
 connector.device-profiles.errors.gateway-address-format
 connector.device-profiles.errors.gateway-address-taken
+connector.device-profiles.errors.gateway-link-changed
+connector.device-profiles.errors.gateway-not-connected.detail
+connector.device-profiles.errors.gateway-not-connected.title
+connector.device-profiles.errors.gateway-unknown
 connector.device-profiles.errors.key-format
+connector.device-profiles.errors.meter-not-ready
 connector.device-profiles.errors.name-invalid-for-standard
 connector.device-profiles.errors.needs-selective-access.detail
 connector.device-profiles.errors.needs-selective-access.title

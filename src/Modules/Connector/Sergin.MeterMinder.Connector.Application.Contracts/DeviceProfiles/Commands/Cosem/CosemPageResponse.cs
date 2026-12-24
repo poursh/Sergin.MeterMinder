@@ -1,4 +1,5 @@
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 
 namespace Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
@@ -10,7 +11,11 @@ namespace Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Comm
 /// <param name="Status">The profile's stored status; null without a profile.</param>
 /// <param name="PendingReason">Why a Pending profile is not Ready; null otherwise.</param>
 /// <param name="LastReadAtUtc">When the Connector last read the meter; null when never, or without a profile.</param>
-/// <param name="CatalogKeys">The keys of the standard's catalog, in catalog order; empty without a profile or for Generic.</param>
+/// <param name="CatalogKeys">The keys of the catalog the standard has for the device's kind, in catalog order; empty without a profile or for Generic.</param>
+/// <param name="Kind">The kind of the device's model.</param>
+/// <param name="BehindGateway">The meter is registered under a gateway, so its requests go through that gateway.</param>
+/// <param name="GatewayId">DeviceManagement's id of that gateway; null when there is none, or when the reader cannot see it.</param>
+/// <param name="GatewayIdText">The gateway's id as DeviceManagement shows it; null whenever <paramref name="GatewayId"/> is.</param>
 public sealed record CosemPageResponse(
     DeviceProfileId? ProfileId,
     string DeviceIdText,
@@ -18,4 +23,8 @@ public sealed record CosemPageResponse(
     DeviceProfileStatus? Status,
     DeviceProfilePendingReason? PendingReason,
     DateTime? LastReadAtUtc,
-    IReadOnlyList<string> CatalogKeys);
+    IReadOnlyList<string> CatalogKeys,
+    DeviceKind Kind = DeviceKind.Meter,
+    bool BehindGateway = false,
+    Guid? GatewayId = null,
+    string? GatewayIdText = null);

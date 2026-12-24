@@ -21,7 +21,8 @@ the listener with `AddConnectorListener()`. For each meter that connects it:
 4. keeps the TCP connection open and counts the meter as online (`connector.devices.online` gauge, meter
    `Sergin.MeterMinder.Connector`).
 5. sends the operator's COSEM requests (`cn.cosem_request`) to the meters connected here, one at a time per meter
-   (below).
+   (below), and to the meters under a gateway (DCU) connected here, through it, as many at once as its connection profile's
+   `MaxParallelAssociations`.
 
 Settings and keys are read per connection, so an edit on the `/cn/` pages applies on the meter's next dial-in. The keys
 are protected with ASP.NET Core Data Protection; the key ring is in `cn.data_protection_keys`, shared with `Hosts.All`.

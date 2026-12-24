@@ -13,6 +13,7 @@ internal sealed partial class SimulatorFleet(
     IOptions<SimulatorOptions> options,
     MeterStateStore stateStore,
     TimeProvider time,
+    GatewayAssociations associations,
     ILoggerFactory loggerFactory) : BackgroundService
 {
     private static readonly TimeSpan saveInterval = TimeSpan.FromSeconds(30);
@@ -68,7 +69,7 @@ internal sealed partial class SimulatorFleet(
             (MeterIdentity Identity, MeterState State)[] behind =
                 [.. Enumerable.Range(0, settings.Gateways.MetersPerGateway).Select(n => Device(settings, saved, settings.Meters.Type, firstMeter + (uint)n))];
             (MeterIdentity identity, MeterState state) = Device(settings, saved, MeterType.Gateway, settings.Gateways.FirstSerial + (uint)i);
-            gateways.Add(new SimulatedGateway(identity, state, behind, security, time, logger, settings.Gateways, firmwareVersion));
+            gateways.Add(new SimulatedGateway(identity, state, behind, security, time, logger, settings.Gateways, firmwareVersion, associations));
         }
 
         return gateways;

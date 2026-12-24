@@ -15,6 +15,7 @@ public static class DeviceSimulatorServiceCollectionExtensions
         services.AddSingleton<IValidateOptions<SimulatorOptions>, SimulatorOptionsValidator>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton(provider => new MeterStateStore(provider.GetRequiredService<IOptions<SimulatorOptions>>().Value.StateFile));
+        services.AddSingleton<GatewayAssociations>();
         services.AddHostedService<SimulatorFleet>();
 
         return services;

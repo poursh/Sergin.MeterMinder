@@ -134,7 +134,7 @@ public sealed class SimulatedMeterTests : IDisposable
 
     private async Task<CosemValue> SendAsync(DeviceContext context, CosemOperation operation, ushort classId, string obis, byte index, string? value = null)
     {
-        var work = new CosemWork(Guid.CreateVersion7(), "meter", operation, classId, obis, index, value);
+        var work = new CosemWork(Guid.CreateVersion7(), Guid.CreateVersion7(), "meter", operation, classId, obis, index, value);
         Result<ResponseResult[]> result = await context.SendRequestAsync(CosemRequestSender.BuildRequest(work, DateTime.UtcNow), stop.Token);
         Assert.True(result.IsSuccessfull, result.ErrorReason?.ErrorMessage);
         ErrorOr.ErrorOr<CosemValue> read = CosemData.Read(Assert.Single(Assert.Single(result.Data).Responses));

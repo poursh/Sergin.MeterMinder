@@ -29,7 +29,7 @@ public sealed partial class OnlineDevices : IDisposable
 
     public int OnlineCount => connections.Values.Count(open => open.Connection.IsConnected);
 
-    /// <summary>The logical device names whose connection is open.</summary>
+    /// <summary>The logical device names whose connection is open, gateways included.</summary>
     public IReadOnlyCollection<string> ConnectedNames => [.. connections.Where(pair => pair.Value.Connection.IsConnected).Select(pair => pair.Key)];
 
     /// <summary>
@@ -53,12 +53,40 @@ public sealed partial class OnlineDevices : IDisposable
 
     public IReadOnlyCollection<DeviceFailure> Failures => [.. failures.Values];
 
-    public void Connected(DeviceConnection connection, DateTime connectedAtUtc)
+    /// <summary>The names of the open connections that are no gateway's.</summary>
+    internal IReadOnlyCollection<string> DirectNames =>
+        [.. connections.Where(pair => !pair.Value.IsGateway && pair.Value.Connection.IsConnected).Select(pair => pair.Key)];
+
+    /// <summary>The gateways whose connection is open.</summary>
+    internal IReadOnlyCollection<OnlineGateway> Gateways =>
+    [
+        .. connections.Where(pair => pair.Value.IsGateway && pair.Value.Connection.IsConnected)
+            .Select(pair => new OnlineGateway(pair.Key, pair.Value.Connection, pair.Value.ConnectedAtUtc, pair.Value.Slots)),
+    ];
+
+    /// <summary>
+    /// Registers an open connection in place of the device's earlier one. A gateway's serves no request until
+    /// <see cref="OpenSlots"/>.
+    /// </summary>
+    public void Connected(DeviceConnection connection, DateTime connectedAtUtc, bool isGateway = false)
     {
         ArgumentNullException.ThrowIfNull(connection);
 
-        connections[connection.DeviceId] = new Open(connection, connectedAtUtc);
+        connections[connection.DeviceId] = new Open(connection, connectedAtUtc, isGateway, Slots: null);
         LogCountIfChanged();
+    }
+
+    /// <summary>
+    /// Lets requests through a gateway's connection, up to <paramref name="capacity"/> at once, now that its own first read has
+    /// ended. Does nothing when the gateway has another connection meanwhile: that one gets its own slots.
+    /// </summary>
+    internal void OpenSlots(DeviceConnection connection, int capacity)
+    {
+        if (connections.TryGetValue(connection.DeviceId, out Open? open) && open.IsGateway && open.Slots is null
+            && ReferenceEquals(open.Connection, connection))
+        {
+            connections.TryUpdate(connection.DeviceId, open with { Slots = new GatewaySlots(capacity) }, open);
+        }
     }
 
     public void Read(DeviceReading reading)
@@ -87,7 +115,11 @@ public sealed partial class OnlineDevices : IDisposable
 
     public void Dispose() => meter.Dispose();
 
-    private sealed record Open(DeviceConnection Connection, DateTime ConnectedAtUtc);
+    private sealed record Open(DeviceConnection Connection, DateTime ConnectedAtUtc, bool IsGateway, GatewaySlots? Slots);
+
+    /// <summary>One open connection of a gateway.</summary>
+    /// <param name="Slots">This connection's own slots; null until the gateway's first read on it has ended.</param>
+    internal sealed record OnlineGateway(string Name, DeviceConnection Connection, DateTime ConnectedAtUtc, GatewaySlots? Slots);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Devices online: {Count}")]
     private static partial void LogOnline(ILogger logger, int count);

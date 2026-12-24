@@ -455,7 +455,7 @@ public class CosemRequestTests
     {
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public async Task<CosemSendResult> SendAsync(DeviceConnection connection, CosemWork work, CancellationToken cancellationToken)
+        public async Task<CosemSendResult> SendAsync(DeviceConnection connection, CosemWork work, DeviceEndpoint? behindGateway, CancellationToken cancellationToken)
         {
             Started.TrySetResult();
             await Task.Delay(Timeout.Infinite, cancellationToken);
@@ -470,7 +470,7 @@ public class CosemRequestTests
 
         public int Sent => Volatile.Read(ref sent);
 
-        public Task<CosemSendResult> SendAsync(DeviceConnection connection, CosemWork work, CancellationToken cancellationToken)
+        public Task<CosemSendResult> SendAsync(DeviceConnection connection, CosemWork work, DeviceEndpoint? behindGateway, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref sent);
             return Task.FromResult(new CosemSendResult(true, null, null, null));

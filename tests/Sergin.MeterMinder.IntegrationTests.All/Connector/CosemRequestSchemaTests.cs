@@ -33,6 +33,7 @@ public sealed class CosemRequestSchemaTests(SerginWebApiFactory<Program> factory
                 "error",
                 "id",
                 "index",
+                "last_seen_at_utc",
                 "logical_device_name",
                 "obis",
                 "operation",

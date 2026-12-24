@@ -172,7 +172,8 @@ It writes no firmware data (DM's tables are not its to write): `dev-seed.sql` ad
 ## COSEM requests
 
 An operator sends a GET, SET or ACTION to one meter from `/cn/devices/{dmDeviceId}/cosem` (DM's device detail links to it as
-"COSEM commands"). `Hosts.All` runs the request as a task; `Hosts.Connector` sends it on the meter's open socket.
+"COSEM commands"). `Hosts.All` runs the request as a task; `Hosts.Connector` sends it on the meter's open socket, or on its
+gateway's (see "Through a gateway").
 Design: `docs/superpowers/specs/2026-12-13-cosem-object-commands-design.md`.
 
 - **Tasks** (one record each, `ITaskCommand<DeviceProfile, …>`): `cn.device-profile.read-cosem-object` (a guided GET),
@@ -188,7 +189,7 @@ Design: `docs/superpowers/specs/2026-12-13-cosem-object-commands-design.md`.
   is refused with `Cosem.NotPermittedOnScope`.
 - **Catalog**: a device standard's `Catalog` (`Domain/DeviceStandards/Cosem/`). FID2 offers the clock (read, set to HES
   time, set to a value) and disconnect control (read output and control state, remote disconnect, remote reconnect).
-  Generic offers none. Clock writes send a COSEM `date-time` with clock status `0x00` and the day of week from the date; HES
+  Generic offers none. Ask `DeviceStandards.CatalogOf` and `ObjectsOf` with the device's kind: a gateway has the clock only. Clock writes send a COSEM `date-time` with clock status `0x00` and the day of week from the date; HES
   time is UTC, deviation 0; an entered deviation is −720…+840 or `0x8000` (not specified), Blue Book sign (UTC = local +
   deviation). Disconnect methods send `integer 0`.
 
@@ -204,6 +205,9 @@ finds its row and waits for it again: a request is queued and sent once. At most
   `failed` ("The Connector stopped answering."), on the database clock, each notifying `cn_cosem_result`. Without it a row
   whose runner is gone (run cancelled or settled by recovery, Connector killed, the 5 s shutdown write failed) would block
   the meter for good. The windows come from `CosemLimitsReader` (`CosemLimits`).
+- `last_seen_at_utc` (NULL on an older row, and always on a request of a direct meter) is the Connector's last sign of life for
+  the request, on the database clock. Every window counts from the later of it and its own stamp: `GREATEST`, which ignores
+  NULL. That holds for the claim, both runner windows and the sweep: a new query over these windows needs it too.
 - `status` and `operation` are stored **lower case** (`pending`, `claimed`, `succeeded`, `failed`, `expired`, `cancelled`;
   `get`, `set`, `action`). Raw SQL compares lower-case text.
 - `value_xml` holds the value as Gurux XML (free-form: at most 4096 characters); a "set to HES time" request stores the
@@ -228,7 +232,8 @@ finds its row and waits for it again: a request is queued and sent once. At most
 1. Queue the row and notify `cn_cosem_request`.
 2. Wait on the result signal or `PollSeconds`, keeping the task alive.
 3. Pending longer than `UnclaimedSeconds` since queued, measured in SQL on the database clock: `pending → expired`,
-   `Cosem.NotConnected`, "The meter is not connected." Nothing waits for the meter's next dial-in.
+   `Cosem.NotConnected`, "The meter is not connected.", or `Cosem.GatewayNotConnected` when the profile is under a gateway
+   (the store decides, in the same update). Nothing waits for the next dial-in.
 4. Claimed longer than the connection profile's response timeout + `ClaimedGraceSeconds` since `claimed_at_utc`, measured
    in SQL on the database clock: `claimed → failed`, `Cosem.ConnectorSilent`, "The Connector stopped answering." A late
    Connector write expects `claimed` and changes nothing.
@@ -245,7 +250,7 @@ finds its row and waits for it again: a request is queued and sent once. At most
 
 ### The Connector side (`CosemRequestWorker`, in `Hosts.Connector`)
 
-- **Claim**: up to 32 pending rows for meters connected here and not busy here, oldest first, on start, on
+- **Claim**: up to 32 pending rows for direct meters connected here and not busy here, oldest first, on start, on
   `cn_cosem_request`, when a meter here is free again, and every 5 s. The pick is a `MATERIALIZED` CTE with
   `FOR UPDATE SKIP LOCKED` (as `IN (subquery)` the planner may re-run it and claim more than the limit). The update sets
   `claimed_at_utc = now()`: the database clock, never the host's, since the task measures silence on it.
@@ -264,6 +269,29 @@ finds its row and waits for it again: a request is queued and sent once. At most
   send has started, of any operation, is `failed` with "Connector stopped while the request was in flight; the meter may
   have carried it out." (`StoppedInFlight`, written within 5 s). A write is never sent twice. If that write fails, the row
   stays `claimed` until the task side fails it as silent or the next request for the meter sweeps it.
+
+#### Through a gateway
+
+- **The live link decides, never the socket.** The claim joins the profile: a meter under a gateway is picked for the gateway's
+  name only, whatever connection it still has of its own. Once the meter's lock is held the worker reads the link again.
+  When it changed, the request **fails** with a text that says so (`GatewayLinkChanged`, `GatewayUnknown`, `MeterNotReady`):
+  handed back, it would be claimed and refused in a loop. Nothing was sent.
+- **Slots** (`GatewaySlots`): `MaxParallelAssociations` of the gateway's connection profile, one set per open connection, opened
+  when the gateway's own first read ends. The worker takes slots **before** it claims, asks for no more rows than it took, and
+  returns the unused ones. A gateway's own request takes one too. A changed limit applies from the gateway's next connection.
+- One run per request, each with its own slot, so a silent gateway holds up neither direct meters nor another gateway. The
+  runs of one meter still queue on its `MeterSessions` lock, in claim order, each holding its slot.
+- A gateway that hung up **or redialled** before the send: the row goes back to `pending`. After the send started, it fails.
+- **Sign of life**: every 5 s, on a timer of its own, the worker touches the pending rows of the gateways connected here and
+  the rows it runs through them (`TouchAsync`), so a wait for a slot does not expire. A finished or already stale row is never
+  touched. Keep `UnclaimedSeconds` well above 5.
+- **Late answers**: the gateway's connection survives a timeout, so an answer may come during the next request. Another meter's
+  is dropped by its address (`Sergin.Dlms`). For the same meter each request carries another invoke id (C2 to CF), and an answer
+  with a different one fails the request (`AnswerToEarlierRequest`). A late answer met while associating fails it too, and its own
+  answers are then late for the next one: requests sent back to back can keep failing until the meter has been quiet for a moment. A direct meter keeps C1.
+- **Deploy order**: migrate with `Hosts.All` first. A Connector on a database without `last_seen_at_utc` cannot claim: it logs
+  and tries again. An older Connector beside a new one claims by name alone, so stop it before meters go under gateways.
+
 - A multi-block GET answer is joined into one (`Sergin.Dlms` `GetResponseBlocks.ToNormal`), so `object_list` works. A Data array of more than one element still fails the request.
 - `Sergin.Dlms` `ClientConnection` joins a wrapper frame split across socket reads. A frame that never completes is dropped after the receive timeout.
 - **First-contact clock**: read as `CosemDateTime` (UTC = local + deviation). Deviation `0x8000` (not specified) is not
@@ -298,7 +326,7 @@ per-method access modes) for the page.
 
 Route `/cn/devices/{deviceId}/cosem`; `?obis=` selects an object (`CosemPage`, `Presentation.Blazor/DeviceProfiles/Cosem/`).
 
-- **Header**: `CosemOnline` (Online when the meter answered in the last 15 minutes, a read or a request, and no later request expired; Offline after an expired request).
+- **Header**: `CosemOnline` (Online when the meter answered in the last 15 minutes, a read or a request, and no later request expired; Offline after an expired request). For a meter under a gateway, the gateway with a link, or "Cannot be seen from here" when DM does not name it to the caller; a pending request then reads "Waiting for the gateway".
 - **Left, `CosemObjectTree`**: the object list of a successful read (caption "From the meter, read yyyy-MM-dd HH:mm"; a read that listed nothing is an empty tree, "No guided commands" shows only when no read happened), else the list of the expected firmware ("From firmware 1.1.0 list", every Get kept, `CosemTreeSource.FirmwareVersion`), else the standard's `CosemObjectList` ("FID2 standard list"; FID2 lists 11 objects, Generic none, only "Any object"), grouped by interface class. `CosemTreeSource` picks which.
 - **Differences and promote**: `CosemDifferences` (a `MudPaper` above the tree) shows the `ObjectListComparison` of the query: open on `Differs`, closed on `Matches`, a line saying why for the other two states. The button `data-command="promote"` ("Use as firmware {Version} list") sits beside Discover for a user holding `permission.cn.firmware-object-lists.update` and `permission.cn.device-model-profiles.read`; while `PromoteBlock` is not `None` it is disabled and the reason shows under it. A click reads the list with `GetFirmwareObjectListQueryCommand` (its version, its object count), confirms, then sends `PromoteCosemObjectListCommand` at that version, or `CreateFirmwareObjectListCommand` when there is no list. A stale version or a conflict never retries: the page says the list was changed and reads the state again.
 - **Right, `CosemObjectPanel`**: the object's attribute rows and method rows, with the latest value per attribute (`GetCosemObjectValuesQueryCommand`).

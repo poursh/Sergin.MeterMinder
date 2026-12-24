@@ -76,6 +76,19 @@ public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> fac
     }
 
     [Fact]
+    public async Task Gateway_is_refused_a_disconnect()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+        await new DeviceProfileCommandTests(factory).ExecuteAsync(
+            "UPDATE cn.device_model SET kind = 'gateway' WHERE device_model_id = (SELECT device_model_id FROM cn.device_profile WHERE id = @profile);",
+            ("profile", profile));
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(new WriteCosemObjectCommand(Target, "disconnect.remote-disconnect", null), profile);
+
+        AssertRefused(started, CosemErrorCodes.UnknownEntry);
+    }
+
+    [Fact]
     public async Task Write_clock_set_without_value_is_invalid()
     {
         (Guid profile, _) = await ReadyProfileAsync();

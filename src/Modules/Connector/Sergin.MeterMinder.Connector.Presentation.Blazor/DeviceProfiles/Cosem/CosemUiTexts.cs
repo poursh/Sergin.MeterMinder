@@ -308,6 +308,8 @@ public static class CosemUiTexts
 
     public static readonly TextDefinition StatusPending = statuses.Text("Pending", "Waiting for the Connector");
 
+    public static readonly TextDefinition StatusPendingGateway = statuses.Text("PendingGateway", "Waiting for the gateway");
+
     public static readonly TextDefinition StatusClaimed = statuses.Text("Claimed", "Sending");
 
     public static readonly TextDefinition StatusSucceeded = statuses.Text("Succeeded", "Succeeded");
@@ -593,9 +595,10 @@ public static class CosemUiTexts
     /// <summary>What the person confirms before entry <paramref name="key"/> is sent, or null when it has no text of its own.</summary>
     public static TextDefinition? EntryConfirm(string key) => byKey.TryGetValue(key, out (TextDefinition Label, TextDefinition? Confirm) texts) ? texts.Confirm : null;
 
-    /// <summary>The name of a request status.</summary>
-    public static TextDefinition StatusText(CosemRequestStatus status) => status switch
+    /// <summary>The name of a request status. A meter behind a gateway waits for that gateway.</summary>
+    public static TextDefinition StatusText(CosemRequestStatus status, bool behindGateway) => status switch
     {
+        CosemRequestStatus.Pending when behindGateway => StatusPendingGateway,
         CosemRequestStatus.Pending => StatusPending,
         CosemRequestStatus.Claimed => StatusClaimed,
         CosemRequestStatus.Succeeded => StatusSucceeded,

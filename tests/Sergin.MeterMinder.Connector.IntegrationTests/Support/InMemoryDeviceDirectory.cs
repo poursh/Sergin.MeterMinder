@@ -46,11 +46,38 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
     public Guid AddGateway(string logicalDeviceName, int maxParallel = 1)
         => Add(logicalDeviceName, Status.Ready, TestKeys.EncryptionKeyHex, TestKeys.AuthenticationKeyHex, 1024, isGateway: true, maxParallel);
 
-    /// <summary>A meter registered under a gateway, at its address there; <paramref name="ready"/> false leaves it Pending.</summary>
+    /// <summary>
+    /// A meter registered under a gateway, at its address there; <paramref name="ready"/> false leaves it Pending. A name already
+    /// here keeps its profile, as a registration does. An empty <paramref name="gatewayName"/> is a gateway with no profile.
+    /// </summary>
     public Guid AddBehindGateway(string logicalDeviceName, string gatewayName, byte[] physicalAddress, bool ready = true)
         => Add(
             logicalDeviceName, ready ? Status.Ready : Status.Pending, TestKeys.EncryptionKeyHex, TestKeys.AuthenticationKeyHex, 1024,
             route: new GatewayRoute(gatewayName, 0, physicalAddress));
+
+    /// <summary>How long the Connector waits for each answer of this device, from its next request on.</summary>
+    public void SetResponseTimeout(string logicalDeviceName, TimeSpan timeout)
+    {
+        lock (gate)
+        {
+            Entry entry = byName[logicalDeviceName];
+            byName[logicalDeviceName] = new Entry(entry.SystemTitle, entry.Endpoint with { ResponseTimeout = timeout }, entry.Status)
+            {
+                HighestPushCounter = entry.HighestPushCounter,
+            };
+        }
+    }
+
+    /// <summary>The profile with this name and the gateway it is under; null when there is none.</summary>
+    public (Guid ProfileId, string? GatewayName)? LinkOf(string logicalDeviceName)
+    {
+        lock (gate)
+        {
+            return byName.TryGetValue(logicalDeviceName, out Entry? entry)
+                ? (entry.Endpoint.ProfileId, entry.Endpoint.Route?.GatewayName)
+                : null;
+        }
+    }
 
     public Guid AddPending(string logicalDeviceName) => Add(logicalDeviceName, Status.Pending, TestKeys.EncryptionKeyHex, TestKeys.AuthenticationKeyHex, 1024);
 
@@ -89,6 +116,14 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
         lock (gate)
         {
             return Task.FromResult(byName.Values.Any(e => e.Endpoint.Route is not null && e.SystemTitle.AsSpan().SequenceEqual(systemTitle)));
+        }
+    }
+
+    public Task<bool> IsBehindGatewayAsync(Guid profileId, CancellationToken cancellationToken)
+    {
+        lock (gate)
+        {
+            return Task.FromResult(byName.Values.Any(e => e.Endpoint.Route is not null && e.Endpoint.ProfileId == profileId));
         }
     }
 
@@ -138,10 +173,15 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
 
         lock (gate)
         {
-            byName[logicalDeviceName] = new Entry(Fid2Standard.Derive(new LogicalDeviceName(logicalDeviceName)).Value, endpoint, status);
-        }
+            if (byName.TryGetValue(logicalDeviceName, out Entry? known))
+            {
+                endpoint = endpoint with { ProfileId = known.Endpoint.ProfileId };
+            }
 
-        return endpoint.ProfileId;
+            byName[logicalDeviceName] = new Entry(Fid2Standard.Derive(new LogicalDeviceName(logicalDeviceName)).Value, endpoint, status);
+
+            return endpoint.ProfileId;
+        }
     }
 
     private enum Status

@@ -10,7 +10,7 @@ namespace Sergin.MeterMinder.DeviceSimulator.Meters;
 /// that address, and the answer gets the prefix back. The meters are served side by side, each of them one frame at a time.
 /// Security is end to end, so the gateway never looks into a meter's APDU. Redialling is the fleet's job.
 /// </summary>
-public sealed partial class SimulatedGateway(
+internal sealed partial class SimulatedGateway(
     MeterIdentity identity,
     MeterState state,
     IReadOnlyList<(MeterIdentity Identity, MeterState State)> meters,
@@ -18,7 +18,8 @@ public sealed partial class SimulatedGateway(
     TimeProvider time,
     ILogger logger,
     SimulatorGatewayOptions options,
-    string? firmwareVersion = SimulatedMeterServer.DefaultFirmwareVersion)
+    string? firmwareVersion = SimulatedMeterServer.DefaultFirmwareVersion,
+    GatewayAssociations? associations = null)
 {
     private const byte NetworkId = 0;
 
@@ -39,6 +40,7 @@ public sealed partial class SimulatedGateway(
         [
             .. meters.Select((meter, index) => new MeterBehind(
                 SimulatedMeterServer.CreatePerClient(meter.Identity, meter.State, security, time, firmwareVersion),
+                meter.Identity.LogicalDeviceName,
                 AddressOf(meter.Identity.Serial),
                 IsSilent: index < options.SilentMeters)),
         ];
@@ -154,9 +156,11 @@ public sealed partial class SimulatedGateway(
             {
                 // Leaves the read loop: the meter's own work must not hold up the frames of the others.
                 await Task.Yield();
+                associations?.Received(meter.Name, frame);
                 await Task.Delay(TimeSpan.FromMilliseconds(options.ResponseDelayMilliseconds), time, closing);
 
                 byte[]? answer = Answer(meter.Servers, frame);
+                associations?.Answering(meter.Name, frame);
                 await WriteAsync(stream, writeLock, answer is { Length: > 0 } ? GatewayFrame.WrapResponse(answer, NetworkId, meter.Address) : null, closing);
             }
             finally
@@ -211,7 +215,7 @@ public sealed partial class SimulatedGateway(
     }
 
     /// <summary>A meter behind the gateway for one connection. Its servers share the meter's state, so <see cref="Turn"/> guards them together.</summary>
-    private sealed record MeterBehind(Dictionary<int, SimulatedMeterServer> Servers, byte[] Address, bool IsSilent) : IDisposable
+    private sealed record MeterBehind(Dictionary<int, SimulatedMeterServer> Servers, string Name, byte[] Address, bool IsSilent) : IDisposable
     {
         public SemaphoreSlim Turn { get; } = new(1);
 

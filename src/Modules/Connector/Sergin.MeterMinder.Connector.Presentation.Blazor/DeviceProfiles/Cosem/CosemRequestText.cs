@@ -3,6 +3,7 @@ using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Domain.CosemRequests;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.SharedKernel.Application.Localizations;
 using Sergin.SharedKernel.Application.Localizations.Common;
 using Sergin.SharedKernel.Presentation.Localizations;
 
@@ -11,7 +12,7 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 /// <summary>
 /// How a request is named on the page (its catalog entry's label, or for a free-form request its operation, object and
 /// index) and how its failure reads: the meter's result through <see cref="CosemUiTexts.ResultCodeText"/>, an expired request
-/// as not connected, the stored texts the task writes as their declared texts, and a run item that ended without a request
+/// as not connected (the meter or its gateway), the stored texts the task and the Connector write as their declared texts, and a run item that ended without a request
 /// through the code it failed with.
 /// </summary>
 internal static class CosemRequestText
@@ -23,9 +24,19 @@ internal static class CosemRequestText
         [CosemErrorCodes.WrongOperation] = DeviceProfileTexts.WrongOperation,
         [CosemErrorCodes.ProfileNotReady] = DeviceProfileTexts.ProfileNotReady,
         [CosemErrorCodes.NotConnected] = DeviceProfileTexts.NotConnected,
+        [CosemErrorCodes.GatewayNotConnected] = DeviceProfileTexts.GatewayNotConnected,
         [CosemErrorCodes.ConnectorSilent] = DeviceProfileTexts.ConnectorSilent,
         [CosemErrorCodes.RunItemNotFound] = DeviceProfileTexts.RunItemNotFound,
     };
+
+    // The Connector's reasons not to send a request, or not to take an answer for its own. It stores their English defaults.
+    private static readonly TextDefinition[] connectorReasons =
+    [
+        DeviceProfileTexts.GatewayLinkChanged,
+        DeviceProfileTexts.MeterNotReady,
+        DeviceProfileTexts.GatewayUnknown,
+        DeviceProfileTexts.AnswerToEarlierRequest,
+    ];
 
     /// <summary>The meter's refusal, its result translated; null when the request carries no result.</summary>
     public static string? Refusal(IStringLocalizer localizer, CosemRequestItem item)
@@ -46,8 +57,8 @@ internal static class CosemRequestText
     }
 
     /// <summary>
-    /// Why the request did not finish, translated: an expired request was not connected; the texts the task stores (its
-    /// English defaults) read as their declared texts; any other stored text (the Connector's own reason) is shown within
+    /// Why the request did not finish, translated: an expired request was not connected, the meter or its gateway; the
+    /// texts the task and the Connector store (their English defaults) read as their declared texts; any other stored text (what an exception said) is shown within
     /// "The request failed". Null when the request has no failure to tell.
     /// </summary>
     public static string? Failure(IStringLocalizer localizer, CosemRequestItem item)
@@ -57,7 +68,9 @@ internal static class CosemRequestText
 
         if (item.Status == CosemRequestStatus.Expired)
         {
-            return localizer.Text(DeviceProfileTexts.NotConnected.Detail);
+            return localizer.Text(item.Error == DeviceProfileTexts.GatewayNotConnected.Detail.Default
+                ? DeviceProfileTexts.GatewayNotConnected.Detail
+                : DeviceProfileTexts.NotConnected.Detail);
         }
 
         if (item.Error is not { } error)
@@ -65,8 +78,11 @@ internal static class CosemRequestText
             return null;
         }
 
-        return byErrorCode.Values.FirstOrDefault(pair => pair.Detail.Default == error) is { } stored
-            ? localizer.Text(stored.Detail)
+        TextDefinition? stored = byErrorCode.Values.Select(pair => pair.Detail).Concat(connectorReasons)
+            .FirstOrDefault(text => text.Default == error);
+
+        return stored is not null
+            ? localizer.Text(stored)
             : localizer.Text(DeviceProfileTexts.RequestFailed.Detail, new { Error = error });
     }
 

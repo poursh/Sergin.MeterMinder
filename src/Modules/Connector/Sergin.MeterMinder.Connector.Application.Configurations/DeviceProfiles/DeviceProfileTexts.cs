@@ -211,6 +211,25 @@ public static class DeviceProfileTexts
     public static readonly ErrorTextPair NotConnected = Pair(
         "NotConnected", "Meter not connected", "The meter is not connected.");
 
+    /// <summary><c>Cosem.GatewayNotConnected</c>: no Connector took the request of a meter under a gateway in time.</summary>
+    public static readonly ErrorTextPair GatewayNotConnected = Pair(
+        "GatewayNotConnected", "Gateway not connected", "The gateway of this meter is not connected.");
+
+    /// <summary>The Connector, before it sends: the meter's gateway or address is no longer the one the request was taken for.</summary>
+    public static readonly TextDefinition GatewayLinkChanged = errors.Text(
+        "GatewayLinkChanged", "The meter's gateway or address changed. Send the request again.");
+
+    /// <summary>The Connector, before it sends: the meter's profile cannot be used (Pending, retired, or its keys cannot be read).</summary>
+    public static readonly TextDefinition MeterNotReady = errors.Text("MeterNotReady", "The meter is not ready.");
+
+    /// <summary>The Connector, before it sends: the meter's gateway is deleted or has no profile.</summary>
+    public static readonly TextDefinition GatewayUnknown = errors.Text(
+        "GatewayUnknown", "The gateway of this meter was removed or is not set up in the Connector.");
+
+    /// <summary>The Connector: the answer that came through the gateway carries another request's invoke id.</summary>
+    public static readonly TextDefinition AnswerToEarlierRequest = errors.Text(
+        "AnswerToEarlierRequest", "The answer belongs to an earlier request. The meter may have carried this one out.");
+
     /// <summary><c>Cosem.ConnectorSilent</c>: a Connector took the request and stopped answering.</summary>
     public static readonly ErrorTextPair ConnectorSilent = Pair(
         "ConnectorSilent", "Connector not answering", "The Connector stopped answering.");

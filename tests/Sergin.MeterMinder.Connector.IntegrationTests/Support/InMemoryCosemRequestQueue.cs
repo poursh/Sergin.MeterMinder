@@ -5,13 +5,14 @@ namespace Sergin.MeterMinder.Connector.IntegrationTests.Support;
 
 /// <summary>
 /// The COSEM request rows a loopback test's worker claims, in memory, with the SQL queue's rules: claims only pending rows of
-/// the listed names, oldest first; start, complete and release only a row still claimed by the caller. Registered before <c>AddConnectorListener</c>,
-/// so it replaces the SQL queue.
+/// the listed names that are under no gateway, and up to a gateway's free slots of its meters' and its own, oldest first; start, complete and release only a row still claimed by the caller. Registered before <c>AddConnectorListener</c>,
+/// so it replaces the SQL queue. The links are those of <paramref name="directory"/>; without one every device is direct.
 /// </summary>
-internal sealed class InMemoryCosemRequestQueue : ICosemRequestQueue, IDisposable
+internal sealed class InMemoryCosemRequestQueue(InMemoryDeviceDirectory? directory = null) : ICosemRequestQueue, IDisposable
 {
     private readonly List<Row> rows = [];
     private readonly List<Guid> completions = [];
+    private readonly List<Touch> touches = [];
     private readonly Lock gate = new();
     private readonly SemaphoreSlim work = new(0, 1);
     private int releases;
@@ -39,6 +40,18 @@ internal sealed class InMemoryCosemRequestQueue : ICosemRequestQueue, IDisposabl
         }
     }
 
+    /// <summary>Every sign of life the worker gave.</summary>
+    public IReadOnlyList<Touch> Touches
+    {
+        get
+        {
+            lock (gate)
+            {
+                return [.. touches];
+            }
+        }
+    }
+
     public Guid Add(
         string logicalDeviceName,
         CosemOperation operation,
@@ -52,7 +65,7 @@ internal sealed class InMemoryCosemRequestQueue : ICosemRequestQueue, IDisposabl
         var id = Guid.CreateVersion7();
         lock (gate)
         {
-            rows.Add(new Row(new CosemWork(id, logicalDeviceName, operation, classId, obis, index, valueXml, accessSelector, accessXml)));
+            rows.Add(new Row(new CosemWork(id, directory?.LinkOf(logicalDeviceName)?.ProfileId ?? Guid.CreateVersion7(), logicalDeviceName, operation, classId, obis, index, valueXml, accessSelector, accessXml)));
         }
 
         Wake();
@@ -104,22 +117,45 @@ internal sealed class InMemoryCosemRequestQueue : ICosemRequestQueue, IDisposabl
     public Task<RowState> WaitForFinalAsync(Guid id, TimeSpan timeout)
         => WaitForAsync(id, s => s is Status.Succeeded or Status.Failed, timeout);
 
-    public Task<IReadOnlyList<CosemWork>> ClaimAsync(IReadOnlyCollection<string> names, string claimedBy, int max, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<CosemWork>> ClaimAsync(
+        IReadOnlyCollection<string> directNames, IReadOnlyCollection<GatewayCapacity> gateways, string claimedBy, int max, CancellationToken cancellationToken)
     {
         lock (gate)
         {
-            var claimed = new List<CosemWork>();
-            foreach (Row row in rows.Where(r => r.Status == Status.Pending && names.Contains(r.Work.LogicalDeviceName)).Take(max))
+            List<(Row Row, string? Gateway)> picked =
+            [
+                .. rows.Where(r => r.Status == Status.Pending && GatewayOf(r) is null && directNames.Contains(r.Work.LogicalDeviceName))
+                    .Take(max).Select(r => (r, (string?)null)),
+            ];
+            foreach (GatewayCapacity gateway in gateways)
+            {
+                picked.AddRange(
+                    rows.Where(r => r.Status == Status.Pending && (GatewayOf(r) ?? r.Work.LogicalDeviceName) == gateway.GatewayName)
+                        .Take(gateway.FreeSlots).Select(r => (r, (string?)gateway.GatewayName)));
+            }
+
+            foreach ((Row row, _) in picked)
             {
                 row.Status = Status.Claimed;
                 row.ClaimedBy = claimedBy;
                 row.Claims++;
-                claimed.Add(row.Work);
             }
 
-            return Task.FromResult<IReadOnlyList<CosemWork>>(claimed);
+            return Task.FromResult<IReadOnlyList<CosemWork>>([.. picked.Select(p => p.Row.Work with { GatewayName = p.Gateway })]);
         }
     }
+
+    public Task TouchAsync(IReadOnlyCollection<string> gatewayNames, IReadOnlyCollection<Guid> inFlight, string claimedBy, CancellationToken cancellationToken)
+    {
+        lock (gate)
+        {
+            touches.Add(new Touch(gatewayNames, inFlight));
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private string? GatewayOf(Row row) => directory?.LinkOf(row.Work.LogicalDeviceName)?.GatewayName;
 
     public Task<bool> StartAsync(Guid id, string claimedBy, CancellationToken cancellationToken)
     {
@@ -188,6 +224,8 @@ internal sealed class InMemoryCosemRequestQueue : ICosemRequestQueue, IDisposabl
     }
 
     public sealed record RowState(Status Status, string? ResultCode, string? ResultXml, string? Error, int Claims);
+
+    public sealed record Touch(IReadOnlyCollection<string> GatewayNames, IReadOnlyCollection<Guid> InFlight);
 
     private sealed class Row(CosemWork work)
     {
