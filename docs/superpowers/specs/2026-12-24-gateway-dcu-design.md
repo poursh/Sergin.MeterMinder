@@ -1,6 +1,6 @@
 # Gateways (DCUs) and the meters behind them: design
 
-Date: 2026-12-24. Status: waiting for approval.
+Date: 2026-12-24. Status: approved 2026-12-24, with the live connection sign added.
 Modules: DeviceManagement (`dm`), Connector (`cn`). Also `src/Libraries/Dlms` (submodule), both hosts and the device
 simulator.
 Builds on the Connector module design (`2026-12-03-connector-module-design.md`) and the COSEM object commands design
@@ -27,8 +27,9 @@ The code says **gateway**. The UI says **Gateway/DCU**.
    the DCU addresses the meter, in the Connection panel, as it holds every other connection setting of a meter.
 5. **A DCU is handled as meters are.** Read here as: a DCU gets a device profile, keys, a connection profile, a Connection
    panel and a FID2 identity push, like a meter.
+6. **The app shows live whether a device is connected** (asked for with the UI mockup).
 
-Everything else in this document is a proposal. The ones most worth checking are listed under "Calls to check".
+The rest of this document was proposed and approved on 2026-12-24.
 
 ## Approaches considered
 
@@ -270,6 +271,19 @@ sweep of stale rows use the same rule.
 | Connector stops | The same messages as today, 30 s after the last sign of life |
 | Meter does not answer the DCU | The request fails at the meter's response timeout; the DCU stays connected |
 
+### Live connection sign
+
+- Table `cn.device_presence`, one row per device whose own socket is open: device profile id (key), Connector instance,
+  `connected_at_utc`, `last_seen_at_utc`. A plain table, so a heartbeat never changes the profile's row version.
+- The Connector writes the row when a device is identified. Every 15 seconds it renews the rows of its connected devices and
+  deletes its other rows. It deletes all its rows when it stops.
+- A device is connected when `last_seen_at_utc` is less than 45 seconds old, on the database's clock. A crashed Connector
+  therefore stops counting after 45 seconds.
+- The Connection panel shows **Connected** (with the start time) or **Not connected**, for DCUs and directly connected meters.
+  A meter behind a DCU shows **Gateway connected** or **Gateway not connected**: nothing tells us whether the DCU can
+  reach the meter. The panel reads it again every 15 seconds while it is open.
+- It is a sign only. Requests are still routed by the Connector's own list of open sockets.
+
 ### COSEM page
 
 - The page works for a meter behind a DCU as for any other, and names the DCU in its header.
@@ -305,12 +319,12 @@ sweep of stale rows use the same rule.
 2. DeviceManagement: kind, link, events, pages.
 3. Connector data: copies, address, readiness, panel, parallel limit.
 4. Simulator DCU, needed to test step 5.
-5. Connector listener and requests.
+5. Connector listener, requests and the live connection sign.
 
 Steps 1 and 2 can each merge alone: until the Connector follows the link, registering changes no routing. Steps 3 to 5 merge
 together, so that no released version knows the link but cannot send through it.
 
-## Calls to check
+## Calls checked and approved
 
 1. The device type is fixed when the model is added.
 2. A registered meter must be unregistered before it moves to another DCU, and the address is then cleared.
