@@ -18,7 +18,7 @@ All three aggregates are `Audited().SoftDeletable().Versioned()` and unscoped.
 `ConnectionProfiles/`, routes `/cn/connection-profiles`.
 
 - Holds: name, client SAP, client system title (8 ASCII), security policy, response timeout, max PDU size, `IsDefault`, `MaxParallelAssociations`.
-- `MaxParallelAssociations` (1 to 16, default 1, also for a caller that omits it) is how many meters behind a gateway may have an association open at once. A device that is no gateway ignores it.
+- `MaxParallelAssociations` (1 to 16; a create that omits it gets 1, an update that omits it keeps the stored one) is how many meters behind a gateway may have an association open at once. A device that is no gateway ignores it.
 - Delete is refused while a live device profile or model profile uses it, as its own or as a firmware version's override.
 - The **default** profile is also used implicitly by every device that names none on a model that names none. While any device inherits it, deleting it or clearing `IsDefault` is refused (`ConnectionProfileTexts.DefaultInherited`). To move the default, make another profile the default.
 - The identification timeout is a listener option (`Sergin:Connector:IdentificationTimeoutSeconds`), not a profile field. Before the push names the meter there is no profile.

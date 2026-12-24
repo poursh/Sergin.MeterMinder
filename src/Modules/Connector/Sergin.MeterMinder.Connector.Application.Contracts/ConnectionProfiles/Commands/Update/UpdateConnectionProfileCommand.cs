@@ -3,8 +3,7 @@ using Sergin.SharedKernel.Application.Commands;
 
 namespace Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Update;
 
-/// <param name="MaxParallelAssociations">A plain number, not the domain's value object, so that it can have a default: a caller that
-/// names none gets 1, and the create form starts from it.</param>
+/// <param name="MaxParallelAssociations">Null keeps the stored limit, so a caller that does not know the field never changes it.</param>
 public sealed record UpdateConnectionProfileCommand(
     ConnectionProfileId Id,
     ConnectionProfileName Name,
@@ -14,5 +13,5 @@ public sealed record UpdateConnectionProfileCommand(
     TimeoutSeconds ResponseTimeout,
     MaxPduSize MaxPduSize,
     bool IsDefault,
-    int MaxParallelAssociations = 1)
+    int? MaxParallelAssociations = null)
     : ICommand<UpdateConnectionProfileCommandResponse>, IUpdateCommand<ConnectionProfile, ConnectionProfileId>;

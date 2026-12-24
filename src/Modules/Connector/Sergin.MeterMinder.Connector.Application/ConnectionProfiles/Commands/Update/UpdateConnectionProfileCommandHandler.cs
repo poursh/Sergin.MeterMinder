@@ -26,7 +26,7 @@ internal sealed class UpdateConnectionProfileCommandHandler(
             request.ResponseTimeout,
             request.MaxPduSize,
             request.IsDefault,
-            new MaxParallelAssociations(request.MaxParallelAssociations));
+            request.MaxParallelAssociations is { } limit ? new MaxParallelAssociations(limit) : settings.MaxParallelAssociations);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 

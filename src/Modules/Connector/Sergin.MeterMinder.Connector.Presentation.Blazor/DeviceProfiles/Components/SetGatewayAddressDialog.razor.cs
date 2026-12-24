@@ -30,6 +30,9 @@ public sealed partial class SetGatewayAddressDialog : IDisposable
     private bool busy;
     private bool changed;
     private bool gone;
+    private bool focusRefused;
+    private MudTextField<string>? networkField;
+    private MudTextField<string>? addressField;
 
     [CascadingParameter]
     private IMudDialogInstance MudDialog { get; set; } = default!;
@@ -69,6 +72,25 @@ public sealed partial class SetGatewayAddressDialog : IDisposable
         PhysicalAddress = Meter.PhysicalAddress;
     }
 
+    // Disabling Save while it sends drops the keyboard to the page, where Escape no longer reaches the dialog. The render after a
+    // refusal has the fields and the buttons enabled again, so the refused field, or the first, takes the keyboard back.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!focusRefused || busy)
+        {
+            return;
+        }
+
+        focusRefused = false;
+        bool atAddress = ErrorOf(nameof(SetGatewayAddressCommand.NetworkId)) is null
+            && ErrorOf(nameof(SetGatewayAddressCommand.PhysicalAddressHex)) is not null;
+
+        if ((atAddress ? addressField : networkField) is { } field)
+        {
+            await field.FocusAsync();
+        }
+    }
+
     private string? ErrorOf(string property) =>
         errors.FirstOrDefault(error => error.Type == ErrorType.Validation && error.Code == property) is { Description: { Length: > 0 } text }
             ? text
@@ -85,6 +107,7 @@ public sealed partial class SetGatewayAddressDialog : IDisposable
         if (!byte.TryParse(NetworkId?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out byte network))
         {
             errors = [Error.Validation(nameof(SetGatewayAddressCommand.NetworkId), Localizer.Text(DeviceProfileUiTexts.NetworkIdRange))];
+            focusRefused = true;
             return;
         }
 
@@ -139,6 +162,7 @@ public sealed partial class SetGatewayAddressDialog : IDisposable
 
         ConnectionErrors.NotifySave(ErrorPresenter, Snackbar, Localizer, refusal, FieldCodes);
         await MudDialog.LetCloseAsync();
+        focusRefused = true;
     }
 
     private async Task<Versioned<DeviceProfileQueryResponse>?> ReadAgainAsync()

@@ -1,5 +1,6 @@
 namespace Sergin.MeterMinder.Connector.Presentation.WebApi.ConnectionProfiles.Endpoints.Update;
 
+/// <param name="MaxParallelAssociations">Left out, the stored limit stays.</param>
 public record UpdateConnectionProfileModel(
     string Name, ushort ClientSap, string ClientSystemTitle, byte SecurityPolicy, int ResponseTimeout, ushort MaxPduSize, bool IsDefault,
-    int MaxParallelAssociations = 1);
+    int? MaxParallelAssociations = null);

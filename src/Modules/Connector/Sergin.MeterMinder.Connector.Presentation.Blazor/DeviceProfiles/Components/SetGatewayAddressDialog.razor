@@ -7,10 +7,10 @@
                 <MudAlert Severity="Severity.Warning" Dense="true">@Localizer.Text(DeviceProfileUiTexts.KeysChanged)</MudAlert>
             }
             <MudText Typo="Typo.body2">@Intro</MudText>
-            <MudTextField T="string" @bind-Value="NetworkId" Variant="Variant.Outlined" InputMode="InputMode.numeric" autocomplete="off" data-field="network-id"
+            <MudTextField @ref="networkField" T="string" @bind-Value="NetworkId" Variant="Variant.Outlined" InputMode="InputMode.numeric" autocomplete="off" data-field="network-id"
                           Label="@Localizer.Text(DeviceProfileTexts.NetworkId.Label)" HelperText="@Localizer.Text(DeviceProfileTexts.NetworkId.Hint!)"
                           Error="@(ErrorOf(nameof(SetGatewayAddressCommand.NetworkId)) is not null)" ErrorText="@ErrorOf(nameof(SetGatewayAddressCommand.NetworkId))" />
-            <MudTextField T="string" @bind-Value="PhysicalAddress" Variant="Variant.Outlined" Class="sergin-code" autocomplete="off" data-field="physical-address"
+            <MudTextField @ref="addressField" T="string" @bind-Value="PhysicalAddress" Variant="Variant.Outlined" Class="sergin-code" autocomplete="off" data-field="physical-address"
                           Label="@Localizer.Text(DeviceProfileTexts.PhysicalAddressHex.Label)" HelperText="@Localizer.Text(DeviceProfileTexts.PhysicalAddressHex.Hint!)"
                           Error="@(ErrorOf(nameof(SetGatewayAddressCommand.PhysicalAddressHex)) is not null)" ErrorText="@ErrorOf(nameof(SetGatewayAddressCommand.PhysicalAddressHex))" />
         </MudStack>

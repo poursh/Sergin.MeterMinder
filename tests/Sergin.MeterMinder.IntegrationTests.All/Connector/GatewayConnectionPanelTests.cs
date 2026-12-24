@@ -182,6 +182,31 @@ public sealed partial class GatewayConnectionPanelTests(SerginWebApiFactory<Prog
         Assert.DoesNotContain(gateway.IdText, html, StringComparison.Ordinal);
         Assert.DoesNotContain($"/dm/devices/{gateway.Id}", html, StringComparison.Ordinal);
         Assert.Contains("Set address", PanelOf(html), StringComparison.Ordinal);
+
+        await SetAddressAsync(meter, 2, AddressA, caller, tree.North);
+
+        Assert.Equal(["Physical address", AddressA, "Own"], RowOf(PanelOf(await GetDeviceAsync(meter.Id, caller)), "Physical address"));
+    }
+
+    // DeviceManagement refuses to delete a gateway that has meters, so the row is marked as another writer would leave it.
+    [Fact]
+    public async Task Meter_panel_does_not_name_a_deleted_gateway_but_can_set_the_address()
+    {
+        World world = await WorldAsync();
+        Device gateway = await DeviceAsync(world, "gateway", world.GatewayModel);
+        Device meter = await MeterAsync(world, "meter", gateway);
+        await commands.ExecuteAsync("UPDATE dm.device SET deleted_at_utc = now(), deleted_by = created_by WHERE id = @gateway;", ("gateway", gateway.Id));
+
+        string html = await GetDeviceAsync(meter.Id);
+
+        Assert.Equal("Cannot be seen from here", RowOf(PanelOf(html), "Gateway/DCU")[1]);
+        Assert.DoesNotContain(gateway.IdText, html, StringComparison.Ordinal);
+        Assert.DoesNotContain($"/dm/devices/{gateway.Id}", html, StringComparison.Ordinal);
+        Assert.Contains("Set address", PanelOf(html), StringComparison.Ordinal);
+
+        await SetAddressAsync(meter, 2, AddressA);
+
+        Assert.Equal(["Physical address", AddressA, "Own"], RowOf(PanelOf(await GetDeviceAsync(meter.Id)), "Physical address"));
     }
 
     [Fact]
@@ -499,9 +524,20 @@ public sealed partial class GatewayConnectionPanelTests(SerginWebApiFactory<Prog
         return created.Value.Id;
     }
 
-    private async Task SetAddressAsync(Device meter, byte networkId, string hex)
+    private async Task SetAddressAsync(Device meter, byte networkId, string hex, IUserContext? caller = null, Guid? scopeId = null)
     {
         using IServiceScope scope = factory.Services.CreateScope();
+
+        if (caller is not null)
+        {
+            scope.ServiceProvider.GetRequiredService<UserContextAccessor>().Current = caller;
+        }
+
+        if (scopeId is { } set)
+        {
+            scope.ServiceProvider.GetRequiredService<IAuthorizationScopeContext>().Set(set);
+        }
+
         ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
         ErrorOr<Versioned<DeviceProfileQueryResponse>> loaded =
             await dispatcher.SendVersionedAsync(new GetDeviceProfileByDeviceIdQueryCommand(meter.Id));

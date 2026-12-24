@@ -95,6 +95,25 @@ public sealed class ConnectionProfileTests(SerginWebApiFactory<Program> factory)
         }
     }
 
+    // A client from before the limit existed changes the name and says nothing of the limit.
+    [Fact]
+    public async Task Update_without_a_limit_keeps_the_stored_one()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        ErrorOr<CreateConnectionProfileCommandResponse> created =
+            await dispatcher.SendAsync(Command(UniqueName()) with { MaxParallelAssociations = 8 });
+        Assert.False(created.IsError, created.IsError ? created.FirstError.Description : string.Empty);
+        string renamed = UniqueName();
+
+        ErrorOr<Versioned<UpdateConnectionProfileCommandResponse>> updated = await dispatcher.SendVersionedAsync(
+            Update(created.Value.Id, renamed, limit: null), (await LoadAsync(dispatcher, created.Value.Id)).Version);
+
+        Assert.False(updated.IsError, updated.IsError ? updated.FirstError.Description : string.Empty);
+        ConnectionProfileQueryResponse stored = (await LoadAsync(dispatcher, created.Value.Id)).Value;
+        Assert.Equal((renamed, 8), (stored.Name, stored.MaxParallelAssociations));
+    }
+
     // A record from before the limit existed, or written without naming it, serves one meter at a time.
     [Fact]
     public async Task Limit_of_a_row_written_without_one_is_1()
@@ -374,7 +393,7 @@ public sealed class ConnectionProfileTests(SerginWebApiFactory<Program> factory)
         new ConnectionProfileName(name), new ClientSap(1), new ClientSystemTitle("SRG00001"), new SecurityPolicy(3),
         new TimeoutSeconds(30), new MaxPduSize(1024), isDefault);
 
-    private static UpdateConnectionProfileCommand Update(Guid id, string name, int limit) => new(
+    private static UpdateConnectionProfileCommand Update(Guid id, string name, int? limit) => new(
         new ConnectionProfileId(id), new ConnectionProfileName(name), new ClientSap(1), new ClientSystemTitle("SRG00001"),
         new SecurityPolicy(3), new TimeoutSeconds(30), new MaxPduSize(1024), IsDefault: false, limit);
 
