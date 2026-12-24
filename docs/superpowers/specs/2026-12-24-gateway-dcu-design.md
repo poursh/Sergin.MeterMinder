@@ -117,9 +117,9 @@ On a DCU's page, a **Meters** panel (`MudPaper`):
 ```
 Meters (3)                                      [Register meters]
 Device id          Model         Scope
-SRG0017010000001   ITF-1P-100    North / Feeder 4   [Unregister]
-SRG0017010000002   ITF-1P-100    North / Feeder 4   [Unregister]
-SRG0017010000003   ITF-3P-200    North / Feeder 7   [Unregister]
+SRG0010710000101   ITF-1P-100    North / Feeder 4   [Unregister]
+SRG0010710000102   ITF-1P-100    North / Feeder 4   [Unregister]
+SRG0030710000103   ITF-3P-200    North / Feeder 7   [Unregister]
 1 more meter is in a scope you cannot see from here.
 ```
 
@@ -162,6 +162,8 @@ is end to end. `ApplyGateway` raises `DeviceProfileChanged`, so readiness runs i
 - A meter under a DCU shows the DCU (link), the network id and the address, with **Set address**.
 - The network id is prefilled with `0`.
 - A DCU shows its parallel limit and where it comes from (own, firmware, model, default).
+- A DCU also lists its meters with network id, address, status and **Set address**, so an operator can finish many meters
+  on one page. This list is the Connector's: DeviceManagement's Meters panel cannot show addresses or status.
 
 ### Sharing the DCU's connection
 
