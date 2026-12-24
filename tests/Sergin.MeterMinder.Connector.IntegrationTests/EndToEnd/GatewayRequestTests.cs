@@ -359,6 +359,21 @@ public class GatewayRequestTests
         Assert.DoesNotContain(gateway, error.Message, StringComparison.Ordinal);
     }
 
+    // One cannot be built, the other not encoded: neither left, so the error must not say that the meter may have acted.
+    [Theory]
+    [InlineData("<Nonsense />")]
+    [InlineData("<UInt8 Value=\"ZZ\" />")]
+    public async Task Request_that_cannot_be_prepared_is_reported_as_not_sent(string value)
+    {
+        await using ConnectorAndFleet system = await StartAsync(meters: 1);
+
+        RowState bad = await ResultAsync(system, system.Requests.Add(Meter(0), CosemOperation.Set, 8, Clock, 3, value));
+        RowState next = await ResultAsync(system, Serial(system, 0));
+
+        Assert.Equal((Status.Failed, DeviceProfileTexts.RequestNotSent.Default), (bad.Status, bad.Error));
+        AssertSucceeded(next);
+    }
+
     // Queued while the gateway is still read: its first request must not wait for the worker's next poll.
     [Fact]
     public async Task Request_is_claimed_as_soon_as_the_gateway_has_been_read()

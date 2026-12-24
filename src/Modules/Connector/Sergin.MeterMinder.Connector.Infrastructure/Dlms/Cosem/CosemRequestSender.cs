@@ -12,6 +12,7 @@ using Sergin.Dlms.Cosem.Apdu.Requests;
 using Sergin.Dlms.Cosem.Apdu.Responses;
 using Sergin.Dlms.Cosem.Asn;
 using Sergin.Dlms.Cosem.Models;
+using Sergin.Dlms.Protocols.Wrapper;
 using Sergin.Dlms.Server.Hosting.DlmsService.Interfaces;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
@@ -68,18 +69,23 @@ internal sealed partial class CosemRequestSender(IDeviceConfigurationProvider co
 
     /// <summary>
     /// The errors here are stored for a reader who may not see the gateway, and who must know whether the meter may have acted: a
-    /// timeout and an answer that cannot be read have texts of their own, and what the library threw goes to the log.
+    /// request that was never sent, a timeout and an answer that cannot be read have texts of their own, and what the library threw
+    /// goes to the log.
     /// </summary>
     private async Task<CosemSendResult> SendThroughGatewayAsync(
         DeviceConnection connection, CosemWork work, DeviceEndpoint meter, CancellationToken cancellationToken)
     {
         string invokeId = NextInvokeId(meter.ProfileId);
-        string request = BuildRequest(work, clock.UtcNow, invokeId);
+        if (Prepare(work, meter, invokeId) is not var (configuration, request))
+        {
+            return new CosemSendResult(false, null, null, DeviceProfileTexts.RequestNotSent.Default);
+        }
+
         using DeviceConnection? view = MeterReader.OpenView(meter, connection);
 
         try
         {
-            using var device = new DeviceContext(ConnectorDeviceConfiguration.For(meter), view ?? connection, logger);
+            using var device = new DeviceContext(configuration, view ?? connection, logger);
             Result<ResponseResult[]> sent = await device.SendRequestAsync(request, cancellationToken);
             if (!sent.IsSuccessfull)
             {
@@ -103,6 +109,30 @@ internal sealed partial class CosemRequestSender(IDeviceConfigurationProvider co
         {
             LogUnreadable(logger, ex, work.Id, work.LogicalDeviceName);
             return new CosemSendResult(false, null, null, DeviceProfileTexts.AnswerUnreadable.Default);
+        }
+    }
+
+    /// <summary>
+    /// Null when the request cannot be built or encoded. The library encodes it only once the meter is associated, where a failure
+    /// looks like an unreadable answer, so it is encoded here once before, without ciphering and only to see that it can be.
+    /// </summary>
+    private (DeviceConfiguration Configuration, string Request)? Prepare(CosemWork work, DeviceEndpoint meter, string invokeId)
+    {
+        try
+        {
+            DeviceConfiguration configuration = ConnectorDeviceConfiguration.For(meter);
+            string request = BuildRequest(work, clock.UtcNow, invokeId);
+            _ = new WrapperMessageBuilder(configuration.WrapperSettings, configuration.GatewaySettings).Build(request);
+
+            return (configuration, request);
+        }
+#pragma warning disable CA1031 // whatever stops it here, nothing was sent and only this request fails
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            // Not the exception itself: a parser quotes the value it could not read.
+            LogNotSent(logger, work.Id, work.LogicalDeviceName, ex.GetType().Name);
+            return null;
         }
     }
 
@@ -243,6 +273,9 @@ internal sealed partial class CosemRequestSender(IDeviceConfigurationProvider co
 
         return request.ToString();
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "COSEM request {RequestId} for meter {LogicalDeviceName} was not sent: it could not be prepared ({Failure}).")]
+    private static partial void LogNotSent(ILogger logger, Guid requestId, string logicalDeviceName, string failure);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Meter {LogicalDeviceName} did not answer COSEM request {RequestId} through its gateway in time.")]
     private static partial void LogTimedOut(ILogger logger, Exception exception, Guid requestId, string logicalDeviceName);

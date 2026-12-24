@@ -800,6 +800,7 @@ connector.device-profiles.errors.request-failed.detail
 connector.device-profiles.errors.request-failed.title
 connector.device-profiles.errors.request-in-progress.detail
 connector.device-profiles.errors.request-in-progress.title
+connector.device-profiles.errors.request-not-sent
 connector.device-profiles.errors.run-item-not-found.detail
 connector.device-profiles.errors.run-item-not-found.title
 connector.device-profiles.errors.selection-invalid.detail

@@ -38,6 +38,7 @@ internal static class CosemRequestText
         DeviceProfileTexts.AnswerToEarlierRequest,
         DeviceProfileTexts.AnswerUnreadable,
         DeviceProfileTexts.MeterTimedOut,
+        DeviceProfileTexts.RequestNotSent,
     ];
 
     /// <summary>The meter's refusal, its result translated; null when the request carries no result.</summary>

@@ -292,8 +292,9 @@ finds its row and waits for it again: a request is queued and sent once. At most
   (`AnswerToEarlierRequest`). A late answer met while associating fails it too (`AnswerUnreadable`), and its own answers are
   then late for the next one: requests sent back to back can keep failing until the meter has been quiet for a moment. A direct
   meter keeps C1.
-- **Stored errors never name the gateway**: the reader may not see it. On this path a timeout is `MeterTimedOut` and any exception
-  that is no `IOException` is `AnswerUnreadable`; the original goes to the log.
+- **Stored errors never name the gateway**: the reader may not see it. On this path a request that cannot be
+  built or encoded is `RequestNotSent` (tried before the association), a timeout is `MeterTimedOut`, and any later exception that
+  is no `IOException` is `AnswerUnreadable`; the original of the last two goes to the log.
 - **Deploy order**: migrate with `Hosts.All` first. A Connector on a database without `last_seen_at_utc` cannot claim: it logs
   and tries again. An older Connector beside a new one claims by name alone, so stop it before meters go under gateways.
 
