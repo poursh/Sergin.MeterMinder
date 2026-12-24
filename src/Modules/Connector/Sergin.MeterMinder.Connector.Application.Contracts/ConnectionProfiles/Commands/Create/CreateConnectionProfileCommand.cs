@@ -3,6 +3,8 @@ using Sergin.SharedKernel.Application.Commands;
 
 namespace Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Create;
 
+/// <param name="MaxParallelAssociations">A plain number, not the domain's value object, so that it can have a default: a caller that
+/// names none gets 1, and the create form starts from it.</param>
 public sealed record CreateConnectionProfileCommand(
     ConnectionProfileName Name,
     ClientSap ClientSap,
@@ -10,5 +12,6 @@ public sealed record CreateConnectionProfileCommand(
     SecurityPolicy SecurityPolicy,
     TimeoutSeconds ResponseTimeout,
     MaxPduSize MaxPduSize,
-    bool IsDefault)
+    bool IsDefault,
+    int MaxParallelAssociations = 1)
     : ICommand<CreateConnectionProfileCommandResponse>, ICreateCommand<ConnectionProfile, ConnectionProfileId>;

@@ -10,6 +10,7 @@ using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.ReadFirmware;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 using Sergin.SharedKernel.Application.Concurrency;
@@ -52,6 +53,9 @@ public sealed partial class DeviceConnectionPanel : IDisposable
     private bool canCosemRead;
     private bool busy;
     private bool reading;
+
+    // Counts the reads of the record, so that the gateway's address list is read with it.
+    private int reads;
 
     private enum PanelState
     {
@@ -151,6 +155,7 @@ public sealed partial class DeviceConnectionPanel : IDisposable
             return;
         }
 
+        reads++;
         Record = result.Value.Value;
         LoadedVersion = result.Value.Version;
         canRead = await ScopeAuthorization.CurrentUserHasAsync(DeviceProfilePermissions.Read);
@@ -229,6 +234,31 @@ public sealed partial class DeviceConnectionPanel : IDisposable
 
         await dialog.Result;
         await ReloadAsync();
+    }
+
+    // The busy flag holds from the click to the reload, so a double click opens one dialog.
+    private async Task SetAddressAsync()
+    {
+        if (busy || LoadedVersion is null || Record is not { GatewayDeviceId: { } gateway } profile)
+        {
+            return;
+        }
+
+        busy = true;
+
+        try
+        {
+            await DialogService.ShowSetGatewayAddressAsync(
+                Localizer,
+                new GatewayMeterAddress(
+                    profile.Id, LoadedVersion, profile.DeviceIdText, gateway, profile.GatewayDeviceIdText,
+                    profile.GatewayNetworkId, profile.GatewayPhysicalAddress));
+            await LoadAsync();
+        }
+        finally
+        {
+            busy = false;
+        }
     }
 
     private async Task ClearKeyAsync(DeviceKeyKind key)
@@ -367,6 +397,19 @@ public sealed partial class DeviceConnectionPanel : IDisposable
         profile.ConnectionProfileSource == ValueSource.FromFirmware && profile.ConnectionProfileFirmwareVersion is { } version
             ? Localizer.Text(DeviceProfileUiTexts.FromFirmware, new { Version = version })
             : SourceText(profile.ConnectionProfileSource);
+
+    private static bool IsGateway(DeviceProfileQueryResponse profile) => profile.Kind == DeviceKindNames.Gateway;
+
+    private string AddressSource(DeviceProfileQueryResponse profile) =>
+        profile.GatewayPhysicalAddress is null ? string.Empty : SourceText(ValueSource.Own);
+
+    // The limit is the effective connection profile's, so it comes from where that comes from.
+    private string ServedAtOnceText(DeviceProfileQueryResponse profile) => profile.MaxParallelAssociations switch
+    {
+        null => SourceText(ValueSource.NotSet),
+        1 => Localizer.Text(DeviceProfileUiTexts.ServedOneByOne, new { Count = Formatter.Number(1) }),
+        { } limit => Localizer.Text(DeviceProfileUiTexts.ServedInterleaved, new { Count = Formatter.Number(limit) }),
+    };
 
     private string ReadAtText(DateTime readAtUtc) =>
         Localizer.Text(

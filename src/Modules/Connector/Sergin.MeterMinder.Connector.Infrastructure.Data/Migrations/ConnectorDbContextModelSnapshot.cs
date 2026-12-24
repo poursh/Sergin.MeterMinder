@@ -83,6 +83,12 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_default");
 
+                    b.Property<int>("MaxParallelAssociations")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("max_parallel_associations");
+
                     b.Property<int>("MaxPduSize")
                         .HasColumnType("integer")
                         .HasColumnName("max_pdu_size");

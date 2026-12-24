@@ -37,6 +37,12 @@ internal sealed class ConnectionProfileEntityTypeConfiguration : IEntityTypeConf
 
         builder.Property(s => s.IsDefault).IsRequired();
 
+        // The database default is for the records from before the limit existed.
+        builder.Property(s => s.MaxParallelAssociations)
+            .HasConversion<MaxParallelAssociationsConverter>()
+            .HasDefaultValue(new MaxParallelAssociations(MaxParallelAssociations.Min))
+            .IsRequired();
+
         // Backs IUniqueKeyRepository<ConnectionProfileName>; soft deletion makes it partial over live rows.
         builder.HasIndex(s => s.Name).IsUnique().HasDatabaseName("ix_connection_profile_name");
 

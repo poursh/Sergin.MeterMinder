@@ -97,7 +97,8 @@ public static class DeviceProfileTexts
 
     public static readonly FieldText MasterKeyHex = Category.Field("MasterKeyHex", "Master key");
 
-    public static readonly FieldText NetworkId = Category.Field("NetworkId", "Network id");
+    public static readonly FieldText NetworkId = Category.Field(
+        "NetworkId", "Network id", hint: "0 when the gateway/DCU has one network.");
 
     public static readonly FieldText PhysicalAddressHex = Category.Field(
         "PhysicalAddressHex", "Physical address", hint: "1 to 32 bytes in hexadecimal, such as 0A 0B 0C 01.");

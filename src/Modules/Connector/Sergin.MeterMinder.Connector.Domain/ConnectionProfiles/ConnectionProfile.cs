@@ -25,6 +25,9 @@ public class ConnectionProfile : AggregateRoot<ConnectionProfileId>
 
     public bool IsDefault { get; private set; }
 
+    /// <summary>How many of a gateway's meters may have an association open at once. It matters only for a gateway.</summary>
+    public MaxParallelAssociations MaxParallelAssociations { get; private set; }
+
     public static ConnectionProfile Create(
         ConnectionProfileName name,
         ClientSap clientSap,
@@ -32,7 +35,8 @@ public class ConnectionProfile : AggregateRoot<ConnectionProfileId>
         SecurityPolicy policy,
         TimeoutSeconds responseTimeout,
         MaxPduSize maxPduSize,
-        bool isDefault)
+        bool isDefault,
+        MaxParallelAssociations maxParallelAssociations)
     {
         var settings = new ConnectionProfile
         {
@@ -43,6 +47,7 @@ public class ConnectionProfile : AggregateRoot<ConnectionProfileId>
             SecurityPolicy = policy,
             ResponseTimeout = responseTimeout,
             MaxPduSize = maxPduSize,
+            MaxParallelAssociations = maxParallelAssociations,
         };
 
         if (isDefault)
@@ -60,7 +65,8 @@ public class ConnectionProfile : AggregateRoot<ConnectionProfileId>
         SecurityPolicy policy,
         TimeoutSeconds responseTimeout,
         MaxPduSize maxPduSize,
-        bool isDefault)
+        bool isDefault,
+        MaxParallelAssociations maxParallelAssociations)
     {
         Name = name;
         ClientSap = clientSap;
@@ -68,6 +74,7 @@ public class ConnectionProfile : AggregateRoot<ConnectionProfileId>
         SecurityPolicy = policy;
         ResponseTimeout = responseTimeout;
         MaxPduSize = maxPduSize;
+        MaxParallelAssociations = maxParallelAssociations;
 
         if (isDefault)
         {
@@ -134,4 +141,12 @@ public sealed record TimeoutSeconds(int Value) : IValueObject<int>
 public sealed record MaxPduSize(ushort Value) : IValueObject<ushort>
 {
     public const ushort Min = 64;
+}
+
+/// <summary>How many of a gateway's meters may have an association open at once: 1 serves them one after another.</summary>
+public sealed record MaxParallelAssociations(int Value) : IValueObject<int>
+{
+    public const int Min = 1;
+
+    public const int Max = 16;
 }

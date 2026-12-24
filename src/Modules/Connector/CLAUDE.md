@@ -17,7 +17,8 @@ All three aggregates are `Audited().SoftDeletable().Versioned()` and unscoped.
 
 `ConnectionProfiles/`, routes `/cn/connection-profiles`.
 
-- Holds: name, client SAP, client system title (8 ASCII), security policy, response timeout, max PDU size, `IsDefault`.
+- Holds: name, client SAP, client system title (8 ASCII), security policy, response timeout, max PDU size, `IsDefault`, `MaxParallelAssociations`.
+- `MaxParallelAssociations` (1 to 16, default 1, also for a caller that omits it) is how many meters behind a gateway may have an association open at once. A device that is no gateway ignores it.
 - Delete is refused while a live device profile or model profile uses it, as its own or as a firmware version's override.
 - The **default** profile is also used implicitly by every device that names none on a model that names none. While any device inherits it, deleting it or clearing `IsDefault` is refused (`ConnectionProfileTexts.DefaultInherited`). To move the default, make another profile the default.
 - The identification timeout is a listener option (`Sergin:Connector:IdentificationTimeoutSeconds`), not a profile field. Before the push names the meter there is no profile.
@@ -52,6 +53,10 @@ All three aggregates are `Audited().SoftDeletable().Versioned()` and unscoped.
 
 A profile is shown and edited where its device or model lives. `ConnectorPanels` (`IDetailPanelConfiguration`) adds a **Connection** panel to DM's device page (`DeviceManagementPanelKeys.Device`, `DeviceConnectionPanel`) and to the model page (`DeviceModel`, `DeviceModelConnectionPanel`). Presentation.Blazor references DM's Application.Contracts for the keys.
 
+- On a gateway the device panel also shows the effective limit and `GatewayAddressList`: its meters with their addresses and status. On a meter under a gateway it shows the gateway and the address. Both set an address with `SetGatewayAddressDialog`, the command's only place in the UI (it is hidden in the generated view).
+  - `GatewayDeviceIdText` in the panel's response is DM's answer for the caller, never the Connector's copy: it is null for a deleted gateway and for one out of reach, and the panel then says "Cannot be seen from here". Only the read by device fills it.
+  - `GetGatewayAddressesQueryCommand` asks DM for the gateway's meters the caller reaches, then reads their profiles. It never lists a profile DM did not name.
+  - The dialog reads the profile again after a refusal no field explains. When the meter's gateway changed meanwhile, it closes unsaved: the address was typed for the other gateway.
 - The panel reads by DM's id: `GetDeviceProfileByDeviceIdQueryCommand`, `GetDeviceModelProfileByModelIdQueryCommand`. Errors: `DeviceProfiles.NotOpened`, `DeviceProfiles.NotPermittedOnScope`, `DeviceModelProfiles.NotOpened`. NotOpened shows a "not opened yet" text with Reload; NotPermittedOnScope shows a text; a user with read on no scope sees no panel.
 - Actions: Edit connection, Set keys, Clear key, Clear connection profile and History (a dialog). Each shows only with its right on the current scope. The panel holds the version it read and reads again after every write.
 - **Model panel, "Connection profile per firmware"**: a `MudPaper` section under the model's settings, one row per **live** copy of a version of that model (`DeviceModelConnectionResponse.Firmwares`: version, the connection profile the model profile names for it, or "From model"). Set, Change and Clear need the model profile update right (any scope, the profile is global) and are sent at the version the panel read. `SetFirmwareConnectionDialog` picks the connection profile and keeps the pick on a 412 (it reads the version again and says so). A removed version (tombstone) is not listed, so its override can no longer be edited here; the removal consumer already drops it.

@@ -8,4 +8,5 @@ public sealed record ConnectionProfileQueryResponse(
     int SecurityPolicy,
     int ResponseTimeout,
     int MaxPduSize,
-    bool IsDefault);
+    bool IsDefault,
+    int MaxParallelAssociations);

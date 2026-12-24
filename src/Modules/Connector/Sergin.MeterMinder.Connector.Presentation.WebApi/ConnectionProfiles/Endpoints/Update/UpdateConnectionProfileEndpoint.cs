@@ -20,7 +20,8 @@ internal class UpdateConnectionProfileEndpoint : IEndpoint
                 new SecurityPolicy(settings.SecurityPolicy),
                 new TimeoutSeconds(settings.ResponseTimeout),
                 new MaxPduSize(settings.MaxPduSize),
-                settings.IsDefault));
+                settings.IsDefault,
+                settings.MaxParallelAssociations));
 
             return res.ToApiResult();
         });

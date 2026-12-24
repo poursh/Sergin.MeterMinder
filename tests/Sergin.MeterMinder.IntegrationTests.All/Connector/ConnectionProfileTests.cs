@@ -47,8 +47,68 @@ public sealed class ConnectionProfileTests(SerginWebApiFactory<Program> factory)
 
         Assert.False(loaded.IsError, loaded.IsError ? loaded.FirstError.Description : string.Empty);
         Assert.Equal(
-            new ConnectionProfileQueryResponse(created.Value.Id, name, 16, "SRG00001", 3, 45, 1024, IsDefault: false),
+            new ConnectionProfileQueryResponse(created.Value.Id, name, 16, "SRG00001", 3, 45, 1024, IsDefault: false, MaxParallelAssociations: 1),
             loaded.Value);
+    }
+
+    [Fact]
+    public async Task Limit_defaults_to_1_and_accepts_16()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        string name = UniqueName();
+        Guid id = await CreateAsync(dispatcher, name);
+
+        Versioned<ConnectionProfileQueryResponse> created = await LoadAsync(dispatcher, id);
+        Assert.Equal(1, created.Value.MaxParallelAssociations);
+
+        ErrorOr<Versioned<UpdateConnectionProfileCommandResponse>> updated =
+            await dispatcher.SendVersionedAsync(Update(id, name, MaxParallelAssociations.Max), created.Version);
+        Assert.False(updated.IsError, updated.IsError ? updated.FirstError.Description : string.Empty);
+        Assert.Equal(16, (await LoadAsync(dispatcher, id)).Value.MaxParallelAssociations);
+
+        ErrorOr<CreateConnectionProfileCommandResponse> highest =
+            await dispatcher.SendAsync(Command(UniqueName()) with { MaxParallelAssociations = 16 });
+        Assert.False(highest.IsError, highest.IsError ? highest.FirstError.Description : string.Empty);
+        Assert.Equal(16, (await LoadAsync(dispatcher, highest.Value.Id)).Value.MaxParallelAssociations);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(17)]
+    public async Task Limit_0_and_17_are_refused(int limit)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        string name = UniqueName();
+        Guid id = await CreateAsync(dispatcher, name);
+
+        ErrorOr<CreateConnectionProfileCommandResponse> created =
+            await dispatcher.SendAsync(Command(UniqueName()) with { MaxParallelAssociations = limit });
+        ErrorOr<Versioned<UpdateConnectionProfileCommandResponse>> updated =
+            await dispatcher.SendVersionedAsync(Update(id, name, limit), (await LoadAsync(dispatcher, id)).Version);
+
+        foreach (Error error in new[] { Assert.Single(created.ErrorsOrEmptyList), Assert.Single(updated.ErrorsOrEmptyList) })
+        {
+            Assert.Equal(ErrorType.Validation, error.Type);
+            Assert.Equal(nameof(CreateConnectionProfileCommand.MaxParallelAssociations), error.Code);
+        }
+    }
+
+    // A record from before the limit existed, or written without naming it, serves one meter at a time.
+    [Fact]
+    public async Task Limit_of_a_row_written_without_one_is_1()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+        await using DbTransaction transaction = await connection.BeginTransactionAsync();
+        await InsertDefaultAsync(connection, transaction);
+
+        await using DbCommand command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT max_parallel_associations FROM cn.connection_profile WHERE name LIKE 'raw-%';";
+
+        Assert.Equal(1, await command.ExecuteScalarAsync());
     }
 
     [Fact]
@@ -313,6 +373,19 @@ public sealed class ConnectionProfileTests(SerginWebApiFactory<Program> factory)
     private static CreateConnectionProfileCommand Command(string name, bool isDefault = false) => new(
         new ConnectionProfileName(name), new ClientSap(1), new ClientSystemTitle("SRG00001"), new SecurityPolicy(3),
         new TimeoutSeconds(30), new MaxPduSize(1024), isDefault);
+
+    private static UpdateConnectionProfileCommand Update(Guid id, string name, int limit) => new(
+        new ConnectionProfileId(id), new ConnectionProfileName(name), new ClientSap(1), new ClientSystemTitle("SRG00001"),
+        new SecurityPolicy(3), new TimeoutSeconds(30), new MaxPduSize(1024), IsDefault: false, limit);
+
+    private static async Task<Versioned<ConnectionProfileQueryResponse>> LoadAsync(ISerginDispatcher dispatcher, Guid id)
+    {
+        ErrorOr<Versioned<ConnectionProfileQueryResponse>> loaded =
+            await dispatcher.SendVersionedAsync(new GetConnectionProfileByIdQueryCommand(new ConnectionProfileId(id)));
+        Assert.False(loaded.IsError, loaded.IsError ? loaded.FirstError.Description : string.Empty);
+
+        return loaded.Value;
+    }
 
     private static async Task<Guid> CreateAsync(ISerginDispatcher dispatcher, string name, bool isDefault = false)
     {

@@ -63,6 +63,33 @@
                             <td><span style="font-family: monospace;">@profile.SystemTitleHex</span></td>
                             <td>@SystemTitleSource(profile)</td>
                         </tr>
+                        @if (profile.GatewayDeviceId is { } gateway)
+                        {
+                            <tr>
+                                <td>@Localizer.Text(DeviceProfileUiTexts.Gateway)</td>
+                                <td>
+                                    @if (profile.GatewayDeviceIdText is null)
+                                    {
+                                        @Localizer.Text(DeviceProfileUiTexts.GatewayHidden)
+                                    }
+                                    else
+                                    {
+                                        <MudLink Href="@($"/dm/devices/{gateway}")" Class="sergin-code">@profile.GatewayDeviceIdText</MudLink>
+                                    }
+                                </td>
+                                <td></td>
+                            </tr>
+                            <tr>
+                                <td>@Localizer.Text(DeviceProfileUiTexts.GatewayNetworkId)</td>
+                                <td>@(profile.GatewayNetworkId?.ToString(CultureInfo.InvariantCulture) ?? SourceText(ValueSource.NotSet))</td>
+                                <td>@AddressSource(profile)</td>
+                            </tr>
+                            <tr>
+                                <td>@Localizer.Text(DeviceProfileTexts.PhysicalAddressHex.Label)</td>
+                                <td><span class="@(profile.GatewayPhysicalAddress is null ? null : "sergin-code")">@(profile.GatewayPhysicalAddress ?? SourceText(ValueSource.NotSet))</span></td>
+                                <td>@AddressSource(profile)</td>
+                            </tr>
+                        }
                         <tr>
                             <td>@Localizer.Text(DeviceProfileTexts.ConnectionProfileId.Label)</td>
                             <td>
@@ -73,6 +100,14 @@
                             </td>
                             <td>@ConnectionSourceText(profile)</td>
                         </tr>
+                        @if (IsGateway(profile))
+                        {
+                            <tr>
+                                <td>@Localizer.Text(DeviceProfileUiTexts.MetersServedAtOnce)</td>
+                                <td>@ServedAtOnceText(profile)</td>
+                                <td>@ConnectionSourceText(profile)</td>
+                            </tr>
+                        }
                         <tr>
                             <td>@Localizer.Text(DeviceProfileTexts.EncryptionKeySet.Label)</td>
                             <td>@KeyText(profile.EncryptionKeySource)</td>
@@ -100,6 +135,11 @@
                         </tr>
                     </tbody>
                 </MudSimpleTable>
+
+                @if (IsGateway(profile))
+                {
+                    <GatewayAddressList GatewayDeviceId="profile.DeviceId" GatewayDeviceIdText="@profile.DeviceIdText" CanUpdate="canUpdate" Generation="reads" />
+                }
 
                 <MudPaper Outlined="true" Elevation="0" Class="pa-3 mb-3 cn-firmware-strip" role="region" aria-label="@Localizer.Text(DeviceProfileUiTexts.FirmwareTitle)">
                     <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
@@ -181,6 +221,11 @@
                     {
                         <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="busy" StartIcon="@Icons.Material.Outlined.Edit"
                                    OnClick="EditAsync">@Localizer.Text(DeviceProfileUiTexts.EditConnection)</MudButton>
+                    }
+                    @if (canUpdate && profile.GatewayDeviceId is not null)
+                    {
+                        <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="busy" StartIcon="@Icons.Material.Outlined.Router" data-command="set-address"
+                                   OnClick="SetAddressAsync">@Localizer.Text(profile.GatewayPhysicalAddress is null ? DeviceProfileUiTexts.SetAddress : DeviceProfileUiTexts.ChangeAddress)</MudButton>
                     }
                     @if (canKeys)
                     {

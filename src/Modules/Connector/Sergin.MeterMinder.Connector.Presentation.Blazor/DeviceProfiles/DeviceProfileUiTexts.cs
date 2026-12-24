@@ -110,4 +110,47 @@ public static class DeviceProfileUiTexts
     public static readonly TextDefinition ReadAt = category.Text("ReadAt", "read {Time}");
 
     public static readonly TextDefinition ReadNow = category.Text("ReadNow", "Read now");
+
+    /// <summary>The gateway a meter is reached through.</summary>
+    public static readonly TextDefinition Gateway = category.Text("Gateway", "Gateway/DCU");
+
+    /// <summary>In place of the gateway's name, when it is deleted or in a scope the reader cannot see.</summary>
+    public static readonly TextDefinition GatewayHidden = category.Text("GatewayHidden", "Cannot be seen from here");
+
+    public static readonly TextDefinition GatewayNetworkId = category.Text("GatewayNetworkId", "Gateway network id");
+
+    public static readonly TextDefinition MetersServedAtOnce = category.Text("MetersServedAtOnce", "Meters served at once");
+
+    public static readonly TextDefinition ServedOneByOne = category.Text("ServedOneByOne", "{Count} (one after another)");
+
+    public static readonly TextDefinition ServedInterleaved = category.Text("ServedInterleaved", "{Count} (interleaved)");
+
+    /// <summary>The list, on a gateway's panel, of its meters and their addresses.</summary>
+    public static readonly TextDefinition MeterAddresses = category.Text("MeterAddresses", "Meter addresses");
+
+    public static readonly TextDefinition SetAddress = category.Text("SetAddress", "Set address");
+
+    public static readonly TextDefinition ChangeAddress = category.Text("ChangeAddress", "Change address");
+
+    /// <summary>What a screen reader hears for Set address in a list of meters.</summary>
+    public static readonly TextDefinition SetAddressOf = category.Text("SetAddressOf", "Set address of {DeviceId}");
+
+    public static readonly TextDefinition ChangeAddressOf = category.Text("ChangeAddressOf", "Change address of {DeviceId}");
+
+    public static readonly TextDefinition AddressTitle = category.Text("AddressTitle", "Address of {DeviceId}");
+
+    public static readonly TextDefinition AddressIntro = category.Text(
+        "AddressIntro", "How the gateway/DCU {Gateway} finds this meter on its own network.");
+
+    /// <summary><see cref="AddressIntro"/> for a gateway the reader cannot see.</summary>
+    public static readonly TextDefinition AddressIntroHidden = category.Text(
+        "AddressIntroHidden", "How the gateway/DCU finds this meter on its own network.");
+
+    public static readonly TextDefinition NetworkIdRange = category.Text("NetworkIdRange", "Enter a number from 0 to 255.");
+
+    public static readonly TextDefinition AddressSaved = category.Text("AddressSaved", "Address saved.");
+
+    /// <summary>The meter was unregistered or moved while its address was being typed, which was for the gateway before.</summary>
+    public static readonly TextDefinition GatewayChanged = category.Text(
+        "GatewayChanged", "The meter's gateway/DCU changed meanwhile, so the address was not saved.");
 }

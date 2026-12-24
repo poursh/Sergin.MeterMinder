@@ -476,6 +476,8 @@ connector.connection-profiles.fields.client-sap.label
 connector.connection-profiles.fields.client-system-title.hint
 connector.connection-profiles.fields.client-system-title.label
 connector.connection-profiles.fields.is-default.label
+connector.connection-profiles.fields.max-parallel-associations.hint
+connector.connection-profiles.fields.max-parallel-associations.label
 connector.connection-profiles.fields.max-pdu-size.label
 connector.connection-profiles.fields.name.label
 connector.connection-profiles.fields.response-timeout.label
@@ -536,6 +538,12 @@ connector.device-model-profiles.singular
 connector.device-model-profiles.title
 connector.device-model-profiles.values.device-standard-code.fid2
 connector.device-model-profiles.values.device-standard-code.generic
+connector.device-profiles.address-intro
+connector.device-profiles.address-intro-hidden
+connector.device-profiles.address-saved
+connector.device-profiles.address-title
+connector.device-profiles.change-address
+connector.device-profiles.change-address-of
 connector.device-profiles.clear
 connector.device-profiles.clear-authentication-key
 connector.device-profiles.clear-connection-profile
@@ -820,6 +828,7 @@ connector.device-profiles.fields.manufacturer-name.label
 connector.device-profiles.fields.master-key-hex.label
 connector.device-profiles.fields.master-key-set.label
 connector.device-profiles.fields.model-name.label
+connector.device-profiles.fields.network-id.hint
 connector.device-profiles.fields.network-id.label
 connector.device-profiles.fields.obis.label
 connector.device-profiles.fields.obis.placeholder
@@ -838,6 +847,10 @@ connector.device-profiles.fields.value.label
 connector.device-profiles.firmware-title
 connector.device-profiles.from-connector
 connector.device-profiles.from-firmware
+connector.device-profiles.gateway
+connector.device-profiles.gateway-changed
+connector.device-profiles.gateway-hidden
+connector.device-profiles.gateway-network-id
 connector.device-profiles.history
 connector.device-profiles.inherit-connection-profile
 connector.device-profiles.key-cleared
@@ -847,6 +860,9 @@ connector.device-profiles.key-set
 connector.device-profiles.keys-changed
 connector.device-profiles.keys-saved
 connector.device-profiles.last-push-counter
+connector.device-profiles.meter-addresses
+connector.device-profiles.meters-served-at-once
+connector.device-profiles.network-id-range
 connector.device-profiles.never-read
 connector.device-profiles.none-expected
 connector.device-profiles.not-copied-yet
@@ -864,6 +880,10 @@ connector.device-profiles.read-at
 connector.device-profiles.read-now
 connector.device-profiles.reported-firmware
 connector.device-profiles.search-placeholder
+connector.device-profiles.served-interleaved
+connector.device-profiles.served-one-by-one
+connector.device-profiles.set-address
+connector.device-profiles.set-address-of
 connector.device-profiles.set-keys
 connector.device-profiles.setting
 connector.device-profiles.singular

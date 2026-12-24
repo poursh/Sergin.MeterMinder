@@ -43,6 +43,11 @@ internal sealed class GetDeviceProfileByDeviceIdQueryCommandHandler(
             return Error.NotFound(DeviceProfileErrorCodes.NotOpened, "No connection profile has been opened for this device.");
         }
 
-        return res;
+        // The gateway's name comes from DM, which gives it only to a caller who can see the gateway; the Connector's own copy of it
+        // knows no scope. A link the two modules do not agree on yet has no name either.
+        DeviceProfileQueryResponse profile = res.Value;
+        string? gateway = profile.GatewayDeviceId == reach.Value.GatewayId ? reach.Value.GatewayDeviceId : null;
+
+        return res with { Value = profile with { GatewayDeviceIdText = gateway } };
     }
 }

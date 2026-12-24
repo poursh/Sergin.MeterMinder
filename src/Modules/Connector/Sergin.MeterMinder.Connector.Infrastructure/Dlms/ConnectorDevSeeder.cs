@@ -97,7 +97,8 @@ internal sealed partial class ConnectorDevSeeder(
             new SecurityPolicy(SecurityPolicy.Max),
             new TimeoutSeconds(30),
             new MaxPduSize(1024),
-            isDefault: true);
+            isDefault: true,
+            new MaxParallelAssociations(MaxParallelAssociations.Min));
         settingsRepository.Insert(settings);
         LogSettingsCreated(logger, ConnectorDevSeedOptions.SettingsName);
 
