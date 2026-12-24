@@ -85,7 +85,10 @@ public sealed class SimulatorGatewayOptions
     /// <summary>The serials of the meters behind the gateways start here: the first gateway takes the first <see cref="MetersPerGateway"/>, and so on.</summary>
     public uint FirstMeterSerial { get; set; } = 10_001_001;
 
-    /// <summary>How long each frame to a meter behind a gateway takes. The gateway's own answers are not delayed.</summary>
+    /// <summary>
+    /// How long each frame to a meter behind a gateway takes. The gateway's own answers are not delayed, except with
+    /// <see cref="PushMetersDuringReads"/>: then each of them first waits for the turn of the first meter.
+    /// </summary>
     public int ResponseDelayMilliseconds { get; set; }
 
     /// <summary>The first n meters of each gateway never answer.</summary>
