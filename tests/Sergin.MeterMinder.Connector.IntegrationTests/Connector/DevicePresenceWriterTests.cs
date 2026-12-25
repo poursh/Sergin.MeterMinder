@@ -24,8 +24,23 @@ public class DevicePresenceWriterTests
         await UntilAsync(() => system.Presence.Last.Count == 1, atOnce);
         ConnectedDevice device = Assert.Single(system.Presence.Last);
         Assert.Equal(system.Profiles.LinkOf(ConnectorAndFleet.NameOf(Serial))!.Value.ProfileId, device.ProfileId);
-        Assert.InRange(device.ConnectedAtUtc, DateTime.UtcNow.AddMinutes(-1), DateTime.UtcNow);
+        Assert.InRange(Stopwatch.GetElapsedTime(device.StartedAt), TimeSpan.Zero, TimeSpan.FromMinutes(1));
         Assert.Equal(ConnectorInstance.Name, system.Presence.Renewals[^1].Connector);
+    }
+
+    // Each renewal writes every row, so a fleet that dials in at once must not cause one renewal per device.
+    [Fact]
+    public async Task Devices_that_connect_together_share_a_few_renewals()
+    {
+        await using ConnectorAndFleet system = await ConnectorAndFleet.StartConnectorAsync();
+
+        await system.AddFleetAsync(20, Serial, simulator: new() { ["StartupSpreadSeconds"] = "3" });
+        await UntilAsync(() => system.Presence.Last.Count == 20, wait);
+
+        IReadOnlyList<long> times = system.Presence.Times;
+        Assert.InRange(times.Count, 2, 10);
+        Assert.All(times.Zip(times.Skip(1)), pair =>
+            Assert.True(Stopwatch.GetElapsedTime(pair.First, pair.Second) > DevicePresenceWriter.MinimumGap * 0.9));
     }
 
     // A meter behind a gateway has no socket of its own.

@@ -369,7 +369,8 @@ public sealed partial class DeviceConnectionPanel : IDisposable
 
     /// <summary>
     /// Reads whether the shown device is connected, and nothing else, so a dialog opened from here keeps its record and version.
-    /// The last state stays when the read fails, and when the panel shows another device or read its record again meanwhile.
+    /// A refusal (the right was taken away, or the device or its profile is gone) clears the sign. The last state stays when the read
+    /// fails otherwise, and when the panel shows another device or read its record again meanwhile.
     /// </summary>
     internal async Task RefreshPresenceAsync()
     {
@@ -385,9 +386,21 @@ public sealed partial class DeviceConnectionPanel : IDisposable
         {
             ErrorOr<DevicePresenceQueryResponse> result = await Dispatcher.SendAsync(new GetDevicePresenceQueryCommand(device));
 
-            if (!gone && device == Context.RecordId && device == Record?.DeviceId && read == reads && !result.IsError && result.Value != presence)
+            if (gone || device != Context.RecordId || device != Record?.DeviceId || read != reads)
             {
-                presence = result.Value;
+                return;
+            }
+
+            if (result.IsError && result.FirstError.Type is not (ErrorType.Forbidden or ErrorType.NotFound))
+            {
+                return;
+            }
+
+            DevicePresenceQueryResponse? now = result.IsError ? null : result.Value;
+
+            if (now != presence)
+            {
+                presence = now;
                 StateHasChanged();
             }
         }
@@ -447,14 +460,14 @@ public sealed partial class DeviceConnectionPanel : IDisposable
     }
 
     // No state of a gateway the reader may not see, as the panel does not name it either.
-    private (TextDefinition Text, Color Color)? Sign => presence switch
+    private (TextDefinition Text, bool Connected)? Sign => presence switch
     {
         null => null,
         { GatewayDeviceId: null } => presence.ConnectedSinceUtc is null
-            ? (DeviceProfileUiTexts.NotConnected, Color.Error)
-            : (DeviceProfileUiTexts.Connected, Color.Success),
-        { GatewayConnected: true } => (DeviceProfileUiTexts.GatewayConnected, Color.Success),
-        { GatewayConnected: false } => (DeviceProfileUiTexts.GatewayNotConnected, Color.Error),
+            ? (DeviceProfileUiTexts.NotConnected, false)
+            : (DeviceProfileUiTexts.Connected, true),
+        { GatewayConnected: true } => (DeviceProfileUiTexts.GatewayConnected, true),
+        { GatewayConnected: false } => (DeviceProfileUiTexts.GatewayNotConnected, false),
         _ => null,
     };
 

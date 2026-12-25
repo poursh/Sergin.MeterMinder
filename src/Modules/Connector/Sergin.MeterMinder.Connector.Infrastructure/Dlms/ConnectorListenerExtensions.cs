@@ -83,8 +83,7 @@ public static class ConnectorListenerExtensions
         // Last, so it stops first: the pages stop showing this Connector's devices before the shutdown closes their sockets.
         builder.Services.TryAddSingleton<IDevicePresenceStore>(services => new DevicePresenceStore(
             services.GetRequiredService<IConfiguration>().GetSection("Sergin").GetConnectionString("Database")
-                ?? throw new InvalidOperationException("Connection string 'Sergin:ConnectionStrings:Database' is not configured."),
-            services.GetRequiredService<TimeProvider>()));
+                ?? throw new InvalidOperationException("Connection string 'Sergin:ConnectionStrings:Database' is not configured.")));
         builder.Services.AddHostedService<DevicePresenceWriter>();
 
         return builder;

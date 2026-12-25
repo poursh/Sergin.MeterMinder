@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Reflection;
 using System.Text.RegularExpressions;
@@ -7,6 +8,8 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.Components.HtmlRendering.Infrastructure;
+using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -39,11 +42,12 @@ namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 [Collection(nameof(IntegrationTestCollection))]
 public sealed partial class DevicePresenceTests(SerginWebApiFactory<Program> factory)
 {
+    private static readonly (DateTime Utc, long Timestamp) anchor = (DateTime.UtcNow, Stopwatch.GetTimestamp());
     private static readonly string[] signs = ["Connected", "Not connected", "Gateway connected", "Gateway not connected"];
 
     private readonly DeviceProfileCommandTests commands = new(factory);
     private readonly GatewayConnectionPanelTests devices = new(factory);
-    private readonly DevicePresenceStore store = StoreOf(TimeProvider.System);
+    private readonly DevicePresenceStore store = NewStore();
     private readonly string connector = $"connector-{Guid.CreateVersion7()}";
     private readonly string other = $"other-{Guid.CreateVersion7()}";
 
@@ -87,10 +91,10 @@ public sealed partial class DevicePresenceTests(SerginWebApiFactory<Program> fac
         Device stays = await devices.DeviceAsync(world, "stays", world.MeterModel);
         Device leaves = await devices.DeviceAsync(world, "leaves", world.MeterModel);
         DateTime since = DateTime.UtcNow.AddMinutes(-1);
-        await store.RenewAsync(connector, [new(stays.Profile, since), new(leaves.Profile, since)], CancellationToken.None);
+        await store.RenewAsync(connector, [Open(stays.Profile, since), Open(leaves.Profile, since)], CancellationToken.None);
         Assert.NotNull((await ReadAsync(leaves)).ConnectedSinceUtc);
 
-        await store.RenewAsync(connector, [new(stays.Profile, since)], CancellationToken.None);
+        await store.RenewAsync(connector, [Open(stays.Profile, since)], CancellationToken.None);
 
         Assert.NotNull((await ReadAsync(stays)).ConnectedSinceUtc);
         Assert.Null((await ReadAsync(leaves)).ConnectedSinceUtc);
@@ -104,8 +108,8 @@ public sealed partial class DevicePresenceTests(SerginWebApiFactory<Program> fac
         DateTime before = DateTime.UtcNow.AddMinutes(-10);
         DateTime now = DateTime.UtcNow.AddMinutes(-1);
         await RenewAsync(connector, meter, before);
-        DevicePresenceStore second = StoreOf(TimeProvider.System);
-        await second.RenewAsync(other, [new(meter.Profile, now)], CancellationToken.None);
+        DevicePresenceStore second = NewStore();
+        await second.RenewAsync(other, [Open(meter.Profile, now)], CancellationToken.None);
 
         // The old socket is dead and nobody noticed yet.
         await RenewAsync(connector, meter, before);
@@ -123,8 +127,8 @@ public sealed partial class DevicePresenceTests(SerginWebApiFactory<Program> fac
         Device meter = await DirectAsync();
         DateTime before = DateTime.UtcNow.AddMinutes(-10);
         await RenewAsync(connector, meter, before);
-        DevicePresenceStore second = StoreOf(TimeProvider.System);
-        await second.RenewAsync(other, [new(meter.Profile, DateTime.UtcNow.AddMinutes(-1))], CancellationToken.None);
+        DevicePresenceStore second = NewStore();
+        await second.RenewAsync(other, [Open(meter.Profile, DateTime.UtcNow.AddMinutes(-1))], CancellationToken.None);
         await RenewAsync(connector, meter, before);
 
         // The device hangs up at the new Connector; its dead socket at the old one is still open.
@@ -137,19 +141,40 @@ public sealed partial class DevicePresenceTests(SerginWebApiFactory<Program> fac
         Assert.Equal(connector, await ConnectorOfAsync(meter));
     }
 
-    // Its clock is ten minutes ahead, so by the hosts' clocks its older connection would look like the newer one.
+    // The delete locks its rows in no fixed order, so two Connectors can meet in a deadlock and Postgres cancels one of them.
     [Fact]
-    public async Task Wrong_clock_of_a_connector_changes_nothing()
+    public async Task Renewal_cancelled_by_a_deadlock_is_tried_again()
     {
-        Device meter = await DirectAsync();
-        DevicePresenceStore ahead = StoreOf(new Ahead(TimeSpan.FromMinutes(10)));
-        DateTime since = DateTime.UtcNow.AddMinutes(-3);
-        await ahead.RenewAsync(other, [new(meter.Profile, since.AddMinutes(10))], CancellationToken.None);
-        AssertAbout(since, (await ReadAsync(meter)).ConnectedSinceUtc);
+        World world = await devices.WorldAsync();
+        Device[] two = [await devices.DeviceAsync(world, "one", world.MeterModel), await devices.DeviceAsync(world, "two", world.MeterModel)];
+        two = [.. two.OrderBy(device => device.Profile.ToString(), StringComparer.Ordinal)];
+        ConnectedDevice[] both = [.. two.Select(device => Open(device.Profile, DateTime.UtcNow.AddMinutes(-1)))];
+        await store.RenewAsync(connector, both, CancellationToken.None);
+        await using var connection = new Npgsql.NpgsqlConnection(ConnectionString);
+        await connection.OpenAsync();
+        await using Npgsql.NpgsqlTransaction transaction = await connection.BeginTransactionAsync();
 
-        await RenewAsync(connector, meter, DateTime.UtcNow.AddMinutes(-1));
+        // This side never gives way, so the renewal is the one Postgres cancels.
+        await Dapper.SqlMapper.ExecuteAsync(connection, "SET LOCAL deadlock_timeout = '60s';", transaction: transaction);
+        const string touch = "UPDATE cn.device_presence SET connector = connector WHERE device_profile_id = @Profile;";
+        await Dapper.SqlMapper.ExecuteAsync(connection, touch, new { two[1].Profile }, transaction);
 
-        Assert.Equal(connector, await ConnectorOfAsync(meter));
+        // It holds the first row now and waits for the second.
+        Task renewal = store.RenewAsync(connector, both, CancellationToken.None);
+        await using var watcher = new Npgsql.NpgsqlConnection(ConnectionString);
+        while (!await Dapper.SqlMapper.QuerySingleAsync<bool>(
+            watcher, "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE @Process = ANY(pg_blocking_pids(pid)));", new { Process = connection.ProcessID }))
+        {
+            Assert.False(renewal.IsCompleted);
+            await Task.Delay(20);
+        }
+
+        await Dapper.SqlMapper.ExecuteAsync(connection, touch, new { two[0].Profile }, transaction);
+        await transaction.CommitAsync();
+        await renewal.WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.NotNull((await ReadAsync(two[0])).ConnectedSinceUtc);
+        Assert.NotNull((await ReadAsync(two[1])).ConnectedSinceUtc);
     }
 
     [Fact]
@@ -224,7 +249,7 @@ public sealed partial class DevicePresenceTests(SerginWebApiFactory<Program> fac
         Assert.Equal("Gateway not connected", SignOf(await PageAsync(meter)));
 
         DateTime since = DateTime.UtcNow.AddMinutes(-5);
-        await store.RenewAsync(connector, [new(gateway.Profile, since), new(direct.Profile, since)], CancellationToken.None);
+        await store.RenewAsync(connector, [Open(gateway.Profile, since), Open(direct.Profile, since)], CancellationToken.None);
 
         string page = await PageAsync(direct);
         Assert.Equal("Connected", SignOf(page));
@@ -312,6 +337,50 @@ public sealed partial class DevicePresenceTests(SerginWebApiFactory<Program> fac
         circuit.Dispatcher.Answer = null;
         await circuit.PollAsync();
         Assert.Equal("Not connected", SignOf(await circuit.HtmlAsync()));
+    }
+
+    // Not a failure: the reader may no longer see it, or there is nothing left to see.
+    [Fact]
+    public async Task Refused_poll_clears_the_sign()
+    {
+        Device meter = await DirectAsync();
+        await RenewAsync(connector, meter);
+        await using Circuit circuit = await Circuit.OpenAsync(factory.Services, meter.Id);
+
+        foreach (Error refusal in new[] { Error.Forbidden(), Error.NotFound() })
+        {
+            circuit.Dispatcher.Answer = null;
+            await circuit.PollAsync();
+            Assert.Equal("Connected", SignOf(await circuit.HtmlAsync()));
+
+            circuit.Dispatcher.Answer = () => refusal;
+            await circuit.PollAsync();
+            Assert.Null(SignOf(await circuit.HtmlAsync()));
+        }
+    }
+
+    // 15 seconds long: the panel's own timer makes the read, nothing here does.
+    [Fact]
+    public async Task Panel_polls_by_itself_once_it_is_shown()
+    {
+        Device meter = await DirectAsync();
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        OpenPageOf(scope.ServiceProvider, meter.Id);
+        var dispatcher = new PresenceDispatcher(scope.ServiceProvider.GetRequiredService<ISerginDispatcher>());
+        await using var renderer = new InteractiveRenderer(
+            new Services(scope.ServiceProvider, dispatcher), scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+
+        await renderer.ShowAsync(meter.Id);
+        Assert.Empty(dispatcher.Devices);
+
+        var waited = Stopwatch.StartNew();
+        while (dispatcher.Devices.Count == 0 && waited.Elapsed < TimeSpan.FromSeconds(40))
+        {
+            await Task.Delay(100);
+        }
+
+        Assert.Equal([meter.Id], dispatcher.Devices);
+        Assert.All(renderer.Failures, failure => Assert.Contains("JavaScript", failure.Message, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -408,8 +477,13 @@ public sealed partial class DevicePresenceTests(SerginWebApiFactory<Program> fac
     private static void AssertAbout(DateTime expected, DateTime? actual) =>
         Assert.InRange(actual ?? default, expected.AddSeconds(-10), expected.AddSeconds(10));
 
-    private static DevicePresenceStore StoreOf(TimeProvider time) =>
-        new(Environment.GetEnvironmentVariable("Sergin__ConnectionStrings__Database")!, time);
+    private static string ConnectionString => Environment.GetEnvironmentVariable("Sergin__ConnectionStrings__Database")!;
+
+    private static DevicePresenceStore NewStore() => new(ConnectionString);
+
+    // The same start gives the same timestamp, as one connection keeps its own.
+    private static ConnectedDevice Open(Guid profile, DateTime since) =>
+        new(profile, anchor.Timestamp + (long)((since - anchor.Utc).TotalSeconds * Stopwatch.Frequency));
 
     private async Task<Device> DirectAsync()
     {
@@ -419,7 +493,7 @@ public sealed partial class DevicePresenceTests(SerginWebApiFactory<Program> fac
     }
 
     private Task RenewAsync(string by, Device device, DateTime? since = null) =>
-        store.RenewAsync(by, [new ConnectedDevice(device.Profile, since ?? DateTime.UtcNow.AddMinutes(-1))], CancellationToken.None);
+        store.RenewAsync(by, [Open(device.Profile, since ?? DateTime.UtcNow.AddMinutes(-1))], CancellationToken.None);
 
     private Task AgeAsync(Device device, int seconds) => commands.ExecuteAsync(
         $"UPDATE cn.device_presence SET last_seen_at_utc = now() - interval '{seconds} seconds' WHERE device_profile_id = @profile;",
@@ -427,7 +501,7 @@ public sealed partial class DevicePresenceTests(SerginWebApiFactory<Program> fac
 
     private static async Task<string?> ConnectorOfAsync(Device device)
     {
-        await using var connection = new Npgsql.NpgsqlConnection(Environment.GetEnvironmentVariable("Sergin__ConnectionStrings__Database"));
+        await using var connection = new Npgsql.NpgsqlConnection(ConnectionString);
 
         return await Dapper.SqlMapper.QuerySingleOrDefaultAsync<string>(
             connection, "SELECT connector FROM cn.device_presence WHERE device_profile_id = @Profile;", new { device.Profile });
@@ -468,16 +542,15 @@ public sealed partial class DevicePresenceTests(SerginWebApiFactory<Program> fac
         }
     }
 
+    private static void OpenPageOf(IServiceProvider services, Guid device) =>
+        ((IHostEnvironmentNavigationManager)services.GetRequiredService<NavigationManager>())
+            .Initialize("http://localhost/", $"http://localhost/dm/devices/{device}");
+
     private async Task<string> PageAsync(Device device)
     {
         using HttpClient client = factory.CreateClient();
 
         return WebUtility.HtmlDecode(await client.GetStringAsync(new Uri($"/dm/devices/{device.Id}", UriKind.Relative)));
-    }
-
-    private sealed class Ahead(TimeSpan by) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + by;
     }
 
     /// <summary>
@@ -506,8 +579,7 @@ public sealed partial class DevicePresenceTests(SerginWebApiFactory<Program> fac
         {
             AsyncServiceScope scope = services.CreateAsyncScope();
             Act(scope.ServiceProvider, caller, scopeId);
-            ((IHostEnvironmentNavigationManager)scope.ServiceProvider.GetRequiredService<NavigationManager>())
-                .Initialize("http://localhost/", $"http://localhost/dm/devices/{device}");
+            OpenPageOf(scope.ServiceProvider, device);
             var circuit = new Circuit(scope);
             circuit.page = await circuit.renderer.Dispatcher.InvokeAsync(() => circuit.renderer.RenderComponentAsync<PanelHost>(
                 ParameterView.FromDictionary(new Dictionary<string, object?>
@@ -540,6 +612,27 @@ public sealed partial class DevicePresenceTests(SerginWebApiFactory<Program> fac
             await renderer.DisposeAsync();
             await scope.DisposeAsync();
         }
+    }
+
+    /// <summary>Runs what the panel does after a render, as a circuit does and the static renderer does not.</summary>
+    private sealed class InteractiveRenderer(IServiceProvider services, ILoggerFactory loggers) : StaticHtmlRenderer(services, loggers)
+    {
+        /// <summary>There is no browser, so each call to its scripts fails (its time zone, MudBlazor's popovers).</summary>
+        public List<Exception> Failures { get; } = [];
+
+        public Task ShowAsync(Guid device) => Dispatcher.InvokeAsync(() => BeginRenderingComponent(
+            typeof(PanelHost),
+            ParameterView.FromDictionary(new Dictionary<string, object?>
+            {
+                [nameof(PanelHost.Device)] = device,
+                [nameof(PanelHost.Capture)] = (Action<PanelHost>)(_ => { }),
+            })).QuiescenceTask);
+
+#pragma warning disable BL0006 // the only way to say that a render was displayed; the batch itself is not read
+        protected override Task UpdateDisplayAsync(in RenderBatch renderBatch) => Task.CompletedTask;
+#pragma warning restore BL0006
+
+        protected override void HandleException(Exception exception) => Failures.Add(exception);
     }
 
     private sealed class Services(IServiceProvider inner, ISerginDispatcher dispatcher) : IServiceProvider

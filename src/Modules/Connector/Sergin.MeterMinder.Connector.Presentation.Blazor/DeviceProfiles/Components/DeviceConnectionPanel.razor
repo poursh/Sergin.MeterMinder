@@ -13,7 +13,7 @@
             <MudSpacer />
             @if (Sign is { } sign)
             {
-                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@sign.Color" data-presence="@(sign.Color == Color.Success ? "connected" : "not-connected")">@Localizer.Text(sign.Text)</MudChip>
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@(sign.Connected ? Color.Success : Color.Error)" data-presence="@(sign.Connected ? "connected" : "not-connected")">@Localizer.Text(sign.Text)</MudChip>
                 @if (presence?.ConnectedSinceUtc is { } since)
                 {
                     <MudText Typo="Typo.caption" Color="Color.Secondary">@ConnectedSinceText(since)</MudText>

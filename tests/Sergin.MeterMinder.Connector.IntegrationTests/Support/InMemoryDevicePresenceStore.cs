@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
@@ -7,6 +8,7 @@ namespace Sergin.MeterMinder.Connector.IntegrationTests.Support;
 internal sealed class InMemoryDevicePresenceStore : IDevicePresenceStore
 {
     private readonly List<(string Connector, IReadOnlyCollection<ConnectedDevice> Connected)> renewals = [];
+    private readonly List<long> times = [];
     private readonly Lock gate = new();
 
     /// <summary>When true, a renewal fails, as with a database that is away.</summary>
@@ -26,6 +28,18 @@ internal sealed class InMemoryDevicePresenceStore : IDevicePresenceStore
         }
     }
 
+    /// <summary>When each renewal came, as <see cref="Stopwatch"/> timestamps.</summary>
+    public IReadOnlyList<long> Times
+    {
+        get
+        {
+            lock (gate)
+            {
+                return [.. times];
+            }
+        }
+    }
+
     /// <summary>The devices of the last renewal; empty before any.</summary>
     [SuppressMessage("Performance", "CA1826:Do not use Enumerable methods on indexable collections", Justification = "The last one or none.")]
     public IReadOnlyCollection<ConnectedDevice> Last => Renewals.LastOrDefault().Connected ?? [];
@@ -35,6 +49,7 @@ internal sealed class InMemoryDevicePresenceStore : IDevicePresenceStore
         lock (gate)
         {
             renewals.Add((connector, connected));
+            times.Add(Stopwatch.GetTimestamp());
         }
 
         if (Throws)

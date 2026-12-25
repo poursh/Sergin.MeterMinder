@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -5,13 +6,17 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
 /// <summary>
 /// Says which devices are connected to this Connector, for the pages to show: at start (which clears the rows a killed process of
-/// the same name left), as soon as a device connects, and every <see cref="Renewal"/>, which also drops the ones that hung up. On
+/// the same name left), when a device connects (at once, but never sooner than <see cref="MinimumGap"/> after the renewal before,
+/// as each renewal writes every row), and every <see cref="Renewal"/>, which also drops the ones that hung up. On
 /// stop it clears its rows. A sign only: whatever the store does, it is logged and disturbs neither the listener nor the requests.
 /// </summary>
 internal sealed partial class DevicePresenceWriter(IDevicePresenceStore store, OnlineDevices online, ILogger<DevicePresenceWriter> logger)
     : BackgroundService
 {
     internal static readonly TimeSpan Renewal = TimeSpan.FromSeconds(15);
+
+    /// <summary>The least time between two renewals, so that many devices connecting at once share a few.</summary>
+    internal static readonly TimeSpan MinimumGap = TimeSpan.FromSeconds(1);
 
     /// <summary>How long shutdown waits for the rows to be cleared; rows left behind stop counting by themselves.</summary>
     internal static readonly TimeSpan ClearLimit = TimeSpan.FromSeconds(3);
@@ -41,8 +46,17 @@ internal sealed partial class DevicePresenceWriter(IDevicePresenceStore store, O
         {
             while (!stoppingToken.IsCancellationRequested)
             {
+                long renewed = Stopwatch.GetTimestamp();
                 await RenewAsync(online.ConnectedDevices, renewLimit, stoppingToken);
                 await connected.WaitAsync(Renewal, stoppingToken);
+
+                if (MinimumGap - Stopwatch.GetElapsedTime(renewed) is { } rest && rest > TimeSpan.Zero)
+                {
+                    await Task.Delay(rest, stoppingToken);
+
+                    // The devices that connected during the pause are in the next renewal, so their wake-up is spent.
+                    await connected.WaitAsync(TimeSpan.Zero, stoppingToken);
+                }
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

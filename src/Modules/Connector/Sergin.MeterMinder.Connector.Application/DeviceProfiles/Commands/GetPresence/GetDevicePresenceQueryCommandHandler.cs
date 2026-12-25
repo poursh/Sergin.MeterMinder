@@ -1,8 +1,6 @@
-using MediatR;
-using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetPresence;
-using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem;
+using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.GetOne;
 using Sergin.SharedKernel.Application.Commands.Queries;
 
 namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetPresence;
@@ -11,23 +9,15 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetPr
 // one may not read the other.
 internal sealed class GetDevicePresenceQueryCommandHandler(
     IGetDevicePresenceQueryRepository repository,
-    DeviceProfileScopeCheck scopeCheck,
-    ISender sender) : IQueryHandler<GetDevicePresenceQueryCommand, DevicePresenceQueryResponse>
+    DeviceProfileScopeCheck scopeCheck) : IQueryHandler<GetDevicePresenceQueryCommand, DevicePresenceQueryResponse>
 {
     public async Task<ErrorOr<DevicePresenceQueryResponse>> Handle(GetDevicePresenceQueryCommand request, CancellationToken cancellationToken)
     {
-        ErrorOr<DeviceManagement.Application.Contracts.Devices.Commands.GetOne.DeviceQueryResponse> reach =
-            await CosemDeviceReach.CheckAsync(sender, request.DmDeviceId, cancellationToken);
+        ErrorOr<DeviceQueryResponse> reach = await scopeCheck.ReadableDeviceAsync(request.DmDeviceId, cancellationToken);
 
         if (reach.IsError)
         {
             return reach.Errors;
-        }
-
-        if (!await scopeCheck.HoldsOnCurrentScopeAsync(DeviceProfilePermissions.Read, cancellationToken))
-        {
-            return Error.Forbidden(
-                DeviceProfileErrorCodes.NotPermittedOnScope, DeviceProfileTexts.ProfileNotPermittedOnScope.Detail.Default);
         }
 
         if (await repository.GetDevicePresenceAsync(request.DmDeviceId, cancellationToken) is not { } presence)

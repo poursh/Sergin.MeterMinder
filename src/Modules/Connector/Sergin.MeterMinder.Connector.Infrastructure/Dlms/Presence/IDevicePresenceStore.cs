@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Npgsql;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
@@ -12,8 +13,11 @@ internal interface IDevicePresenceStore
     Task RenewAsync(string connector, IReadOnlyCollection<ConnectedDevice> connected, CancellationToken cancellationToken);
 }
 
-/// <summary>A device with an open connection here, by its profile, and when the connection started on this host's clock.</summary>
-internal sealed record ConnectedDevice(Guid ProfileId, DateTime ConnectedAtUtc);
+/// <summary>
+/// A device with an open connection here, by its profile, and when the connection started: a <see cref="Stopwatch"/> timestamp,
+/// so a change of this host's clock does not move it.
+/// </summary>
+internal sealed record ConnectedDevice(Guid ProfileId, long StartedAt);
 
 /// <summary>
 /// <see cref="IDevicePresenceStore"/> over <c>cn.device_presence</c>, two statements whatever the number of devices.
@@ -23,14 +27,16 @@ internal sealed record ConnectedDevice(Guid ProfileId, DateTime ConnectedAtUtc);
 /// device is remembered here and never sent again, else it would take the device back once the winner hangs up.
 /// </para>
 /// <para>
-/// Start times are compared on the database's clock: this host sends how long ago the connection started, so a host whose clock
-/// is wrong neither wins nor loses a device by it.
+/// Start times are compared on the database's clock: this host sends how long ago the connection started, measured without its
+/// own clock, so a host whose clock is wrong or is set while a device is connected neither wins nor loses a device by it.
 /// </para>
 /// </summary>
-internal sealed class DevicePresenceStore(string connectionString, TimeProvider time) : IDevicePresenceStore
+internal sealed class DevicePresenceStore(string connectionString) : IDevicePresenceStore
 {
-    // Sorted, so two Connectors that renew the same devices lock the rows in the same order. The start is worked out again at each
-    // renewal and differs by the time the statement took, so the stored one stands unless the connection is another one.
+    // Sorted, so two Connectors that upsert the same devices lock those rows in the same order. The delete below locks in no such
+    // order, so two renewals can still deadlock: the one Postgres cancels is tried again.
+    // The start is worked out again at each renewal and differs by the time the statement took, so the stored one stands unless
+    // the connection is another one.
     private const string Upsert =
         """
         INSERT INTO cn.device_presence AS held (device_profile_id, connector, connected_at_utc, last_seen_at_utc)
@@ -60,7 +66,26 @@ internal sealed class DevicePresenceStore(string connectionString, TimeProvider 
         ArgumentNullException.ThrowIfNull(connected);
 
         ConnectedDevice[] sent = WithoutLost(connected);
+        Guid[] written;
+        try
+        {
+            written = await WriteAsync(connector, sent, cancellationToken);
+        }
+        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.DeadlockDetected)
+        {
+            written = await WriteAsync(connector, sent, cancellationToken);
+        }
 
+        // Not written: another Connector has a later connection of the device, or its profile is retired, which is for good.
+        lock (gate)
+        {
+            lost.UnionWith(sent.ExceptBy(written, device => device.ProfileId));
+        }
+    }
+
+    /// <summary>One transaction; answers the profiles whose row is now this connector's.</summary>
+    private async Task<Guid[]> WriteAsync(string connector, ConnectedDevice[] sent, CancellationToken cancellationToken)
+    {
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
@@ -68,7 +93,6 @@ internal sealed class DevicePresenceStore(string connectionString, TimeProvider 
         Guid[] written = [];
         if (sent.Length > 0)
         {
-            DateTime utcNow = time.GetUtcNow().UtcDateTime;
             written =
             [
                 .. await connection.QueryAsync<Guid>(new CommandDefinition(
@@ -77,7 +101,7 @@ internal sealed class DevicePresenceStore(string connectionString, TimeProvider 
                     {
                         Connector = connector,
                         ProfileIds = sent.Select(device => device.ProfileId).ToArray(),
-                        Ages = sent.Select(device => (utcNow - device.ConnectedAtUtc).TotalSeconds).ToArray(),
+                        Ages = sent.Select(device => Stopwatch.GetElapsedTime(device.StartedAt).TotalSeconds).ToArray(),
                     },
                     transaction,
                     cancellationToken: cancellationToken)),
@@ -88,11 +112,7 @@ internal sealed class DevicePresenceStore(string connectionString, TimeProvider 
             DeleteOthers, new { Connector = connector, Written = written }, transaction, cancellationToken: cancellationToken));
         await transaction.CommitAsync(cancellationToken);
 
-        // Not written: another Connector has a later connection of the device, or its profile is retired, which is for good.
-        lock (gate)
-        {
-            lost.UnionWith(sent.ExceptBy(written, device => device.ProfileId));
-        }
+        return written;
     }
 
     /// <summary>One connection per profile, the latest: a renamed device may still have a socket open under its old name.</summary>
@@ -105,7 +125,7 @@ internal sealed class DevicePresenceStore(string connectionString, TimeProvider 
             return
             [
                 .. connected.GroupBy(device => device.ProfileId)
-                    .Select(devices => devices.MaxBy(device => device.ConnectedAtUtc)!)
+                    .Select(devices => devices.MaxBy(device => device.StartedAt)!)
                     .Where(device => !lost.Contains(device)),
             ];
         }

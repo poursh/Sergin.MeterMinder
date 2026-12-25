@@ -152,11 +152,12 @@ Steps 1 and 2 are skipped when an `IDeviceDirectory` was registered earlier (the
 
 `cn.device_presence` (`Dlms/Presence/`): one row per device profile whose own socket is open, so the pages can show it. A sign only: requests are routed by `OnlineDevices`.
 
-- `DevicePresenceWriter` (registered by `AddConnectorListener()`, so never in `Hosts.All`) renews the rows at start, when a device connects and every 15 s, and clears them on stop (3 s at most). A failing or hanging store is logged and disturbs nothing else.
+- `DevicePresenceWriter` (registered by `AddConnectorListener()`, so never in `Hosts.All`) renews the rows at start, when a device connects (at once, but renewals are at least 1 s apart, as each writes every row) and every 15 s, and clears them on stop (3 s at most). A failing or hanging store is logged and disturbs nothing else.
 - A device is connected while `last_seen_at_utc` is less than 45 s old on the **database's** clock. A new query over the table needs that condition (`PresenceJoins` in `DeviceProfileQueryRepository`).
-- **The newest connection wins.** A device that dialled another Connector leaves its old socket open for up to two minutes: the old Connector neither deletes nor takes over the row, and `DevicePresenceStore` remembers the connection that lost, so it does not come back after the winner hangs up. Start times are sent as ages, so a host's wrong clock changes nothing.
+- **The newest connection wins.** A device that dialled another Connector leaves its old socket open for up to two minutes: the old Connector neither deletes nor takes over the row, and `DevicePresenceStore` remembers the connection that lost, so it does not come back after the winner hangs up. Start times are sent as ages, measured with a `Stopwatch` timestamp taken when the device connects. So a host's clock changes nothing, neither when it is wrong nor when it is set while a device is connected.
+- Two renewals can deadlock (the upsert locks in id order, the delete in no order). The store tries once more after SQLSTATE 40P01.
 - No foreign key and nothing on the profile: a renewal never moves its row version. A retired profile gets no row, and readers join live profiles only.
-- The Connection panel reads it with the record, then alone every 15 s (`GetDevicePresenceQueryCommand`). A meter under a gateway shows its gateway's state; a reader who may not see the gateway gets none (`GatewayConnected` null), and the read by id never tells it.
+- The Connection panel reads it with the record, then alone every 15 s (`GetDevicePresenceQueryCommand`). A refused poll (`Forbidden`, `NotFound`) clears the sign; any other failure keeps the last state. A meter under a gateway shows its gateway's state; a reader who may not see the gateway gets none (`GatewayConnected` null), and the read by id never tells it.
 - **Deploy order**: migrate with `Hosts.All` first. A Connector on a database without the table logs a warning every 15 s and works otherwise.
 
 ### Reported firmware

@@ -1,10 +1,8 @@
-using MediatR;
-using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetByDevice;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
-using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetOne;
+using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.GetOne;
 using Sergin.SharedKernel.Application.Concurrency;
 
 namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetByDevice;
@@ -15,25 +13,17 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetBy
 internal sealed class GetDeviceProfileByDeviceIdQueryCommandHandler(
     IGetDeviceProfileQueryRepository repository,
     DeviceProfileScopeCheck scopeCheck,
-    ISender sender,
     ConcurrencyContext concurrency)
     : VersionedQueryHandler<GetDeviceProfileByDeviceIdQueryCommand, DeviceProfileQueryResponse>(concurrency)
 {
     public override async Task<ErrorOr<Versioned<DeviceProfileQueryResponse>>> HandleVersioned(
         GetDeviceProfileByDeviceIdQueryCommand request, CancellationToken cancellationToken)
     {
-        ErrorOr<DeviceManagement.Application.Contracts.Devices.Commands.GetOne.DeviceQueryResponse> reach =
-            await CosemDeviceReach.CheckAsync(sender, request.DmDeviceId, cancellationToken);
+        ErrorOr<DeviceQueryResponse> reach = await scopeCheck.ReadableDeviceAsync(request.DmDeviceId, cancellationToken);
 
         if (reach.IsError)
         {
             return reach.Errors;
-        }
-
-        if (!await scopeCheck.HoldsOnCurrentScopeAsync(DeviceProfilePermissions.Read, cancellationToken))
-        {
-            return Error.Forbidden(
-                DeviceProfileErrorCodes.NotPermittedOnScope, DeviceProfileTexts.ProfileNotPermittedOnScope.Detail.Default);
         }
 
         Versioned<DeviceProfileQueryResponse>? res = await repository.GetDeviceProfileByDevice(request.DmDeviceId, cancellationToken);

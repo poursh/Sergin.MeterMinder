@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Diagnostics.Metrics;
 using Microsoft.Extensions.Logging;
@@ -60,7 +61,7 @@ public sealed partial class OnlineDevices : IDisposable
     internal IReadOnlyCollection<ConnectedDevice> ConnectedDevices =>
     [
         .. connections.Values.Where(open => open.ProfileId is not null && open.Connection.IsConnected)
-            .Select(open => new ConnectedDevice(open.ProfileId!.Value, open.ConnectedAtUtc)),
+            .Select(open => new ConnectedDevice(open.ProfileId!.Value, open.StartedAt)),
     ];
 
     /// <summary>Raised when a gateway starts to take requests, on the thread that read it.</summary>
@@ -86,7 +87,7 @@ public sealed partial class OnlineDevices : IDisposable
     {
         ArgumentNullException.ThrowIfNull(connection);
 
-        connections[connection.DeviceId] = new Open(connection, connectedAtUtc, isGateway, Slots: null, profileId);
+        connections[connection.DeviceId] = new Open(connection, connectedAtUtc, Stopwatch.GetTimestamp(), isGateway, Slots: null, profileId);
         LogCountIfChanged();
         ConnectionOpened?.Invoke(this, EventArgs.Empty);
     }
@@ -131,7 +132,7 @@ public sealed partial class OnlineDevices : IDisposable
 
     public void Dispose() => meter.Dispose();
 
-    private sealed record Open(DeviceConnection Connection, DateTime ConnectedAtUtc, bool IsGateway, GatewaySlots? Slots, Guid? ProfileId);
+    private sealed record Open(DeviceConnection Connection, DateTime ConnectedAtUtc, long StartedAt, bool IsGateway, GatewaySlots? Slots, Guid? ProfileId);
 
     /// <summary>One open connection of a gateway.</summary>
     /// <param name="Slots">This connection's own slots; null until the gateway's first read on it has ended.</param>
