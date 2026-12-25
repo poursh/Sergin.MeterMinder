@@ -229,7 +229,7 @@ public sealed partial class DevicePresenceTests(SerginWebApiFactory<Program> fac
         Assert.NotNull((await ReadAsync(gateway)).ConnectedSinceUtc);
         Assert.Null((await ReadAsync(gateway)).GatewayConnected);
 
-        // The read by id does not know who may see the gateway.
+        // Only the read by device tells the gateway's state.
         using IServiceScope scope = factory.Services.CreateScope();
         ErrorOr<DeviceProfileQueryResponse> byId = await scope.ServiceProvider.GetRequiredService<ISerginDispatcher>()
             .SendAsync(new GetDeviceProfileByIdQueryCommand(new DeviceProfileId(meter.Profile)));

@@ -13,6 +13,7 @@ using Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists.Com
 using Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists.Commands.GetHeader;
 using Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists.Commands.Remove;
+using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
@@ -522,10 +523,13 @@ public sealed class FirmwareObjectListCommandTests(SerginWebApiFactory<Program> 
         return header.Value;
     }
 
+    // From the repository: these profiles are written straight to cn, and the query finds none without a device in DeviceManagement.
     private async Task<ObjectListState> StateAsync(Device device)
     {
-        ErrorOr<DeviceProfileQueryResponse> detail = await Dispatch(d => d.SendAsync(new GetDeviceProfileByIdQueryCommand(new DeviceProfileId(device.Profile))));
-        Assert.False(detail.IsError, Describe(detail));
+        using IServiceScope scope = factory.Services.CreateScope();
+        Versioned<DeviceProfileQueryResponse>? detail = await scope.ServiceProvider.GetRequiredService<IGetDeviceProfileQueryRepository>()
+            .GetDeviceProfileById(new DeviceProfileId(device.Profile));
+        Assert.NotNull(detail);
 
         return detail.Value.ObjectListState;
     }
