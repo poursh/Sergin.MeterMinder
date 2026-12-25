@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Sergin.Dlms.Server.Hosting.DlmsService.DependencyInjection;
 using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.MeterMinder.Connector.IntegrationTests.Support;
@@ -9,7 +10,7 @@ using Sergin.MeterMinder.Connector.IntegrationTests.Support;
 namespace Sergin.MeterMinder.Connector.IntegrationTests.Connector;
 
 /// <summary>
-/// The listener's options are its port and timeouts; the keys and the client system title are a profile's and its
+/// The listener's options are its address, port and timeouts; the keys and the client system title are a profile's and its
 /// connection profile's, so they are no longer configuration.
 /// </summary>
 public class ConnectorOptionsTests
@@ -26,6 +27,8 @@ public class ConnectorOptionsTests
     }
 
     [Theory]
+    [InlineData("ListenAddress", "localhost")]
+    [InlineData("ListenAddress", "")]
     [InlineData("Port", "70000")]
     [InlineData("ReceiveTimeoutSeconds", "0")]
     [InlineData("IdentificationTimeoutSeconds", "0")]
@@ -49,6 +52,24 @@ public class ConnectorOptionsTests
         Assert.Equal(0, options.Port);
         Assert.Equal(10, options.IdentificationTimeoutSeconds);
         Assert.Equal(30, options.ReceiveTimeoutSeconds);
+    }
+
+    // This machine only by default, so a run outside a container opens no port to the network. The container image sets 0.0.0.0.
+    [Theory]
+    [InlineData(null, "127.0.0.1")]
+    [InlineData("0.0.0.0", "0.0.0.0")]
+    public void Listener_ListensOnTheConfiguredAddress_ElseOnLoopback(string? configured, string expected)
+    {
+        var settings = new Dictionary<string, string?> { ["Sergin:Connector:Port"] = "0" };
+        if (configured is not null)
+        {
+            settings["Sergin:Connector:ListenAddress"] = configured;
+        }
+
+        using IHost host = Build(settings);
+
+        SerginServer server = Assert.Single(host.Services.GetRequiredService<IOptions<SerginServersConfiguration>>().Value.Servers);
+        Assert.Equal(expected, server.Configuration.ListenAddress.ToString());
     }
 
     // The schema check and the Development seed read cn; a listener given its own directory (these tests) has no database.

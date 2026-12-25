@@ -6,6 +6,8 @@ docker compose -f docker-compose/docker-compose.yml up --build
 
 Runs the UI in `Keycloak` mode, Postgres 17, Keycloak, the Aspire dashboard, the Connector and the simulator.
 
+Every port is published on `127.0.0.1` only, so nothing here is reachable from another machine. Inside a container a service still listens on every interface: a published port does not reach a container's loopback.
+
 ## Keycloak: three settings that must agree
 
 The browser reaches Keycloak at `http://localhost:8080`. The app container reaches it at `http://sergin.identity:8080`.
