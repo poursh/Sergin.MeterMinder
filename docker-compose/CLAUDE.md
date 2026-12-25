@@ -30,12 +30,15 @@ Both scripts are idempotent. Run `dev-seed.sql` first.
 `dev-seed.sql` adds:
 
 - A scope tree: 4 regions, 12 areas.
-- 5 manufacturers, 11 models, `device_count` devices `MTR-<n>` (default 1000).
+- 5 manufacturers, 12 models, `device_count` devices `MTR-<n>` (default 1000).
 - The simulator's 100 meters `SRG0010710000001`..`100` on the Iran Transfo models, with the ids the Connector's dev seed uses.
-- Firmware versions `1.0.0` and `1.1.0` on every model, and `1.0.0` as the expected firmware of the 100 simulator devices (a device that already expects one keeps it). The simulator's meters answer `1.0.0` by default, so they match; start it with `Simulator__MismatchShare=0.5` (and `Simulator__MismatchVersion`, default `0.9.0`) to show a mismatch, or `Simulator__FirmwareVersion=` (empty) to leave the firmware object out.
+- The simulator's gateway (DCU) `SRG2000700000001` on the model `ITF-DCU-50` (kind gateway), and its 5 meters `SRG0010710001001`..`1005` on `ITF-1P-100`, registered under it, all in Tabriz. A rerun keeps what you changed: a meter you unregistered or moved, a device or model you deleted. The Connector's dev seed sets the meters' addresses, and keeps one you set.
+- Firmware versions `1.0.0` and `1.1.0` on every model, and `1.0.0` as the expected firmware of the simulator's devices, the DCU included (a device that already expects one keeps it). The simulator's meters answer `1.0.0` by default, so they match; start it with `Simulator__MismatchShare=0.5` (and `Simulator__MismatchVersion`, default `0.9.0`) to show a mismatch, or `Simulator__FirmwareVersion=` (empty) to leave the firmware object out.
 - A `Manual` object list for firmware `1.0.0` of every model that has a simulator device (inside the Connector-copy block, only when `cn.firmware_object_list` exists, and only for a firmware with no list yet, so a list you edited is kept and a rerun adds nothing). Its 28 rows are the object list the simulator's meters give; the rows between `-- firmware-objects:begin` and `-- firmware-objects:end` are checked against the simulator by `SeededFirmwareListTests`, so paste the rows its failure prints when the simulator's objects change. The meters then show `Matches`; start the simulator with `Simulator__ObjectListMismatchShare=0.1` and the last tenth (by serial, so they do not overlap `MismatchShare`) leave out `1/0-0:96.1.5.255` and list `1/0-0:96.1.4.255` in version 1, which shows `Differs`. The Connector reads each meter's list after its firmware, so give it a minute after the simulator starts.
-- The Connector's copy rows, if the `cn` schema exists (models, devices, firmware versions, and the expected firmware of existing profiles). SQL cannot write protected keys, so start the Connector (or run Sync) after this script, and run it again once to copy the expected firmware to the profiles the Connector opened.
-- Languages: `fa` published (every text), `de` as a draft. A text declared later needs a new `fa` row in the script.
+- The Connector's copy rows, if the `cn` schema exists (models with their kind, devices, firmware versions, and the expected firmware of existing profiles). SQL cannot write protected keys, so start the Connector after this script (in Compose, where it already runs: `docker restart Sergin.Connector`), or run Sync, and run it again once to copy the expected firmware to the profiles the Connector opened.
+- Languages: `fa` published (every key of `catalog-keys.txt`), `de` as a draft. A text declared later needs a new `fa` row in the script.
+
+Before the first run of the script the Connector refuses the simulated DCU (`unknown-title`), which dials again. Simulator options for a DCU, as `Simulator__Gateways__<Name>`: `Count`, `MetersPerGateway`, `ResponseDelayMilliseconds`, `SilentMeters`, `PushMetersFirst`, `PushMetersDuringReads` (see the Connector host's README).
 
 `dev-seed-users.sql` adds:
 

@@ -60,7 +60,7 @@ device profile's (or its model profile's) and its connection profile's.
 In Development only, and only with `Count` above 0, the host makes sure before the listener opens that a live default
 connection profile exists (it creates **FID2 development**: client SAP 1, policy 3, title `ClientSystemTitle`,
 when no record is the default); that each copied DeviceManagement model (`cn.device_model`) named in `ModelNames`
-(default `ITF-1P-100`, `ITF-3P-200`, the simulator's Iran Transfo models) has a live model profile, FID2, holding the
+(default `ITF-1P-100`, `ITF-3P-200`, `ITF-DCU-50`, the simulator's Iran Transfo models) has a live model profile, FID2, holding the
 three keys below as its defaults when it holds none; and that each name `NamePrefix` + serial `FirstSerial` ..
 `FirstSerial + Count - 1` (eight digits) has a profile. Each seeded profile names the device id derived from its name
 (the first 16 bytes of SHA-256 over the name). A device the copy knows (`cn.device`) is opened on its model and holds no
@@ -69,8 +69,13 @@ derived from its name, so it is Ready. A profile seeded earlier with its own key
 are cleared (the same keys, so its push counter stays). A device the copy does not know is opened with no model, holding
 the keys and the connection profile itself, with its FID2 title entered. It is idempotent.
 
+With `Gateways:Count` above 0 it also opens the profiles of the simulator's gateways (DCUs) and of the meters behind them, puts
+each meter under its gateway and gives it the address the simulated DCU knows it by: its serial as 4 bytes, on network 0
+(`SRG0010710001001` is `00989A69`). Only for devices the copy knows, so run `dev-seed.sql` first. A meter unregistered by hand
+and an address set by hand stay as they are.
+
 `docker-compose/.files/seed/dev-seed.sql` gives the simulator's 100 DeviceManagement devices the same id, spread over
-the 4 regions and 12 areas, and, once the `cn` migrations have run, writes the copy rows of the Iran Transfo
+the 4 regions and 12 areas, adds the DCU `SRG2000700000001` with its 5 meters, and, once the `cn` migrations have run, writes the copy rows of the Iran Transfo
 manufacturer, its models and those devices. SQL cannot write protected keys, so the model profiles are this seed's: run
 `dev-seed.sql`, then (re)start the Connector (or run Sync from Device Management in the UI).
 
@@ -82,9 +87,12 @@ manufacturer, its models and those devices. SQL cannot write protected keys, so 
 | `Count` | 100 |
 | `NamePrefix` | `SRG00107` (manufacturer `SRG`, device type 001 single phase, function type 07) |
 | `FirstSerial` | 10000001 |
+| `Gateways:Count` | 1 (default 0) |
+| `Gateways:NamePrefix` | `SRG20007` (device type 200, a gateway) |
+| `Gateways:FirstSerial`, `Gateways:MetersPerGateway`, `Gateways:FirstMeterSerial` | unset: 1, 5, 10001001; as in `Simulator:Gateways`. The meters' names start with `NamePrefix` above. |
 | `ClientSystemTitle` | `SRGHES01` |
 | `EncryptionKeyHex`, `AuthenticationKeyHex`, `MasterKeyHex` | the test keys |
-| `ModelNames` | unset: `ITF-1P-100`, `ITF-3P-200` (an empty list opens no model profile) |
+| `ModelNames` | unset: `ITF-1P-100`, `ITF-3P-200`, `ITF-DCU-50` (an empty list opens no model profile) |
 
 A malformed value stops start and names the key. Never point a seeded host at a real environment.
 
@@ -109,6 +117,21 @@ Both launch profiles set `DOTNET_ENVIRONMENT=Development`. The simulator keeps e
 `simulator-state.json` (gitignored). Deleting it simulates brand-new meters, whose counters restart from 0 while the
 profiles keep their `HighestPushCounter`: each meter's first pushes are refused as replays (`repeats invocation counter`)
 until its counter passes the stored one. Setting new keys on a profile resets its counter.
+
+### Simulated gateways (`Simulator:Gateways`)
+
+| Key | Default | |
+|---|---|---|
+| `Count` | 0, Development 1 | Gateways, each with one socket and its own identity, clock, serial number and firmware. |
+| `FirstSerial` | 1 | The first gateway is `SRG2000700000001`. |
+| `MetersPerGateway` | 5 | Extra meters behind each gateway. The `Meters` still dial in themselves; with a gateway `Meters:Count` may be 0. |
+| `FirstMeterSerial` | 10001001 | |
+| `ResponseDelayMilliseconds` | 0 | How long each frame to a meter behind a gateway takes. |
+| `SilentMeters` | 0 | The first n meters of each gateway never answer. |
+| `PushMetersFirst` | false | On each connection the gateway forwards a push of its first meter before its own. |
+| `PushMetersDuringReads` | false | It forwards one before each answer about itself. |
+
+The gateway drops, without an answer, a request for an address it does not know or a network id other than 0.
 
 In Docker Compose both start with the rest of the stack (no profile, so Visual Studio's Compose launch finds them):
 
@@ -176,6 +199,12 @@ with a deleted state file: each meter's push at counter 0 refused as a replay, t
   `AddConnectorWorker()` removes `OutboxRelayService`, so the worker cannot mark a row processed with no handler. The
   consequence: the reported firmware reaches DeviceManagement only while `Hosts.All` runs; until then the rows wait in
   `cn.outbox_messages`.
+- **Deployment order with gateways.**
+  1. `Hosts.All` first. It applies the migrations, and an older one cannot relay a `cn.device.read.v1` with no energy, which a
+     gateway's read writes.
+  2. Then every Connector.
+  3. Stop the last older Connector before a meter is registered under a gateway. An older one knows neither the link nor the
+     limit: it takes such a meter for a direct one.
 - **Deployment order.** `Hosts.All` persists ASP.NET Core Data Protection (cookies, antiforgery, and the device keys) to
   `cn.data_protection_keys`. Outside Development the `cn` migration must be applied before `Hosts.All` starts: with the
   table missing every page fails, sign-in included.

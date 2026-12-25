@@ -235,6 +235,172 @@ public sealed class ConnectorDevSeederTests(SerginWebApiFactory<Program> factory
         Assert.Equal(DeviceProfileStatus.Ready, profile.Status);
     }
 
+    // dev-seed.sql puts the DCU and its meters in the copy; the seed gives the meters their link and the address the simulated
+    // DCU knows them by.
+    [Fact]
+    public async Task Seeder_sets_the_address_of_each_gateway_meter()
+    {
+        ConnectorDevSeedOptions options = await ArrangeGatewayAsync(meters: 3);
+
+        await Seeder(options).StartAsync(CancellationToken.None);
+
+        DeviceProfile gateway = (await ProfileNamedAsync(options.Gateways.NameOf(0)))!;
+        Assert.Equal(DeviceProfileStatus.Ready, gateway.Status);
+        Assert.Null(gateway.EncryptionKey);
+        Assert.Null(gateway.GatewayDeviceId);
+        foreach (uint serial in options.Gateways.MeterSerialsOf(0))
+        {
+            DeviceProfile meter = (await ProfileNamedAsync(options.NameOf(serial)))!;
+            Assert.Equal(gateway.DeviceId, meter.GatewayDeviceId);
+            Assert.Equal((byte)0, meter.GatewayNetworkId!.Value);
+            Assert.Equal($"{serial:X8}", meter.GatewayPhysicalAddress?.ToString());
+            Assert.Equal(DeviceProfileStatus.Ready, meter.Status);
+        }
+
+        // The simulator's first meter behind its first DCU.
+        Assert.Equal([0x00, 0x98, 0x9A, 0x69], ConnectorDevSeedGatewayOptions.AddressOf(10_001_001));
+    }
+
+    [Fact]
+    public async Task Seeder_keeps_an_address_set_by_hand()
+    {
+        ConnectorDevSeedOptions options = await ArrangeGatewayAsync(meters: 3);
+        await Seeder(options).StartAsync(CancellationToken.None);
+        string[] names = [.. options.Gateways.MeterSerialsOf(0).Select(options.NameOf)];
+        await ExecuteAsync(
+            "UPDATE cn.device_profile SET gateway_physical_address = '\\x0A01' WHERE logical_device_name = @name;", ("name", names[0]));
+
+        // Registered again, so with no address; and the address it would get is another meter's now.
+        await ExecuteAsync(
+            """
+            UPDATE cn.device_profile SET gateway_physical_address = NULL, gateway_network_id = NULL WHERE logical_device_name = @cleared;
+            UPDATE cn.device_profile SET gateway_physical_address = '\x00989A6A' WHERE logical_device_name = @taker;
+            """,
+            ("cleared", names[1]),
+            ("taker", names[2]));
+
+        await Seeder(options).StartAsync(CancellationToken.None);
+
+        Assert.Equal("0A01", (await ProfileNamedAsync(names[0]))!.GatewayPhysicalAddress?.ToString());
+        Assert.Null((await ProfileNamedAsync(names[1]))!.GatewayPhysicalAddress);
+        Assert.Equal("00989A6A", (await ProfileNamedAsync(names[2]))!.GatewayPhysicalAddress?.ToString());
+    }
+
+    // An unregistering reaches the profile with its time, so the seed knows that DeviceManagement has spoken.
+    [Fact]
+    public async Task Seeder_keeps_a_meter_unregistered_by_hand()
+    {
+        ConnectorDevSeedOptions options = await ArrangeGatewayAsync(meters: 1);
+        await Seeder(options).StartAsync(CancellationToken.None);
+        string name = options.NameOf(options.Gateways.FirstMeterSerial);
+        await ExecuteAsync(
+            """
+            UPDATE cn.device_profile
+            SET gateway_device_id = NULL, gateway_physical_address = NULL, gateway_network_id = NULL, gateway_source_at_utc = now()
+            WHERE logical_device_name = @name;
+            """,
+            ("name", name));
+
+        await Seeder(options).StartAsync(CancellationToken.None);
+
+        DeviceProfile meter = (await ProfileNamedAsync(name))!;
+        Assert.Null(meter.GatewayDeviceId);
+        Assert.Null(meter.GatewayPhysicalAddress);
+    }
+
+    [Fact]
+    public async Task Seeding_twice_changes_nothing()
+    {
+        ConnectorDevSeedOptions options = await ArrangeGatewayAsync(meters: 2);
+        await Seeder(options).StartAsync(CancellationToken.None);
+        IReadOnlyList<string> first = await RowVersionsAsync(options);
+
+        await Seeder(options).StartAsync(CancellationToken.None);
+
+        Assert.Equal(1 + 1 + 2, first.Count);
+        Assert.Equal(first, await RowVersionsAsync(options));
+    }
+
+    // Without its model the DCU would be taken for a meter, and a meter with no link would wait for its own connection.
+    [Fact]
+    public async Task Gateway_the_copy_does_not_know_is_left_out_with_its_meters()
+    {
+        ConnectorDevSeedOptions options = GatewayOptions(meters: 2);
+
+        await Seeder(options).StartAsync(CancellationToken.None);
+
+        Assert.Single(await ProfilesNamedAsync(options.NamePrefix));
+        Assert.Empty(await ProfilesNamedAsync(options.Gateways.NamePrefix));
+    }
+
+    /// <summary>A gateway with <paramref name="meters"/> meters behind it, beside one direct meter, all unknown to the copy.</summary>
+    private static ConnectorDevSeedOptions GatewayOptions(int meters)
+    {
+        ConnectorDevSeedOptions options = Options(UniquePrefix(), count: 1);
+        options.Gateways = new ConnectorDevSeedGatewayOptions
+        {
+            Count = 1,
+            NamePrefix = UniquePrefix(),
+            MetersPerGateway = meters,
+        };
+
+        return options;
+    }
+
+    /// <summary><see cref="GatewayOptions"/> with the copy rows dev-seed.sql writes for them.</summary>
+    private async Task<ConnectorDevSeedOptions> ArrangeGatewayAsync(int meters)
+    {
+        ConnectorDevSeedOptions options = GatewayOptions(meters);
+        Guid meterModel = (await ArrangeCopyAsync(options))[0];
+        var gatewayModel = Guid.CreateVersion7();
+        string gatewayModelName = $"{options.NamePrefix}-DCU";
+        options.ModelNames = [.. options.ModelNames!, gatewayModelName];
+        await ExecuteAsync(
+            """
+            INSERT INTO cn.device_model(device_model_id, name, manufacturer_id, kind, source_occurred_at_utc)
+            SELECT @id, @name, manufacturer_id, 'gateway', now() FROM cn.device_model WHERE device_model_id = @meter;
+            """,
+            ("id", gatewayModel), ("name", gatewayModelName), ("meter", meterModel));
+        await CopyDeviceAsync(options.Gateways.NameOf(0), gatewayModel);
+        foreach (uint serial in options.Gateways.MeterSerialsOf(0))
+        {
+            await CopyDeviceAsync(options.NameOf(serial), meterModel);
+        }
+
+        return options;
+    }
+
+    private Task CopyDeviceAsync(string name, Guid model) => ExecuteAsync(
+        "INSERT INTO cn.device(device_id, device_id_text, device_model_id, source_occurred_at_utc) VALUES (@id, @name, @model, now());",
+        ("id", ConnectorDevSeedOptions.DeviceIdOf(name)), ("name", name), ("model", model));
+
+    private async Task<DeviceProfile?> ProfileNamedAsync(string name)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+
+        return await scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>()
+            .GetByDeviceAsync(new DeviceReference(ConnectorDevSeedOptions.DeviceIdOf(name)));
+    }
+
+    /// <summary>The row version of every seeded profile: a write changes it.</summary>
+    private async Task<IReadOnlyList<string>> RowVersionsAsync(ConnectorDevSeedOptions options)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+
+        return
+        [
+            .. await Dapper.SqlMapper.QueryAsync<string>(
+                connection,
+                """
+                SELECT logical_device_name || ' ' || row_version FROM cn.device_profile
+                WHERE deleted_at_utc IS NULL AND (starts_with(logical_device_name, @Meters) OR starts_with(logical_device_name, @Gateways))
+                ORDER BY 1;
+                """,
+                new { Meters = options.NamePrefix, Gateways = options.Gateways.NamePrefix }),
+        ];
+    }
+
     private ConnectorDevSeeder Seeder(ConnectorDevSeedOptions options) => new(
         factory.Services.GetRequiredService<IServiceScopeFactory>(),
         Microsoft.Extensions.Options.Options.Create(options),
@@ -277,10 +443,7 @@ public sealed class ConnectorDevSeederTests(SerginWebApiFactory<Program> factory
 
         for (int index = 0; index < options.Count; index++)
         {
-            string name = NameOf(options, index);
-            await ExecuteAsync(
-                "INSERT INTO cn.device(device_id, device_id_text, device_model_id, source_occurred_at_utc) VALUES (@id, @name, @model, now());",
-                ("id", ConnectorDevSeedOptions.DeviceIdOf(name)), ("name", name), ("model", models[index % models.Length]));
+            await CopyDeviceAsync(NameOf(options, index), models[index % models.Length]);
         }
 
         return models;

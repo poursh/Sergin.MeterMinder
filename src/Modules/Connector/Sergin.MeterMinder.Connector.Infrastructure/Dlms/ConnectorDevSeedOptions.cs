@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -35,6 +36,8 @@ public sealed class ConnectorDevSeedOptions
 
     public string MasterKeyHex { get; set; } = string.Empty;
 
+    public ConnectorDevSeedGatewayOptions Gateways { get; set; } = new();
+
     /// <summary>
     /// The names of the copied DeviceManagement models (<c>cn.device_model</c>) the seed opens FID2 model profiles for, with
     /// the three keys above as their defaults. Null, as unconfigured, is <see cref="DefaultModelNames"/>, the simulator's
@@ -44,12 +47,14 @@ public sealed class ConnectorDevSeedOptions
     public IReadOnlyCollection<string>? ModelNames { get; set; }
 
     /// <summary><see cref="ModelNames"/> when unconfigured.</summary>
-    public static IReadOnlyCollection<string> DefaultModelNames { get; } = ["ITF-1P-100", "ITF-3P-200"];
+    public static IReadOnlyCollection<string> DefaultModelNames { get; } = ["ITF-1P-100", "ITF-3P-200", "ITF-DCU-50"];
 
     internal IReadOnlyCollection<string> ModelNamesOrDefault => ModelNames ?? DefaultModelNames;
 
-    internal string NameOf(int index)
-        => string.Create(CultureInfo.InvariantCulture, $"{NamePrefix}{FirstSerial + (uint)index:D8}");
+    internal string NameOf(int index) => NameOf(FirstSerial + (uint)index);
+
+    /// <summary>The name of the meter with this serial, one behind a gateway included.</summary>
+    internal string NameOf(uint serial) => string.Create(CultureInfo.InvariantCulture, $"{NamePrefix}{serial:D8}");
 
     /// <summary>
     /// The DeviceManagement device id a seeded profile names: the first 16 bytes of SHA-256 over the name's UTF-8, read big
@@ -62,6 +67,41 @@ public sealed class ConnectorDevSeedOptions
         Span<byte> hash = stackalloc byte[SHA256.HashSizeInBytes];
         SHA256.HashData(Encoding.UTF8.GetBytes(name), hash);
         return new Guid(hash[..16], bigEndian: true);
+    }
+}
+
+/// <summary>
+/// The gateways (DCUs) of the Development seed, as <c>Simulator:Gateways</c> plays them: named <see cref="NamePrefix"/> plus
+/// serials from <see cref="FirstSerial"/>, each with <see cref="MetersPerGateway"/> meters behind it, whose names start with the
+/// seed's own prefix. Off (<see cref="Count"/> 0) by default.
+/// </summary>
+public sealed class ConnectorDevSeedGatewayOptions
+{
+    public int Count { get; set; }
+
+    /// <summary>The first eight characters of a gateway's name.</summary>
+    public string NamePrefix { get; set; } = string.Empty;
+
+    public uint FirstSerial { get; set; } = 1;
+
+    public int MetersPerGateway { get; set; } = 5;
+
+    /// <summary>The first gateway's meters have the first <see cref="MetersPerGateway"/> serials from here, and so on.</summary>
+    public uint FirstMeterSerial { get; set; } = 10_001_001;
+
+    internal string NameOf(int index)
+        => string.Create(CultureInfo.InvariantCulture, $"{NamePrefix}{FirstSerial + (uint)index:D8}");
+
+    internal IEnumerable<uint> MeterSerialsOf(int index)
+        => Enumerable.Range(0, MetersPerGateway).Select(meter => FirstMeterSerial + (uint)(index * MetersPerGateway + meter));
+
+    /// <summary>The address the simulated gateway knows a meter by: its serial, 4 bytes big endian.</summary>
+    internal static byte[] AddressOf(uint serial)
+    {
+        byte[] address = new byte[sizeof(uint)];
+        BinaryPrimitives.WriteUInt32BigEndian(address, serial);
+
+        return address;
     }
 }
 
@@ -89,6 +129,8 @@ internal sealed class ConnectorDevSeedOptionsValidator : IValidateOptions<Connec
             failures.Add($"{section}:NamePrefix must be eight characters that start an FID2 logical device name, e.g. SRG00107.");
         }
 
+        AddGatewayFailures(failures, options.Gateways);
+
         if (!new ClientSystemTitle(options.ClientSystemTitle ?? string.Empty).IsEightAscii)
         {
             failures.Add($"{section}:ClientSystemTitle must be eight ASCII characters.");
@@ -99,6 +141,34 @@ internal sealed class ConnectorDevSeedOptionsValidator : IValidateOptions<Connec
         AddKeyFailure(failures, nameof(options.MasterKeyHex), options.MasterKeyHex);
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
+    }
+
+    private static void AddGatewayFailures(List<string> failures, ConnectorDevSeedGatewayOptions gateways)
+    {
+        if (gateways.Count <= 0)
+        {
+            return;
+        }
+
+        const string section = $"{ConnectorDevSeedOptions.SectionName}:Gateways";
+
+        if (gateways.MetersPerGateway < 0)
+        {
+            failures.Add($"{section}:MetersPerGateway must not be negative.");
+        }
+        else if ((long)gateways.FirstMeterSerial + (long)gateways.Count * gateways.MetersPerGateway - 1 > MaxSerial)
+        {
+            failures.Add($"{section}:FirstMeterSerial plus all meters behind gateways must stay at or below {MaxSerial}.");
+        }
+
+        if ((long)gateways.FirstSerial + gateways.Count - 1 > MaxSerial)
+        {
+            failures.Add($"{section}:FirstSerial + Count - 1 must be at most {MaxSerial}.");
+        }
+        else if (gateways.NamePrefix is not { Length: 8 } || !Fid2Standard.IsFid2Name(gateways.NameOf(0)))
+        {
+            failures.Add($"{section}:NamePrefix must be eight characters that start an FID2 logical device name, e.g. SRG20007.");
+        }
     }
 
     private static void AddKeyFailure(List<string> failures, string key, string? value)

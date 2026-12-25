@@ -1,5 +1,5 @@
--- DEV ONLY mock data: 4 regions / 12 areas, 5 manufacturers, 11 models with firmware versions 1.0.0 and 1.1.0, N devices (default 1000), the device
--- simulator's 100 meters as devices spread over the regions and areas,
+-- DEV ONLY mock data: 4 regions / 12 areas, 5 manufacturers, 12 models with firmware versions 1.0.0 and 1.1.0, N devices (default 1000), the device
+-- simulator's 100 meters as devices spread over the regions and areas, its gateway (DCU) with 5 meters registered under it,
 -- and two Settings languages (fa published and fully translated, de as a draft).
 -- Run after the app has applied migrations (Development startup):
 --   docker exec -i -e PGPASSWORD=<pwd> Sergin.Database psql -U postgres -d Sergin_DB -v ON_ERROR_STOP=1 -v device_count=100000 < docker-compose/.files/seed/dev-seed.sql
@@ -1321,7 +1321,123 @@ FROM (VALUES
  ('fa','notifications.notifications.singular','اعلان','Notification'),
  ('fa','notifications.notifications.unknown-kind','اعلان','Notification'),
  ('fa','notifications.notifications.values.notification-importance.important','مهم','Important'),
- ('fa','notifications.notifications.values.notification-importance.normal','عادی','Normal')
+ ('fa','notifications.notifications.values.notification-importance.normal','عادی','Normal'),
+ ('fa','connector.connection-profiles.fields.max-parallel-associations.hint','با 1 کنتورها یکی پس از دیگری سرویس می‌گیرند. عدد بزرگ‌تر آن‌ها را در هم می‌آمیزد: فقط برای دروازه‌ای به کار ببرید که از آن پشتیبانی می‌کند. از اتصال بعدی دروازه اعمال می‌شود.','1 serves meters one after another. More interleaves them: use it only for a gateway that supports it. Applies at the gateway''s next connection.'),
+ ('fa','connector.connection-profiles.fields.max-parallel-associations.label','کنتورهای هم‌زمان پشت یک دروازه','Meters served at once behind a gateway'),
+ ('fa','connector.device-profiles.address-intro','دروازه/DCU با شناسهٔ {Gateway} این کنتور را در شبکهٔ خود با این نشانی پیدا می‌کند.','How the gateway/DCU {Gateway} finds this meter on its own network.'),
+ ('fa','connector.device-profiles.address-intro-hidden','دروازه/DCU این کنتور را در شبکهٔ خود با این نشانی پیدا می‌کند.','How the gateway/DCU finds this meter on its own network.'),
+ ('fa','connector.device-profiles.address-saved','نشانی ذخیره شد.','Address saved.'),
+ ('fa','connector.device-profiles.address-title','نشانی {DeviceId}','Address of {DeviceId}'),
+ ('fa','connector.device-profiles.change-address','تغییر نشانی','Change address'),
+ ('fa','connector.device-profiles.change-address-of','تغییر نشانی {DeviceId}','Change address of {DeviceId}'),
+ ('fa','connector.device-profiles.connected','متصل','Connected'),
+ ('fa','connector.device-profiles.connected-since','از {Time}','since {Time}'),
+ ('fa','connector.device-profiles.cosem.statuses.pending-gateway','در انتظار دروازه','Waiting for the gateway'),
+ ('fa','connector.device-profiles.errors.answer-to-earlier-request','پاسخ متعلق به درخواست قبلی است. ممکن است کنتور این درخواست را انجام داده باشد.','The answer belongs to an earlier request. The meter may have carried this one out.'),
+ ('fa','connector.device-profiles.errors.answer-unreadable','پاسخ کنتور خوانده نشد. ممکن است متعلق به درخواست قبلی باشد. ممکن است کنتور این درخواست را انجام داده باشد. پیش از ارسال دوباره کمی صبر کنید.','The meter''s answer could not be read. It may belong to an earlier request. The meter may have carried this one out. Wait a moment before you send again.'),
+ ('fa','connector.device-profiles.errors.gateway-address-format','نشانی فیزیکی 1 تا 32 بایت است و با جفت رقم‌های هگزادسیمال وارد می‌شود.','A physical address is 1 to 32 bytes, entered as pairs of hexadecimal digits.'),
+ ('fa','connector.device-profiles.errors.gateway-address-taken','کنتور دیگری از همین دروازه/DCU نشانی {Address} را در شبکهٔ {NetworkId} دارد.','Another meter of this Gateway/DCU already has the address {Address} on network {NetworkId}.'),
+ ('fa','connector.device-profiles.errors.gateway-link-changed','دروازه یا نشانی کنتور تغییر کرد. درخواست را دوباره بفرستید.','The meter''s gateway or address changed. Send the request again.'),
+ ('fa','connector.device-profiles.errors.gateway-not-connected.detail','دروازهٔ این کنتور متصل نیست.','The gateway of this meter is not connected.'),
+ ('fa','connector.device-profiles.errors.gateway-not-connected.title','دروازه متصل نیست','Gateway not connected'),
+ ('fa','connector.device-profiles.errors.gateway-unknown','دروازهٔ این کنتور حذف شده یا در اتصال‌دهنده تنظیم نشده است.','The gateway of this meter was removed or is not set up in the Connector.'),
+ ('fa','connector.device-profiles.errors.meter-not-ready','کنتور آماده نیست.','The meter is not ready.'),
+ ('fa','connector.device-profiles.errors.meter-timed-out','کنتور به‌موقع پاسخ نداد. ممکن است درخواست را انجام داده باشد.','The meter did not answer in time. It may have carried the request out.'),
+ ('fa','connector.device-profiles.errors.not-under-gateway','این دستگاه زیر هیچ دروازه/DCU ثبت نشده، پس آنجا نشانی ندارد.','This device is not registered under a Gateway/DCU, so it has no address there.'),
+ ('fa','connector.device-profiles.errors.request-not-sent','درخواست آماده نشد. به کنتور ارسال نشد.','The request could not be prepared. It was not sent to the meter.'),
+ ('fa','connector.device-profiles.fields.network-id.hint','وقتی دروازه/DCU یک شبکه دارد، 0.','0 when the gateway/DCU has one network.'),
+ ('fa','connector.device-profiles.fields.network-id.label','شناسهٔ شبکه','Network id'),
+ ('fa','connector.device-profiles.fields.physical-address-hex.hint','1 تا 32 بایت به هگزادسیمال، مانند 0A 0B 0C 01.','1 to 32 bytes in hexadecimal, such as 0A 0B 0C 01.'),
+ ('fa','connector.device-profiles.fields.physical-address-hex.label','نشانی فیزیکی','Physical address'),
+ ('fa','connector.device-profiles.gateway','دروازه/DCU','Gateway/DCU'),
+ ('fa','connector.device-profiles.gateway-changed','در این فاصله دروازه/DCU این کنتور تغییر کرد، پس نشانی ذخیره نشد.','The meter''s gateway/DCU changed meanwhile, so the address was not saved.'),
+ ('fa','connector.device-profiles.gateway-connected','دروازه متصل است','Gateway connected'),
+ ('fa','connector.device-profiles.gateway-hidden','از اینجا دیده نمی‌شود','Cannot be seen from here'),
+ ('fa','connector.device-profiles.gateway-network-id','شناسهٔ شبکهٔ دروازه','Gateway network id'),
+ ('fa','connector.device-profiles.gateway-not-connected','دروازه متصل نیست','Gateway not connected'),
+ ('fa','connector.device-profiles.meter-addresses','نشانی کنتورها','Meter addresses'),
+ ('fa','connector.device-profiles.meters-served-at-once','کنتورهای هم‌زمان','Meters served at once'),
+ ('fa','connector.device-profiles.network-id-range','عددی از 0 تا 255 وارد کنید.','Enter a number from 0 to 255.'),
+ ('fa','connector.device-profiles.not-connected','متصل نیست','Not connected'),
+ ('fa','connector.device-profiles.served-interleaved','{Count} (در هم آمیخته)','{Count} (interleaved)'),
+ ('fa','connector.device-profiles.served-one-by-one','{Count} (یکی پس از دیگری)','{Count} (one after another)'),
+ ('fa','connector.device-profiles.set-address','تعیین نشانی','Set address'),
+ ('fa','connector.device-profiles.set-address-of','تعیین نشانی {DeviceId}','Set address of {DeviceId}'),
+ ('fa','connector.device-profiles.values.device-profile-pending-reason.no-gateway-address','کنتور زیر یک دروازه است و آنجا نشانی ندارد','The meter is under a gateway and has no address there'),
+ ('fa','device-management.devices.connects-directly','این کنتور مستقیم متصل می‌شود.','This meter connects directly.'),
+ ('fa','device-management.devices.errors.already-under-gateway','این کنتور هم‌اکنون زیر {gateway} ثبت شده است. ابتدا ثبت آن را لغو کنید.','This meter is already registered under {gateway}. Unregister it first.'),
+ ('fa','device-management.devices.errors.already-under-hidden-gateway','این کنتور هم‌اکنون زیر دروازه‌ای ثبت شده که از اینجا نمی‌بینید. ابتدا ثبت آن را لغو کنید.','This meter is already registered under a gateway you cannot see from here. Unregister it first.'),
+ ('fa','device-management.devices.errors.gateway-has-meters','{count} کنتور زیر این دروازه ثبت شده است. ابتدا ثبت آن‌ها را لغو کنید.','{count} meters are registered under this gateway. Unregister them first.'),
+ ('fa','device-management.devices.errors.gateway-under-gateway','یک دروازه را نمی‌توان زیر دروازهٔ دیگری ثبت کرد.','A gateway cannot be registered under a gateway.'),
+ ('fa','device-management.devices.errors.not-gateway','این دستگاه دروازه نیست.','This device is not a gateway.'),
+ ('fa','device-management.devices.fields.gateway-device-id.label','دروازه/DCU','Gateway/DCU'),
+ ('fa','device-management.devices.fields.kind.label','نوع','Type'),
+ ('fa','device-management.devices.fields.under-gateway.label','زیر یک دروازه/DCU','Under a gateway/DCU'),
+ ('fa','device-management.devices.free-meters','کنتورهایی که زیر هیچ دروازه/DCU نیستند','Meters that are under no gateway/DCU'),
+ ('fa','device-management.devices.gateway-meters-empty','هنوز کنتوری زیر این دروازه/DCU ثبت نشده است.','No meters are registered under this gateway/DCU yet.'),
+ ('fa','device-management.devices.gateway-meters-none-seen','هیچ کنتوری از این دروازه/DCU از اینجا دیده نمی‌شود.','No meters of this gateway/DCU can be seen from here.'),
+ ('fa','device-management.devices.gateway-meters-title','کنتورها ({Count})','Meters ({Count})'),
+ ('fa','device-management.devices.gateway-title','دروازه/DCU','Gateway/DCU'),
+ ('fa','device-management.devices.gateways','دروازه‌ها/DCUها','Gateways/DCUs'),
+ ('fa','device-management.devices.meter-not-registered','{DeviceId} ثبت نشد: {Reason}','{DeviceId} was not registered: {Reason}'),
+ ('fa','device-management.devices.meters-in-other-scopes','{Count} کنتور دیگر در حوزه‌هایی است که از اینجا نمی‌بینید.','{Count} more meters are in scopes you cannot see from here.'),
+ ('fa','device-management.devices.more-to-register','نمایش {Shown} از {Total}. برای یافتن بقیه جستجو کنید.','Showing {Shown} of {Total}. Search to find the others.'),
+ ('fa','device-management.devices.not-registered','ثبت‌نشده:','Not registered:'),
+ ('fa','device-management.devices.nothing-to-register','چیزی پیدا نشد.','Nothing found.'),
+ ('fa','device-management.devices.one-meter-in-other-scopes','1 کنتور دیگر در حوزه‌ای است که از اینجا نمی‌بینید.','1 more meter is in a scope you cannot see from here.'),
+ ('fa','device-management.devices.reached-through','دسترسی به این کنتور از طریق این دروازه/DCU است:','This meter is reached through this gateway/DCU:'),
+ ('fa','device-management.devices.reached-through-hidden','این کنتور زیر دروازه/DCU است که از اینجا دیده نمی‌شود.','This meter is under a gateway/DCU that cannot be seen from here.'),
+ ('fa','device-management.devices.register','ثبت','Register'),
+ ('fa','device-management.devices.register-count','ثبت {Count}','Register {Count}'),
+ ('fa','device-management.devices.register-meters','ثبت کنتورها','Register meters'),
+ ('fa','device-management.devices.register-meters-title','ثبت کنتورها زیر {DeviceId}','Register meters under {DeviceId}'),
+ ('fa','device-management.devices.register-under-gateway','ثبت زیر یک دروازه/DCU','Register under a gateway/DCU'),
+ ('fa','device-management.devices.register-under-gateway-title','ثبت {DeviceId} زیر یک دروازه/DCU','Register {DeviceId} under a gateway/DCU'),
+ ('fa','device-management.devices.register-warning','این فقط رکورد را در MeterMinder تغییر می‌دهد. به DCU چیزی گفته نمی‌شود. مطمئن شوید که خود DCU برای سرویس دادن به این کنتور تنظیم شده است. سپس نشانی کنتور را در پنل «اتصال» آن وارد کنید.','This changes the record in MeterMinder only. The DCU is not told. Make sure the DCU itself is set up to serve this meter. Then enter the meter''s address in its Connection panel.'),
+ ('fa','device-management.devices.registered','{Count} ثبت شد','{Count} registered'),
+ ('fa','device-management.devices.unregister','لغو ثبت','Unregister'),
+ ('fa','device-management.devices.unregister-effect','پس از این، MeterMinder انتظار دارد کنتور مستقیم متصل شود.','After this, MeterMinder expects the meter to connect directly.'),
+ ('fa','device-management.devices.unregister-meter','لغو ثبت {DeviceId}','Unregister {DeviceId}'),
+ ('fa','device-management.devices.unregister-title','ثبت {DeviceId} لغو شود؟','Unregister {DeviceId}?'),
+ ('fa','device-management.devices.unregister-warning','این فقط رکورد را در MeterMinder تغییر می‌دهد. به DCU چیزی گفته نمی‌شود و ممکن است همچنان به این کنتور سرویس بدهد. نشانی در پنل «اتصال» پاک می‌شود.','This changes the record in MeterMinder only. The DCU is not told and may still serve this meter. The address in the Connection panel is cleared.'),
+ ('fa','device-management.devices.unregistered','ثبت کنتور لغو شد','Meter unregistered'),
+ ('fa','device-management.devices.values.device-kind.gateway','دروازه/DCU','Gateway/DCU'),
+ ('fa','device-management.devices.values.device-kind.meter','کنتور','Meter'),
+ ('fa','device-management.manufacturers.device-models.fields.kind.hint','نوع را بعداً نمی‌توان تغییر داد. برای اصلاح نوع اشتباه، مدل را حذف کنید و دوباره بیفزایید.','The type cannot be changed later. To fix a wrong type, remove the model and add it again.'),
+ ('fa','device-management.manufacturers.device-models.fields.kind.label','نوع','Type'),
+ ('fa','device-management.manufacturers.device-models.values.device-kind.gateway','دروازه/DCU','Gateway/DCU'),
+ ('fa','device-management.manufacturers.device-models.values.device-kind.meter','کنتور','Meter'),
+ ('fa','common.pages.panel-failed','این بخش از صفحه بارگذاری نشد.','This part of the page could not be loaded.'),
+ ('fa','connector.device-model-profiles.connection-saved','اتصال ذخیره شد.','Connection saved.'),
+ ('fa','connector.device-model-profiles.connection-title','اتصال','Connection'),
+ ('fa','connector.device-model-profiles.default-connection-profile','پیش‌فرض','The default'),
+ ('fa','connector.device-model-profiles.default-connection-profile-option','استفاده از پروفایل اتصال پیش‌فرض','Use the default connection profile'),
+ ('fa','connector.device-model-profiles.edit-connection','ویرایش اتصال','Edit connection'),
+ ('fa','connector.device-model-profiles.from-connector','از اتصال‌دهنده','From Connector'),
+ ('fa','connector.device-model-profiles.history','تاریخچه','History'),
+ ('fa','connector.device-model-profiles.inherit','{Inheriting} دستگاه از {Devices} دستگاه این کلیدها را به ارث می‌برند. تغییر کلید، شمارندهٔ ارسال آن‌ها را بازنشانی می‌کند.','{Inheriting} of {Devices} devices inherit these keys. Changing a key resets their push counters.'),
+ ('fa','connector.device-model-profiles.model-unknown','اتصال‌دهنده هنوز سازندهٔ این مدل را نمی‌شناسد. برای رفع آن همگام‌سازی کنید.','The Connector does not know this model''s manufacturer yet. Run Sync to fix it.'),
+ ('fa','connector.device-model-profiles.not-opened','پروفایل اتصال‌دهنده هنوز باز نشده است. تا آن زمان دستگاه‌های این مدل از استاندارد عمومی و بدون کلید پیش‌فرض پیروی می‌کنند.','Connector profile not opened yet. Until it opens, the model''s devices follow the Generic standard with no default keys.'),
+ ('fa','connector.device-profiles.comes-from','منبع','Comes from'),
+ ('fa','connector.device-profiles.connection-not-saved','تغییر ذخیره نشد. ممکن است پروفایل حذف شده یا از دسترس شما خارج باشد، یا مدیریت دستگاه پاسخ نداده باشد. بارگذاری مجدد کنید و دوباره تلاش کنید.','The change could not be saved. The profile may be gone or out of your reach, or Device Management did not answer. Reload and try again.'),
+ ('fa','connector.device-profiles.connection-profile-cleared','پروفایل اتصال پاک شد.','Connection profile cleared.'),
+ ('fa','connector.device-profiles.connection-saved','اتصال ذخیره شد.','Connection saved.'),
+ ('fa','connector.device-profiles.connection-title','اتصال','Connection'),
+ ('fa','connector.device-profiles.derived','به‌دست‌آمده','Derived'),
+ ('fa','connector.device-profiles.edit-connection','ویرایش اتصال','Edit connection'),
+ ('fa','connector.device-profiles.effective-value','مقدار مؤثر','Effective value'),
+ ('fa','connector.device-profiles.errors.profile-not-permitted-on-scope.detail','شما این مجوز را در حوزهٔ دستگاه ندارید.','You do not hold this right in the device''s scope.'),
+ ('fa','connector.device-profiles.errors.profile-not-permitted-on-scope.title','در این حوزه مجاز نیست','Not allowed in this scope'),
+ ('fa','connector.device-profiles.from-connector','از اتصال‌دهنده','From Connector'),
+ ('fa','connector.device-profiles.history','تاریخچه','History'),
+ ('fa','connector.device-profiles.inherit-connection-profile','ارث‌بری از مدل','Inherit from model'),
+ ('fa','connector.device-profiles.last-push-counter','آخرین شمارندهٔ ارسال','Last push counter'),
+ ('fa','connector.device-profiles.never-read','هرگز','Never'),
+ ('fa','connector.device-profiles.not-opened','پروفایل اتصال‌دهنده هنوز باز نشده است. وقتی اتصال‌دهنده دستگاه جدید را دریافت کند باز می‌شود.','Connector profile not opened yet. It opens when the Connector receives the new device.'),
+ ('fa','connector.device-profiles.not-permitted-here','شما اجازهٔ دیدن تنظیمات اتصال‌دهنده را در این حوزه ندارید.','You may not see Connector settings in this scope.'),
+ ('fa','connector.device-profiles.pending-because','در انتظار به این دلیل','Pending because'),
+ ('fa','connector.device-profiles.setting','تنظیم','Setting'),
+ ('fa','connector.device-profiles.system-title-derived-hint','در این استاندارد دستگاه، عنوان سیستم از نام به دست می‌آید.','The system title follows from the name for this device standard.')
 ) t(culture,key,text,source)
 JOIN st.language l ON l.culture = t.culture
 ON CONFLICT (language_id,key) DO NOTHING;
@@ -1333,7 +1449,7 @@ SELECT :have < :device_count AS need_devices \gset
 \if :need_devices
 BEGIN;
 WITH leaves AS (SELECT id, path, row_number() OVER (ORDER BY name) - 1 AS rn FROM ua.scopes WHERE nlevel(path)=3),
-mods AS (SELECT array_agg(id ORDER BY id) AS ids FROM dm.device_model)
+mods AS (SELECT array_agg(id ORDER BY id) AS ids FROM dm.device_model WHERE kind = 'meter')
 INSERT INTO dm.device(id,device_id,device_model_id,created_at_utc,created_by,row_version,scope_id,scope_path)
 SELECT gen_random_uuid(),
   'MTR-' || CASE WHEN g < 100000 THEN lpad(g::text,5,'0') ELSE g::text END,
@@ -1347,7 +1463,7 @@ COMMIT;
 \endif
 -- Simulator devices: one per meter the device simulator plays, SRG0010710000001 .. SRG0010710000100, the names the
 -- Connector's DevSeed opens Ready profiles for. Round-robin over the 4 regions and 12 areas (16 scopes, about 6 each), on the
--- Iran Transfo models. Each device's id is derived from its name, the same id ConnectorDevSeedOptions.DeviceIdOf gives its
+-- Iran Transfo meter models. Each device's id is derived from its name, the same id ConnectorDevSeedOptions.DeviceIdOf gives its
 -- profile, so device and profile meet whichever is seeded first. Inserted directly, so no dm.device.created.v1 is published.
 -- Top-up only: a name a live device already has is skipped.
 BEGIN;
@@ -1355,7 +1471,7 @@ WITH sc AS (SELECT id, path, row_number() OVER (ORDER BY nlevel(path), name) - 1
             FROM ua.scopes WHERE nlevel(path) IN (2, 3) AND deleted_at_utc IS NULL),
 mods AS (SELECT array_agg(dm_.id ORDER BY dm_.name) AS ids
          FROM dm.device_model dm_ JOIN dm.manufacturer mf ON mf.id = dm_.manufacturer_id
-         WHERE mf.name = 'Iran Transfo' AND dm_.deleted_at_utc IS NULL),
+         WHERE mf.name = 'Iran Transfo' AND dm_.kind = 'meter' AND dm_.deleted_at_utc IS NULL),
 n AS (SELECT g, 'SRG00107' || lpad((10000000 + g)::text, 8, '0') AS name FROM generate_series(1, 100) g)
 INSERT INTO dm.device(id,device_id,device_model_id,created_at_utc,created_by,row_version,scope_id,scope_path)
 SELECT substr(encode(sha256(convert_to(n.name, 'UTF8')), 'hex'), 1, 32)::uuid,
@@ -1366,6 +1482,41 @@ SELECT substr(encode(sha256(convert_to(n.name, 'UTF8')), 'hex'), 1, 32)::uuid,
 FROM n
 CROSS JOIN mods
 JOIN sc ON sc.rn = (n.g - 1) % (SELECT count(*) FROM sc)
+WHERE NOT EXISTS (SELECT 1 FROM dm.device d WHERE d.device_id = n.name AND d.deleted_at_utc IS NULL)
+ON CONFLICT (id) DO NOTHING;
+COMMIT;
+
+-- The simulator's gateway (DCU), SRG2000700000001 on a model of kind gateway, and the 5 meters behind it, SRG0010710001001 ..
+-- SRG0010710001005 on ITF-1P-100, all in Tabriz (else the first area there is). Ids are derived from the names, the model's too,
+-- so a row someone deleted or renamed is not added again. A meter is put under the gateway only as it is added: one unregistered
+-- since, or moved to another gateway, stays as it is. Inserted directly, so no event is published: the Connector's DevSeed
+-- gives the meters' profiles the same link, and their addresses.
+BEGIN;
+INSERT INTO dm.device_model(id,manufacturer_id,name,kind,created_at_utc,created_by)
+SELECT substr(encode(sha256(convert_to('device-model:ITF-DCU-50', 'UTF8')), 'hex'), 1, 32)::uuid, mf.id, 'ITF-DCU-50', 'gateway',
+  now(), '01920000-0000-7000-8000-00000000000f'
+FROM dm.manufacturer mf WHERE mf.name = 'Iran Transfo' AND mf.deleted_at_utc IS NULL
+ORDER BY mf.created_at_utc LIMIT 1
+ON CONFLICT DO NOTHING;
+WITH area AS (SELECT id, path FROM ua.scopes WHERE nlevel(path) = 3 AND deleted_at_utc IS NULL ORDER BY name <> 'Tabriz', name LIMIT 1),
+model AS (SELECT dm_.id FROM dm.device_model dm_ JOIN dm.manufacturer mf ON mf.id = dm_.manufacturer_id
+          WHERE mf.name = 'Iran Transfo' AND dm_.name = 'ITF-DCU-50' AND dm_.kind = 'gateway' AND dm_.deleted_at_utc IS NULL LIMIT 1)
+INSERT INTO dm.device(id,device_id,device_model_id,created_at_utc,created_by,row_version,scope_id,scope_path)
+SELECT substr(encode(sha256(convert_to('SRG2000700000001', 'UTF8')), 'hex'), 1, 32)::uuid, 'SRG2000700000001', model.id,
+  now(), '01920000-0000-7000-8000-00000000000f', gen_random_uuid(), area.id, area.path
+FROM model CROSS JOIN area
+WHERE NOT EXISTS (SELECT 1 FROM dm.device d WHERE d.device_id = 'SRG2000700000001' AND d.deleted_at_utc IS NULL)
+ON CONFLICT (id) DO NOTHING;
+WITH area AS (SELECT id, path FROM ua.scopes WHERE nlevel(path) = 3 AND deleted_at_utc IS NULL ORDER BY name <> 'Tabriz', name LIMIT 1),
+model AS (SELECT dm_.id FROM dm.device_model dm_ JOIN dm.manufacturer mf ON mf.id = dm_.manufacturer_id
+          WHERE mf.name = 'Iran Transfo' AND dm_.name = 'ITF-1P-100' AND dm_.kind = 'meter' AND dm_.deleted_at_utc IS NULL LIMIT 1),
+n AS (SELECT 'SRG00107' || lpad((10001000 + g)::text, 8, '0') AS name FROM generate_series(1, 5) g)
+INSERT INTO dm.device(id,device_id,device_model_id,created_at_utc,created_by,row_version,scope_id,scope_path,gateway_id)
+SELECT substr(encode(sha256(convert_to(n.name, 'UTF8')), 'hex'), 1, 32)::uuid, n.name, model.id,
+  now(), '01920000-0000-7000-8000-00000000000f', gen_random_uuid(), area.id, area.path,
+  (SELECT g.id FROM dm.device g JOIN dm.device_model gm ON gm.id = g.device_model_id
+   WHERE g.device_id = 'SRG2000700000001' AND g.deleted_at_utc IS NULL AND gm.kind = 'gateway')
+FROM n CROSS JOIN model CROSS JOIN area
 WHERE NOT EXISTS (SELECT 1 FROM dm.device d WHERE d.device_id = n.name AND d.deleted_at_utc IS NULL)
 ON CONFLICT (id) DO NOTHING;
 COMMIT;
@@ -1391,7 +1542,7 @@ SET expected_firmware_id = f.id, row_version = gen_random_uuid(),
     modified_at_utc = now(), modified_by = '01920000-0000-7000-8000-00000000000f'
 FROM dm.firmware_version f
 WHERE f.device_model_id = d.device_model_id AND f.version = '1.0.0' AND f.deleted_at_utc IS NULL
-  AND d.device_id LIKE 'SRG00107%' AND d.deleted_at_utc IS NULL AND d.expected_firmware_id IS NULL;
+  AND (d.device_id LIKE 'SRG00107%' OR d.device_id LIKE 'SRG20007%') AND d.deleted_at_utc IS NULL AND d.expected_firmware_id IS NULL;
 COMMIT;
 
 -- Link the Connector profiles a seed opened before the device ids were derived from the name (each then named a random
@@ -1409,7 +1560,7 @@ WHERE d.device_id = p.logical_device_name AND d.deleted_at_utc IS NULL AND p.del
 \endif
 
 -- The Connector's copy of DeviceManagement's names for the simulator: the Iran Transfo manufacturer, its models and the
--- SRG00107... devices, as the dm events (or Sync from Device Management) would have written them, so the Connector's DevSeed
+-- SRG00107... and SRG20007... devices, as the dm events (or Sync from Device Management) would have written them, so the Connector's DevSeed
 -- finds the models it opens FID2 model profiles for, and each device's model, without a Sync. The model profiles and their
 -- keys are the DevSeed's (SQL cannot write protected keys): run this script, then (re)start the Connector, or run Sync in
 -- the UI. Rows already copied are left alone. Skipped until the cn migrations have run.
@@ -1419,15 +1570,15 @@ BEGIN;
 INSERT INTO cn.manufacturer(manufacturer_id,name,source_occurred_at_utc)
 SELECT mf.id, mf.name, now() FROM dm.manufacturer mf WHERE mf.name = 'Iran Transfo' AND mf.deleted_at_utc IS NULL
 ON CONFLICT DO NOTHING;
-INSERT INTO cn.device_model(device_model_id,name,manufacturer_id,source_occurred_at_utc)
-SELECT dm_.id, dm_.name, dm_.manufacturer_id, now()
+INSERT INTO cn.device_model(device_model_id,name,manufacturer_id,kind,source_occurred_at_utc)
+SELECT dm_.id, dm_.name, dm_.manufacturer_id, dm_.kind, now()
 FROM dm.device_model dm_ JOIN dm.manufacturer mf ON mf.id = dm_.manufacturer_id
 WHERE mf.name = 'Iran Transfo' AND mf.deleted_at_utc IS NULL AND dm_.deleted_at_utc IS NULL
 ON CONFLICT DO NOTHING;
 INSERT INTO cn.device(device_id,device_id_text,device_model_id,source_occurred_at_utc)
 SELECT d.id, d.device_id, d.device_model_id, now()
 FROM dm.device d JOIN dm.device_model dm_ ON dm_.id = d.device_model_id JOIN dm.manufacturer mf ON mf.id = dm_.manufacturer_id
-WHERE mf.name = 'Iran Transfo' AND d.device_id LIKE 'SRG00107%' AND d.deleted_at_utc IS NULL
+WHERE mf.name = 'Iran Transfo' AND (d.device_id LIKE 'SRG00107%' OR d.device_id LIKE 'SRG20007%') AND d.deleted_at_utc IS NULL
 ON CONFLICT DO NOTHING;
 -- The firmware versions of the copied models, and the expected firmware of the profiles that exist (the Connector's DevSeed
 -- opens them when it starts, so on a first run rerun this script after it, or run Sync). A profile a Connector event or a Sync
@@ -1442,7 +1593,7 @@ SET expected_firmware_id = d.expected_firmware_id, expected_firmware_source_at_u
     modified_at_utc = now(), modified_by = '01920000-0000-7000-8000-00000000000f'
 FROM dm.device d
 WHERE p.device_id = d.id AND p.deleted_at_utc IS NULL AND d.deleted_at_utc IS NULL
-  AND d.device_id LIKE 'SRG00107%' AND d.expected_firmware_id IS NOT NULL
+  AND (d.device_id LIKE 'SRG00107%' OR d.device_id LIKE 'SRG20007%') AND d.expected_firmware_id IS NOT NULL
   AND p.expected_firmware_id IS NULL AND p.expected_firmware_source_at_utc IS NULL;
 COMMIT;
 
@@ -1504,3 +1655,4 @@ COMMIT;
 ANALYZE dm.device;
 SELECT count(*) AS devices FROM dm.device WHERE device_id LIKE 'MTR-%';
 SELECT count(*) AS simulator_devices FROM dm.device WHERE device_id LIKE 'SRG00107%' AND deleted_at_utc IS NULL;
+SELECT count(*) AS meters_under_gateways FROM dm.device WHERE gateway_id IS NOT NULL AND deleted_at_utc IS NULL;

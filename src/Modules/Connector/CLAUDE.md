@@ -158,7 +158,7 @@ Steps 1 and 2 are skipped when an `IDeviceDirectory` was registered earlier (the
 - Two renewals can deadlock (the upsert locks in id order, the delete in no order). The store tries once more after SQLSTATE 40P01.
 - No foreign key and nothing on the profile: a renewal never moves its row version. A retired profile gets no row, and readers join live profiles only.
 - The Connection panel reads it with the record, then alone every 15 s (`GetDevicePresenceQueryCommand`). A refused poll (`Forbidden`, `NotFound`) clears the sign; any other failure keeps the last state. A meter under a gateway shows its gateway's state; a reader who may not see the gateway gets none (`GatewayConnected` null), and the read by id never tells it.
-- **Deploy order**: migrate with `Hosts.All` first. A Connector on a database without the table logs a warning every 15 s and works otherwise.
+- A Connector on a database without the table logs a warning every 15 s and works otherwise. The deploy order is in the host's README.
 
 ### Reported firmware
 
@@ -173,13 +173,15 @@ Steps 1 and 2 are skipped when an `IDeviceDirectory` was registered earlier (the
 `ConnectorDevSeeder`, in order:
 
 1. Ensure the default connection profile.
-2. For each model in `DevSeed:ModelNames` (default `ITF-1P-100`, `ITF-3P-200`), open or switch its model profile to FID2 and give it the test keys if it has none. Save.
+2. For each model in `DevSeed:ModelNames` (default `ITF-1P-100`, `ITF-3P-200`, `ITF-DCU-50`), open or switch its model profile to FID2 and give it the test keys if it has none. Save.
 3. Open a profile for each seeded name on its device's model. Devices inherit the keys and the default connection profile.
-4. On older profiles, clear own keys **only where they equal the test keys**. Hand-set keys and push counters survive. Save.
+4. On older profiles, clear own keys **only where they equal the test keys**. Hand-set keys and push counters survive.
+5. Open the profiles of `DevSeed:Gateways` (the DCU and the meters behind it), only for devices the copy knows. Save.
+6. Put each of these meters under its DCU, unless DeviceManagement already said something about its gateway, and give it its address (the serial, 4 bytes, network 0) when it has none and no other meter holds it. An address set by hand and a meter unregistered by hand stay. Save.
 
-It saves twice. One save would make the fan-out see cleared keys as a change and forget the counter.
+The first two saves are two on purpose. One save would make the fan-out see cleared keys as a change and forget the counter.
 It writes no firmware data (DM's tables are not its to write): `dev-seed.sql` adds versions `1.0.0` and `1.1.0` to the models, expects `1.0.0` on the simulator's devices, and writes their `cn` copies. A profile the DevSeed opens after the script has no expected firmware yet: run the script again after the first Connector start, or run Sync.
-`dev-seed.sql` writes the copy rows first. It cannot write protected keys, so run it, then start the Connector.
+`dev-seed.sql` writes the copy rows first. It cannot write protected keys, so run it, then start the Connector. Until then the simulator's DCU is refused as unknown and dials again.
 
 ## COSEM requests
 
