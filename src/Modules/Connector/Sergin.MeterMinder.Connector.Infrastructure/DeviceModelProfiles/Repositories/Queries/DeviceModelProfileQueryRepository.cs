@@ -84,7 +84,8 @@ internal sealed class DeviceModelProfileQueryRepository(IDbConnectionFactory con
     {
         using DbConnection connection = await connectionFactory.CreateConnectionAsync();
 
-        // The inheriting devices are the live device profiles on the model that lack an own key of a kind, or a password, the model has a default for.
+        // The inheriting devices are the live device profiles on the model that lack an own value of a kind the model has a default
+        // for. Only what its standard signs in with counts, the password or the keys: the other may be left from an earlier standard.
         const string query =
             $"""
             SELECT {DetailColumns},
@@ -93,10 +94,11 @@ internal sealed class DeviceModelProfileQueryRepository(IDbConnectionFactory con
                    m.manufacturer_id AS manufacturerId,
                    (SELECT count(*)::int FROM cn.device_profile d
                     WHERE d.device_model_id = p.device_model_id AND d.deleted_at_utc IS NULL
-                      AND ((p.encryption_key IS NOT NULL AND d.encryption_key IS NULL)
-                           OR (p.authentication_key IS NOT NULL AND d.authentication_key IS NULL)
-                           OR (p.master_key IS NOT NULL AND d.master_key IS NULL)
-                           OR (p.password IS NOT NULL AND d.password IS NULL))) AS inheritingDeviceCount,
+                      AND CASE WHEN p.standard = ANY(@PasswordStandards)
+                               THEN p.password IS NOT NULL AND d.password IS NULL
+                               ELSE (p.encryption_key IS NOT NULL AND d.encryption_key IS NULL)
+                                    OR (p.authentication_key IS NOT NULL AND d.authentication_key IS NULL)
+                                    OR (p.master_key IS NOT NULL AND d.master_key IS NULL) END) AS inheritingDeviceCount,
                    p.row_version AS rowVersion
             FROM cn.device_model_profile p
             {Joins}
@@ -106,7 +108,7 @@ internal sealed class DeviceModelProfileQueryRepository(IDbConnectionFactory con
         IEnumerable<ProfileRow> rows = await connection.QueryAsync<DeviceModelProfileQueryResponse, int, Guid, ProfileRow>(
             query,
             (profile, inheriting, rowVersion) => new ProfileRow(profile, inheriting, rowVersion),
-            new { ModelId = dmDeviceModelId },
+            new { ModelId = dmDeviceModelId, PasswordStandards = PasswordStandards.Codes },
             splitOn: "inheritingDeviceCount,rowVersion");
 
         ProfileRow? one = rows.SingleOrDefault();

@@ -14,7 +14,8 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Compon
 /// Sets a meter's address on its gateway's network. Save sends <see cref="SetGatewayAddressCommand"/> at the version the panel
 /// read; a refusal shows under its field or as a notification and keeps the dialog open with what was typed, a stale version
 /// after reading it again. A meter that is no longer under the gateway the dialog names closes it: the address was typed for that
-/// gateway, and under another it could reach a different meter. The dialog cannot be dismissed while it sends; when a navigation
+/// gateway, and under another it could reach a different meter. So does a gateway that now takes the address in the other form, hex
+/// or a meter number: the same digits may be both. The dialog cannot be dismissed while it sends; when a navigation
 /// closes it then, the refusal is notified.
 /// </summary>
 public sealed partial class SetGatewayAddressDialog : IDisposable
@@ -164,7 +165,7 @@ public sealed partial class SetGatewayAddressDialog : IDisposable
         if (refusal.Exists(error => error.Type != ErrorType.Validation || !FieldCodes.Contains(error.Code))
             && await ReadAgainAsync() is { } current)
         {
-            if (current.Value.GatewayDeviceId != Meter.GatewayDeviceId)
+            if (current.Value.GatewayDeviceId != Meter.GatewayDeviceId || current.Value.GatewaySignsIn != Meter.AddressIsText)
             {
                 Snackbar.Add(Localizer.Text(DeviceProfileUiTexts.GatewayChanged), Severity.Warning);
                 MudDialog.Cancel();

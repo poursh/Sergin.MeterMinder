@@ -17,7 +17,7 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Compon
 /// The Set password dialog of both Connection panels: a device's own password, or its model's default. The field starts empty
 /// and never shows the stored one. Save sends at the version the panel read: a validation refusal shows under the field and
 /// keeps the dialog open with what was typed; so does any other refusal, a stale one after reading the version again; sent,
-/// the dialog closes and the panel reads its profile again.
+/// the dialog closes and the panel reads its profile again. It cannot be dismissed while it sends.
 /// </summary>
 public sealed partial class SetPasswordDialog
 {
@@ -70,10 +70,17 @@ public sealed partial class SetPasswordDialog
     // Internal, not private: a test may drive Save as the button does.
     internal async Task SaveAsync()
     {
+        if (busy)
+        {
+            return;
+        }
+
         busy = true;
 
         try
         {
+            await MudDialog.HoldOpenAsync();
+
             string password = Password ?? string.Empty;
             errors = ForModel
                 ? await SendAsync(new SetDefaultPasswordCommand(new DeviceModelProfileId(Id), password))
@@ -87,6 +94,7 @@ public sealed partial class SetPasswordDialog
                 }
 
                 ConnectionErrors.NotifySave(ErrorPresenter, Snackbar, Localizer, errors, FieldCodes);
+                await MudDialog.LetCloseAsync();
                 return;
             }
 

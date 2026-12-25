@@ -5,6 +5,7 @@ using ErrorOr;
 using MediatR;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
+using MudBlazor;
 using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
@@ -192,6 +193,43 @@ public sealed class GoldcardPanelTests(SerginWebApiFactory<Program> factory)
         Assert.Equal(new DevicePassword("another"), (await commands.LoadAsync(dcu.Profile)).Password);
     }
 
+    // MudBlazor's own handlers of the Escape key and of a click outside the dialog.
+    [Theory]
+    [InlineData("HandleEscapeAsync")]
+    [InlineData("HandleBackgroundClickAsync")]
+    public async Task Password_dialog_stays_open_while_it_sends(string dismissal)
+    {
+        (_, Device dcu) = await DcuAsync();
+
+        await gateways.RunAsync(dcu.Id, async circuit =>
+        {
+            Task pressed = circuit.PressAsync("SetPasswordAsync");
+            IDialogReference opened = circuit.Opened!;
+            var dialog = (SetPasswordDialog)opened.Dialog!;
+
+            // The panel is busy while its dialog is open, so it asks nothing else.
+            await circuit.PressAsync("ClearPasswordAsync").WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Same(opened, circuit.Opened);
+
+            circuit.Dispatcher.HoldNextCommand();
+            Task sending = SaveAsync(dialog);
+            await circuit.Dispatcher.Held;
+            await GatewayConnectionPanelTests.DismissAsync(dialog, dismissal);
+
+            Assert.False(opened.Result.IsCompleted, "the dialog stays open while it sends");
+            Assert.True(GatewayConnectionPanelTests.CancelIsDisabled(circuit.Html()), "Cancel is disabled while the dialog sends");
+            Assert.True(SaveAsync(dialog).IsCompleted, "a second Save sends nothing");
+
+            circuit.Dispatcher.Release();
+            await sending;
+
+            // Refused, so nothing is being sent any more and the dialog can be dismissed again.
+            Assert.False(opened.Result.IsCompleted, "a refusal keeps the dialog open");
+            await GatewayConnectionPanelTests.DismissAsync(dialog, dismissal);
+            await pressed.WaitAsync(TimeSpan.FromSeconds(30));
+        });
+    }
+
     [Fact]
     public async Task Password_dialog_of_the_model_sets_its_default()
     {
@@ -315,6 +353,7 @@ public sealed class GoldcardPanelTests(SerginWebApiFactory<Program> factory)
             var dialog = (EditDeviceConnectionDialog)circuit.Opened!.Dialog!;
             Assert.DoesNotContain("System title", circuit.Html(), StringComparison.Ordinal);
             Assert.DoesNotContain("The system title follows from the name", circuit.Html(), StringComparison.Ordinal);
+            Assert.DoesNotContain("FID2: three letters", circuit.Html(), StringComparison.Ordinal);
 
             typeof(EditDeviceConnectionDialog).GetField("name", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(dialog, number);
             await EventCallback.Factory.Create(dialog, dialog.SaveAsync).InvokeAsync();
@@ -400,6 +439,33 @@ public sealed class GoldcardPanelTests(SerginWebApiFactory<Program> factory)
         Assert.Equal(new GatewayNetworkId(5), stored.GatewayNetworkId);
     }
 
+    // The same digits are an address in hex and a meter number, and stand for different bytes.
+    [Theory]
+    [InlineData(DeviceStandardCode.GoldcardDcu, DeviceStandardCode.Generic)]
+    [InlineData(DeviceStandardCode.Generic, DeviceStandardCode.GoldcardDcu)]
+    public async Task Address_dialog_does_not_save_when_its_gateway_takes_the_other_form_meanwhile(DeviceStandardCode before, DeviceStandardCode after)
+    {
+        World world = await gateways.WorldAsync();
+        await FollowAsync(world.GatewayModel, before);
+        Device gateway = await gateways.DeviceAsync(world, "gateway", world.GatewayModel);
+        Device meter = await gateways.MeterAsync(world, "meter", gateway);
+
+        await gateways.RunAsync(meter.Id, async circuit =>
+        {
+            Task pressed = circuit.PressAsync("SetAddressAsync");
+            circuit.Dialog.PhysicalAddress = MeterNumber;
+            await FollowAsync(world.GatewayModel, after);
+            await commands.SetKeysAsync(meter.Profile, DeviceProfileCommandTests.KeyA, null, null);
+
+            await circuit.SaveAsync();
+            await pressed.WaitAsync(TimeSpan.FromSeconds(30));
+
+            Assert.Contains("The meter's gateway/DCU changed meanwhile, so the address was not saved.", circuit.Notifications);
+        });
+
+        Assert.Null((await commands.LoadAsync(meter.Profile)).GatewayPhysicalAddress);
+    }
+
     [Fact]
     public async Task Address_dialog_of_other_gateways_still_takes_hex()
     {
@@ -454,7 +520,7 @@ public sealed class GoldcardPanelTests(SerginWebApiFactory<Program> factory)
     {
         Task pressed = circuit.PressAsync("ClearPasswordAsync");
         Assert.Contains(question, circuit.Html(), StringComparison.Ordinal);
-        circuit.Opened!.Close(MudBlazor.DialogResult.Ok(true));
+        circuit.Opened!.Close(DialogResult.Ok(true));
         await pressed.WaitAsync(TimeSpan.FromSeconds(30));
         Assert.Contains("Password cleared.", circuit.Notifications);
     }

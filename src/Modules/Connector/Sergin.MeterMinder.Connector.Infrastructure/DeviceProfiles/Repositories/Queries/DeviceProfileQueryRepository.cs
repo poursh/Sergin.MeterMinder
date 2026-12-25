@@ -71,7 +71,7 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
     private const string PasswordSourceSql =
         "CASE WHEN p.password IS NOT NULL THEN 'Own' WHEN mp.password IS NOT NULL THEN 'FromModel' ELSE 'NotSet' END";
 
-    // The gateway (gp, of PresenceJoins) signs in for its meters when its live model profile follows goldcard-dcu, the rule
+    // The gateway (gp, of PresenceJoins) signs in for its meters when its live model profile's standard signs in with a password, the rule
     // DeviceProfileReassessor judges the meters by.
     private const string GatewaySignInJoin =
         "LEFT JOIN cn.device_model_profile gmp ON gmp.device_model_id = gp.device_model_id AND gmp.deleted_at_utc IS NULL";
@@ -150,7 +150,7 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
                coalesce(m.kind, '{DeviceKindNames.Meter}') AS kind, p.gateway_device_id AS gatewayDeviceId,
                p.gateway_network_id AS gatewayNetworkId, upper(encode(p.gateway_physical_address, 'hex')) AS gatewayPhysicalAddress,
                s.max_parallel_associations AS maxParallelAssociations, {PresenceColumns},
-               {PasswordSourceSql} AS passwordSource, coalesce(gmp.standard = 'goldcard-dcu', false) AS gatewaySignsIn,
+               {PasswordSourceSql} AS passwordSource, coalesce(gmp.standard = ANY(@PasswordStandards), false) AS gatewaySignsIn,
                p.row_version AS rowVersion
         FROM cn.device_profile p
         {EffectiveJoins}
@@ -187,7 +187,7 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
                         GatewaySignsIn = gateway.GatewaySignsIn,
                     },
                     RowVersion.Create(rowVersion)),
-                new { Id = id },
+                new { Id = id, PasswordStandards = PasswordStandards.Codes },
                 splitOn: "kind,rowVersion");
 
         return rows.SingleOrDefault();

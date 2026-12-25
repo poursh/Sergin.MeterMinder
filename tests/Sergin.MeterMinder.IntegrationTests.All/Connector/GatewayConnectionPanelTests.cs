@@ -20,6 +20,7 @@ using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetGatewayAddresses;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.SetGatewayAddress;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.SetPassword;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
@@ -417,7 +418,7 @@ public sealed partial class GatewayConnectionPanelTests(SerginWebApiFactory<Prog
         return html[at..];
     }
 
-    private static bool CancelIsDisabled(string html)
+    internal static bool CancelIsDisabled(string html)
     {
         int at = html.LastIndexOf(">Cancel<", StringComparison.Ordinal);
         string button = html[html.LastIndexOf("<button", at, StringComparison.Ordinal)..at];
@@ -426,9 +427,9 @@ public sealed partial class GatewayConnectionPanelTests(SerginWebApiFactory<Prog
     }
 
     // There is no browser to press Escape or click in, so MudBlazor's handler of the dialog's container is called.
-    private static Task DismissAsync(SetGatewayAddressDialog dialog, string handler)
+    internal static Task DismissAsync(ComponentBase dialog, string handler)
     {
-        object container = typeof(SetGatewayAddressDialog).GetProperty("MudDialog", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(dialog)!;
+        object container = dialog.GetType().GetProperty("MudDialog", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(dialog)!;
         MethodInfo method = typeof(MudDialogContainer).GetMethod(handler, BindingFlags.Instance | BindingFlags.NonPublic)!;
 
         return (Task)method.Invoke(container, method.GetParameters().Length == 0 ? [] : [new MouseEventArgs()])!;
@@ -669,7 +670,7 @@ public sealed partial class GatewayConnectionPanelTests(SerginWebApiFactory<Prog
             serviceType == typeof(ISerginDispatcher) ? dispatcher : inner.GetService(serviceType);
     }
 
-    /// <summary>Can hold one address command until it is released.</summary>
+    /// <summary>Can hold one address or password command until it is released.</summary>
     internal sealed class HoldingDispatcher(ISerginDispatcher inner) : ISerginDispatcher
     {
         private readonly TaskCompletionSource held = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -689,7 +690,7 @@ public sealed partial class GatewayConnectionPanelTests(SerginWebApiFactory<Prog
         public async Task<ErrorOr<Versioned<TResponse>>> SendVersionedAsync<TResponse>(
             IRequest<ErrorOr<TResponse>> request, RowVersion? expected = null, CancellationToken cancellationToken = default)
         {
-            if (armed && request is SetGatewayAddressCommand)
+            if (armed && request is SetGatewayAddressCommand or SetDevicePasswordCommand)
             {
                 armed = false;
                 held.TrySetResult();

@@ -24,7 +24,7 @@ public sealed record GatewayMeterAddress(
 
 /// <summary>
 /// Opens the address dialog a meter's panel and a gateway's address list share, and waits until it closes. While it sends, it is
-/// held open: MudBlazor closes a dialog on Escape or a click outside whatever its content is doing, and the answer would be lost.
+/// held open, as the password dialog is: MudBlazor closes a dialog on Escape or a click outside whatever its content is doing, and the answer would be lost.
 /// </summary>
 internal static class GatewayAddressDialogs
 {

@@ -324,13 +324,20 @@ public sealed partial class DeviceConnectionPanel : IDisposable
 
     private async Task ClearPasswordAsync()
     {
+        if (busy || Record is null)
+        {
+            return;
+        }
+
+        var id = new DeviceProfileId(Record.Id);
+
         if (await DialogService.ConfirmDeleteAsync(
             Localizer,
             DeviceProfileUiTexts.ClearPassword,
             DeviceProfileUiTexts.ClearPasswordConfirm,
             confirmText: DeviceProfileUiTexts.Clear))
         {
-            await SendAsync(new ClearDevicePasswordCommand(new DeviceProfileId(Record!.Id)), DeviceProfileUiTexts.PasswordCleared);
+            await SendAsync(new ClearDevicePasswordCommand(id), DeviceProfileUiTexts.PasswordCleared);
         }
     }
 

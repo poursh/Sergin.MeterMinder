@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
+using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.GetList;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Update;
@@ -70,6 +71,9 @@ public sealed partial class EditDeviceConnectionDialog
     private IDeviceStandard Standard => DeviceStandards.Get(Record.Standard);
 
     private bool AsksSystemTitle => !Standard.DerivesSystemTitle && Standard.SignIn == DeviceSignIn.Keys;
+
+    // The hint describes a FID2 name, which a device that signs in with a password never has.
+    private string? NameHint => Standard.SignIn == DeviceSignIn.Password ? null : Localizer.Text(DeviceProfileTexts.LogicalDeviceName.Hint!);
 
     protected override async Task OnInitializedAsync()
     {

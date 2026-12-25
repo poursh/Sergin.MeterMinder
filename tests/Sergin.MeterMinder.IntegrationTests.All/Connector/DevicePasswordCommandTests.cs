@@ -5,9 +5,11 @@ using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.ClearKey;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.ClearPassword;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetByModel;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetOne;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.SetKeys;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.SetPassword;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.Update;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.ClearPassword;
@@ -190,6 +192,23 @@ public sealed class DevicePasswordCommandTests(SerginWebApiFactory<Program> fact
         Assert.Equal(1, await InheritingAsync(dcu.Model));
 
         AssertSucceeded(await SendAsync(dcu.Profile, new SetDevicePasswordCommand(dcu.Profile, OwnPassword)));
+        Assert.Equal(0, await InheritingAsync(dcu.Model));
+    }
+
+    // Left from another standard, neither is what the model's devices sign in with.
+    [Fact]
+    public async Task Inheriting_count_ignores_what_the_standard_does_not_sign_in_with()
+    {
+        Dcu dcu = await OpenDcuAsync();
+        AssertSucceeded(await SendAsync(
+            dcu.ModelProfile, new SetDefaultKeysCommand(dcu.ModelProfile, DeviceProfileCommandTests.KeyA, null, null)));
+        Assert.Equal(0, await InheritingAsync(dcu.Model));
+
+        AssertSucceeded(await SendAsync(dcu.ModelProfile, new UpdateDeviceModelProfileCommand(dcu.ModelProfile, DeviceStandardCode.Fid2, null)));
+        Assert.Equal(1, await InheritingAsync(dcu.Model));
+
+        AssertSucceeded(await SendAsync(dcu.ModelProfile, new ClearDefaultKeyCommand(dcu.ModelProfile, DeviceKeyKind.Encryption)));
+        AssertSucceeded(await SendAsync(dcu.ModelProfile, new SetDefaultPasswordCommand(dcu.ModelProfile, ModelPassword)));
         Assert.Equal(0, await InheritingAsync(dcu.Model));
     }
 
