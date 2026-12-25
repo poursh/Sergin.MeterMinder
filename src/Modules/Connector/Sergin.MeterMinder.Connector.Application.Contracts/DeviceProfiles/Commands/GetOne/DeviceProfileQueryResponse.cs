@@ -87,4 +87,13 @@ public sealed record DeviceProfileQueryResponse(
 
     /// <summary>The effective connection profile's limit, which matters only for a gateway; null without a connection profile.</summary>
     public int? MaxParallelAssociations { get; init; }
+
+    /// <summary>When the device's own connection started; null while it has none, and for a meter under a gateway.</summary>
+    public DateTime? ConnectedSinceUtc { get; init; }
+
+    /// <summary>
+    /// Whether the meter's gateway is connected; null for a device under no gateway. Only the read by device tells it, and only when
+    /// it names the gateway (<see cref="GatewayDeviceIdText"/>).
+    /// </summary>
+    public bool? GatewayConnected { get; init; }
 }

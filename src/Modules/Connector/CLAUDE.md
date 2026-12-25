@@ -148,6 +148,17 @@ Steps 1 and 2 are skipped when an `IDeviceDirectory` was registered earlier (the
 - A read is saved through the repository, stamped with `SystemActor.Id`, and published as `cn.device.read.v1`. Nothing consumes it yet. Its energy is null for a gateway (by the kind of its model's copy), never zero. A `Hosts.All` older than that cannot relay such a row, so update it before the Connector.
 - `RecordFirmwareAsync(profileId, raw, readAtUtc)` records the firmware text (see "Reported firmware"); `DeviceEndpoint.FirmwareObis` is the standard's code, resolved with the keys.
 
+### Who is connected
+
+`cn.device_presence` (`Dlms/Presence/`): one row per device profile whose own socket is open, so the pages can show it. A sign only: requests are routed by `OnlineDevices`.
+
+- `DevicePresenceWriter` (registered by `AddConnectorListener()`, so never in `Hosts.All`) renews the rows at start, when a device connects and every 15 s, and clears them on stop (3 s at most). A failing or hanging store is logged and disturbs nothing else.
+- A device is connected while `last_seen_at_utc` is less than 45 s old on the **database's** clock. A new query over the table needs that condition (`PresenceJoins` in `DeviceProfileQueryRepository`).
+- **The newest connection wins.** A device that dialled another Connector leaves its old socket open for up to two minutes: the old Connector neither deletes nor takes over the row, and `DevicePresenceStore` remembers the connection that lost, so it does not come back after the winner hangs up. Start times are sent as ages, so a host's wrong clock changes nothing.
+- No foreign key and nothing on the profile: a renewal never moves its row version. A retired profile gets no row, and readers join live profiles only.
+- The Connection panel reads it with the record, then alone every 15 s (`GetDevicePresenceQueryCommand`). A meter under a gateway shows its gateway's state; a reader who may not see the gateway gets none (`GatewayConnected` null), and the read by id never tells it.
+- **Deploy order**: migrate with `Hosts.All` first. A Connector on a database without the table logs a warning every 15 s and works otherwise.
+
 ### Reported firmware
 
 - **Which object**: class 1, attribute 2, `IDeviceStandard.FirmwareObis` (`1-0:0.2.0.255` for both FID2 and Generic).

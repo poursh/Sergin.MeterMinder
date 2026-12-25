@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Sergin.MeterMinder.Hosts.Connector;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Events;
+using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Events;
 using Sergin.SharedKernel.Application.Events.Integration;
 using Sergin.SharedKernel.Application.Securities.Users;
@@ -52,6 +53,30 @@ public sealed class WorkerHostTests
             builder.Services,
             service => service.ServiceType == typeof(IHostedService) && taskServices.Contains(service.ImplementationType));
     }
+
+    // The listener's own hosted services, in the order they start (they stop the other way round). The presence writer comes with
+    // the listener alone: a host that only composes the module (Hosts.All) has no socket to report.
+    [Fact]
+    public void Listener_runs_the_request_worker_and_the_presence_writer_and_the_module_neither()
+    {
+        HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Sergin:ConnectionStrings:Database"] = "Host=localhost",
+            ["Sergin:ApplicationName"] = "test",
+        });
+        builder.AddConnectorWorker();
+        Assert.DoesNotContain(HostedOf(builder), type => type.Namespace == typeof(DevicePresenceWriter).Namespace);
+
+        builder.AddConnectorListener();
+
+        Assert.Equal(
+            [typeof(ConnectorSchemaCheck), typeof(CosemRequestWorker), typeof(DevicePresenceWriter)],
+            HostedOf(builder).Where(type => type.Namespace == typeof(DevicePresenceWriter).Namespace));
+    }
+
+    private static IEnumerable<Type> HostedOf(HostApplicationBuilder builder) =>
+        builder.Services.Where(service => service.ServiceType == typeof(IHostedService)).Select(service => service.ImplementationType).OfType<Type>();
 
     // The worker writes the firmware event's outbox row in the save that records the text, so its registry must name it: the event
     // is declared in DeviceManagement's Contracts, a module the worker does not compose. Without this the read-firmware step

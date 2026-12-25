@@ -25,7 +25,7 @@ internal sealed partial class FirstContactReader(
 
         // Looked up first: a gateway must never be listed as a direct device, not even for a moment.
         bool known = identified.TryGet(id, out DeviceEndpoint? endpoint);
-        online.Connected(connection, connectedAtUtc, isGateway: endpoint is { IsGateway: true });
+        online.Connected(connection, connectedAtUtc, isGateway: endpoint is { IsGateway: true }, endpoint?.ProfileId);
 
         if (!known || endpoint is null)
         {

@@ -32,6 +32,7 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         InMemoryDeviceDirectory directory,
         InMemoryCosemRequestQueue requests,
         InMemoryObjectListStore objectLists,
+        InMemoryDevicePresenceStore presence,
         Action<IServiceCollection>? configure)
     {
         this.connectorSettings = connectorSettings;
@@ -40,6 +41,7 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         Profiles = directory;
         Requests = requests;
         ObjectLists = objectLists;
+        Presence = presence;
     }
 
     public int Port { get; private init; }
@@ -49,6 +51,8 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
     public InMemoryCosemRequestQueue Requests { get; }
 
     public InMemoryObjectListStore ObjectLists { get; }
+
+    public InMemoryDevicePresenceStore Presence { get; }
 
     public OnlineDevices OnlineDevices => connector.Services.GetRequiredService<OnlineDevices>();
 
@@ -79,10 +83,11 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         var directory = new InMemoryDeviceDirectory();
         var requests = new InMemoryCosemRequestQueue(directory);
         var objectLists = new InMemoryObjectListStore();
-        IHost connector = BuildConnector(settings, directory, requests, objectLists, configure);
+        var presence = new InMemoryDevicePresenceStore();
+        IHost connector = BuildConnector(settings, directory, requests, objectLists, presence, configure);
         await connector.StartAsync();
 
-        return new ConnectorAndFleet(settings, connector, directory, requests, objectLists, configure) { Port = port };
+        return new ConnectorAndFleet(settings, connector, directory, requests, objectLists, presence, configure) { Port = port };
     }
 
     /// <summary>The logical device name the simulator gives the meter with <paramref name="serial"/>.</summary>
@@ -201,7 +206,7 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
     {
         await connector.StopAsync();
         connector.Dispose();
-        connector = BuildConnector(connectorSettings, Profiles, Requests, ObjectLists, configure);
+        connector = BuildConnector(connectorSettings, Profiles, Requests, ObjectLists, Presence, configure);
         await connector.StartAsync();
     }
 
@@ -236,6 +241,7 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         InMemoryDeviceDirectory directory,
         InMemoryCosemRequestQueue requests,
         InMemoryObjectListStore objectLists,
+        InMemoryDevicePresenceStore presence,
         Action<IServiceCollection>? configure)
     {
         HostApplicationBuilder builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
@@ -243,6 +249,7 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         builder.Services.AddSingleton<IDeviceDirectory>(directory);
         builder.Services.AddSingleton<ICosemRequestQueue>(requests);
         builder.Services.AddSingleton<IObjectListStore>(objectLists);
+        builder.Services.AddSingleton<IDevicePresenceStore>(presence);
         configure?.Invoke(builder.Services);
         builder.AddConnectorListener();
         return builder.Build();

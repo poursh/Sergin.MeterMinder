@@ -13,6 +13,7 @@ using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetFirmwa
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetGatewayAddresses;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetList;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetOne;
+using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetPresence;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
@@ -63,6 +64,7 @@ internal static class DeviceProfileInstallationExtensions
             connectionString, sp.GetRequiredService<CosemResultSignal>(), sp.GetRequiredService<ILogger<CosemResultListener>>()));
         services.AddTransient<IDeviceProfileAllQueryRepository, DeviceProfileQueryRepository>();
         services.AddTransient<IGetDeviceProfileQueryRepository, DeviceProfileQueryRepository>();
+        services.AddTransient<IGetDevicePresenceQueryRepository, DeviceProfileQueryRepository>();
         services.AddTransient<IGetGatewayAddressesQueryRepository, DeviceProfileQueryRepository>();
         services.AddTransient<IGetDeviceProfileListQueryRepository, DeviceProfileQueryRepository>();
         services.AddTransient<IGetFirmwareVersionOptionsQueryRepository, DeviceProfileQueryRepository>();

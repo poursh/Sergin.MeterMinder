@@ -44,10 +44,13 @@ internal sealed class GetDeviceProfileByDeviceIdQueryCommandHandler(
         }
 
         // The gateway's name comes from DM, which gives it only to a caller who can see the gateway; the Connector's own copy of it
-        // knows no scope. A link the two modules do not agree on yet has no name either.
+        // knows no scope. A link the two modules do not agree on yet has no name either. Without the name, no state of it.
         DeviceProfileQueryResponse profile = res.Value;
         string? gateway = profile.GatewayDeviceId == reach.Value.GatewayId ? reach.Value.GatewayDeviceId : null;
 
-        return res with { Value = profile with { GatewayDeviceIdText = gateway } };
+        return res with
+        {
+            Value = profile with { GatewayDeviceIdText = gateway, GatewayConnected = gateway is null ? null : profile.GatewayConnected },
+        };
     }
 }

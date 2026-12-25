@@ -7,10 +7,18 @@
 @if (state != PanelState.Hidden && state != PanelState.Loading)
 {
     <MudPaper Outlined="true" Elevation="0" Class="pa-4 mb-4 cn-connection-panel" role="region" aria-label="@Localizer.Text(DeviceProfileUiTexts.ConnectionTitle)">
-        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mb-3">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap" Class="mb-3">
             <MudText Typo="Typo.h6">@Localizer.Text(DeviceProfileUiTexts.ConnectionTitle)</MudText>
             <MudText Typo="Typo.caption" Color="Color.Secondary">@Localizer.Text(DeviceProfileUiTexts.FromConnector)</MudText>
             <MudSpacer />
+            @if (Sign is { } sign)
+            {
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@sign.Color" data-presence="@(sign.Color == Color.Success ? "connected" : "not-connected")">@Localizer.Text(sign.Text)</MudChip>
+                @if (presence?.ConnectedSinceUtc is { } since)
+                {
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">@ConnectedSinceText(since)</MudText>
+                }
+            }
             @if (Record is { } header)
             {
                 <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@StatusColor(header)">@StatusText(header)</MudChip>

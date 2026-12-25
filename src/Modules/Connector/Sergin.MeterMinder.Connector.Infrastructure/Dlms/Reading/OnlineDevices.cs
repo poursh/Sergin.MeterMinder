@@ -53,6 +53,16 @@ public sealed partial class OnlineDevices : IDisposable
 
     public IReadOnlyCollection<DeviceFailure> Failures => [.. failures.Values];
 
+    /// <summary>Raised when a device has connected, on the listener's thread: a handler must not wait.</summary>
+    internal event EventHandler? ConnectionOpened;
+
+    /// <summary>The devices whose own connection is open, gateways included, by their profile.</summary>
+    internal IReadOnlyCollection<ConnectedDevice> ConnectedDevices =>
+    [
+        .. connections.Values.Where(open => open.ProfileId is not null && open.Connection.IsConnected)
+            .Select(open => new ConnectedDevice(open.ProfileId!.Value, open.ConnectedAtUtc)),
+    ];
+
     /// <summary>Raised when a gateway starts to take requests, on the thread that read it.</summary>
     internal event EventHandler? SlotsOpened;
 
@@ -71,12 +81,14 @@ public sealed partial class OnlineDevices : IDisposable
     /// Registers an open connection in place of the device's earlier one. A gateway's serves no request until
     /// <see cref="OpenSlots"/>.
     /// </summary>
-    public void Connected(DeviceConnection connection, DateTime connectedAtUtc, bool isGateway = false)
+    /// <param name="profileId">The device's profile; null when the connection is identified as none.</param>
+    public void Connected(DeviceConnection connection, DateTime connectedAtUtc, bool isGateway = false, Guid? profileId = null)
     {
         ArgumentNullException.ThrowIfNull(connection);
 
-        connections[connection.DeviceId] = new Open(connection, connectedAtUtc, isGateway, Slots: null);
+        connections[connection.DeviceId] = new Open(connection, connectedAtUtc, isGateway, Slots: null, profileId);
         LogCountIfChanged();
+        ConnectionOpened?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>
@@ -119,7 +131,7 @@ public sealed partial class OnlineDevices : IDisposable
 
     public void Dispose() => meter.Dispose();
 
-    private sealed record Open(DeviceConnection Connection, DateTime ConnectedAtUtc, bool IsGateway, GatewaySlots? Slots);
+    private sealed record Open(DeviceConnection Connection, DateTime ConnectedAtUtc, bool IsGateway, GatewaySlots? Slots, Guid? ProfileId);
 
     /// <summary>One open connection of a gateway.</summary>
     /// <param name="Slots">This connection's own slots; null until the gateway's first read on it has ended.</param>

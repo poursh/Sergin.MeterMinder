@@ -552,6 +552,8 @@ connector.device-profiles.clear-key-confirm
 connector.device-profiles.clear-key-confirm-title
 connector.device-profiles.clear-master-key
 connector.device-profiles.comes-from
+connector.device-profiles.connected
+connector.device-profiles.connected-since
 connector.device-profiles.connection-not-saved
 connector.device-profiles.connection-profile-cleared
 connector.device-profiles.connection-saved
@@ -859,8 +861,10 @@ connector.device-profiles.from-connector
 connector.device-profiles.from-firmware
 connector.device-profiles.gateway
 connector.device-profiles.gateway-changed
+connector.device-profiles.gateway-connected
 connector.device-profiles.gateway-hidden
 connector.device-profiles.gateway-network-id
+connector.device-profiles.gateway-not-connected
 connector.device-profiles.history
 connector.device-profiles.inherit-connection-profile
 connector.device-profiles.key-cleared
@@ -875,6 +879,7 @@ connector.device-profiles.meters-served-at-once
 connector.device-profiles.network-id-range
 connector.device-profiles.never-read
 connector.device-profiles.none-expected
+connector.device-profiles.not-connected
 connector.device-profiles.not-copied-yet
 connector.device-profiles.not-opened
 connector.device-profiles.not-permitted-here

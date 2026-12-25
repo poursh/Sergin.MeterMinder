@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Globalization;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Sergin.Dlms.Connections;
@@ -59,7 +58,7 @@ internal sealed partial class CosemRequestWorker(
     private static readonly TimeSpan TouchInterval = TimeSpan.FromSeconds(CosemOptions.TouchSeconds);
     private static readonly TimeSpan ShutdownWrite = TimeSpan.FromSeconds(5);
 
-    private readonly string claimedBy = string.Create(CultureInfo.InvariantCulture, $"{Environment.MachineName}:{Environment.ProcessId}");
+    private readonly string claimedBy = ConnectorInstance.Name;
     private readonly HashSet<string> busy = new(StringComparer.Ordinal);
     private readonly Lock gate = new();
     private readonly List<Task> running = [];

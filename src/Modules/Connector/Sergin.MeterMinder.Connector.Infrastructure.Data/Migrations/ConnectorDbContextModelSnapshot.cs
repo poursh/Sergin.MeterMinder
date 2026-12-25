@@ -584,6 +584,34 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                     b.ToTable("device_model", "cn");
                 });
 
+            modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.Devices.DevicePresence", b =>
+                {
+                    b.Property<Guid>("DeviceProfileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_profile_id");
+
+                    b.Property<DateTime>("ConnectedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("connected_at_utc");
+
+                    b.Property<string>("Connector")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("connector");
+
+                    b.Property<DateTime>("LastSeenAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_at_utc");
+
+                    b.HasKey("DeviceProfileId")
+                        .HasName("pk_device_presence");
+
+                    b.HasIndex("Connector")
+                        .HasDatabaseName("ix_device_presence_connector");
+
+                    b.ToTable("device_presence", "cn");
+                });
+
             modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.Devices.FirmwareVersion", b =>
                 {
                     b.Property<Guid>("FirmwareVersionId")

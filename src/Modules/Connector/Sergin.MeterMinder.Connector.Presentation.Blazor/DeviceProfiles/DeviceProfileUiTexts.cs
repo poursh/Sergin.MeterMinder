@@ -117,6 +117,19 @@ public static class DeviceProfileUiTexts
     /// <summary>In place of the gateway's name, when it is deleted or in a scope the reader cannot see.</summary>
     public static readonly TextDefinition GatewayHidden = category.Text("GatewayHidden", "Cannot be seen from here");
 
+    /// <summary>The device has a connection of its own to a Connector.</summary>
+    public static readonly TextDefinition Connected = category.Text("Connected", "Connected");
+
+    public static readonly TextDefinition NotConnected = category.Text("NotConnected", "Not connected");
+
+    /// <summary>When the connection of a <see cref="Connected"/> device started.</summary>
+    public static readonly TextDefinition ConnectedSince = category.Text("ConnectedSince", "since {Time}");
+
+    /// <summary>For a meter under a gateway: whether the gateway reaches the meter is not known.</summary>
+    public static readonly TextDefinition GatewayConnected = category.Text("GatewayConnected", "Gateway connected");
+
+    public static readonly TextDefinition GatewayNotConnected = category.Text("GatewayNotConnected", "Gateway not connected");
+
     public static readonly TextDefinition GatewayNetworkId = category.Text("GatewayNetworkId", "Gateway network id");
 
     public static readonly TextDefinition MetersServedAtOnce = category.Text("MetersServedAtOnce", "Meters served at once");
