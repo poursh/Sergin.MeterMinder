@@ -93,6 +93,18 @@ Dev seed data, Keycloak and database reset: see [docker-compose/CLAUDE.md](../do
 - The type name `DeviceIntenralId` is misspelled on purpose. Use that spelling.
 - Policy (permissions, expected version) is opt-in per slice. A command without a configuration is not a bug to fix on the side.
 
+## Live checks
+
+A live check means running the app to see a change work: a manual walk, a browser check or a simulator run. Unit and integration tests are not live checks. Run those with `dotnet test`, as above.
+
+- Run live checks only in Docker Compose, with `up --build` so the containers hold your code. This covers Hosts.All, the Connector, the simulator and Postgres.
+- Never start a host or the simulator on Windows for a live check, with `dotnet run` or its `.exe`. The Connector listens on every network interface, so Windows Firewall prompts the user.
+- A headless browser may run on Windows and open `http://localhost:5002`.
+- Container names and ports are fixed. Check `docker ps` first, and ask the user before you replace a running stack.
+- From a worktree, set your own Compose project name (`-p <name>`) and image prefix (`DOCKER_REGISTRY=<name>/`), so you do not overwrite the main checkout's images and volumes.
+- Stop with `down`, never `down -v`.
+- Put this rule in the brief of every subagent that may do a live check.
+
 ## Git
 
 - Work in a git worktree by default: for a feature, a refactor, an experiment, a change across several files, or parallel agents. Stay in the main tree for read-only work or one small fix. Say which you chose in one line.
