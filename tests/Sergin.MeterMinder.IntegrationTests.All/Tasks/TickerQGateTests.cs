@@ -58,6 +58,36 @@ public sealed class TickerQGateTests(SerginWebApiFactory<Program> factory)
         }
     }
 
+    [Theory]
+    [InlineData(null, 64)]
+    [InlineData(8, 8)]
+    public async Task MaxConcurrentItems_ReachesTheScheduler(int? configured, int expected)
+    {
+        await using ServiceProvider provider = TickerQTestStore.BareProvider(
+            TickerQTestStore.ConnectionString(factory.Services), "unused.tqlicense", configured);
+
+        Assert.Equal(expected, provider.GetRequiredService<SchedulerOptionsBuilder>().MaxConcurrency);
+    }
+
+    [Fact]
+    public async Task ZeroMaxConcurrentItems_FailsStart_NamingTheKey()
+    {
+        string licence = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.tqlicense");
+        await File.WriteAllTextAsync(licence, "not a real licence");
+        try
+        {
+            await using WebApplicationFactory<Program> host = CreateHost(licence, maxConcurrentItems: "0");
+
+            OptionsValidationException failure = Assert.Throws<OptionsValidationException>(() => host.CreateClient());
+
+            Assert.Contains("Sergin:Tasks:MaxConcurrentItems", failure.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(licence);
+        }
+    }
+
     /// <summary>
     /// The source generator's module initializer, in the adapter library, queues each descriptor in the provider's static
     /// registry as soon as the assembly loads. Building the registry (UseTickerQ, which a licensed test in this process may
@@ -76,10 +106,16 @@ public sealed class TickerQGateTests(SerginWebApiFactory<Program> factory)
         return [.. queued.Concat(TickerFunctionProvider.TickerFunctionDescriptors.Keys).Distinct()];
     }
 
-    private WebApplicationFactory<Program> CreateHost(string licensePath)
+    private WebApplicationFactory<Program> CreateHost(string licensePath, string? maxConcurrentItems = null)
         => factory.WithWebHostBuilder(builder =>
         {
             builder.UseSetting(TickerQTestStore.LicenseKey, licensePath);
+
+            if (maxConcurrentItems is not null)
+            {
+                builder.UseSetting("Sergin:Tasks:MaxConcurrentItems", maxConcurrentItems);
+            }
+
             builder.ConfigureServices((context, services) =>
             {
                 IConfigurationSection sergin = context.Configuration.GetSection("Sergin");

@@ -1,8 +1,10 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Sergin.SharedKernel.Application.Tasks;
 using Sergin.SharedKernel.Infrastructure.Tasks.TickerQ;
 using TickerQ.EntityFrameworkCore.DbContextFactory;
 
@@ -24,10 +26,14 @@ internal static class TickerQTestStore
             ?? throw new InvalidOperationException("No Sergin:ConnectionStrings:Database.");
 
     /// <summary>The engine's services over the database, without a host: nothing starts, nothing is activated.</summary>
-    public static ServiceProvider BareProvider(string connectionString, string licensePath)
+    public static ServiceProvider BareProvider(string connectionString, string licensePath, int? maxConcurrentItems = null)
     {
         IConfiguration configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { [TickerQTaskOptions.SectionName + ":LicensePath"] = licensePath })
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [TickerQTaskOptions.SectionName + ":LicensePath"] = licensePath,
+                [TaskOptions.SectionName + ":MaxConcurrentItems"] = maxConcurrentItems?.ToString(CultureInfo.InvariantCulture),
+            })
             .Build();
 
         return new ServiceCollection()
