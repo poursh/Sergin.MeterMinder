@@ -52,5 +52,7 @@ Design: `docs/superpowers/specs/2026-11-20-task-commands-design.md`.
   - Compose: put the file in `docker-compose/.files/tickerq/` and its name in `SERGIN_TICKERQ_LICENSE_FILE` in `docker-compose/.env`.
 - `Sergin:Tasks:MaxConcurrentItems` (default 64, at least 1) limits the run items one host executes at once, of every module
   together, in both engines. A task that only waits keeps its place, so enough of them delay every other task.
+  Before you raise it to near 100, raise the connection limits too: Npgsql's `Maximum Pool Size` and Postgres `max_connections`
+  are both 100 by default, and items that end together each need a connection.
 - Permission for the schedule UI and cancelling others' runs: `permission.sys.tasks.manage`.
 - The Task runs page is `/sys/tasks/runs`.

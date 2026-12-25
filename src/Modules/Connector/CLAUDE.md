@@ -331,7 +331,8 @@ finds its row and waits for it again: a request is queued and sent once. At most
 
 - **Known limit**: the task engine in `Hosts.All` runs at most `Sergin:Tasks:MaxConcurrentItems` (64) run items at once, of
   every module together, and a COSEM task that waits for a busy gateway keeps its place. With that many waiting requests, every
-  other task waits too, and so do the requests to direct meters. The cure is a higher value.
+  other task waits too, and so do the requests to direct meters. The cure is a higher value
+  (connection limits: `docs/architecture/tasks.md`, "Engine").
 
 - A multi-block GET answer is joined into one (`Sergin.Dlms` `GetResponseBlocks.ToNormal`), so `object_list` works. A Data array of more than one element still fails the request.
 - `Sergin.Dlms` `ClientConnection` joins a wrapper frame split across socket reads. A frame that never completes is dropped after the receive timeout.
