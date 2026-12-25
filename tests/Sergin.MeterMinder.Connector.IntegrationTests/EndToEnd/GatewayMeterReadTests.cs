@@ -72,9 +72,9 @@ public class GatewayMeterReadTests
         Assert.Equal(1, system.AssociationsOf(0).MostOpen);
     }
 
-    // It costs its response timeout once, whatever the number of checks. A new connection is a new chance.
+    // It costs its response timeout once a day, whatever the number of checks. A new connection is a new chance.
     [Fact]
-    public async Task Failed_meter_is_tried_once_per_connection()
+    public async Task Failed_meter_is_skipped_by_the_next_checks_on_the_same_connection()
     {
         await using ConnectorAndFleet system = await ConnectorAndFleet.StartConnectorAsync(CheckOften());
         Register(system, 0, longAgo);
@@ -92,6 +92,34 @@ public class GatewayMeterReadTests
         await system.RestartFleetsAsync();
         await WaitUntilAsync(() => system.Profiles.LookupsOf(Meter(0)) == 2);
         Assert.Equal(1, ReadsOf(system, 1));
+    }
+
+    // The gateway may stay connected for weeks, and one late answer is enough to fail a read.
+    [Fact]
+    public async Task Failed_meter_is_tried_again_after_the_read_age_and_not_before()
+    {
+        var time = new ShiftedTime();
+        await using ConnectorAndFleet system = await ConnectorAndFleet.StartConnectorAsync(configure: s => s.AddSingleton<TimeProvider>(time));
+        system.Profiles.AddBehindGateway(Meter(0), gateway, SimulatedGateway.AddressOf(FirstMeter));
+        await system.AddGatewayAsync(1, new() { ["Gateways:SilentMeters"] = "1" }, metersRead: false);
+        system.Profiles.SetResponseTimeout(Meter(0), TimeSpan.FromMilliseconds(500));
+        await WaitUntilAsync(() => system.OnlineDevices.Failures.Count == 1);
+        await WaitForFreeSlotAsync(system);
+
+        time.Advance(TimeSpan.FromHours(23));
+        await WaitUntilAsync(() => system.Profiles.Checks == 2);
+        await Task.Delay(settle);
+        Assert.Equal(1, system.Profiles.LookupsOf(Meter(0)));
+
+        time.Advance(TimeSpan.FromHours(1));
+        await WaitUntilAsync(() => system.Profiles.LookupsOf(Meter(0)) == 2);
+
+        // It failed again, so it waits as long again.
+        await WaitForFreeSlotAsync(system);
+        time.Advance(TimeSpan.FromHours(23));
+        await WaitUntilAsync(() => system.Profiles.Checks == 4);
+        await Task.Delay(settle);
+        Assert.Equal(2, system.Profiles.LookupsOf(Meter(0)));
     }
 
     // The gateway drops what is sent to an address it does not have.

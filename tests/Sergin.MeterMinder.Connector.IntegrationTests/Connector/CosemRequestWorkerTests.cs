@@ -20,7 +20,7 @@ public class CosemRequestWorkerTests
         var reader = new MeterReader(
             directory, online, new InMemoryObjectListStore(), sessions, new GatewayInvokeIds(), new DefaultDateTimeProvider(), NullLogger<MeterReader>.Instance);
         var reads = new GatewayMeterReads(
-            directory, new IdentifiedDevices(), reader, Options.Create(new ConnectorListenerOptions()), NullLogger<GatewayMeterReads>.Instance);
+            directory, new IdentifiedDevices(), reader, Options.Create(new ConnectorListenerOptions()), TimeProvider.System, NullLogger<GatewayMeterReads>.Instance);
         using var worker = new CosemRequestWorker(
             new BrokenQueue(), online, sessions, directory, new NoSender(), reads, NullLogger<CosemRequestWorker>.Instance);
 

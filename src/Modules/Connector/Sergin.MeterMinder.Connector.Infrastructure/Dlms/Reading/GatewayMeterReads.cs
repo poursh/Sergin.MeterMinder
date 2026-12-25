@@ -11,8 +11,9 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 /// <item>The due meters of a gateway are listed when it starts to take requests, and again every
 /// <see cref="ConnectorListenerOptions.GatewayMeterCheckMinutes"/>. Between two checks nothing is added, so a meter that is taken
 /// and not read waits for the next check.</item>
-/// <item>A meter that did not answer, or whose read could not be recorded, is left out for as long as the gateway's connection lasts, unless its address changes. One
-/// that was read is due again when its read is old.</item>
+/// <item>A meter that did not answer, or whose read could not be recorded, is left out for
+/// <see cref="ConnectorListenerOptions.GatewayMeterReadAgeHours"/>, unless its address changes. So a silent meter costs its
+/// timeout about once a day, as one that answers costs its read.</item>
 /// <item>All of it belongs to one connection. A gateway that redials starts anew.</item>
 /// </list>
 /// </summary>
@@ -21,6 +22,7 @@ internal sealed partial class GatewayMeterReads(
     IdentifiedDevices identified,
     MeterReader reader,
     IOptions<ConnectorListenerOptions> options,
+    TimeProvider time,
     ILogger<GatewayMeterReads> logger)
 {
     private static readonly TimeSpan retryFailedCheck = TimeSpan.FromMinutes(1);
@@ -61,7 +63,7 @@ internal sealed partial class GatewayMeterReads(
                 rounds.Add(gateway.Connection.Id, round);
             }
 
-            if (round.IsChecking || Environment.TickCount64 < round.NextCheckAt)
+            if (round.IsChecking || round.CheckedAt is { } checkedAt && time.GetElapsedTime(checkedAt) < round.NextCheckAfter)
             {
                 return false;
             }
@@ -159,7 +161,7 @@ internal sealed partial class GatewayMeterReads(
             reading.Remove(profileId);
             if (failedAt is not null && rounds.TryGetValue(gateway.Connection.Id, out Round? round))
             {
-                round.Failed.Add(AddressOf(profileId, failedAt.NetworkId, failedAt.PhysicalAddress));
+                round.Failed[AddressOf(profileId, failedAt.NetworkId, failedAt.PhysicalAddress)] = time.GetTimestamp();
             }
         }
     }
@@ -167,13 +169,15 @@ internal sealed partial class GatewayMeterReads(
     private async Task CheckAsync(OnlineDevices.OnlineGateway gateway, Round round, Guid[] beingRead, CancellationToken stoppingToken)
     {
         TimeSpan next = retryFailedCheck;
+        TimeSpan age = default;
         IReadOnlyList<GatewayMeterToRead>? due = null;
         try
         {
             var interval = TimeSpan.FromMinutes(options.Value.GatewayMeterCheckMinutes);
             next = interval < retryFailedCheck ? interval : retryFailedCheck;
+            age = TimeSpan.FromHours(options.Value.GatewayMeterReadAgeHours);
             due = identified.TryGet(gateway.Name, out DeviceEndpoint? endpoint)
-                ? await directory.ListMetersToReadAsync(endpoint.ProfileId, TimeSpan.FromHours(options.Value.GatewayMeterReadAgeHours), stoppingToken)
+                ? await directory.ListMetersToReadAsync(endpoint.ProfileId, age, stoppingToken)
                 : [];
             next = interval;
         }
@@ -196,10 +200,12 @@ internal sealed partial class GatewayMeterReads(
                 round.Due.Clear();
                 round.Due.AddRange(due.Where(meter =>
                     !beingRead.Contains(meter.ProfileId)
-                    && !round.Failed.Contains(AddressOf(meter.ProfileId, meter.NetworkId, meter.PhysicalAddress))));
+                    && !(round.Failed.TryGetValue(AddressOf(meter.ProfileId, meter.NetworkId, meter.PhysicalAddress), out long failedAt)
+                        && time.GetElapsedTime(failedAt) < age)));
             }
 
-            round.NextCheckAt = Environment.TickCount64 + (long)next.TotalMilliseconds;
+            round.CheckedAt = time.GetTimestamp();
+            round.NextCheckAfter = next;
             round.IsChecking = false;
         }
     }
@@ -212,12 +218,15 @@ internal sealed partial class GatewayMeterReads(
     {
         public List<GatewayMeterToRead> Due { get; } = [];
 
-        public HashSet<(Guid ProfileId, byte NetworkId, string Address)> Failed { get; } = [];
+        /// <summary>When each of these last failed, as a timestamp.</summary>
+        public Dictionary<(Guid ProfileId, byte NetworkId, string Address), long> Failed { get; } = [];
 
         public bool IsChecking { get; set; }
 
-        /// <summary>On <see cref="Environment.TickCount64"/>, which no clock change moves.</summary>
-        public long NextCheckAt { get; set; }
+        /// <summary>When the last check ended; null before the first. A timestamp, which no clock change moves.</summary>
+        public long? CheckedAt { get; set; }
+
+        public TimeSpan NextCheckAfter { get; set; }
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The meters of gateway {LogicalDeviceName} that are due for a read could not be listed; trying again shortly.")]

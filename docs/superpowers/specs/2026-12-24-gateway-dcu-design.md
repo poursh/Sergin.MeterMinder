@@ -229,8 +229,9 @@ is not changed here.
   Ready meters that were never read or not read in the last 24 hours (`Sergin:Connector:GatewayMeterReadAgeHours`).
 - While the DCU stays connected, the check repeats every 15 minutes (`GatewayMeterCheckMinutes`). This picks up newly
   registered meters.
-- A meter that fails is not tried again on the same DCU connection unless its address changes. Operator requests are not
-  affected by this.
+- A meter that fails is not tried again on the same DCU connection until `GatewayMeterReadAgeHours` (24) have passed, unless
+  its address changes (changed 2026-12-25 during the build, approved by the user). Operator requests are not affected by
+  this.
 - Operator requests go before these reads. A read that has started is finished first.
 
 ### Sending a request

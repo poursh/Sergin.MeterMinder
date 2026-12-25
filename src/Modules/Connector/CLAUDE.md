@@ -305,8 +305,8 @@ finds its row and waits for it again: a request is queued and sent once. At most
     list when due (about 7 more, and one per block). Each answer may take up to the meter's response timeout, and nothing limits
     the whole, so a slow meter with a long list can hold the slot for minutes, once per firmware. A silent one holds it for one
     timeout.
-  - A meter that did not answer is not tried again on the same connection of the gateway, unless its address changes. A
-    read that could not be recorded counts the same. A later step that fails (firmware, object list) does not.
+  - A meter that did not answer is not tried again on the same connection of the gateway for `GatewayMeterReadAgeHours`,
+    unless its address changes. A read that could not be recorded counts the same. A later step that fails (firmware, object list) does not.
   - The link, the address and the keys are read once the meter's lock is held. A meter that moved, or is not Ready, is left for the next check.
   - A meter with a request running through the gateway keeps its place in the list and takes no slot.
   - Two Connectors that both hold a connection of one gateway may both read a meter: `MeterSessions` and the list are per process.
