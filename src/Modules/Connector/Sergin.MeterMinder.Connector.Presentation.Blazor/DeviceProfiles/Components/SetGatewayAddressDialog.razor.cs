@@ -56,8 +56,16 @@ public sealed partial class SetGatewayAddressDialog : IDisposable
     /// <summary>The network id as typed: text, so that a refused one stays as it was.</summary>
     internal string? NetworkId { get; set; }
 
-    /// <summary>The physical address as typed.</summary>
+    /// <summary>The physical address as typed: hex, or the meter number when the gateway knows its meters by number.</summary>
     internal string? PhysicalAddress { get; set; }
+
+    // Beside a meter number only: the bytes of what is typed, or of the stored address while nothing is.
+    private string? BytesSent => (Meter.AddressIsText, string.IsNullOrWhiteSpace(PhysicalAddress)) switch
+    {
+        (false, _) => null,
+        (true, true) => Meter.PhysicalAddress,
+        _ => MeterNumberText.ToHex(PhysicalAddress),
+    };
 
     private string Intro => Meter.GatewayDeviceIdText is { } gateway
         ? Localizer.Text(DeviceProfileUiTexts.AddressIntro, new { Gateway = gateway })
@@ -69,7 +77,7 @@ public sealed partial class SetGatewayAddressDialog : IDisposable
     {
         version = Meter.Version;
         NetworkId = (Meter.NetworkId ?? 0).ToString(CultureInfo.InvariantCulture);
-        PhysicalAddress = Meter.PhysicalAddress;
+        PhysicalAddress = Meter.AddressIsText ? MeterNumberText.FromHex(Meter.PhysicalAddress) : Meter.PhysicalAddress;
     }
 
     // Disabling Save while it sends drops the keyboard to the page, where Escape no longer reaches the dialog. The render after a
@@ -111,6 +119,13 @@ public sealed partial class SetGatewayAddressDialog : IDisposable
             return;
         }
 
+        if ((Meter.AddressIsText ? MeterNumberText.ToHex(PhysicalAddress) : PhysicalAddress ?? string.Empty) is not { } hex)
+        {
+            errors = [Error.Validation(nameof(SetGatewayAddressCommand.PhysicalAddressHex), Localizer.Text(DeviceProfileUiTexts.MeterNumberFormat))];
+            focusRefused = true;
+            return;
+        }
+
         busy = true;
 
         try
@@ -118,7 +133,7 @@ public sealed partial class SetGatewayAddressDialog : IDisposable
             await MudDialog.HoldOpenAsync();
 
             ErrorOr<Versioned<SetGatewayAddressCommandResponse>> result = await Dispatcher.SendVersionedAsync(
-                new SetGatewayAddressCommand(new DeviceProfileId(Meter.ProfileId), network, PhysicalAddress ?? string.Empty), version);
+                new SetGatewayAddressCommand(new DeviceProfileId(Meter.ProfileId), network, hex), version);
 
             if (result.IsError)
             {

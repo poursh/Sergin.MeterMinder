@@ -393,7 +393,7 @@ public sealed partial class GatewayConnectionPanelTests(SerginWebApiFactory<Prog
     private static partial Regex Tag { get; }
 
     /// <summary>The texts of the cells of the table row whose first cell reads <paramref name="first"/>.</summary>
-    private static string[] RowOf(string html, string first)
+    internal static string[] RowOf(string html, string first)
     {
         string[][] rows =
         [
@@ -405,9 +405,9 @@ public sealed partial class GatewayConnectionPanelTests(SerginWebApiFactory<Prog
         return Assert.Single(rows, row => row.Length > 0 && row[0] == first);
     }
 
-    private static string PanelOf(string html) => From(html, "cn-connection-panel");
+    internal static string PanelOf(string html) => From(html, "cn-connection-panel");
 
-    private static string AddressListOf(string html) => From(html, "cn-gateway-addresses");
+    internal static string AddressListOf(string html) => From(html, "cn-gateway-addresses");
 
     private static string From(string html, string marker)
     {
@@ -445,7 +445,7 @@ public sealed partial class GatewayConnectionPanelTests(SerginWebApiFactory<Prog
             manufacturer.Value, new AddDeviceModelCommand(manufacturer, new DeviceModelName($"gateway-{marker}"), DeviceKind.Gateway));
         AssertSucceeded(gatewayModel);
 
-        return new World(marker, meterModel, new DeviceModelInternalId(gatewayModel.Value.Id));
+        return new World(marker, manufacturer, meterModel, new DeviceModelInternalId(gatewayModel.Value.Id));
     }
 
     /// <summary>A device in the given scope (the root when none), once the Connector has opened its profile and copied its model.</summary>
@@ -512,7 +512,7 @@ public sealed partial class GatewayConnectionPanelTests(SerginWebApiFactory<Prog
         }
     }
 
-    private async Task<Guid> ConnectionProfileAsync(int limit)
+    internal async Task<Guid> ConnectionProfileAsync(int limit)
     {
         using IServiceScope scope = factory.Services.CreateScope();
         ErrorOr<CreateConnectionProfileCommandResponse> created = await scope.ServiceProvider.GetRequiredService<ISerginDispatcher>()
@@ -524,7 +524,7 @@ public sealed partial class GatewayConnectionPanelTests(SerginWebApiFactory<Prog
         return created.Value.Id;
     }
 
-    private async Task SetAddressAsync(Device meter, byte networkId, string hex, IUserContext? caller = null, Guid? scopeId = null)
+    internal async Task SetAddressAsync(Device meter, byte networkId, string hex, IUserContext? caller = null, Guid? scopeId = null)
     {
         using IServiceScope scope = factory.Services.CreateScope();
 
@@ -559,7 +559,10 @@ public sealed partial class GatewayConnectionPanelTests(SerginWebApiFactory<Prog
         Assert.False(result.IsError, result.IsError ? $"{result.FirstError.Code}: {result.FirstError.Description}" : string.Empty);
 
     /// <summary>DeviceManagement's device page, rendered for <paramref name="caller"/> (the development user when none).</summary>
-    private async Task<string> GetDeviceAsync(Guid device, IUserContext? caller = null)
+    internal Task<string> GetDeviceAsync(Guid device, IUserContext? caller = null) => GetPageAsync($"/dm/devices/{device}", caller);
+
+    /// <summary>The page at <paramref name="path"/>, rendered for <paramref name="caller"/> (the development user when none).</summary>
+    internal async Task<string> GetPageAsync(string path, IUserContext? caller = null)
     {
         await using WebApplicationFactory<Program> host = factory.WithWebHostBuilder(builder =>
         {
@@ -570,16 +573,16 @@ public sealed partial class GatewayConnectionPanelTests(SerginWebApiFactory<Prog
         });
 
         using HttpClient client = host.CreateClient();
-        using HttpResponseMessage response = await client.GetAsync(new Uri($"/dm/devices/{device}", UriKind.Relative));
+        using HttpResponseMessage response = await client.GetAsync(new Uri(path, UriKind.Relative));
         string html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
 
-        Assert.True(response.StatusCode == HttpStatusCode.OK, $"The device page answered {response.StatusCode}.");
+        Assert.True(response.StatusCode == HttpStatusCode.OK, $"{path} answered {response.StatusCode}.");
 
         return html;
     }
 
-    // Runs act as a circuit would, on a page that holds the Connection panel of the device (or the given host of one).
-    private async Task RunAsync(Guid device, Func<Circuit, Task> act, Type? panel = null)
+    // Runs act as a circuit would, on a page that holds the Connection panel of the device (or the given panel of the given record).
+    internal async Task RunAsync(Guid device, Func<Circuit, Task> act, Type? panel = null)
     {
         await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
         ((IHostEnvironmentNavigationManager)scope.ServiceProvider.GetRequiredService<NavigationManager>())
@@ -603,7 +606,7 @@ public sealed partial class GatewayConnectionPanelTests(SerginWebApiFactory<Prog
         });
     }
 
-    internal sealed record World(string Marker, DeviceModelInternalId MeterModel, DeviceModelInternalId GatewayModel)
+    internal sealed record World(string Marker, ManufacturerId Manufacturer, DeviceModelInternalId MeterModel, DeviceModelInternalId GatewayModel)
     {
         public string IdText(string name) => $"{Marker}-{name}";
     }
@@ -617,7 +620,7 @@ public sealed partial class GatewayConnectionPanelTests(SerginWebApiFactory<Prog
         public IUserContext CreateUserContext() => caller;
     }
 
-    private sealed class Circuit
+    internal sealed class Circuit
     {
         private readonly IServiceProvider services;
         private readonly HtmlRootComponent page;
@@ -667,7 +670,7 @@ public sealed partial class GatewayConnectionPanelTests(SerginWebApiFactory<Prog
     }
 
     /// <summary>Can hold one address command until it is released.</summary>
-    private sealed class HoldingDispatcher(ISerginDispatcher inner) : ISerginDispatcher
+    internal sealed class HoldingDispatcher(ISerginDispatcher inner) : ISerginDispatcher
     {
         private readonly TaskCompletionSource held = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource released = new(TaskCreationOptions.RunContinuationsAsynchronously);

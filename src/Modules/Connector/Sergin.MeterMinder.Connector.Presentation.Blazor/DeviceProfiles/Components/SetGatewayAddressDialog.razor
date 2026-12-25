@@ -1,4 +1,5 @@
-@* The address of a meter on its gateway's network: a network id, 0 to begin with, and the physical address in hex. *@
+@* The address of a meter on its gateway's network: a network id, 0 to begin with, and the physical address in hex, or the meter
+   number for a gateway that knows its meters by number, with the bytes it is sent as. *@
 <MudDialog>
     <DialogContent>
         <MudStack Spacing="2">
@@ -11,8 +12,14 @@
                           Label="@Localizer.Text(DeviceProfileTexts.NetworkId.Label)" HelperText="@Localizer.Text(DeviceProfileTexts.NetworkId.Hint!)"
                           Error="@(ErrorOf(nameof(SetGatewayAddressCommand.NetworkId)) is not null)" ErrorText="@ErrorOf(nameof(SetGatewayAddressCommand.NetworkId))" />
             <MudTextField @ref="addressField" T="string" @bind-Value="PhysicalAddress" Variant="Variant.Outlined" Class="sergin-code" autocomplete="off" data-field="physical-address"
-                          Label="@Localizer.Text(DeviceProfileTexts.PhysicalAddressHex.Label)" HelperText="@Localizer.Text(DeviceProfileTexts.PhysicalAddressHex.Hint!)"
+                          Immediate="Meter.AddressIsText"
+                          Label="@Localizer.Text(Meter.AddressIsText ? DeviceProfileUiTexts.MeterNumber : DeviceProfileTexts.PhysicalAddressHex.Label)"
+                          HelperText="@Localizer.Text(Meter.AddressIsText ? DeviceProfileUiTexts.MeterNumberFormat : DeviceProfileTexts.PhysicalAddressHex.Hint!)"
                           Error="@(ErrorOf(nameof(SetGatewayAddressCommand.PhysicalAddressHex)) is not null)" ErrorText="@ErrorOf(nameof(SetGatewayAddressCommand.PhysicalAddressHex))" />
+            @if (BytesSent is { } bytes)
+            {
+                <MudText Typo="Typo.caption" data-field="bytes-sent">@Localizer.Text(DeviceProfileUiTexts.BytesSent, new { Bytes = bytes })</MudText>
+            }
         </MudStack>
     </DialogContent>
     <DialogActions>

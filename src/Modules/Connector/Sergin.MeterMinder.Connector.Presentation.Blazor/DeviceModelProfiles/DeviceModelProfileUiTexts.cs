@@ -37,6 +37,9 @@ public static class DeviceModelProfileUiTexts
 
     public static readonly TextDefinition KeyCleared = category.Text("KeyCleared", "Default key cleared.");
 
+    public static readonly TextDefinition ClearPasswordConfirm = category.Text(
+        "ClearPasswordConfirm", "The model's devices that use this password will have none, and stay Pending until a password is set.");
+
     public static readonly TextDefinition ConnectionTitle = category.Text("ConnectionTitle", "Connection");
 
     public static readonly TextDefinition FromConnector = category.Text("FromConnector", "From Connector");
@@ -51,6 +54,10 @@ public static class DeviceModelProfileUiTexts
 
     public static readonly TextDefinition Inherit = category.Text(
         "Inherit", "{Inheriting} of {Devices} devices inherit these keys. Changing a key resets their push counters.");
+
+    /// <summary><see cref="Inherit"/> for a model whose devices sign in with a password.</summary>
+    public static readonly TextDefinition InheritPassword = category.Text(
+        "InheritPassword", "{Inheriting} of {Devices} devices inherit this password.");
 
     public static readonly TextDefinition DefaultConnectionProfile = category.Text("DefaultConnectionProfile", "The default");
 

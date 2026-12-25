@@ -37,6 +37,8 @@ public static class DeviceModelProfileTexts
 
     public static readonly FieldText MasterKeySet = Category.Field("MasterKeySet", "Default master key");
 
+    public static readonly FieldText PasswordSet = Category.Field("PasswordSet", "Password");
+
     public static readonly FieldText DeviceCount = Category.Field("DeviceCount", "Devices");
 
     public static readonly TextDefinition Singular = Category.Text("Singular", "Device model profile");

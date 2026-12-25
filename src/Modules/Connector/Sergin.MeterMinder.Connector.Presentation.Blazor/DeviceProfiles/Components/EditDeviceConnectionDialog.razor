@@ -1,8 +1,7 @@
 @using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Update
-@using Sergin.MeterMinder.Connector.Domain.DeviceStandards
 @using Sergin.SharedKernel.Presentation.Blazor.Aggregates.Runtime
-@* Edit connection: the device's logical name, its system title (shown only where the standard does not derive it from the
-   name) and its connection profile, where "Inherit from model" clears its own choice. *@
+@* Edit connection: the device's logical name, its system title (shown only where the standard uses one and does not derive it
+   from the name) and its connection profile, where "Inherit from model" clears its own choice. *@
 <MudDialog>
     <DialogContent>
         <MudStack Spacing="2">
@@ -13,11 +12,11 @@
             <MudTextField T="string" @bind-Value="name" Variant="Variant.Outlined" autocomplete="off"
                           Label="@Localizer.Text(DeviceProfileTexts.LogicalDeviceName.Label)" HelperText="@Localizer.Text(DeviceProfileTexts.LogicalDeviceName.Hint!)"
                           Error="@(ErrorOf(nameof(UpdateDeviceProfileCommand.LogicalDeviceName)) is not null)" ErrorText="@ErrorOf(nameof(UpdateDeviceProfileCommand.LogicalDeviceName))" />
-            @if (Record.Standard == DeviceStandardCode.Fid2)
+            @if (Standard.DerivesSystemTitle)
             {
                 <MudText Typo="Typo.caption">@Localizer.Text(DeviceProfileUiTexts.SystemTitleDerivedHint)</MudText>
             }
-            else
+            else if (AsksSystemTitle)
             {
                 <MudTextField T="string" @bind-Value="systemTitle" Variant="Variant.Outlined" autocomplete="off"
                               Label="@Localizer.Text(DeviceProfileTexts.SystemTitleHex.Label)"

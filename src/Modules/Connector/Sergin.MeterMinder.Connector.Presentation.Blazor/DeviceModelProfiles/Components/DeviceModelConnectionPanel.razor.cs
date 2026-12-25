@@ -5,15 +5,18 @@ using Sergin.MeterMinder.Connector.Application.Configurations.FirmwareObjectList
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.ClearFirmwareConnection;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.ClearKey;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.ClearPassword;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetAudit;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetByModel;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.FirmwareObjectLists;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Components;
 using Sergin.SharedKernel.Application.Concurrency;
 using Sergin.SharedKernel.Application.Securities.Authorization;
 using Sergin.SharedKernel.Domain;
@@ -28,7 +31,8 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceModelProfiles.C
 /// <summary>
 /// The Connection panel on DeviceManagement's device model page (panel key <c>dm.device-model</c>): the model's Connector
 /// profile read by DeviceManagement's id, how many of its devices inherit its keys, and the actions its reader holds the right
-/// for on any scope (model profiles are global). A key is shown only as Set or Not set. The profile and its version are read
+/// for on any scope (model profiles are global). A key, or the password of a standard that
+/// signs in with one, is shown only as Set or Not set. The profile and its version are read
 /// again when the page's generation moves and after every write, so the next write is sent at the version just read.
 /// </summary>
 public sealed partial class DeviceModelConnectionPanel
@@ -209,6 +213,37 @@ public sealed partial class DeviceModelConnectionPanel
         await ReloadAsync();
     }
 
+    private async Task SetPasswordAsync()
+    {
+        if (busy || Record is null || LoadedVersion is null)
+        {
+            return;
+        }
+
+        busy = true;
+
+        try
+        {
+            IDialogReference dialog = await DialogService.ShowAsync<SetPasswordDialog>(
+                Localizer.Text(DeviceProfileUiTexts.SetPassword),
+                new DialogParameters<SetPasswordDialog>
+                {
+                    { password => password.Id, Record.Id },
+                    { password => password.ForModel, true },
+                    { password => password.Version, LoadedVersion },
+                },
+                new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true });
+
+            await dialog.Result;
+        }
+        finally
+        {
+            busy = false;
+        }
+
+        await ReloadAsync();
+    }
+
     private async Task ClearKeyAsync(DeviceKeyKind key)
     {
         if (busy)
@@ -222,13 +257,31 @@ public sealed partial class DeviceModelConnectionPanel
             DeviceModelProfileUiTexts.ClearKeyConfirm,
             confirmText: DeviceModelProfileUiTexts.Clear))
         {
-            await ClearConfirmedAsync(key);
+            await ClearConfirmedAsync(id => new ClearDefaultKeyCommand(id, key), DeviceModelProfileUiTexts.KeyCleared);
+        }
+    }
+
+    private async Task ClearPasswordAsync()
+    {
+        if (busy)
+        {
+            return;
+        }
+
+        if (await DialogService.ConfirmDeleteAsync(
+            Localizer,
+            DeviceProfileUiTexts.ClearPassword,
+            DeviceModelProfileUiTexts.ClearPasswordConfirm,
+            confirmText: DeviceModelProfileUiTexts.Clear))
+        {
+            await ClearConfirmedAsync(id => new ClearDefaultPasswordCommand(id), DeviceProfileUiTexts.PasswordCleared);
         }
     }
 
     // One write at the version this panel read, then the profile is read again either way: a stale answer means the record
     // moved on, and the next write must be sent at its new version.
-    private async Task ClearConfirmedAsync(DeviceKeyKind key)
+    private async Task ClearConfirmedAsync<TResponse>(
+        Func<DeviceModelProfileId, MediatR.IRequest<ErrorOr<TResponse>>> command, TextDefinition done)
     {
         if (Record is null || LoadedVersion is null)
         {
@@ -239,8 +292,8 @@ public sealed partial class DeviceModelConnectionPanel
 
         try
         {
-            ErrorOr<Versioned<ClearDefaultKeyCommandResponse>> result = await Dispatcher.SendVersionedAsync(
-                new ClearDefaultKeyCommand(new DeviceModelProfileId(Record.Id), key), LoadedVersion);
+            ErrorOr<Versioned<TResponse>> result = await Dispatcher.SendVersionedAsync(
+                command(new DeviceModelProfileId(Record.Id)), LoadedVersion);
 
             if (result.IsError)
             {
@@ -248,7 +301,7 @@ public sealed partial class DeviceModelConnectionPanel
             }
             else
             {
-                Snackbar.Add(Localizer.Text(DeviceModelProfileUiTexts.KeyCleared), Severity.Success);
+                Snackbar.Add(Localizer.Text(done), Severity.Success);
             }
         }
         finally
@@ -350,9 +403,12 @@ public sealed partial class DeviceModelConnectionPanel
     private string KeyText(bool set) =>
         Localizer.Text(set ? DeviceProfileUiTexts.KeySet : DeviceProfileUiTexts.KeyNotSet);
 
+    private static bool SignsInWithPassword(DeviceModelProfileQueryResponse profile) =>
+        DeviceStandards.Get(profile.Standard).SignIn == DeviceSignIn.Password;
+
     private string InheritText(DeviceModelProfileQueryResponse profile) =>
         Localizer.Text(
-            DeviceModelProfileUiTexts.Inherit,
+            SignsInWithPassword(profile) ? DeviceModelProfileUiTexts.InheritPassword : DeviceModelProfileUiTexts.Inherit,
             new
             {
                 Inheriting = Formatter.Number(Loaded!.InheritingDeviceCount),

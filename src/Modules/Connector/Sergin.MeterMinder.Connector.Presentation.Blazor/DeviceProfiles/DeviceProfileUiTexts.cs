@@ -47,6 +47,21 @@ public static class DeviceProfileUiTexts
     public static readonly TextDefinition KeysChanged = category.Text(
         "KeysChanged", "The profile changed while this dialog was open. What you typed is kept: save again to apply it.");
 
+    public static readonly TextDefinition SetPassword = category.Text("SetPassword", "Set password");
+
+    public static readonly TextDefinition ClearPassword = category.Text("ClearPassword", "Clear password");
+
+    public static readonly TextDefinition ClearPasswordConfirm = category.Text(
+        "ClearPasswordConfirm", "The device will use its model's password, or have none and stay Pending until a password is set.");
+
+    public static readonly TextDefinition PasswordSaved = category.Text("PasswordSaved", "Password saved.");
+
+    public static readonly TextDefinition PasswordCleared = category.Text("PasswordCleared", "Password cleared.");
+
+    /// <summary>In place of a meter's keys, when its gateway signs in for it.</summary>
+    public static readonly TextDefinition NoKeysNeeded = category.Text(
+        "NoKeysNeeded", "The DCU signs in to this meter. No keys are needed here.");
+
     public static readonly TextDefinition Sync = category.Text("Sync", "Sync from Device Management");
 
     public static readonly TextDefinition ConnectionTitle = category.Text("ConnectionTitle", "Connection");
@@ -142,6 +157,9 @@ public static class DeviceProfileUiTexts
 
     public static readonly TextDefinition ServedInterleaved = category.Text("ServedInterleaved", "{Count} (interleaved)");
 
+    /// <summary>For a gateway that shares one sign-in with its meters, whatever its connection profile's limit.</summary>
+    public static readonly TextDefinition ServedOneOnly = category.Text("ServedOneOnly", "1 (fixed for this kind of DCU)");
+
     /// <summary>The list, on a gateway's panel, of its meters and their addresses.</summary>
     public static readonly TextDefinition MeterAddresses = category.Text("MeterAddresses", "Meter addresses");
 
@@ -164,6 +182,14 @@ public static class DeviceProfileUiTexts
         "AddressIntroHidden", "How the gateway/DCU finds this meter on its own network.");
 
     public static readonly TextDefinition NetworkIdRange = category.Text("NetworkIdRange", "Enter a number from 0 to 255.");
+
+    /// <summary>A meter's address on a DCU that knows its meters by number, in place of the physical address.</summary>
+    public static readonly TextDefinition MeterNumber = category.Text("MeterNumber", "Meter number");
+
+    /// <summary>What a meter number must be: the field's hint, and its error.</summary>
+    public static readonly TextDefinition MeterNumberFormat = category.Text("MeterNumberFormat", "Enter 1 to 32 characters in ASCII.");
+
+    public static readonly TextDefinition BytesSent = category.Text("BytesSent", "Bytes sent: {Bytes}");
 
     public static readonly TextDefinition AddressSaved = category.Text("AddressSaved", "Address saved.");
 

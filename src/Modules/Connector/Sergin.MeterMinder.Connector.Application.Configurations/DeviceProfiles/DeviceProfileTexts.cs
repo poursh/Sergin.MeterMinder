@@ -99,6 +99,9 @@ public static class DeviceProfileTexts
 
     public static readonly FieldText MasterKeyHex = Category.Field("MasterKeyHex", "Master key");
 
+    /// <summary>What a device that signs in with one is signed in to with, in place of the keys.</summary>
+    public static readonly FieldText Password = Category.Field("Password", "Password");
+
     public static readonly FieldText NetworkId = Category.Field(
         "NetworkId", "Network id", hint: "0 when the gateway/DCU has one network.");
 

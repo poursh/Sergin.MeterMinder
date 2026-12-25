@@ -15,7 +15,7 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Compon
 
 /// <summary>
 /// The Edit connection dialog of the Connection panel: the device's logical name, its system title (not asked where the
-/// standard derives it from the name) and its connection profile, with "Inherit from model" for none of its own. Save sends
+/// standard derives it from the name or signs in without one: the stored title is then kept) and its connection profile, with "Inherit from model" for none of its own. Save sends
 /// <see cref="UpdateDeviceProfileCommand"/> at the version the panel read: a validation refusal shows under its field and
 /// keeps the dialog open; so does any other refusal, a stale one after reading the version again, with what was typed kept;
 /// sent, the dialog closes and the panel reads the profile again.
@@ -67,6 +67,10 @@ public sealed partial class EditDeviceConnectionDialog
     // The version the next save is sent at: the one the panel read, replaced after a stale answer.
     internal RowVersion HeldVersion { get; private set; } = default!;
 
+    private IDeviceStandard Standard => DeviceStandards.Get(Record.Standard);
+
+    private bool AsksSystemTitle => !Standard.DerivesSystemTitle && Standard.SignIn == DeviceSignIn.Keys;
+
     protected override async Task OnInitializedAsync()
     {
         HeldVersion = Version;
@@ -103,7 +107,7 @@ public sealed partial class EditDeviceConnectionDialog
                 new UpdateDeviceProfileCommand(
                     new DeviceProfileId(Record.Id),
                     string.IsNullOrWhiteSpace(name) ? null : new LogicalDeviceName(name.Trim()),
-                    Record.Standard == DeviceStandardCode.Fid2 ? null : systemTitle,
+                    AsksSystemTitle ? systemTitle : null,
                     connectionProfile is { } id ? new ConnectionProfileId(id) : null),
                 HeldVersion);
 
