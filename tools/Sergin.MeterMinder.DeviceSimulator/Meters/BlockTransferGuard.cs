@@ -4,9 +4,10 @@ namespace Sergin.MeterMinder.DeviceSimulator.Meters;
 
 /// <summary>
 /// Tells a request for the next block that carries another invoke id than the Get it goes on with. A strict meter does not
-/// answer one; the Gurux server under the simulator does. Follows the frames of one association.
+/// answer one; the Gurux server under the simulator does. Follows the frames of one association. <paramref name="security"/> is null
+/// for a device that never ciphers.
 /// </summary>
-internal sealed class BlockTransferGuard(MeterSecurity security)
+internal sealed class BlockTransferGuard(MeterSecurity? security)
 {
     private const int WrapperHeaderLength = 8;
     private const int CounterLength = 4;
@@ -64,7 +65,7 @@ internal sealed class BlockTransferGuard(MeterSecurity security)
     {
         int start = 1 + (apdu[1] < 0x80 ? 1 : 1 + (apdu[1] & 0x7F));
         int text = start + 1 + CounterLength;
-        if (clientTitle is null || apdu.Length < text + TagLength)
+        if (security is null || clientTitle is null || apdu.Length < text + TagLength)
         {
             return null;
         }

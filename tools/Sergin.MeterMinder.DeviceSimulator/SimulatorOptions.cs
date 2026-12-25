@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.Options;
 using Sergin.MeterMinder.DeviceSimulator.Meters;
 
@@ -44,6 +45,7 @@ public sealed class SimulatorOptions
     public SimulatorSecurityOptions Security { get; set; } = new();
     public SimulatorMeterOptions Meters { get; set; } = new();
     public SimulatorGatewayOptions Gateways { get; set; } = new();
+    public SimulatorGoldcardOptions GoldcardGateways { get; set; } = new();
 }
 
 public sealed class SimulatorSecurityOptions
@@ -104,9 +106,56 @@ public sealed class SimulatorGatewayOptions
     public bool PushMetersDuringReads { get; set; }
 }
 
+/// <summary>
+/// Goldcard gateways (DCUs), each with its own socket to the Connector's second listener and its own meters behind it. They are
+/// extra, and their state is not kept across a restart. Their meters take the load from <see cref="SimulatorMeterOptions"/>.
+/// </summary>
+public sealed class SimulatorGoldcardOptions
+{
+    public int Count { get; set; }
+
+    /// <summary>The port of the Goldcard listener, at <see cref="SimulatorOptions.ConnectorHost"/>.</summary>
+    public int ConnectorPort { get; set; } = 4059;
+
+    /// <summary>The gateways' numbers start here: <c>GCED90000005</c>.</summary>
+    public uint FirstNumber { get; set; } = 90_000_005;
+
+    public int MetersPerGateway { get; set; } = 3;
+
+    /// <summary>The numbers of the meters behind the gateways start here: the first gateway takes the first <see cref="MetersPerGateway"/>, and so on.</summary>
+    public long FirstMeterNumber { get; set; } = 175_800_006_421;
+
+    /// <summary>What every gateway takes at the sign-in: the example of the vendor document, a test value only.</summary>
+    public string Password { get; set; } = "12345678";
+
+    public double HeartbeatSeconds { get; set; } = 30;
+
+    /// <summary>The login and the heartbeat declare fewer bytes than they carry, as in the vendor document.</summary>
+    public bool ShortLengths { get; set; } = true;
+
+    /// <summary>A gateway sends a heartbeat before each answer, so one arrives while the Connector waits.</summary>
+    public bool HeartbeatDuringReads { get; set; }
+
+    /// <summary>A gateway sends a push of its first meter before each answer, and again at each heartbeat until it is confirmed.</summary>
+    public bool PushDuringReads { get; set; }
+
+    /// <summary>The first n meters of each gateway never answer.</summary>
+    public int SilentMeters { get; set; }
+
+    /// <summary>
+    /// How long each answer takes, the gateway's own ones included. A sign-in and a release are answered at once. Read for each
+    /// answer, so it may change while a gateway is connected.
+    /// </summary>
+    public int ResponseDelayMilliseconds { get; set; }
+}
+
 /// <summary>Names the offending key, so a bad setting fails start with a message that says what to fix.</summary>
 internal sealed class SimulatorOptionsValidator : IValidateOptions<SimulatorOptions>
 {
+    private const int MaxPasswordLength = 32;
+    private const double MinHeartbeatSeconds = 0.001;
+    private const double MaxHeartbeatSeconds = 86_400;
+
     public ValidateOptionsResult Validate(string? name, SimulatorOptions options)
     {
         var failures = new List<string>();
@@ -140,9 +189,9 @@ internal sealed class SimulatorOptionsValidator : IValidateOptions<SimulatorOpti
             failures.Add("Simulator:ObjectListMismatchShare must be between 0 and 1.");
         }
 
-        if (options.Meters.Count < (options.Gateways.Count > 0 ? 0 : 1))
+        if (options.Meters.Count < (options.Gateways.Count > 0 || options.GoldcardGateways.Count > 0 ? 0 : 1))
         {
-            failures.Add("Simulator:Meters:Count must be at least 1, or 0 when Simulator:Gateways:Count is above 0.");
+            failures.Add("Simulator:Meters:Count must be at least 1, or 0 when Simulator:Gateways:Count or Simulator:GoldcardGateways:Count is above 0.");
         }
 
         if (options.Meters.FirstSerial + (uint)Math.Max(options.Meters.Count - 1, 0) > MeterIdentity.MaxSerial)
@@ -151,6 +200,7 @@ internal sealed class SimulatorOptionsValidator : IValidateOptions<SimulatorOpti
         }
 
         CheckGateways(options, failures);
+        CheckGoldcardGateways(options.GoldcardGateways, failures);
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }
@@ -184,11 +234,37 @@ internal sealed class SimulatorOptionsValidator : IValidateOptions<SimulatorOpti
         }
     }
 
-    private static void CheckNotNegative(int value, string key, List<string> failures)
+    private static void CheckGoldcardGateways(SimulatorGoldcardOptions goldcard, List<string> failures)
+    {
+        const string section = nameof(SimulatorOptions.GoldcardGateways);
+        CheckNotNegative(goldcard.Count, nameof(goldcard.Count), failures, section);
+        CheckNotNegative(goldcard.MetersPerGateway, nameof(goldcard.MetersPerGateway), failures, section);
+        CheckNotNegative(goldcard.FirstMeterNumber, nameof(goldcard.FirstMeterNumber), failures, section);
+        CheckNotNegative(goldcard.SilentMeters, nameof(goldcard.SilentMeters), failures, section);
+        CheckNotNegative(goldcard.ResponseDelayMilliseconds, nameof(goldcard.ResponseDelayMilliseconds), failures, section);
+
+        if (goldcard.ConnectorPort is < 1 or > 65535)
+        {
+            failures.Add("Simulator:GoldcardGateways:ConnectorPort must be between 1 and 65535.");
+        }
+
+        if (goldcard.Password.Length is < 1 or > MaxPasswordLength || !goldcard.Password.All(character => character is >= ' ' and <= '~'))
+        {
+            failures.Add($"Simulator:GoldcardGateways:Password must be 1 to {MaxPasswordLength} printable ASCII characters.");
+        }
+
+        if (goldcard.HeartbeatSeconds is not (>= MinHeartbeatSeconds and <= MaxHeartbeatSeconds))
+        {
+            failures.Add(string.Create(
+                CultureInfo.InvariantCulture, $"Simulator:GoldcardGateways:HeartbeatSeconds must be between {MinHeartbeatSeconds} and {MaxHeartbeatSeconds}."));
+        }
+    }
+
+    private static void CheckNotNegative(long value, string key, List<string> failures, string section = nameof(SimulatorOptions.Gateways))
     {
         if (value < 0)
         {
-            failures.Add($"Simulator:Gateways:{key} must not be negative.");
+            failures.Add($"Simulator:{section}:{key} must not be negative.");
         }
     }
 

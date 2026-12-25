@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -7,13 +8,15 @@ namespace Sergin.MeterMinder.DeviceSimulator;
 
 /// <summary>
 /// Runs every configured meter and gateway: each dials in after its share of the startup spread, and redials whenever its
-/// connection closes. Meter state is saved every 30 seconds and on stop.
+/// connection closes. Meter state is saved every 30 seconds and on stop, except that of the Goldcard gateways and their meters,
+/// whose numbers are no serials.
 /// </summary>
 internal sealed partial class SimulatorFleet(
     IOptions<SimulatorOptions> options,
     MeterStateStore stateStore,
     TimeProvider time,
     GatewayAssociations associations,
+    GoldcardRecord goldcardRecord,
     ILoggerFactory loggerFactory) : BackgroundService
 {
     private static readonly TimeSpan saveInterval = TimeSpan.FromSeconds(30);
@@ -35,6 +38,7 @@ internal sealed partial class SimulatorFleet(
         }
 
         List<SimulatedGateway> gateways = CreateGateways(settings, saved, security);
+        List<SimulatedGoldcardGateway> goldcardGateways = CreateGoldcardGateways(settings);
 
         LogStarting(logger, meters.Count, settings.ConnectorHost, settings.ConnectorPort);
         if (gateways.Count > 0)
@@ -42,10 +46,16 @@ internal sealed partial class SimulatorFleet(
             LogStartingGateways(logger, gateways.Count, settings.Gateways.MetersPerGateway);
         }
 
+        if (goldcardGateways.Count > 0)
+        {
+            LogStartingGoldcardGateways(logger, goldcardGateways.Count, settings.GoldcardGateways.MetersPerGateway, settings.ConnectorHost, settings.GoldcardGateways.ConnectorPort);
+        }
+
         Dialler[] diallers =
         [
-            .. meters.Select(meter => new Dialler(meter.Identity.LogicalDeviceName, meter.RunAsync)),
-            .. gateways.Select(gateway => new Dialler(gateway.Identity.LogicalDeviceName, gateway.RunAsync)),
+            .. meters.Select(meter => new Dialler(meter.Identity.LogicalDeviceName, settings.ConnectorPort, meter.RunAsync)),
+            .. gateways.Select(gateway => new Dialler(gateway.Identity.LogicalDeviceName, settings.ConnectorPort, gateway.RunAsync)),
+            .. goldcardGateways.Select(gateway => new Dialler(gateway.Number, settings.GoldcardGateways.ConnectorPort, gateway.RunAsync)),
         ];
         TimeSpan step = diallers.Length > 1 ? TimeSpan.FromSeconds(settings.StartupSpreadSeconds / diallers.Length) : TimeSpan.Zero;
         Task[] running = [.. diallers.Select((dialler, index) => RunDeviceAsync(dialler, step * index, settings, stoppingToken)), SaveRegularlyAsync(stoppingToken)];
@@ -75,6 +85,29 @@ internal sealed partial class SimulatorFleet(
         return gateways;
     }
 
+    private List<SimulatedGoldcardGateway> CreateGoldcardGateways(SimulatorOptions settings)
+    {
+        SimulatorGoldcardOptions goldcard = settings.GoldcardGateways;
+        string? firmwareVersion = string.IsNullOrEmpty(settings.FirmwareVersion) ? null : settings.FirmwareVersion;
+        var gateways = new List<SimulatedGoldcardGateway>();
+        for (int i = 0; i < goldcard.Count; i++)
+        {
+            long firstMeter = goldcard.FirstMeterNumber + (long)i * goldcard.MetersPerGateway;
+            (string Number, MeterState State)[] behind =
+            [
+                .. Enumerable.Range(0, goldcard.MetersPerGateway).Select(n => (
+                    (firstMeter + n).ToString(CultureInfo.InvariantCulture),
+                    MeterState.CreateNew(unchecked((uint)(firstMeter + n)), settings.Meters.LoadWatts, time))),
+            ];
+            long number = (long)goldcard.FirstNumber + i;
+            gateways.Add(new SimulatedGoldcardGateway(
+                string.Create(CultureInfo.InvariantCulture, $"GCED{number:D8}"), MeterState.CreateNew(unchecked((uint)number), 0, time),
+                behind, goldcard, goldcardRecord, time, logger, firmwareVersion));
+        }
+
+        return gateways;
+    }
+
     /// <summary>A device's identity and its saved state, or a new one; the state is saved with the others from now on.</summary>
     private (MeterIdentity Identity, MeterState State) Device(SimulatorOptions settings, IReadOnlyDictionary<uint, MeterState> saved, MeterType type, uint serial)
     {
@@ -97,7 +130,7 @@ internal sealed partial class SimulatorFleet(
             {
                 try
                 {
-                    await dialler.RunAsync(settings.ConnectorHost, settings.ConnectorPort, stoppingToken);
+                    await dialler.RunAsync(settings.ConnectorHost, dialler.Port, stoppingToken);
                 }
                 catch (Exception ex) when (ex is IOException or System.Net.Sockets.SocketException)
                 {
@@ -113,8 +146,8 @@ internal sealed partial class SimulatorFleet(
         }
     }
 
-    /// <summary>What dials in on its own socket: a meter or a gateway.</summary>
-    private sealed record Dialler(string LogicalDeviceName, Func<string, int, CancellationToken, Task> RunAsync);
+    /// <summary>What dials in on its own socket, and the Connector's port it dials: a meter or a gateway.</summary>
+    private sealed record Dialler(string LogicalDeviceName, int Port, Func<string, int, CancellationToken, Task> RunAsync);
 
     private async Task SaveRegularlyAsync(CancellationToken stoppingToken)
     {
@@ -175,6 +208,9 @@ internal sealed partial class SimulatorFleet(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Starting {Count} simulated gateways with {MetersPerGateway} meters each.")]
     private static partial void LogStartingGateways(ILogger logger, int count, int metersPerGateway);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Starting {Count} simulated Goldcard gateways with {MetersPerGateway} meters each against {Host}:{Port}.")]
+    private static partial void LogStartingGoldcardGateways(ILogger logger, int count, int metersPerGateway, string host, int port);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Meter {LogicalDeviceName} could not reach the Connector: {Reason}")]
     private static partial void LogDialFailed(ILogger logger, string logicalDeviceName, string reason);
