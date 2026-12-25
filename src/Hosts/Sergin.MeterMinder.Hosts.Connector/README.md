@@ -52,6 +52,7 @@ policy applies.
 | `ReceiveTimeoutSeconds` | 30 | How long to wait for a meter's reply. An idle connection is never closed for inactivity. |
 | `GatewayMeterReadAgeHours` | 24 | A meter under a gateway is read when it was never read, or last read longer ago than this. At most 8760. |
 | `GatewayMeterCheckMinutes` | 15 | How often the meters of a connected gateway are checked for that. At most 1440. |
+| `Cosem:UnclaimedSeconds` | 30 | How long an operator's request waits for a Connector before it expires. At least 10. Set it the same in `Hosts.All`. |
 
 A bad value stops start and names the key. Keys and the client system title are no longer configuration: they are a
 device profile's (or its model profile's) and its connection profile's.
@@ -72,8 +73,9 @@ the keys and the connection profile itself, with its FID2 title entered. It is i
 
 With `Gateways:Count` above 0 it also opens the profiles of the simulator's gateways (DCUs) and of the meters behind them, puts
 each meter under its gateway and gives it the address the simulated DCU knows it by: its serial as 4 bytes, on network 0
-(`SRG0010710001001` is `00989A69`). Only for devices the copy knows, so run `dev-seed.sql` first. A meter unregistered by hand
-and an address set by hand stay as they are.
+(`SRG0010710001001` is `00989A69`). Only for devices the copy knows, so run `dev-seed.sql` first. An address set by hand
+stays as it is, and so does a meter unregistered by hand once the Connector has opened its profile; one unregistered before that
+is put under its gateway again.
 
 `docker-compose/.files/seed/dev-seed.sql` gives the simulator's 100 DeviceManagement devices the same id, spread over
 the 4 regions and 12 areas, adds the DCU `SRG2000700000001` with its 5 meters, and, once the `cn` migrations have run, writes the copy rows of the Iran Transfo
@@ -148,8 +150,8 @@ publishes port 4056 on `127.0.0.1` and sends telemetry to the Aspire dashboard a
 With `Hosts.All`, this host and the simulator running as above:
 
 1. In `Hosts.All` (http://localhost:5002 under `dotnet run`), open Device Management, Devices, a device
-   `SRG00107100000nn`, then **COSEM commands** (`/cn/devices/{deviceId}/cosem`). The header says Online once the meter
-   was read.
+   `SRG00107100000nn`, then **COSEM commands** (`/cn/devices/{deviceId}/cosem`). The header says Connected while
+   the meter is.
 2. Guided tab: pick **Clock — read time** and Send. The current request goes Queued, then Succeeded, with the meter's
    date, deviation and status, and its UTC.
 3. **Disconnect control — disconnect** (confirm), then **read output state**: Disconnected. **Reconnect** to undo.
