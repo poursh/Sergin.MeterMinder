@@ -182,6 +182,15 @@ public sealed partial class RegisterMetersDialog : IDisposable
                 return;
             }
 
+            if (!gone)
+            {
+                // The picks start over: a refused meter that is still free is offered again by the new read.
+                Refusals = refused;
+                picked.Clear();
+                await LoadAsync();
+            }
+
+            // Asked after the read too: a navigation during it closed the dialog as well.
             if (gone)
             {
                 foreach (Refusal refusal in refused)
@@ -192,10 +201,6 @@ public sealed partial class RegisterMetersDialog : IDisposable
                 return;
             }
 
-            // The picks start over: a refused meter that is still free is offered again by the new read.
-            Refusals = refused;
-            picked.Clear();
-            await LoadAsync();
             await MudDialog.LetCloseAsync();
             focusSearch = true;
         }

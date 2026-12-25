@@ -890,6 +890,7 @@ connector.device-profiles.permissions.keys
 connector.device-profiles.permissions.read
 connector.device-profiles.permissions.update
 connector.device-profiles.read-at
+connector.device-profiles.read-continues
 connector.device-profiles.read-now
 connector.device-profiles.reported-firmware
 connector.device-profiles.search-placeholder

@@ -111,6 +111,10 @@ public static class DeviceProfileUiTexts
 
     public static readonly TextDefinition ReadNow = category.Text("ReadNow", "Read now");
 
+    /// <summary>Read now stops following a run that still waits, as behind a busy gateway.</summary>
+    public static readonly TextDefinition ReadContinues = category.Text(
+        "ReadContinues", "The read is not finished yet. It continues in the background: reload the page later to see its result.");
+
     /// <summary>The gateway a meter is reached through.</summary>
     public static readonly TextDefinition Gateway = category.Text("Gateway", "Gateway/DCU");
 

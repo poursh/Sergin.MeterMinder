@@ -223,6 +223,25 @@ public class GatewayRequestTests
         AssertSucceeded(await ResultAsync(system, Serial(system, 1)));
     }
 
+    // The stored error is shown to people: a declared text, never the database's own message.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Link_that_cannot_be_read_fails_the_request_as_not_sent(bool behindGateway)
+    {
+        await using ConnectorAndFleet system = await StartAsync(meters: 1);
+        string name = behindGateway ? Meter(0) : gateway;
+        IAsyncDisposable session = await system.MeterSessions.EnterAsync(name, CancellationToken.None);
+        Guid id = system.Requests.Add(name, CosemOperation.Get, 1, SerialNumber, 2);
+        await system.Requests.WaitForAsync(id, status => status == Status.Claimed, wait);
+
+        system.Profiles.LinkThrows = true;
+        await session.DisposeAsync();
+
+        RowState row = await system.Requests.WaitForFinalAsync(id, wait);
+        Assert.Equal((Status.Failed, DeviceProfileTexts.RequestNotSent.Default), (row.Status, row.Error));
+    }
+
     // The meter still has the socket it dialled in on when it is registered. Its requests go through its gateway all the same.
     [Fact]
     public async Task Meter_registered_while_connected_is_reached_through_its_gateway()

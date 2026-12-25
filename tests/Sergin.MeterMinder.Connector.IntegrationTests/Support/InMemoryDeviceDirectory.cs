@@ -24,6 +24,9 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
     /// <summary>When true, a read cannot be recorded, as with a database that went away.</summary>
     public bool RecordThrows { get; set; }
 
+    /// <summary>When true, how a device is reached cannot be read, as with a database that went away.</summary>
+    public bool LinkThrows { get; set; }
+
     /// <summary>How many times the endpoint of this device was looked up by its profile: once for each read or request behind a gateway.</summary>
     public int LookupsOf(string logicalDeviceName)
     {
@@ -131,6 +134,8 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
 
     public Task<DeviceEndpoint?> FindByProfileAsync(Guid profileId, CancellationToken cancellationToken)
     {
+        ThrowIfLinkUnreadable();
+
         lock (gate)
         {
             lookups.Add(profileId);
@@ -149,6 +154,8 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
 
     public Task<bool> IsBehindGatewayAsync(Guid profileId, CancellationToken cancellationToken)
     {
+        ThrowIfLinkUnreadable();
+
         lock (gate)
         {
             return Task.FromResult(byName.Values.Any(e => e.Endpoint.Route is not null && e.Endpoint.ProfileId == profileId));
@@ -215,6 +222,14 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
         }
 
         return Task.CompletedTask;
+    }
+
+    private void ThrowIfLinkUnreadable()
+    {
+        if (LinkThrows)
+        {
+            throw new InvalidOperationException("The database is down.");
+        }
     }
 
     private Guid Add(

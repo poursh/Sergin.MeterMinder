@@ -43,7 +43,6 @@ public sealed partial class DeviceConnectionPanel : IDisposable
     private const string Schema = "cn";
 
     private static readonly TimeSpan readPoll = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan readLimit = TimeSpan.FromSeconds(75);
 
     private PeriodicTimer? presenceTimer;
     private DevicePresenceQueryResponse? presence;
@@ -103,6 +102,9 @@ public sealed partial class DeviceConnectionPanel : IDisposable
 
     [Inject]
     private ILogger<DeviceConnectionPanel> Logger { get; set; } = default!;
+
+    /// <summary>How long Read now follows its run; the run itself has no such limit.</summary>
+    internal TimeSpan ReadLimit { get; set; } = TimeSpan.FromSeconds(75);
 
     /// <summary>The version of the profile as last read: what a write sent from here is checked against.</summary>
     internal RowVersion? LoadedVersion { get; private set; }
@@ -329,7 +331,7 @@ public sealed partial class DeviceConnectionPanel : IDisposable
 
     private async Task FollowReadAsync(Guid run)
     {
-        DateTime limit = DateTime.UtcNow + readLimit;
+        DateTime limit = DateTime.UtcNow + ReadLimit;
 
         while (!gone && DateTime.UtcNow < limit)
         {
@@ -346,6 +348,12 @@ public sealed partial class DeviceConnectionPanel : IDisposable
             }
 
             await Task.Delay(readPoll);
+        }
+
+        // Behind a busy gateway a request waits for its turn longer than this follows it.
+        if (!gone)
+        {
+            Snackbar.Add(Localizer.Text(DeviceProfileUiTexts.ReadContinues), Severity.Info);
         }
     }
 

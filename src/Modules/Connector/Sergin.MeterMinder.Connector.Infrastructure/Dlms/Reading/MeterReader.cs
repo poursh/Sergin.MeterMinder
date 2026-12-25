@@ -109,7 +109,7 @@ internal sealed partial class MeterReader(
                 id,
                 meterClock,
                 ParseSerial(DataOf(answers[1]).Hex),
-                endpoint.IsGateway ? null : long.Parse(DataOf(answers[2]).Hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture),
+                endpoint.IsGateway ? null : ParseEnergy(endpoint, answers[2]),
                 new DateTimeOffset(DateTime.SpecifyKind(clock.UtcNow, DateTimeKind.Utc)));
 
             recorded = await RecordAsync(endpoint, reading, cancellationToken);
@@ -314,13 +314,39 @@ internal sealed partial class MeterReader(
     /// <summary>The first data element of a Get response: its type name and its hex value.</summary>
     private static (string Type, string Hex) DataOf(ResponseResult response)
     {
-        XElement data = XElement.Parse(response.Responses[0]).Descendants("Data").First().Elements().First();
+        var answer = XElement.Parse(response.Responses[0]);
+
+        // A refusal has no data element at all.
+        if (answer.Descendants("Data").FirstOrDefault()?.Elements().FirstOrDefault() is not { } data)
+        {
+            string? result = answer.Descendants("DataAccessError").FirstOrDefault()?.Attribute("Value")?.Value;
+            throw new InvalidDataException($"The meter refused the object ({result ?? "no data"}).");
+        }
+
         if (data.Name.LocalName == "DataAccessError" || data.Attribute("Value") is null)
         {
             throw new InvalidDataException($"The meter answered {data.Name.LocalName}.");
         }
 
         return (data.Name.LocalName, data.Attribute("Value")!.Value);
+    }
+
+    /// <summary>
+    /// The active energy import. A device with a connection of its own that answered its clock and serial number but has no such
+    /// object may be a gateway whose model's copy is missing or says meter, so the error says where to look.
+    /// </summary>
+    private static long ParseEnergy(DeviceEndpoint endpoint, ResponseResult answer)
+    {
+        try
+        {
+            return long.Parse(DataOf(answer).Hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+        }
+        catch (InvalidDataException ex) when (endpoint.Route is null)
+        {
+            throw new InvalidDataException(
+                $"{ex.Message} It gave its clock and serial number but no active energy. If it is a gateway, check that its model is "
+                + "copied to the Connector and is of the gateway kind.", ex);
+        }
     }
 
     /// <summary>

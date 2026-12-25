@@ -365,6 +365,38 @@ public sealed class GatewayPanelsTests(SerginWebApiFactory<Program> factory)
         Assert.Equal(gateway, (await LoadAsync(second)).Value.GatewayId);
     }
 
+    // The commands have all ended, and the dialog reads its list again to show what was refused.
+    [Fact]
+    public async Task Refusals_are_notified_when_a_navigation_closed_the_dialog_while_its_list_was_read()
+    {
+        Catalog catalog = await CatalogAsync();
+        Guid gateway = await DeviceAsync(catalog, "gateway", catalog.GatewayModel);
+        Guid other = await DeviceAsync(catalog, "other", catalog.GatewayModel);
+        Guid first = await DeviceAsync(catalog, "a-first", catalog.MeterModel);
+        DeviceQueryResponse loaded = (await LoadAsync(gateway)).Value;
+
+        await RunCircuitAsync(async circuit =>
+        {
+            Task shown = circuit.Dialogs.ShowRegisterMetersAsync(circuit.Localizer, loaded);
+            var dialog = (RegisterMetersDialog)circuit.Opened!.Dialog!;
+            await PickAllAsync(dialog, catalog);
+            await RegisterAsync(first, other);
+
+            circuit.Dispatcher.HoldNextList();
+            Task sending = dialog.RegisterAsync();
+            await circuit.Dispatcher.Held;
+            circuit.Navigate("http://localhost/dm/manufacturers");
+            await shown.WaitAsync(TimeSpan.FromSeconds(30));
+
+            circuit.Dispatcher.Release();
+            await sending;
+
+            Assert.Contains(
+                circuit.Notifications,
+                message => message?.StartsWith($"{catalog.IdText("a-first")} was not registered:", StringComparison.Ordinal) == true);
+        });
+    }
+
     [Theory]
     [InlineData("HandleEscapeAsync")]
     [InlineData("HandleBackgroundClickAsync")]
@@ -711,12 +743,13 @@ public sealed class GatewayPanelsTests(SerginWebApiFactory<Program> factory)
             serviceType == typeof(ISerginDispatcher) ? dispatcher : inner.GetService(serviceType);
     }
 
-    /// <summary>Remembers the meters it was told to register, and can hold one command until it is released.</summary>
+    /// <summary>Remembers the meters it was told to register, and can hold one command or one device list until it is released.</summary>
     private sealed class HoldingDispatcher(ISerginDispatcher inner) : ISerginDispatcher
     {
         private readonly TaskCompletionSource held = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource released = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private bool armed;
+        private bool listArmed;
 
         public List<Guid> Registered { get; } = [];
 
@@ -724,11 +757,22 @@ public sealed class GatewayPanelsTests(SerginWebApiFactory<Program> factory)
 
         public void HoldNextCommand() => armed = true;
 
+        public void HoldNextList() => listArmed = true;
+
         public void Release() => released.TrySetResult();
 
-        public Task<ErrorOr<TResponse>> SendAsync<TResponse>(
-            IRequest<ErrorOr<TResponse>> request, CancellationToken cancellationToken = default) =>
-            inner.SendAsync(request, cancellationToken);
+        public async Task<ErrorOr<TResponse>> SendAsync<TResponse>(
+            IRequest<ErrorOr<TResponse>> request, CancellationToken cancellationToken = default)
+        {
+            if (listArmed && request is GetDeviceListQueryCommand)
+            {
+                listArmed = false;
+                held.TrySetResult();
+                await released.Task;
+            }
+
+            return await inner.SendAsync(request, cancellationToken);
+        }
 
         public async Task<ErrorOr<Versioned<TResponse>>> SendVersionedAsync<TResponse>(
             IRequest<ErrorOr<TResponse>> request, RowVersion? expected = null, CancellationToken cancellationToken = default)

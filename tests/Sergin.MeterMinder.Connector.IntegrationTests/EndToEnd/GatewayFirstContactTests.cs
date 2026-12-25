@@ -24,6 +24,22 @@ public class GatewayFirstContactTests
         await AssertTheGatewayIsReadAsync(system);
     }
 
+    // The copy of its model has not arrived, or says meter: the energy it does not have is asked for.
+    [Fact]
+    public async Task Gateway_taken_for_a_meter_fails_with_a_hint_at_its_model()
+    {
+        await using ConnectorAndFleet system = await ConnectorAndFleet.StartConnectorAsync();
+        system.Profiles.AddReady(gateway);
+        await system.AddFleetAsync(0, registerReady: false, simulator: new() { ["Gateways:Count"] = "1", ["Gateways:MetersPerGateway"] = "1" });
+
+        await system.WaitForAsync(online => online.Failures.Count == 1, wait);
+
+        DeviceFailure failure = Assert.Single(system.OnlineDevices.Failures);
+        Assert.Equal((gateway, "associate-and-read"), (failure.LogicalDeviceName, failure.Step));
+        Assert.Contains("no active energy", failure.Error, StringComparison.Ordinal);
+        Assert.Contains("model", failure.Error, StringComparison.Ordinal);
+    }
+
     // Review Focus 3. The Pending one stands for a meter whose address is not entered yet.
     [Theory]
     [InlineData(true)]

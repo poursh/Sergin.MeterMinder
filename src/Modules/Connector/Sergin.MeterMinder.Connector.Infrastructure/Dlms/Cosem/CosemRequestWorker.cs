@@ -471,7 +471,9 @@ internal sealed partial class CosemRequestWorker(
         catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
 #pragma warning restore CA1031
         {
-            return (null, ex.Message);
+            // The error is shown to people, so the exception's own message stays in the log.
+            LogResolveFailed(logger, ex, work.Id, work.LogicalDeviceName);
+            return (null, DeviceProfileTexts.RequestNotSent.Default);
         }
     }
 
@@ -571,6 +573,9 @@ internal sealed partial class CosemRequestWorker(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "COSEM request {RequestId} for meter {LogicalDeviceName} handed back: the connection to it is closed.")]
     private static partial void LogReleased(ILogger logger, Guid requestId, string logicalDeviceName);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "How to reach meter {LogicalDeviceName} could not be read; COSEM request {RequestId} is not sent.")]
+    private static partial void LogResolveFailed(ILogger logger, Exception exception, Guid requestId, string logicalDeviceName);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "COSEM request {RequestId} for meter {LogicalDeviceName} was no longer claimed here when its turn came; it is not sent.")]
     private static partial void LogNotStarted(ILogger logger, Guid requestId, string logicalDeviceName);

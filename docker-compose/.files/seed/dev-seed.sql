@@ -1357,6 +1357,7 @@ FROM (VALUES
  ('fa','connector.device-profiles.meters-served-at-once','کنتورهای هم‌زمان','Meters served at once'),
  ('fa','connector.device-profiles.network-id-range','عددی از 0 تا 255 وارد کنید.','Enter a number from 0 to 255.'),
  ('fa','connector.device-profiles.not-connected','متصل نیست','Not connected'),
+ ('fa','connector.device-profiles.read-continues','خواندن هنوز تمام نشده است و در پس‌زمینه ادامه دارد. برای دیدن نتیجه بعداً صفحه را دوباره بارگذاری کنید.','The read is not finished yet. It continues in the background: reload the page later to see its result.'),
  ('fa','connector.device-profiles.served-interleaved','{Count} (در هم آمیخته)','{Count} (interleaved)'),
  ('fa','connector.device-profiles.served-one-by-one','{Count} (یکی پس از دیگری)','{Count} (one after another)'),
  ('fa','connector.device-profiles.set-address','تعیین نشانی','Set address'),
