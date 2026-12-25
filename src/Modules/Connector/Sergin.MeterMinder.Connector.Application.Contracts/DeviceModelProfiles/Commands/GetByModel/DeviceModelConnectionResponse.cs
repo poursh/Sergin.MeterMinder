@@ -5,7 +5,7 @@ namespace Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles
 
 /// <summary>A model profile as the model's page shows it, with how many devices inherit from it and its firmware versions.</summary>
 /// <param name="Profile">The model profile.</param>
-/// <param name="InheritingDeviceCount">The live device profiles on the model that lack an own key of a kind the model has a default key for.</param>
+/// <param name="InheritingDeviceCount">The live device profiles on the model that lack an own key of a kind, or a password, the model has a default for.</param>
 /// <param name="Firmwares">One row per live firmware version the Connector has a copy of for the model, ordered by version text, with the connection profile the profile names for it (none: its devices take the model's).</param>
 public sealed record DeviceModelConnectionResponse(
     DeviceModelProfileQueryResponse Profile,

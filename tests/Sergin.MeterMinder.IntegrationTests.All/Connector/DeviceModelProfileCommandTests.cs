@@ -12,10 +12,14 @@ using Microsoft.Extensions.Options;
 using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.ClearKey;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.ClearPassword;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetList;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.SetKeys;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.SetPassword;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.Update;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
@@ -228,9 +232,56 @@ public sealed class DeviceModelProfileCommandTests(SerginWebApiFactory<Program> 
         Assert.Equal(ErrorType.Forbidden, update.FirstError.Type);
         Assert.Equal(ErrorType.Forbidden, setKeys.FirstError.Type);
         Assert.Equal(ErrorType.Forbidden, clearKey.FirstError.Type);
+        Assert.Equal(
+            ErrorType.Forbidden, (await tree.TrySendAsync(new SetDefaultPasswordCommand(id, "secret"), reader)).FirstError.Type);
+        Assert.Equal(ErrorType.Forbidden, (await tree.TrySendAsync(new ClearDefaultPasswordCommand(id), reader)).FirstError.Type);
         DeviceModelProfile stored = await LoadModelAsync(model);
         Assert.Equal(DeviceStandardCode.Generic, stored.Standard);
         Assert.NotNull(stored.MasterKey);
+        Assert.Null(stored.Password);
+    }
+
+    [Fact]
+    public async Task Goldcard_standard_is_refused_on_a_meter_model()
+    {
+        (_, _, Guid model, _) = await ModelFromDeviceManagementAsync();
+
+        await AssertGoldcardRefusedAsync(model);
+    }
+
+    // Nothing says yet that the model is a gateway's.
+    [Fact]
+    public async Task Goldcard_standard_is_refused_on_a_model_with_no_copy()
+    {
+        (_, Guid model) = await OpenModelAsync(DeviceStandardCode.Generic, null, null, null);
+
+        await AssertGoldcardRefusedAsync(model);
+    }
+
+    [Fact]
+    public async Task Goldcard_standard_reads_back_in_list_detail_and_cosem_page()
+    {
+        (Guid manufacturer, string manufacturerName, _, _) = await ModelFromDeviceManagementAsync();
+        Guid model = await AddModelAsync(manufacturer, DeviceKind.Gateway);
+        DeviceModelProfileId profile = await ProfileIdOfAsync(model);
+        ErrorOr<Versioned<UpdateDeviceModelProfileCommandResponse>> sent =
+            await SendAsync(new UpdateDeviceModelProfileCommand(profile, DeviceStandardCode.GoldcardDcu, null));
+        Assert.False(sent.IsError, sent.IsError ? sent.FirstError.Description : string.Empty);
+        using IServiceScope scope = factory.Services.CreateScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        Guid device = await DeviceProfileCommandTests.CreateDeviceAsync(dispatcher, model, $"device-{Guid.CreateVersion7()}");
+        DeviceProfileId deviceProfile = (await devices.WaitForLiveProfileAsync(device)).Id;
+
+        GetDeviceModelProfileListItem item = Assert.Single((await ListAsync(new Term(manufacturerName), "goldcard-dcu")).Data);
+        ErrorOr<DeviceModelProfileQueryResponse> detail = await dispatcher.SendAsync(new GetDeviceModelProfileByIdQueryCommand(profile));
+        ErrorOr<DeviceProfileQueryResponse> deviceDetail = await dispatcher.SendAsync(new GetDeviceProfileByIdQueryCommand(deviceProfile));
+        ErrorOr<CosemPageResponse> page = await dispatcher.SendAsync(new GetCosemPageQueryCommand(device));
+
+        Assert.Equal(model, item.DeviceModelId);
+        Assert.Equal(DeviceStandardCode.GoldcardDcu, item.Standard);
+        Assert.Equal(DeviceStandardCode.GoldcardDcu, detail.Value.Standard);
+        Assert.Equal(DeviceStandardCode.GoldcardDcu, deviceDetail.Value.Standard);
+        Assert.Equal(DeviceStandardCode.GoldcardDcu, page.Value.Standard);
     }
 
     [Fact]
@@ -350,13 +401,13 @@ public sealed class DeviceModelProfileCommandTests(SerginWebApiFactory<Program> 
     }
 
     // A second model of the manufacturer, added through DeviceManagement.
-    private async Task<Guid> AddModelAsync(Guid manufacturer)
+    private async Task<Guid> AddModelAsync(Guid manufacturer, DeviceKind kind = DeviceKind.Meter)
     {
         using IServiceScope scope = factory.Services.CreateScope();
         ErrorOr<AddDeviceModelCommandResponse> added = await scope.ServiceProvider.GetRequiredService<ISerginDispatcher>()
             .SendAtManufacturerVersionAsync(
                 manufacturer,
-                new AddDeviceModelCommand(new ManufacturerId(manufacturer), new DeviceModelName($"model-{Guid.CreateVersion7()}")));
+                new AddDeviceModelCommand(new ManufacturerId(manufacturer), new DeviceModelName($"model-{Guid.CreateVersion7()}"), kind));
         Assert.False(added.IsError, added.IsError ? added.FirstError.Description : string.Empty);
         await WaitForModelProfileAsync(factory, added.Value.Id);
 
@@ -386,6 +437,19 @@ public sealed class DeviceModelProfileCommandTests(SerginWebApiFactory<Program> 
             Assert.True(DateTime.UtcNow < deadline, "The model event did not reach the Connector in time.");
             await Task.Delay(TimeSpan.FromMilliseconds(200));
         }
+    }
+
+    private async Task AssertGoldcardRefusedAsync(Guid model)
+    {
+        ErrorOr<Versioned<UpdateDeviceModelProfileCommandResponse>> sent =
+            await SendAsync(new UpdateDeviceModelProfileCommand(await ProfileIdOfAsync(model), DeviceStandardCode.GoldcardDcu, null));
+
+        Assert.True(sent.IsError);
+        Error error = Assert.Single(sent.Errors);
+        Assert.Equal(ErrorType.Validation, error.Type);
+        Assert.Equal(nameof(UpdateDeviceModelProfileCommand.Standard), error.Code);
+        Assert.Equal("Goldcard DCU is only for gateway/DCU models.", error.Description);
+        Assert.Equal(DeviceStandardCode.Generic, (await LoadModelAsync(model)).Standard);
     }
 
     private async Task<DeviceModelProfileId> ProfileIdOfAsync(Guid model) => (await LoadModelAsync(model)).Id;

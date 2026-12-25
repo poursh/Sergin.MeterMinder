@@ -137,6 +137,10 @@ public static class DeviceProfileTexts
     /// <summary><c>SetDeviceKeysCommandValidator</c>: a key given is not 32 hex digits.</summary>
     public static readonly TextDefinition KeyFormat = errors.Text("KeyFormat", "A key is 32 hexadecimal digits (16 bytes).");
 
+    /// <summary>The Set password validators, a device's own and a model's default: the text is no <c>DevicePassword</c>.</summary>
+    public static readonly TextDefinition PasswordFormat = errors.Text(
+        "PasswordFormat", "Enter 1 to 32 characters: letters, digits, signs or spaces, in ASCII.");
+
     /// <summary>
     /// <c>SyncFromDeviceManagementCommandHandler</c>: a profile was opened or named, or a copied row written, elsewhere during
     /// the attempt, which saved nothing. The task retries it; the run fails with it only when no attempt is left.

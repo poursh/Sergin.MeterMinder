@@ -15,11 +15,12 @@ using Sergin.SharedKernel.Infrastructure.Data.EFCore.Queries;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.DeviceModelProfiles.Repositories.Queries;
 
-// The single reads also carry the manufacturer's id (the list item has no such field). The key columns are never selected: each read says only whether a default key is set (encryption_key IS NOT NULL). Every
+// The single reads also carry the manufacturer's id (the list item has no such field). The key and password columns are never selected: each read says only whether a default is set (encryption_key IS NOT NULL). Every
 // read filters deleted_at_utc IS NULL on cn.device_model_profile (raw SQL is not reached by EF's soft-delete filter); the
 // model and manufacturer come from the copy of DeviceManagement's names, and the connection profile is read whether or not
 // it is deleted, all by LEFT JOINs: a model profile whose model the copy lacks, or that names no connection profile, is still
-// read, with no name. The standard is the stored code (generic, fid2), which Dapper reads into DeviceStandardCode by name.
+// read, with no name. The standard is the stored code (generic, fid2, goldcard-dcu), selected without its dash: Dapper reads it into
+// DeviceStandardCode by name. The list filter compares the stored code itself.
 internal sealed class DeviceModelProfileQueryRepository(IDbConnectionFactory connectionFactory) : IDeviceModelProfileAllQueryRepository
 {
     private const string Joins =
@@ -31,11 +32,14 @@ internal sealed class DeviceModelProfileQueryRepository(IDbConnectionFactory con
 
     private const string Columns =
         """
-        p.id, p.device_model_id AS deviceModelId, m.name AS modelName, f.name AS manufacturerName, p.standard AS standard,
+        p.id, p.device_model_id AS deviceModelId, m.name AS modelName, f.name AS manufacturerName, replace(p.standard, '-', '') AS standard,
         p.connection_profile_id AS connectionProfileId, c.name AS connectionProfileName,
         p.encryption_key IS NOT NULL AS encryptionKeySet, p.authentication_key IS NOT NULL AS authenticationKeySet,
         p.master_key IS NOT NULL AS masterKeySet
         """;
+
+    // The single reads' columns, in DeviceModelProfileQueryResponse's constructor order; the list shows no password.
+    private const string DetailColumns = $"{Columns}, p.password IS NOT NULL AS passwordSet";
 
     private static readonly ListQueryColumns ListColumns = new(
         DeviceModelProfileListFields.Set,
@@ -55,7 +59,7 @@ internal sealed class DeviceModelProfileQueryRepository(IDbConnectionFactory con
 
         const string query =
             $"""
-            SELECT {Columns},
+            SELECT {DetailColumns},
                    (SELECT count(*)::int FROM cn.device_profile d
                     WHERE d.device_model_id = p.device_model_id AND d.deleted_at_utc IS NULL) AS deviceCount,
                    m.manufacturer_id AS manufacturerId,
@@ -80,10 +84,10 @@ internal sealed class DeviceModelProfileQueryRepository(IDbConnectionFactory con
     {
         using DbConnection connection = await connectionFactory.CreateConnectionAsync();
 
-        // The inheriting devices are the live device profiles on the model that lack an own key of a kind the model has a default for.
+        // The inheriting devices are the live device profiles on the model that lack an own key of a kind, or a password, the model has a default for.
         const string query =
             $"""
-            SELECT {Columns},
+            SELECT {DetailColumns},
                    (SELECT count(*)::int FROM cn.device_profile d
                     WHERE d.device_model_id = p.device_model_id AND d.deleted_at_utc IS NULL) AS deviceCount,
                    m.manufacturer_id AS manufacturerId,
@@ -91,7 +95,8 @@ internal sealed class DeviceModelProfileQueryRepository(IDbConnectionFactory con
                     WHERE d.device_model_id = p.device_model_id AND d.deleted_at_utc IS NULL
                       AND ((p.encryption_key IS NOT NULL AND d.encryption_key IS NULL)
                            OR (p.authentication_key IS NOT NULL AND d.authentication_key IS NULL)
-                           OR (p.master_key IS NOT NULL AND d.master_key IS NULL))) AS inheritingDeviceCount,
+                           OR (p.master_key IS NOT NULL AND d.master_key IS NULL)
+                           OR (p.password IS NOT NULL AND d.password IS NULL))) AS inheritingDeviceCount,
                    p.row_version AS rowVersion
             FROM cn.device_model_profile p
             {Joins}

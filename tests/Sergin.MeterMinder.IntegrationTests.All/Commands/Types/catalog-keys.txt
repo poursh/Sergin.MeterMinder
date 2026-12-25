@@ -503,6 +503,7 @@ connector.device-model-profiles.default-connection-profile-option
 connector.device-model-profiles.edit-connection
 connector.device-model-profiles.edit-title
 connector.device-model-profiles.errors.firmware-not-of-model
+connector.device-model-profiles.errors.goldcard-for-gateways-only
 connector.device-model-profiles.fields.authentication-key-set.label
 connector.device-model-profiles.fields.connection-profile-id.hint
 connector.device-model-profiles.fields.connection-profile-id.label
@@ -793,6 +794,7 @@ connector.device-profiles.errors.not-connected.title
 connector.device-profiles.errors.not-permitted-on-scope.detail
 connector.device-profiles.errors.not-permitted-on-scope.title
 connector.device-profiles.errors.not-under-gateway
+connector.device-profiles.errors.password-format
 connector.device-profiles.errors.profile-not-permitted-on-scope.detail
 connector.device-profiles.errors.profile-not-permitted-on-scope.title
 connector.device-profiles.errors.profile-not-ready.detail

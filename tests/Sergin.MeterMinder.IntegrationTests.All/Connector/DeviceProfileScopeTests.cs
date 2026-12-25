@@ -5,7 +5,9 @@ using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.ClearConnectionProfile;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.ClearKey;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.ClearPassword;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.SetKeys;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.SetPassword;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Update;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
@@ -23,7 +25,7 @@ using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 
 /// <summary>
-/// The device profile's four edit commands check their right on the scope the device is reached through, not on the unscoped
+/// The device profile's edit commands check their right on the scope the device is reached through, not on the unscoped
 /// profile (where a grant on any scope passes): a right held only on another scope is refused, the same right on the device's
 /// scope passes, and a device out of the caller's reach reads as a profile that does not exist.
 /// </summary>
@@ -117,6 +119,23 @@ public sealed class DeviceProfileScopeTests(SerginWebApiFactory<Program> factory
         Assert.Equal(DeviceProfileErrorCodes.NotPermittedOnScope, Assert.Single(keys.Errors).Code);
     }
 
+    [Fact]
+    public async Task Caller_without_the_right_on_the_device_scope_is_refused()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid profile, _) = await new CosemCommandValidationTests(factory).ProfileOnDeviceAsync(tree.Feeder1);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read);
+        await GrantAsync(tree, caller, tree.South, DeviceProfilePermissions.Keys.Permission);
+        DeviceProfileId id = new(profile);
+
+        // The empty password is no error of its own: the refusal is the whole answer.
+        ErrorOr<SetDevicePasswordCommandResponse> set = await SendAsync(new SetDevicePasswordCommand(id, string.Empty), caller, tree.North);
+        ErrorOr<ClearDevicePasswordCommandResponse> clear = await SendAsync(new ClearDevicePasswordCommand(id), caller, tree.North);
+
+        Assert.Equal(DeviceProfileErrorCodes.NotPermittedOnScope, Assert.Single(set.Errors).Code);
+        Assert.Equal(DeviceProfileErrorCodes.NotPermittedOnScope, Assert.Single(clear.Errors).Code);
+    }
+
     private static async Task GrantAsync(RbacScenario tree, TestCaller caller, Guid scope, params Permission[] permissions)
     {
         Guid role = await tree.CreateRoleAsync(scope, $"profile-{Guid.CreateVersion7():N}"[..20], inheritable: true, permissions);
@@ -133,6 +152,8 @@ public sealed class DeviceProfileScopeTests(SerginWebApiFactory<Program> factory
             Box(await SendAsync(new SetDeviceKeysCommand(id, DeviceProfileCommandTests.KeyA, null, null), caller, scope)),
             Box(await SendAsync(new ClearDeviceKeyCommand(id, DeviceKeyKind.Encryption), caller, scope)),
             Box(await SendAsync(new ClearDeviceConnectionProfileCommand(id), caller, scope)),
+            Box(await SendAsync(new SetDevicePasswordCommand(id, "secret"), caller, scope)),
+            Box(await SendAsync(new ClearDevicePasswordCommand(id), caller, scope)),
         ];
     }
 

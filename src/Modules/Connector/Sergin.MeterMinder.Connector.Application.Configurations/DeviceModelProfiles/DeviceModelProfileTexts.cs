@@ -44,4 +44,8 @@ public static class DeviceModelProfileTexts
     /// <summary><c>SetFirmwareConnectionCommandValidator</c>: the firmware version is not a live version of this model.</summary>
     public static readonly TextDefinition FirmwareNotOfModel = errors.Text(
         "FirmwareNotOfModel", "This firmware version is not one of the versions of this device model.");
+
+    /// <summary><c>UpdateDeviceModelProfileCommandValidator</c>: the standard is for gateways and the model is not known to be one.</summary>
+    public static readonly TextDefinition GoldcardForGatewaysOnly = errors.Text(
+        "GoldcardForGatewaysOnly", "Goldcard DCU is only for gateway/DCU models.");
 }
