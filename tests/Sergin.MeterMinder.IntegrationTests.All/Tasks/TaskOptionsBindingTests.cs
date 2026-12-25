@@ -52,6 +52,24 @@ public sealed class TaskOptionsBindingTests
         Assert.Contains("Sergin:Tasks:HeartbeatInterval", failure, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void MaxConcurrentItems_IsBoundAndValidated()
+    {
+        Assert.Equal(64, Bind([]).MaxConcurrentItems);
+        Assert.Equal(8, Bind(new Dictionary<string, string?>
+        {
+            ["Sergin:Tasks:MaxConcurrentItems"] = "8",
+        }).MaxConcurrentItems);
+
+        TaskOptions zero = Bind(new Dictionary<string, string?>
+        {
+            ["Sergin:Tasks:MaxConcurrentItems"] = "0",
+        });
+
+        Assert.False(zero.Validate(out string failure));
+        Assert.Contains("Sergin:Tasks:MaxConcurrentItems", failure, StringComparison.Ordinal);
+    }
+
     private static TaskOptions Bind(Dictionary<string, string?> values)
     {
         IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
