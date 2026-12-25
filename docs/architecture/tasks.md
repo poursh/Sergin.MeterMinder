@@ -50,5 +50,7 @@ Design: `docs/superpowers/specs/2026-11-20-task-commands-design.md`.
 - With a licence file, TickerQ runs. Never commit the licence.
   - `dotnet run`: set the path in user secrets.
   - Compose: put the file in `docker-compose/.files/tickerq/` and its name in `SERGIN_TICKERQ_LICENSE_FILE` in `docker-compose/.env`.
+- `Sergin:Tasks:MaxConcurrentItems` (default 64, at least 1) limits the run items one host executes at once, of every module
+  together, in both engines. A task that only waits keeps its place, so enough of them delay every other task.
 - Permission for the schedule UI and cancelling others' runs: `permission.sys.tasks.manage`.
 - The Task runs page is `/sys/tasks/runs`.
