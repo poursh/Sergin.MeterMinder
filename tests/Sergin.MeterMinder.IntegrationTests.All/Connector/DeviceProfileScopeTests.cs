@@ -8,6 +8,7 @@ using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.SetKeys;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Update;
+using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.IntegrationTests.All.Authorization;
@@ -25,7 +26,7 @@ namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 /// <summary>
 /// The device profile's four edit commands check their right on the scope the device is reached through, not on the unscoped
 /// profile (where a grant on any scope passes): a right held only on another scope is refused, the same right on the device's
-/// scope passes, and a device out of the caller's reach reads as a profile that does not exist.
+/// scope passes, and a device out of the caller's reach reads as a profile that does not exist. The read by id refuses the same way.
 /// </summary>
 [Collection(nameof(IntegrationTestCollection))]
 public sealed class DeviceProfileScopeTests(SerginWebApiFactory<Program> factory)
@@ -115,6 +116,64 @@ public sealed class DeviceProfileScopeTests(SerginWebApiFactory<Program> factory
 
         Assert.Equal(DeviceProfileErrorCodes.NotPermittedOnScope, Assert.Single(update.Errors).Code);
         Assert.Equal(DeviceProfileErrorCodes.NotPermittedOnScope, Assert.Single(keys.Errors).Code);
+    }
+
+    [Fact]
+    public async Task Read_by_id_of_device_out_of_reach_is_not_found()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid profile, _) = await new CosemCommandValidationTests(factory).ProfileOnDeviceAsync(tree.South);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(
+            tree.North, RbacScenario.Read, DeviceProfilePermissions.Read.Permission);
+
+        ErrorOr<Versioned<DeviceProfileQueryResponse>> read = await ReadAsync(profile, caller, tree.North);
+
+        Assert.True(read.IsError);
+        Assert.Equal(ErrorType.NotFound, read.FirstError.Type);
+    }
+
+    [Fact]
+    public async Task Read_by_id_refused_with_read_right_only_on_another_scope()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid profile, _) = await new CosemCommandValidationTests(factory).ProfileOnDeviceAsync(tree.Feeder1);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read);
+        await GrantAsync(tree, caller, tree.South, DeviceProfilePermissions.Read.Permission);
+
+        ErrorOr<Versioned<DeviceProfileQueryResponse>> read = await ReadAsync(profile, caller, tree.North);
+
+        Assert.True(read.IsError);
+        Assert.Equal((ErrorType.Forbidden, DeviceProfileErrorCodes.NotPermittedOnScope), (read.FirstError.Type, read.FirstError.Code));
+    }
+
+    // Reach is asked of DM's read, which publishes the DM device's version: the profile's own must still be the one that goes out.
+    [Fact]
+    public async Task Read_by_id_with_read_right_on_device_scope_gives_the_profile_at_its_own_version()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid profile, Guid device) = await new CosemCommandValidationTests(factory).ProfileOnDeviceAsync(tree.Feeder1);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(
+            tree.North, RbacScenario.Read, DeviceProfilePermissions.Read.Permission);
+
+        ErrorOr<Versioned<DeviceProfileQueryResponse>> read = await ReadAsync(profile, caller, tree.North);
+
+        Assert.False(read.IsError, read.IsError ? read.FirstError.Description : string.Empty);
+        Assert.Equal((profile, device), (read.Value.Value.Id, read.Value.Value.DeviceId));
+
+        using IServiceScope scope = factory.Services.CreateScope();
+        Versioned<DeviceProfileQueryResponse>? stored = await scope.ServiceProvider.GetRequiredService<IGetDeviceProfileQueryRepository>()
+            .GetDeviceProfileById(new DeviceProfileId(profile));
+        Assert.Equal(stored!.Version, read.Value.Version);
+    }
+
+    private async Task<ErrorOr<Versioned<DeviceProfileQueryResponse>>> ReadAsync(Guid profile, IUserContext caller, Guid scope)
+    {
+        using IServiceScope circuit = factory.Services.CreateScope();
+        circuit.ServiceProvider.GetRequiredService<UserContextAccessor>().Current = caller;
+        circuit.ServiceProvider.GetRequiredService<IAuthorizationScopeContext>().Set(scope);
+
+        return await circuit.ServiceProvider.GetRequiredService<ISerginDispatcher>()
+            .SendVersionedAsync(new GetDeviceProfileByIdQueryCommand(new DeviceProfileId(profile)));
     }
 
     private static async Task GrantAsync(RbacScenario tree, TestCaller caller, Guid scope, params Permission[] permissions)
