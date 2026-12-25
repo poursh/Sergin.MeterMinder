@@ -233,10 +233,6 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
         int newer = rows.IndexOf("Disconnect control — read output state", StringComparison.Ordinal);
         int older = rows.IndexOf("Clock — read time", StringComparison.Ordinal);
         Assert.True(newer >= 0 && older > newer, $"Expected the newer request first (newer at {newer}, older at {older}).");
-
-        // The meter answered a minute ago: the header says it is online.
-        Assert.Contains("Connection", html, StringComparison.Ordinal);
-        Assert.Contains("Online", html, StringComparison.Ordinal);
     }
 
     [Fact]

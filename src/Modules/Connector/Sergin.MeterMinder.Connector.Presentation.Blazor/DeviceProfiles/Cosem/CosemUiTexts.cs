@@ -230,12 +230,8 @@ public static class CosemUiTexts
     public static readonly TextDefinition MeterAnswered = category.Text(
         "MeterAnswered", "The meter refused: {ResultCode}.", "{ResultCode} is the meter's data-access or action result, translated.");
 
-    /// <summary>The header's connection line: whether the meter answered lately (see <see cref="CosemOnline"/>).</summary>
+    /// <summary>The label of the header's connection line, whose value is a <see cref="DevicePresenceSign"/>.</summary>
     public static readonly TextDefinition Connection = category.Text("Connection", "Connection");
-
-    public static readonly TextDefinition Online = category.Text("Online", "Online");
-
-    public static readonly TextDefinition Offline = category.Text("Offline", "Offline");
 
     // The DLMS data-access-result and action-result values, by the name the Connector stores (Gurux's ErrorCode names; an
     // action result uses the same names). Blue Book numbers in the descriptions.

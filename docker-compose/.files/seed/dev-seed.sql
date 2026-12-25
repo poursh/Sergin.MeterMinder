@@ -708,8 +708,6 @@ FROM (VALUES
  ('fa','connector.device-profiles.cosem.objects.load-profile1','پروفایل بار ۱','Load profile 1'),
  ('fa','connector.device-profiles.cosem.objects.standard-event-log','ثبت رویدادهای استاندارد','Standard event log'),
  ('fa','connector.device-profiles.cosem.objects.voltage-l1','ولتاژ فاز L1','Voltage L1'),
- ('fa','connector.device-profiles.cosem.offline','آفلاین','Offline'),
- ('fa','connector.device-profiles.cosem.online','آنلاین','Online'),
  ('fa','connector.device-profiles.cosem.promote-already-matches','از قبل با فهرست یکسان است','Already matches the list'),
  ('fa','connector.device-profiles.cosem.promote-button','استفاده به‌عنوان فهرست سیستم‌افزار {Version}','Use as firmware {Version} list'),
  ('fa','connector.device-profiles.cosem.promote-button-unnamed','استفاده به‌عنوان فهرست سیستم‌افزار','Use as firmware list'),

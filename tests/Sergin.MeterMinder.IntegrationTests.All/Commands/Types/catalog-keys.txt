@@ -665,8 +665,6 @@ connector.device-profiles.cosem.objects.load-profile-interval
 connector.device-profiles.cosem.objects.load-profile1
 connector.device-profiles.cosem.objects.standard-event-log
 connector.device-profiles.cosem.objects.voltage-l1
-connector.device-profiles.cosem.offline
-connector.device-profiles.cosem.online
 connector.device-profiles.cosem.promote-already-matches
 connector.device-profiles.cosem.promote-button
 connector.device-profiles.cosem.promote-button-unnamed

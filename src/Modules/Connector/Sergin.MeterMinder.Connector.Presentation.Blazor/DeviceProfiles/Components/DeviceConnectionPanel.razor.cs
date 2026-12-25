@@ -45,8 +45,6 @@ public sealed partial class DeviceConnectionPanel : IDisposable
     private static readonly TimeSpan readPoll = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan readLimit = TimeSpan.FromSeconds(75);
 
-    private static readonly TimeSpan presencePoll = TimeSpan.FromSeconds(15);
-
     private PeriodicTimer? presenceTimer;
     private DevicePresenceQueryResponse? presence;
     private bool gone;
@@ -129,7 +127,7 @@ public sealed partial class DeviceConnectionPanel : IDisposable
     {
         if (firstRender && !gone)
         {
-            presenceTimer = new PeriodicTimer(presencePoll);
+            presenceTimer = new PeriodicTimer(DevicePresenceSign.PollInterval);
             _ = PollPresenceAsync(presenceTimer);
 
             timeZone = await TimeZones.GetTimeZoneAsync();
@@ -351,21 +349,9 @@ public sealed partial class DeviceConnectionPanel : IDisposable
         }
     }
 
-    /// <summary>One read after another until the timer is disposed: a slow answer delays the next read, it never meets it.</summary>
-    internal async Task PollPresenceAsync(PeriodicTimer timer)
-    {
-        try
-        {
-            while (!gone && await timer.WaitForNextTickAsync())
-            {
-                await RefreshPresenceAsync();
-            }
-        }
-        catch (ObjectDisposedException)
-        {
-            // Disposed between ticks.
-        }
-    }
+    /// <summary>Reads the sign on each tick until the panel is disposed.</summary>
+    internal Task PollPresenceAsync(PeriodicTimer timer) =>
+        DevicePresenceSign.PollAsync(timer, () => gone, RefreshPresenceAsync);
 
     /// <summary>
     /// Reads whether the shown device is connected, and nothing else, so a dialog opened from here keeps its record and version.
@@ -384,21 +370,14 @@ public sealed partial class DeviceConnectionPanel : IDisposable
 
         try
         {
-            ErrorOr<DevicePresenceQueryResponse> result = await Dispatcher.SendAsync(new GetDevicePresenceQueryCommand(device));
+            (bool answered, DevicePresenceQueryResponse? now) = await DevicePresenceSign.ReadAsync(Dispatcher, device);
 
             if (gone || device != Context.RecordId || device != Record?.DeviceId || read != reads)
             {
                 return;
             }
 
-            if (result.IsError && result.FirstError.Type is not (ErrorType.Forbidden or ErrorType.NotFound))
-            {
-                return;
-            }
-
-            DevicePresenceQueryResponse? now = result.IsError ? null : result.Value;
-
-            if (now != presence)
+            if (answered && now != presence)
             {
                 presence = now;
                 StateHasChanged();
@@ -459,17 +438,7 @@ public sealed partial class DeviceConnectionPanel : IDisposable
         await ReloadAsync();
     }
 
-    // No state of a gateway the reader may not see, as the panel does not name it either.
-    private (TextDefinition Text, bool Connected)? Sign => presence switch
-    {
-        null => null,
-        { GatewayDeviceId: null } => presence.ConnectedSinceUtc is null
-            ? (DeviceProfileUiTexts.NotConnected, false)
-            : (DeviceProfileUiTexts.Connected, true),
-        { GatewayConnected: true } => (DeviceProfileUiTexts.GatewayConnected, true),
-        { GatewayConnected: false } => (DeviceProfileUiTexts.GatewayNotConnected, false),
-        _ => null,
-    };
+    private (TextDefinition Text, bool Connected)? Sign => DevicePresenceSign.Of(presence);
 
     private string ConnectedSinceText(DateTime sinceUtc) =>
         Localizer.Text(
