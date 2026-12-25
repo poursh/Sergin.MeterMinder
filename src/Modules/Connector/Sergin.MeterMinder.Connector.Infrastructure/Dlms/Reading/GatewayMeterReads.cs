@@ -11,7 +11,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 /// <item>The due meters of a gateway are listed when it starts to take requests, and again every
 /// <see cref="ConnectorListenerOptions.GatewayMeterCheckMinutes"/>. Between two checks nothing is added, so a meter that is taken
 /// and not read waits for the next check.</item>
-/// <item>A meter that did not answer is left out for as long as the gateway's connection lasts, unless its address changes. One
+/// <item>A meter that did not answer, or whose read could not be recorded, is left out for as long as the gateway's connection lasts, unless its address changes. One
 /// that was read is due again when its read is old.</item>
 /// <item>All of it belongs to one connection. A gateway that redials starts anew.</item>
 /// </list>
@@ -115,19 +115,10 @@ internal sealed partial class GatewayMeterReads(
         ArgumentNullException.ThrowIfNull(meter);
 
         GatewayRoute? tried = null;
-        bool answered = false;
+        bool recorded = false;
         try
         {
-            // The link, the address and the keys may have changed since the meter was listed.
-            DeviceEndpoint? endpoint = await directory.FindByProfileAsync(meter.ProfileId, stoppingToken);
-            if (endpoint?.Route is not { } route || route.GatewayName != gateway.Name || !gateway.Connection.IsConnected)
-            {
-                LogNotRead(logger, meter.ProfileId);
-                return;
-            }
-
-            tried = route;
-            answered = await reader.ReadAsync(endpoint, gateway.Connection, gateway.ConnectedAtUtc, stoppingToken);
+            recorded = await reader.ReadAsync(meter.LogicalDeviceName, ResolveAsync, gateway.Connection, gateway.ConnectedAtUtc, stoppingToken);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -141,11 +132,26 @@ internal sealed partial class GatewayMeterReads(
         }
         finally
         {
-            End(gateway, meter.ProfileId, answered ? null : tried);
+            End(gateway, meter.ProfileId, recorded ? null : tried);
+        }
+
+        // Called with the meter's lock held: the link, the address and the keys may have changed since the meter was listed.
+        async Task<DeviceEndpoint?> ResolveAsync(CancellationToken cancellationToken)
+        {
+            DeviceEndpoint? endpoint = await directory.FindByProfileAsync(meter.ProfileId, cancellationToken);
+            if (endpoint?.Route is not { } route || route.GatewayName != gateway.Name
+                || endpoint.LogicalDeviceName != meter.LogicalDeviceName || !gateway.Connection.IsConnected)
+            {
+                LogNotRead(logger, meter.ProfileId);
+                return null;
+            }
+
+            tried = route;
+            return endpoint;
         }
     }
 
-    /// <param name="failedAt">Where the meter was asked and did not answer; null when it did, or was not asked.</param>
+    /// <param name="failedAt">Where the meter was asked, when that gave no recorded read; null when it did, or it was not asked.</param>
     private void End(OnlineDevices.OnlineGateway gateway, Guid profileId, GatewayRoute? failedAt)
     {
         lock (gate)
@@ -160,13 +166,16 @@ internal sealed partial class GatewayMeterReads(
 
     private async Task CheckAsync(OnlineDevices.OnlineGateway gateway, Round round, Guid[] beingRead, CancellationToken stoppingToken)
     {
-        var next = TimeSpan.FromMinutes(options.Value.GatewayMeterCheckMinutes);
+        TimeSpan next = retryFailedCheck;
         IReadOnlyList<GatewayMeterToRead>? due = null;
         try
         {
+            var interval = TimeSpan.FromMinutes(options.Value.GatewayMeterCheckMinutes);
+            next = interval < retryFailedCheck ? interval : retryFailedCheck;
             due = identified.TryGet(gateway.Name, out DeviceEndpoint? endpoint)
                 ? await directory.ListMetersToReadAsync(endpoint.ProfileId, TimeSpan.FromHours(options.Value.GatewayMeterReadAgeHours), stoppingToken)
                 : [];
+            next = interval;
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -177,7 +186,6 @@ internal sealed partial class GatewayMeterReads(
 #pragma warning restore CA1031
         {
             LogCheckFailed(logger, ex, gateway.Name);
-            next = next < retryFailedCheck ? next : retryFailedCheck;
         }
 
         lock (gate)

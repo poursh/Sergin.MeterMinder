@@ -20,6 +20,7 @@ public class GatewayMeterReadTests
     private const uint FirstMeter = 10_001_001;
 
     private static readonly TimeSpan wait = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan settle = TimeSpan.FromMilliseconds(300);
     private static readonly TimeSpan longAgo = TimeSpan.FromHours(25);
     private static readonly string gateway = ConnectorAndFleet.GatewayNameOf(1);
 
@@ -135,9 +136,9 @@ public class GatewayMeterReadTests
         await WaitUntilAsync(() => ReadsOf(system, 0) == 2);
     }
 
-    // The meter answered: that its read could not be stored is not its fault, so the next check lists it again.
+    // Whatever keeps it from being stored may keep doing so: it is not repeated at every check.
     [Fact]
-    public async Task Read_that_could_not_be_recorded_is_repeated_at_the_next_check()
+    public async Task Read_that_could_not_be_recorded_counts_as_a_failed_one()
     {
         await using ConnectorAndFleet system = await ConnectorAndFleet.StartConnectorAsync(CheckOften());
         await system.AddGatewayAsync(1);
@@ -145,10 +146,14 @@ public class GatewayMeterReadTests
         system.Profiles.RecordThrows = true;
         system.Profiles.SetLastRead(Meter(0), longAgo);
         await WaitUntilAsync(() => system.OnlineDevices.Failures.Any(f => f.LogicalDeviceName == Meter(0)));
+        await WaitForFreeSlotAsync(system);
+        int checks = system.Profiles.Checks;
 
         system.Profiles.RecordThrows = false;
+        await WaitUntilAsync(() => system.Profiles.Checks >= checks + 2);
+        await Task.Delay(settle);
 
-        await WaitUntilAsync(() => ReadsOf(system, 0) == 1);
+        Assert.Equal((1, 0), (system.Profiles.LookupsOf(Meter(0)), ReadsOf(system, 0)));
     }
 
     // Listed as due, and moved while another meter's read holds the only slot.
@@ -160,7 +165,7 @@ public class GatewayMeterReadTests
         Register(system, 0, longAgo * 2);
         Register(system, 1, longAgo);
         await system.AddGatewayAsync(2, metersRead: false);
-        await WaitUntilAsync(() => system.Profiles.LookupsOf(Meter(0)) == 1);
+        await WaitForTakenSlotAsync(system);
 
         system.Profiles.AddBehindGateway(Meter(1), ConnectorAndFleet.GatewayNameOf(2), SimulatedGateway.AddressOf(FirstMeter + 1));
         await session.DisposeAsync();
@@ -168,6 +173,26 @@ public class GatewayMeterReadTests
         await WaitUntilAsync(() => system.Profiles.LookupsOf(Meter(1)) == 1);
         await WaitForFreeSlotAsync(system);
         Assert.Equal((1, 0), (ReadsOf(system, 0), ReadsOf(system, 1)));
+        Assert.Empty(system.OnlineDevices.Failures);
+    }
+
+    // Its read waits for the lock meanwhile. With the address it was listed with, it would fail and use up its attempt.
+    [Fact]
+    public async Task Address_changed_while_the_read_waits_for_the_meters_lock_is_used()
+    {
+        await using ConnectorAndFleet system = await ConnectorAndFleet.StartConnectorAsync(CheckOften());
+        IAsyncDisposable session = await system.MeterSessions.EnterAsync(Meter(0), CancellationToken.None);
+        await system.AddGatewayAsync(1);
+        system.Profiles.AddBehindGateway(Meter(0), gateway, SimulatedGateway.AddressOf(99));
+        system.Profiles.SetResponseTimeout(Meter(0), TimeSpan.FromMilliseconds(500));
+        system.Profiles.SetLastRead(Meter(0), longAgo);
+        await WaitForTakenSlotAsync(system);
+
+        system.Profiles.AddBehindGateway(Meter(0), gateway, SimulatedGateway.AddressOf(FirstMeter));
+        await session.DisposeAsync();
+
+        await WaitUntilAsync(() => ReadsOf(system, 0) == 1);
+        Assert.Equal(1, system.Profiles.LookupsOf(Meter(0)));
         Assert.Empty(system.OnlineDevices.Failures);
     }
 
@@ -231,12 +256,12 @@ public class GatewayMeterReadTests
         Register(system, 0, longAgo * 2);
         Register(system, 1, longAgo);
         await system.AddGatewayAsync(2, metersRead: false);
-        await WaitUntilAsync(() => system.Profiles.LookupsOf(Meter(0)) == 1);
+        await WaitForTakenSlotAsync(system);
 
         await system.RestartFleetsAsync();
 
         await WaitUntilAsync(() => ReadsOf(system, 1) == 1);
-        Assert.Equal(1, system.Profiles.LookupsOf(Meter(0)));
+        await WaitForFreeSlotAsync(system);
         await session.DisposeAsync();
     }
 
@@ -339,6 +364,17 @@ public class GatewayMeterReadTests
 
     private static Task WaitForFreeSlotAsync(ConnectorAndFleet system)
         => WaitUntilAsync(() => system.OnlineDevices.Gateways.Any(g => g.Slots is { Free: 1 }));
+
+    /// <summary>Until a read holds the only slot, and not just the claim for a moment.</summary>
+    private static async Task WaitForTakenSlotAsync(ConnectorAndFleet system)
+    {
+        DateTimeOffset? since = null;
+        await WaitUntilAsync(() =>
+        {
+            since = system.OnlineDevices.Gateways.Any(g => g.Slots is { Free: 0 }) ? since ?? DateTimeOffset.UtcNow : null;
+            return DateTimeOffset.UtcNow - since > settle;
+        });
+    }
 
     private static async Task WaitUntilAsync(Func<bool> condition)
     {

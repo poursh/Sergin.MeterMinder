@@ -79,8 +79,8 @@ public sealed record DeviceEndpoint(
         => string.Create(CultureInfo.InvariantCulture, $"DeviceEndpoint {{ ProfileId = {ProfileId}, LogicalDeviceName = {LogicalDeviceName} }}");
 }
 
-/// <summary>A meter behind a gateway whose read is due, and its address there when it was listed.</summary>
-public sealed record GatewayMeterToRead(Guid ProfileId, byte NetworkId, byte[] PhysicalAddress);
+/// <summary>A meter behind a gateway whose read is due, with its name and its address there as they were when it was listed.</summary>
+public sealed record GatewayMeterToRead(Guid ProfileId, string LogicalDeviceName, byte NetworkId, byte[] PhysicalAddress);
 
 /// <summary>Where a meter behind a gateway (DCU) is reached: the gateway's connection, and the meter's address on its network.</summary>
 /// <param name="GatewayName">

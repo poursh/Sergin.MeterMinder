@@ -10,6 +10,12 @@ public sealed class ConnectorListenerOptions
 {
     public const string SectionName = "Sergin:Connector";
 
+    /// <summary>One year.</summary>
+    internal const int MaxGatewayMeterReadAgeHours = 8760;
+
+    /// <summary>One day.</summary>
+    internal const int MaxGatewayMeterCheckMinutes = 1440;
+
     public int Port { get; set; } = 4056;
 
     /// <summary>
@@ -61,14 +67,17 @@ internal sealed class ConnectorListenerOptionsValidator : IValidateOptions<Conne
             failures.Add($"{ConnectorListenerOptions.SectionName}:SchemaWaitSeconds must not be negative.");
         }
 
-        if (options.GatewayMeterReadAgeHours <= 0)
+        // Written so that NaN fails too.
+        if (options.GatewayMeterReadAgeHours is not (> 0 and <= ConnectorListenerOptions.MaxGatewayMeterReadAgeHours))
         {
-            failures.Add($"{ConnectorListenerOptions.SectionName}:GatewayMeterReadAgeHours must be above zero.");
+            failures.Add(
+                $"{ConnectorListenerOptions.SectionName}:GatewayMeterReadAgeHours must be above zero and at most {ConnectorListenerOptions.MaxGatewayMeterReadAgeHours}.");
         }
 
-        if (options.GatewayMeterCheckMinutes <= 0)
+        if (options.GatewayMeterCheckMinutes is not (> 0 and <= ConnectorListenerOptions.MaxGatewayMeterCheckMinutes))
         {
-            failures.Add($"{ConnectorListenerOptions.SectionName}:GatewayMeterCheckMinutes must be above zero.");
+            failures.Add(
+                $"{ConnectorListenerOptions.SectionName}:GatewayMeterCheckMinutes must be above zero and at most {ConnectorListenerOptions.MaxGatewayMeterCheckMinutes}.");
         }
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);

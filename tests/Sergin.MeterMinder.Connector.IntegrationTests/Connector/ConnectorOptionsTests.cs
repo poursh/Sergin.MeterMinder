@@ -31,7 +31,11 @@ public class ConnectorOptionsTests
     [InlineData("IdentificationTimeoutSeconds", "0")]
     [InlineData("SchemaWaitSeconds", "-1")]
     [InlineData("GatewayMeterReadAgeHours", "0")]
+    [InlineData("GatewayMeterReadAgeHours", "8761")]
+    [InlineData("GatewayMeterReadAgeHours", "NaN")]
     [InlineData("GatewayMeterCheckMinutes", "0")]
+    [InlineData("GatewayMeterCheckMinutes", "1441")]
+    [InlineData("GatewayMeterCheckMinutes", "NaN")]
     public async Task Options_BadValue_FailsStartNamingTheKey(string key, string value)
     {
         using IHost host = Build(new() { ["Sergin:Connector:Port"] = "0", [$"Sergin:Connector:{key}"] = value });

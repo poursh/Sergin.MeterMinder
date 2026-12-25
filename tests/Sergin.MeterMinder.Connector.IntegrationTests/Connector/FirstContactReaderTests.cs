@@ -65,6 +65,14 @@ public sealed class FirstContactReaderTests : IDisposable
         Assert.False(ConnectorFrames.IsPush(WrapperFrame.Build(1, 1, [0xC4])));
         Assert.False(ConnectorFrames.IsPush([0x00, 0x01]));
     }
+
+    // A NUL in it could not be stored in the outbox's jsonb, and the read would never be recorded.
+    [Theory]
+    [InlineData("3130303031303031")]
+    [InlineData("31303030313030310000")]
+    [InlineData("20313030303130303120")]
+    public void ParseSerial_drops_the_padding(string hex) => Assert.Equal("10001001", MeterReader.ParseSerial(hex));
+
     // Blue Book sign, pinned (final review, decision 3): local 01:30 with deviation -210 is 22:00 UTC the day before.
     [Fact]
     public void ParseClock_AddsTheDeviationToTheLocalTime()

@@ -274,7 +274,7 @@ public sealed class EfDeviceDirectoryTests(SerginWebApiFactory<Program> factory)
         IReadOnlyList<GatewayMeterToRead> all = await Directory().ListMetersToReadAsync(gateway.Id.Value, TimeSpan.FromHours(1), CancellationToken.None);
 
         Assert.Equal([never.Id.Value, older.Id.Value, old.Id.Value], due.Select(meter => meter.ProfileId));
-        Assert.Equal((3, "00FF"), (due[0].NetworkId, Convert.ToHexString(due[0].PhysicalAddress)));
+        Assert.Equal((never.LogicalDeviceName!.Value, 3, "00FF"), (due[0].LogicalDeviceName, due[0].NetworkId, Convert.ToHexString(due[0].PhysicalAddress)));
         Assert.Equal([never.Id.Value, older.Id.Value, old.Id.Value, lately.Id.Value], all.Select(meter => meter.ProfileId));
     }
 

@@ -10,6 +10,7 @@ using Sergin.Dlms.Cosem.Apdu.Requests;
 using Sergin.Dlms.Cosem.Asn;
 using Sergin.Dlms.Cosem.Models;
 using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
+using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
 using Sergin.SharedKernel.Application.Times;
@@ -53,22 +54,47 @@ internal sealed partial class MeterReader(
     /// </param>
     /// <param name="connectedAtUtc">When <paramref name="connection"/> started.</param>
     /// <returns>
-    /// Whether the device answered the first step: its clock and serial number, and a meter's energy. True also when the read could
-    /// not be recorded, or a later step failed.
+    /// Whether the first step was read and recorded: the clock and serial number, and a meter's energy. True also when a later step
+    /// failed.
     /// </returns>
-    public async Task<bool> ReadAsync(DeviceEndpoint endpoint, DeviceConnection connection, DateTime connectedAtUtc, CancellationToken cancellationToken)
+    public Task<bool> ReadAsync(DeviceEndpoint endpoint, DeviceConnection connection, DateTime connectedAtUtc, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
+
+        return ReadAsync(endpoint.LogicalDeviceName, _ => Task.FromResult<DeviceEndpoint?>(endpoint), connection, connectedAtUtc, cancellationToken);
+    }
+
+    /// <summary>
+    /// As the other overload, for a device whose settings may change while this waits for its lock: they are asked for once the
+    /// lock is held.
+    /// </summary>
+    /// <param name="logicalDeviceName">The device whose lock is taken. The endpoint must be of the same name.</param>
+    /// <param name="resolve">The endpoint as it is now; null when the device is not to be read. What it throws reaches the caller.</param>
+    public async Task<bool> ReadAsync(
+        string logicalDeviceName,
+        Func<CancellationToken, Task<DeviceEndpoint?>> resolve,
+        DeviceConnection connection,
+        DateTime connectedAtUtc,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(resolve);
         ArgumentNullException.ThrowIfNull(connection);
 
+        // The meter's lock covers the whole association, shared with operator requests on this socket.
+        await using IAsyncDisposable session = await sessions.EnterAsync(logicalDeviceName, cancellationToken);
+
+        return await resolve(cancellationToken) is { } endpoint && await ReadHeldAsync(endpoint, connection, connectedAtUtc, cancellationToken);
+    }
+
+    /// <summary>The steps, with the device's lock held.</summary>
+    private async Task<bool> ReadHeldAsync(
+        DeviceEndpoint endpoint, DeviceConnection connection, DateTime connectedAtUtc, CancellationToken cancellationToken)
+    {
         string id = endpoint.LogicalDeviceName;
-        bool answered = false;
+        bool recorded = false;
 
         try
         {
-            // The meter's lock covers the whole association, shared with operator requests on this socket.
-            await using IAsyncDisposable session = await sessions.EnterAsync(id, cancellationToken);
-
             using DeviceConnection? view = OpenView(endpoint, connection);
             using var device = new DeviceContext(ConnectorDeviceConfiguration.For(endpoint), view ?? connection, logger);
             ResponseResult[] answers = await GetAsync(endpoint, device, endpoint.IsGateway ? gatewayReads : meterReads, cancellationToken);
@@ -82,13 +108,12 @@ internal sealed partial class MeterReader(
             var reading = new DeviceReading(
                 id,
                 meterClock,
-                Encoding.ASCII.GetString(Convert.FromHexString(DataOf(answers[1]).Hex)),
+                ParseSerial(DataOf(answers[1]).Hex),
                 endpoint.IsGateway ? null : long.Parse(DataOf(answers[2]).Hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture),
                 new DateTimeOffset(DateTime.SpecifyKind(clock.UtcNow, DateTimeKind.Utc)));
 
-            answered = true;
-
-            if (await RecordAsync(endpoint, reading, cancellationToken) && await ReadFirmwareAsync(endpoint, device, cancellationToken))
+            recorded = await RecordAsync(endpoint, reading, cancellationToken);
+            if (recorded && await ReadFirmwareAsync(endpoint, device, cancellationToken))
             {
                 await DiscoverObjectsAsync(endpoint, device, connectedAtUtc, cancellationToken);
             }
@@ -100,7 +125,7 @@ internal sealed partial class MeterReader(
             Fail(id, Step, ex.Message);
         }
 
-        return answered;
+        return recorded;
     }
 
     /// <summary>Reads attribute 2 of these objects in one association, in this order.</summary>
@@ -297,6 +322,12 @@ internal sealed partial class MeterReader(
 
         return (data.Name.LocalName, data.Attribute("Value")!.Value);
     }
+
+    /// <summary>
+    /// The serial number without the white space and the NULs a meter pads its texts with, as for its firmware. A NUL could not be
+    /// stored in the outbox either.
+    /// </summary>
+    internal static string ParseSerial(string hex) => DeviceProfile.TrimFirmware(Encoding.ASCII.GetString(Convert.FromHexString(hex)));
 
     /// <summary>
     /// The meter's clock, read as <see cref="CosemDateTime"/> reads it (Blue Book: UTC = local + deviation). A deviation of

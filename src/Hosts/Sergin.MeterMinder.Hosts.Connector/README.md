@@ -49,8 +49,8 @@ policy applies.
 | `Port` | 4056 | Listener port. |
 | `IdentificationTimeoutSeconds` | 10 | A connection with no connectivity push by then is closed. A listener option, not a connection setting: until the push names the meter there are no settings. |
 | `ReceiveTimeoutSeconds` | 30 | How long to wait for a meter's reply. An idle connection is never closed for inactivity. |
-| `GatewayMeterReadAgeHours` | 24 | A meter under a gateway is read when it was never read, or last read longer ago than this. |
-| `GatewayMeterCheckMinutes` | 15 | How often the meters of a connected gateway are checked for that. |
+| `GatewayMeterReadAgeHours` | 24 | A meter under a gateway is read when it was never read, or last read longer ago than this. At most 8760. |
+| `GatewayMeterCheckMinutes` | 15 | How often the meters of a connected gateway are checked for that. At most 1440. |
 
 A bad value stops start and names the key. Keys and the client system title are no longer configuration: they are a
 device profile's (or its model profile's) and its connection profile's.

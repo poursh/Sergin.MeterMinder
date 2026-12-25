@@ -188,7 +188,7 @@ internal sealed partial class EfDeviceDirectory(
     {
         const string query =
             """
-            SELECT m.id, m.gateway_network_id AS networkId, m.gateway_physical_address AS physicalAddress
+            SELECT m.id, m.logical_device_name AS logicalDeviceName, m.gateway_network_id AS networkId, m.gateway_physical_address AS physicalAddress
             FROM cn.device_profile g
             JOIN cn.device_profile m ON m.gateway_device_id = g.device_id AND m.deleted_at_utc IS NULL
             WHERE g.id = @GatewayProfileId AND g.deleted_at_utc IS NULL
@@ -202,10 +202,10 @@ internal sealed partial class EfDeviceDirectory(
         IEnumerable<MeterToReadRow> rows = await connection.QueryAsync<MeterToReadRow>(
             new CommandDefinition(query, new { GatewayProfileId = gatewayProfileId, AgeSeconds = age.TotalSeconds }, cancellationToken: cancellationToken));
 
-        return [.. rows.Select(row => new GatewayMeterToRead(row.Id, (byte)row.NetworkId, row.PhysicalAddress))];
+        return [.. rows.Select(row => new GatewayMeterToRead(row.Id, row.LogicalDeviceName, (byte)row.NetworkId, row.PhysicalAddress))];
     }
 
-    private sealed record MeterToReadRow(Guid Id, short NetworkId, byte[] PhysicalAddress);
+    private sealed record MeterToReadRow(Guid Id, string LogicalDeviceName, short NetworkId, byte[] PhysicalAddress);
 
     /// <summary>
     /// One conditional UPDATE, accepting any counter (0 included) when none was accepted yet: of two connections presenting the same counter, Postgres lets exactly one change the row, and

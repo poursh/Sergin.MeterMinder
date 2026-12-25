@@ -185,7 +185,8 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
                     .Select(e => (e.Endpoint, LastRead: lastReads.GetValueOrDefault(e.Endpoint.ProfileId, DateTimeOffset.MinValue)))
                     .Where(meter => meter.LastRead < before)
                     .OrderBy(meter => meter.LastRead).ThenBy(meter => meter.Endpoint.ProfileId)
-                    .Select(meter => new GatewayMeterToRead(meter.Endpoint.ProfileId, meter.Endpoint.Route!.NetworkId, meter.Endpoint.Route.PhysicalAddress)),
+                    .Select(meter => new GatewayMeterToRead(
+                        meter.Endpoint.ProfileId, meter.Endpoint.LogicalDeviceName, meter.Endpoint.Route!.NetworkId, meter.Endpoint.Route.PhysicalAddress)),
             ]);
         }
     }
