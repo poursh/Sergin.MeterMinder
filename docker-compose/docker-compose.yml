@@ -6,8 +6,8 @@ services:
       context: ..
       dockerfile: src/Hosts/Sergin.MeterMinder.Hosts.All/Dockerfile
     ports:
-      - 5002:8080
-      - 5003:8081
+      - 127.0.0.1:5002:8080
+      - 127.0.0.1:5003:8081
     environment:
       # Development applies EF migrations on startup, which is what this stack relies on. It is also
       # mandatory whenever Sergin__Auth__Mode is DevUser, since that mode has no authentication at all
@@ -46,7 +46,7 @@ services:
     environment:
       POSTGRES_PASSWORD: Ww4pC8bzn4
     ports:
-      - 5432:5432
+      - 127.0.0.1:5432:5432
     volumes:
       - ./.containers/database/postgres/data:/var/lib/postgresql/data
     healthcheck:
@@ -76,7 +76,7 @@ services:
       KC_HTTP_ENABLED: "true"
       KC_HEALTH_ENABLED: "true"
     ports:
-      - 8080:8080
+      - 127.0.0.1:8080:8080
     volumes:
       - ./.files/identity:/opt/keycloak/data/import:ro
       # start-dev keeps its embedded H2 database under data/h2; persisting it keeps users and realm
@@ -98,8 +98,8 @@ services:
     environment:
       ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS: true
     ports:
-      - 18888:18888
-      - 4317:18889
+      - 127.0.0.1:18888:18888
+      - 127.0.0.1:4317:18889
 
   # The Connector: the listener meters dial into, composing the Connector module (schema cn) as the "connector" worker
   # identity. No Compose profile: Visual Studio's Compose launch passes none and fails on a service it
@@ -113,7 +113,7 @@ services:
       context: ..
       dockerfile: src/Hosts/Sergin.MeterMinder.Hosts.Connector/Dockerfile
     ports:
-      - 4056:4056
+      - 127.0.0.1:4056:4056
     restart: on-failure
     environment:
       # Development loads appsettings.Development.json, whose Sergin:Connector:DevSeed opens 100 Ready device profiles
