@@ -27,10 +27,6 @@ internal sealed partial class SimulatedGoldcardGateway(
     private const byte AssociationRequest = 0x60;
     private const byte ReleaseRequest = 0x62;
 
-    // What counts as a confirmation of a push: the DLMS confirmation, or the notification's own code sent back.
-    private const byte DataNotification = 0x0F;
-    private const byte DataNotificationConfirm = 0x10;
-
     // association-result [2]: an INTEGER of 0, accepted.
     private static readonly byte[] acceptedResult = [0xA2, 0x03, 0x02, 0x01, 0x00];
 
@@ -102,11 +98,11 @@ internal sealed partial class SimulatedGoldcardGateway(
         {
             record.HeartbeatAnswered();
         }
-        else if (frame[WrapperHeaderLength] is DataNotification or DataNotificationConfirm)
+        else if (GoldcardMessages.IsAnyConfirmation(frame))
         {
-            ConfirmPush();
+            ConfirmPush(frame);
         }
-        else if (!GoldcardMessages.IsLoginAnswer(frame, number))
+        else if (!GoldcardMessages.IsAnyAnswer(frame))
         {
             record.Waiting(line.RequestReceived());
             requests.TryWrite(frame);
@@ -162,11 +158,12 @@ internal sealed partial class SimulatedGoldcardGateway(
         }
     }
 
-    private void ConfirmPush()
+    /// <summary>Counts every confirmation, but only the right one for the current block ends its repeats.</summary>
+    private void ConfirmPush(byte[] frame)
     {
         lock (pushGate)
         {
-            if (pushIsUnconfirmed)
+            if (pushIsUnconfirmed && GoldcardMessages.IsConfirmationOf(frame, pushBlock))
             {
                 pushIsUnconfirmed = false;
                 pushBlock++;

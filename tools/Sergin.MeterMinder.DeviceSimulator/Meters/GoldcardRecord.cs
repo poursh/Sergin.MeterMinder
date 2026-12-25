@@ -28,10 +28,14 @@ internal sealed class GoldcardRecord
     /// <summary>The pushes sent, repeated ones included.</summary>
     public int PushesSent => Volatile.Read(ref pushesSent);
 
-    /// <summary>The confirmations of a push that came in.</summary>
+    /// <summary>The confirmations of a push that came in, wrong ones and pushes sent back included.</summary>
     public int Confirmations => Volatile.Read(ref confirmations);
 
-    /// <summary>The most requests one DCU and its meters ever had received and not yet answered.</summary>
+    /// <summary>
+    /// The most requests one DCU and its meters ever had received and not yet answered, sign-ins and releases included: a release
+    /// sent after a request timed out counts beside that request while its answer is held back. A request to a silent meter does
+    /// not count as waiting once it is that meter's turn, since no answer will come.
+    /// </summary>
     public int MostRequestsAtOnce => Volatile.Read(ref mostRequestsAtOnce);
 
     public void LoggedIn() => Interlocked.Increment(ref logins);

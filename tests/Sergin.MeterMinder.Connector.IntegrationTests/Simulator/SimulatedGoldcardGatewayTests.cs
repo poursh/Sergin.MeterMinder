@@ -31,6 +31,9 @@ public sealed class SimulatedGoldcardGatewayTests : IDisposable
     private const string ReadMeterClock = "000100010001001CE6000C313735383030303036343231C0014B00080000010000FF0200";
     private const string Release = "00010001000100056203800100";
 
+    // The vendor's confirmation of block 1.
+    private const string Confirmation = "0001000100010006104000000100";
+
     // Exception response: service not allowed, operation not possible.
     private const string Refusal = "D80101";
     private const string Accepted = "A203020100";
@@ -41,6 +44,7 @@ public sealed class SimulatedGoldcardGatewayTests : IDisposable
     private readonly TcpListener listener = new(IPAddress.Loopback, 0);
     private readonly CancellationTokenSource stop = new(TimeSpan.FromSeconds(60));
     private readonly GoldcardRecord record = new();
+    private SimulatedGoldcardGateway? gateway;
     private TcpClient? peer;
     private Task? running;
 
@@ -69,9 +73,14 @@ public sealed class SimulatedGoldcardGatewayTests : IDisposable
     private async Task DialAsync(SimulatorGoldcardOptions options)
     {
         static MeterState NewState() => MeterState.CreateNew(1, 1000, TimeProvider.System);
-        var gateway = new SimulatedGoldcardGateway(
+        gateway = new SimulatedGoldcardGateway(
             Number, NewState(), [(FirstMeter, NewState()), (SecondMeter, NewState())], options, record, TimeProvider.System, NullLogger.Instance);
-        running = gateway.RunAsync("127.0.0.1", ((IPEndPoint)listener.LocalEndpoint).Port, stop.Token);
+        await ConnectAsync();
+    }
+
+    private async Task ConnectAsync()
+    {
+        running = gateway!.RunAsync("127.0.0.1", ((IPEndPoint)listener.LocalEndpoint).Port, stop.Token);
         peer = await listener.AcceptTcpClientAsync(stop.Token);
         peer.NoDelay = true;
     }
@@ -354,15 +363,14 @@ public sealed class SimulatedGoldcardGatewayTests : IDisposable
         options.PushDuringReads = true;
         await LogInAsync(options);
 
-        // A heartbeat may come before the answer on a slow machine; what counts is what follows the answer.
+        // A heartbeat, and a push with it, may come around the answer on a slow machine; what counts is what follows the next one.
         await SendAsync(Frame(SignInApdu()));
         await ReadUntilAsync("61");
-        Assert.StartsWith("0C", await ReadApduAsync(), StringComparison.Ordinal);
-        Assert.Equal(VendorPush[(HeaderLength * 2)..], await ReadApduAsync());
+        await AssertPushFollowsAHeartbeatAsync();
         Assert.InRange(record.PushesSent, 2, int.MaxValue);
         Assert.Equal(0, record.Confirmations);
 
-        await SendAsync(Frame("1040000001"));
+        await SendAsync(Confirmation);
         await WaitForAsync(() => record.Confirmations == 1);
 
         // Takes what was already on its way. From then on a heartbeat follows a heartbeat.
@@ -376,6 +384,77 @@ public sealed class SimulatedGoldcardGatewayTests : IDisposable
         // The next push is the next block.
         await SendAsync(ReadClock);
         Assert.StartsWith("0F40000002", await ReadUntilAsync("0F"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("104000000200")]
+    [InlineData("1040000001")]
+    [InlineData("104000000101")]
+    [InlineData("10400000010000")]
+    [InlineData("0F4000000100")]
+    public async Task Push_is_repeated_after_anything_but_its_own_confirmation(string apdu)
+    {
+        SimulatorGoldcardOptions options = Quiet();
+        options.HeartbeatSeconds = 0.3;
+        options.PushDuringReads = true;
+        await LogInAsync(options);
+        await SendAsync(Frame(SignInApdu()));
+        await ReadUntilAsync("61");
+
+        await SendAsync(Frame(apdu));
+        await WaitForAsync(() => record.Confirmations == 1);
+
+        // The first may have been on its way already.
+        await AssertPushFollowsAHeartbeatAsync();
+        await AssertPushFollowsAHeartbeatAsync();
+    }
+
+    [Fact]
+    public async Task Redial_needs_a_new_sign_in_and_sends_the_unconfirmed_push_again()
+    {
+        SimulatorGoldcardOptions options = Quiet();
+        options.HeartbeatSeconds = 0.3;
+        options.PushDuringReads = true;
+        await LogInAsync(options);
+        await SendAsync(Frame(SignInApdu()));
+        await ReadUntilAsync("61");
+        options.PushDuringReads = false;
+
+        peer!.Dispose();
+        await running!.WaitAsync(patience, stop.Token);
+        await ConnectAsync();
+        await ReadBytesAsync(LoginFrameLength);
+        await SendAsync(LoginAnswer);
+
+        await SendAsync(ReadClock);
+        Assert.Equal(Refusal, await ReadUntilAsync("D8"));
+        await AssertPushFollowsAHeartbeatAsync();
+        await SendAsync(Frame(SignInApdu()));
+        Assert.Contains(Accepted, await ReadUntilAsync("61"), StringComparison.Ordinal);
+        await SendAsync(ReadMeterClock);
+        await ReadUntilAsync(FromMeter(FirstMeter) + "C4");
+        Assert.Equal(2, record.Logins);
+        Assert.Equal(2, record.SignIns);
+    }
+
+    [Fact]
+    public async Task Login_and_heartbeat_answers_with_another_number_are_dropped()
+    {
+        await LogInAsync(Quiet());
+
+        await SendAsync(LoginAnswer.Replace(Ascii(Number), Ascii("GCED90000006"), StringComparison.Ordinal));
+        await SendAsync(HeartbeatAnswer.Replace(Ascii(Number), Ascii("GCED90000006"), StringComparison.Ordinal));
+
+        await SignInAsync();
+        Assert.Equal(1, record.Logins);
+        Assert.Equal(0, record.HeartbeatAnswers);
+        Assert.Equal(0, record.RefusedRequests);
+    }
+
+    private async Task AssertPushFollowsAHeartbeatAsync()
+    {
+        await ReadUntilAsync("0C");
+        Assert.Equal(VendorPush[(HeaderLength * 2)..], await ReadApduAsync());
     }
 
     private async Task<string> ReadUntilAsync(string start)
