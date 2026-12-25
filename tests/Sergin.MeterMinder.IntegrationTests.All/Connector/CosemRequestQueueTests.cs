@@ -26,6 +26,8 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
     private readonly CosemRequestQueue queue = new(
         Environment.GetEnvironmentVariable("Sergin__ConnectionStrings__Database")!, CosemTestTimings.Limits.Unclaimed, NullLogger<CosemRequestQueue>.Instance);
 
+    private readonly CosemTestProfiles profiles = new();
+
     [Fact]
     public async Task Claims_only_listed_names()
     {
@@ -34,7 +36,7 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
         CosemRequest mine = await QueueAsync(listed);
         CosemRequest theirs = await QueueAsync(other);
 
-        IReadOnlyList<CosemWork> claimed = await queue.ClaimAsync([listed], "test-claimer", 32, CancellationToken.None);
+        IReadOnlyList<CosemWork> claimed = await queue.ClaimAsync([listed], [], "test-claimer", 32, CancellationToken.None);
 
         CosemWork work = Assert.Single(claimed);
         Assert.Equal(mine.Id, work.Id);
@@ -57,7 +59,7 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
         (byte selector, string parameters) = CosemAccessSelection.Build(CosemSelection.ByEntry(95, 96));
         CosemRequest request = await QueueAsync(name, null, 7, "1-0:99.1.0.255", 2, selector, parameters);
 
-        CosemWork work = Assert.Single(await queue.ClaimAsync([name], "test-claimer", 32, CancellationToken.None));
+        CosemWork work = Assert.Single(await queue.ClaimAsync([name], [], "test-claimer", 32, CancellationToken.None));
 
         Assert.Equal(request.Id, work.Id);
         Assert.Equal(CosemAccessSelection.Entry, work.AccessSelector);
@@ -70,7 +72,7 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
         string name = NewName();
         await QueueAsync(name);
 
-        CosemWork work = Assert.Single(await queue.ClaimAsync([name], "test-claimer", 32, CancellationToken.None));
+        CosemWork work = Assert.Single(await queue.ClaimAsync([name], [], "test-claimer", 32, CancellationToken.None));
 
         Assert.Null(work.AccessSelector);
         Assert.Null(work.AccessXml);
@@ -83,7 +85,7 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
         string name = NewName();
         CosemRequest request = await QueueAsync(name);
 
-        await queue.ClaimAsync([name], "test-claimer", 32, CancellationToken.None);
+        await queue.ClaimAsync([name], [], "test-claimer", 32, CancellationToken.None);
 
         Assert.Equal(
             "true",
@@ -101,7 +103,7 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
             requests.Add(await QueueAsync(name));
         }
 
-        IReadOnlyList<CosemWork> claimed = await queue.ClaimAsync(names, "test-claimer", 2, CancellationToken.None);
+        IReadOnlyList<CosemWork> claimed = await queue.ClaimAsync(names, [], "test-claimer", 2, CancellationToken.None);
 
         Assert.Equal([requests[0].Id, requests[1].Id], claimed.Select(w => w.Id));
         Assert.Equal("pending", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{requests[2].Id}';"));
@@ -121,8 +123,8 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
             Environment.GetEnvironmentVariable("Sergin__ConnectionStrings__Database")!, CosemTestTimings.Limits.Unclaimed, NullLogger<CosemRequestQueue>.Instance);
 
         IReadOnlyList<CosemWork>[] claims = await Task.WhenAll(
-            Task.Run(() => queue.ClaimAsync(names, "claimer-a", 32, CancellationToken.None)),
-            Task.Run(() => other.ClaimAsync(names, "claimer-b", 32, CancellationToken.None)));
+            Task.Run(() => queue.ClaimAsync(names, [], "claimer-a", 32, CancellationToken.None)),
+            Task.Run(() => other.ClaimAsync(names, [], "claimer-b", 32, CancellationToken.None)));
 
         Assert.Empty(claims[0].Select(w => w.Id).Intersect(claims[1].Select(w => w.Id)));
         Assert.Equal(ids.Order(), claims[0].Concat(claims[1]).Select(w => w.Id).Order());
@@ -133,7 +135,7 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
     {
         string name = NewName();
         CosemRequest request = await QueueAsync(name);
-        await queue.ClaimAsync([name], "test-claimer", 32, CancellationToken.None);
+        await queue.ClaimAsync([name], [], "test-claimer", 32, CancellationToken.None);
 
         bool released = await queue.ReleaseAsync(request.Id, "test-claimer", CancellationToken.None);
 
@@ -143,7 +145,7 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
         Assert.Null(await ScalarAsync($"SELECT claimed_at_utc::text FROM cn.cosem_request WHERE id = '{request.Id}';"));
         Assert.False(await queue.ReleaseAsync(request.Id, "test-claimer", CancellationToken.None));
 
-        CosemWork again = Assert.Single(await queue.ClaimAsync([name], "test-claimer", 32, CancellationToken.None));
+        CosemWork again = Assert.Single(await queue.ClaimAsync([name], [], "test-claimer", 32, CancellationToken.None));
         Assert.Equal(request.Id, again.Id);
     }
 
@@ -152,7 +154,7 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
     {
         string name = NewName();
         CosemRequest request = await QueueAsync(name);
-        await queue.ClaimAsync([name], "test-claimer", 32, CancellationToken.None);
+        await queue.ClaimAsync([name], [], "test-claimer", 32, CancellationToken.None);
 
         string heard = await HearAsync(
             "cn_cosem_result",
@@ -172,7 +174,7 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
     {
         string name = NewName();
         CosemRequest request = await QueueAsync(name);
-        await queue.ClaimAsync([name], "test-claimer", 32, CancellationToken.None);
+        await queue.ClaimAsync([name], [], "test-claimer", 32, CancellationToken.None);
         await ExecuteAsync($"UPDATE cn.cosem_request SET status = 'expired', error = 'expired' WHERE id = '{request.Id}';");
 
         bool completed = await queue.CompleteAsync(
@@ -206,7 +208,7 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
         CosemRequest stale = await QueueAsync(name);
         await ExecuteAsync($"UPDATE cn.cosem_request SET requested_at_utc = now() - interval '1 hour' WHERE id = '{stale.Id}';");
 
-        IReadOnlyList<CosemWork> claimed = await queue.ClaimAsync([name], "test-claimer", 32, CancellationToken.None);
+        IReadOnlyList<CosemWork> claimed = await queue.ClaimAsync([name], [], "test-claimer", 32, CancellationToken.None);
 
         Assert.Empty(claimed);
         Assert.Equal("pending", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{stale.Id}';"));
@@ -229,7 +231,7 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
 
         await ExecuteAsync($"UPDATE cn.cosem_request SET requested_at_utc = now() - interval '1 hour' WHERE id = '{orphan.Id}';");
 
-        IReadOnlyList<CosemWork> claimed = await queue.ClaimAsync([cancelledName, orphanName], "test-claimer", 32, CancellationToken.None);
+        IReadOnlyList<CosemWork> claimed = await queue.ClaimAsync([cancelledName, orphanName], [], "test-claimer", 32, CancellationToken.None);
 
         Assert.Empty(claimed);
         Assert.Equal("cancelled", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{cancelled.Id}';"));
@@ -243,7 +245,7 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
     {
         string name = NewName();
         CosemRequest request = await QueueAsync(name);
-        await queue.ClaimAsync([name], "test-claimer", 32, CancellationToken.None);
+        await queue.ClaimAsync([name], [], "test-claimer", 32, CancellationToken.None);
         await ExecuteAsync($"UPDATE cn.cosem_request SET claimed_at_utc = now() - interval '1 minute' WHERE id = '{request.Id}';");
 
         Assert.False(await queue.StartAsync(request.Id, "other-claimer", CancellationToken.None));
@@ -262,7 +264,7 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
     {
         string name = NewName();
         CosemRequest request = await QueueAsync(name);
-        await queue.ClaimAsync([name], "test-claimer", 32, CancellationToken.None);
+        await queue.ClaimAsync([name], [], "test-claimer", 32, CancellationToken.None);
 
         Assert.False(await queue.CompleteAsync(request.Id, "other-claimer", true, null, null, null, DateTime.UtcNow, CancellationToken.None));
         Assert.False(await queue.ReleaseAsync(request.Id, "other-claimer", CancellationToken.None));
@@ -270,6 +272,197 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
         Assert.Equal("claimed", await ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{request.Id}';"));
         Assert.True(await queue.CompleteAsync(request.Id, "test-claimer", true, null, null, null, DateTime.UtcNow, CancellationToken.None));
     }
+
+    [Fact]
+    public async Task Claim_takes_a_meter_behind_a_connected_gateway()
+    {
+        Gateway gateway = await GatewayAsync();
+        CosemRequest behind = await QueueBehindAsync(gateway);
+        CosemRequest elsewhere = await QueueBehindAsync(await GatewayAsync());
+
+        CosemWork work = Assert.Single(await ClaimAsync([], [new GatewayCapacity(gateway.Name, 3)]));
+
+        Assert.Equal((behind.Id, behind.DeviceProfileId.Value, behind.LogicalDeviceName, gateway.Name),
+            (work.Id, work.DeviceProfileId, work.LogicalDeviceName, work.GatewayName));
+        Assert.Equal("test-claimer", await ScalarAsync($"SELECT claimed_by FROM cn.cosem_request WHERE id = '{behind.Id}';"));
+        Assert.Equal("pending", await StatusAsync(elsewhere));
+    }
+
+    [Fact]
+    public async Task Claim_never_exceeds_the_free_slots()
+    {
+        Gateway first = await GatewayAsync();
+        Gateway second = await GatewayAsync();
+        var requests = new List<CosemRequest>();
+        for (int i = 0; i < 4; i++)
+        {
+            requests.Add(await QueueBehindAsync(first));
+        }
+
+        CosemRequest other = await QueueBehindAsync(second);
+        string directName = NewName();
+        CosemRequest direct = await QueueAsync(directName);
+
+        // The limit of the direct devices is not the gateways'.
+        IReadOnlyList<CosemWork> claimed = await ClaimAsync([directName], [new(first.Name, 2), new(second.Name, 5)], max: 1);
+        IReadOnlyList<CosemWork> none = await ClaimAsync([directName], [new(first.Name, 0)]);
+
+        Assert.Equal([requests[0].Id, requests[1].Id, other.Id, direct.Id], claimed.Select(w => w.Id));
+        Assert.Equal([first.Name, first.Name, second.Name, null], claimed.Select(w => w.GatewayName));
+        Assert.Empty(none);
+        Assert.Equal("pending", await StatusAsync(requests[2]));
+    }
+
+    // Two Connectors that both think the gateway is theirs: each keeps its own limit and no row is shared.
+    [Fact]
+    public async Task Two_claimers_of_one_gateway_never_share_a_row()
+    {
+        Gateway gateway = await GatewayAsync();
+        for (int i = 0; i < 10; i++)
+        {
+            await QueueBehindAsync(gateway);
+        }
+
+        await using var other = new CosemRequestQueue(
+            Environment.GetEnvironmentVariable("Sergin__ConnectionStrings__Database")!, CosemTestTimings.Limits.Unclaimed, NullLogger<CosemRequestQueue>.Instance);
+
+        IReadOnlyList<CosemWork>[] claims = await Task.WhenAll(
+            Task.Run(() => queue.ClaimAsync([], [new(gateway.Name, 3)], "claimer-a", 32, CancellationToken.None)),
+            Task.Run(() => other.ClaimAsync([], [new(gateway.Name, 3)], "claimer-b", 32, CancellationToken.None)));
+
+        Assert.All(claims, claimed => Assert.Equal(3, claimed.Count));
+        Assert.Empty(claims[0].Select(w => w.Id).Intersect(claims[1].Select(w => w.Id)));
+        Assert.Equal(
+            (claims[0].Count + claims[1].Count).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            await ScalarAsync($"SELECT count(*)::text FROM cn.cosem_request WHERE status = 'claimed' AND claimed_by IN ('claimer-a', 'claimer-b') AND device_profile_id IN (SELECT id FROM cn.device_profile WHERE gateway_device_id = '{gateway.Device}');"));
+    }
+
+    [Fact]
+    public async Task Gateways_own_request_takes_a_slot()
+    {
+        Gateway gateway = await GatewayAsync();
+        CosemRequest own = await QueueAsync(gateway.Name, new DeviceProfileId(gateway.Profile), 8, "0-0:1.0.0.255", 2);
+        CosemRequest behind = await QueueBehindAsync(gateway);
+
+        CosemWork work = Assert.Single(await ClaimAsync([], [new(gateway.Name, 1)]));
+
+        Assert.Equal((own.Id, gateway.Name, gateway.Name), (work.Id, work.LogicalDeviceName, work.GatewayName));
+        Assert.Equal("pending", await StatusAsync(behind));
+    }
+
+    // It still has the connection it dialled in on, so the Connector lists its name.
+    [Fact]
+    public async Task Registered_meter_is_not_claimed_by_its_own_socket()
+    {
+        Gateway gateway = await GatewayAsync();
+        CosemRequest request = await QueueBehindAsync(gateway);
+
+        Assert.Empty(await ClaimAsync([request.LogicalDeviceName], []));
+        Assert.Equal("pending", await StatusAsync(request));
+
+        CosemWork work = Assert.Single(await ClaimAsync([request.LogicalDeviceName], [new(gateway.Name, 1)]));
+        Assert.Equal(gateway.Name, work.GatewayName);
+    }
+
+    [Fact]
+    public async Task Unregistered_meter_is_claimed_directly_again()
+    {
+        Gateway gateway = await GatewayAsync();
+        CosemRequest request = await QueueBehindAsync(gateway);
+
+        await CosemTestProfiles.SetGatewayAsync(request.DeviceProfileId.Value, null);
+
+        Assert.Empty(await ClaimAsync([], [new(gateway.Name, 1)]));
+        CosemWork work = Assert.Single(await ClaimAsync([request.LogicalDeviceName], [new(gateway.Name, 1)]));
+        Assert.Null(work.GatewayName);
+    }
+
+    // It waits for a slot of a gateway that is here: queued long ago, seen just now.
+    [Fact]
+    public async Task Touch_keeps_a_waiting_request_claimable()
+    {
+        Gateway gateway = await GatewayAsync();
+        CosemRequest behind = await QueueBehindAsync(gateway);
+        CosemRequest own = await QueueAsync(gateway.Name, new DeviceProfileId(gateway.Profile), 8, "0-0:1.0.0.255", 2);
+
+        await queue.TouchAsync([gateway.Name], [], "test-claimer", CancellationToken.None);
+        await ExecuteAsync($"UPDATE cn.cosem_request SET requested_at_utc = now() - interval '1 hour' WHERE id IN ('{behind.Id}', '{own.Id}');");
+
+        Assert.True(await SeenAsync(behind));
+        Assert.True(await SeenAsync(own));
+        Assert.Equal(2, (await ClaimAsync([], [new(gateway.Name, 2)])).Count);
+    }
+
+    // Hours after its task gave up on it, or once it is finished, a request must not come back to life.
+    [Fact]
+    public async Task Touch_leaves_every_other_request_alone()
+    {
+        Gateway gateway = await GatewayAsync();
+        CosemRequest stale = await QueueBehindAsync(gateway);
+        CosemRequest finished = await QueueBehindAsync(gateway);
+        CosemRequest otherGateways = await QueueBehindAsync(await GatewayAsync());
+        CosemRequest direct = await QueueAsync(NewName());
+        CosemRequest foreign = await QueueBehindAsync(gateway);
+        await ExecuteAsync(
+            $"""
+            UPDATE cn.cosem_request SET requested_at_utc = now() - interval '1 hour' WHERE id = '{stale.Id}';
+            UPDATE cn.cosem_request SET status = 'failed', claimed_by = 'test-claimer' WHERE id = '{finished.Id}';
+            UPDATE cn.cosem_request SET status = 'claimed', claimed_by = 'other-claimer', claimed_at_utc = now() WHERE id = '{foreign.Id}';
+            """);
+
+        await queue.TouchAsync([gateway.Name], [finished.Id, foreign.Id], "test-claimer", CancellationToken.None);
+
+        foreach (CosemRequest untouched in new[] { stale, finished, otherGateways, direct, foreign })
+        {
+            Assert.False(await SeenAsync(untouched));
+        }
+
+        Assert.Equal("failed", await StatusAsync(finished));
+        Assert.DoesNotContain(await ClaimAsync([], [new(gateway.Name, 9)]), work => work.Id == stale.Id);
+    }
+
+    [Fact]
+    public async Task Touch_marks_the_claimers_requests_in_flight()
+    {
+        Gateway gateway = await GatewayAsync();
+        CosemRequest running = await QueueBehindAsync(gateway);
+        CosemRequest notNamed = await QueueBehindAsync(gateway);
+        Assert.Equal(2, (await ClaimAsync([], [new(gateway.Name, 2)])).Count);
+
+        await queue.TouchAsync([], [running.Id], "test-claimer", CancellationToken.None);
+
+        Assert.True(await SeenAsync(running));
+        Assert.False(await SeenAsync(notNamed));
+        Assert.Equal("claimed", await StatusAsync(running));
+    }
+
+    private sealed record Gateway(Guid Profile, Guid Device, string Name);
+
+    private async Task<Gateway> GatewayAsync()
+    {
+        var profile = Guid.CreateVersion7();
+        string name = NewName();
+
+        return new Gateway(profile, await profiles.InsertAsync(profile, name), name);
+    }
+
+    /// <summary>A request of a new meter under <paramref name="gateway"/>.</summary>
+    private async Task<CosemRequest> QueueBehindAsync(Gateway gateway)
+    {
+        var profile = new DeviceProfileId(Guid.CreateVersion7());
+        string name = NewName();
+        await profiles.InsertAsync(profile.Value, name, gateway.Device);
+
+        return await QueueAsync(name, profile, 8, "0-0:1.0.0.255", 2);
+    }
+
+    private Task<IReadOnlyList<CosemWork>> ClaimAsync(string[] directNames, GatewayCapacity[] gateways, int max = 32)
+        => queue.ClaimAsync(directNames, gateways, "test-claimer", max, CancellationToken.None);
+
+    private Task<string?> StatusAsync(CosemRequest request) => ScalarAsync($"SELECT status FROM cn.cosem_request WHERE id = '{request.Id}';");
+
+    private async Task<bool> SeenAsync(CosemRequest request)
+        => await ScalarAsync($"SELECT (last_seen_at_utc > now() - interval '1 minute')::text FROM cn.cosem_request WHERE id = '{request.Id}';") == "true";
 
     private const string AssociationObis = "0-0:40.0.0.255";
 
@@ -377,14 +570,24 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
         string resultXml, DeviceProfileId? profile = null, bool succeeded = true, ushort classId = 15, string obis = AssociationObis, byte index = 2)
     {
         string name = NewName();
+        if (profile is not null)
+        {
+            // The first call named the profile; this one's meter goes by the same name.
+            name = (await ScalarAsync($"SELECT logical_device_name FROM cn.device_profile WHERE id = '{profile.Value}';"))!;
+        }
+
         CosemRequest request = await QueueAsync(name, profile, classId, obis, index);
-        await queue.ClaimAsync([name], "test-claimer", 32, CancellationToken.None);
+        await queue.ClaimAsync([name], [], "test-claimer", 32, CancellationToken.None);
 
         Assert.True(await queue.CompleteAsync(request.Id, "test-claimer", succeeded, null, resultXml, null, DateTime.UtcNow, CancellationToken.None));
         return request;
     }
 
-    public async ValueTask DisposeAsync() => await queue.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        await queue.DisposeAsync();
+        await profiles.DisposeAsync();
+    }
 
     private static string NewName() => "Q" + Guid.CreateVersion7().ToString("N")[^15..];
 
@@ -394,8 +597,14 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
         string logicalDeviceName, DeviceProfileId? profile, ushort classId, string obis, byte index, byte? accessSelector = null, string? accessXml = null)
     {
         (_, Guid itemId) = await CosemTestRuns.CreateItemAsync(factory.Services);
+        if (profile is null)
+        {
+            profile = new DeviceProfileId(Guid.CreateVersion7());
+            await profiles.InsertAsync(profile.Value, logicalDeviceName);
+        }
+
         var request = CosemRequest.Queue(
-            profile ?? new DeviceProfileId(Guid.CreateVersion7()), Guid.CreateVersion7(), logicalDeviceName, Guid.CreateVersion7(), itemId,
+            profile, Guid.CreateVersion7(), logicalDeviceName, Guid.CreateVersion7(), itemId,
             CosemOperation.Get, classId, obis, index, "clock.time.get", null, Guid.CreateVersion7(), DateTime.UtcNow, accessSelector, accessXml);
 
         using IServiceScope scope = factory.Services.CreateScope();

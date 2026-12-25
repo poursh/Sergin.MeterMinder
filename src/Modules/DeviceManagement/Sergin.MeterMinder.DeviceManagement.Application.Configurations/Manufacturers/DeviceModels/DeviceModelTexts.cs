@@ -1,3 +1,4 @@
+using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels;
 using Sergin.SharedKernel.Application.Localizations;
 
 namespace Sergin.MeterMinder.DeviceManagement.Application.Configurations.Manufacturers.DeviceModels;
@@ -17,6 +18,13 @@ public static class DeviceModelTexts
     public static readonly FieldText Name = Category.Field("Name", "Name");
 
     public static readonly FieldText ManufacturerName = Category.Field("ManufacturerName", "Manufacturer");
+
+    public static readonly FieldText Kind = Category.Field(
+        "Kind", "Type", hint: "The type cannot be changed later. To fix a wrong type, remove the model and add it again.");
+
+    public static readonly EnumTexts<DeviceKind> KindValues = Category.Values(
+        (DeviceKind.Meter, "Meter", null),
+        (DeviceKind.Gateway, "Gateway/DCU", null));
 
     public static readonly TextDefinition Singular = Category.Text("Singular", "Device model");
 

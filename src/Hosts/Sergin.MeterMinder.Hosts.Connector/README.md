@@ -9,18 +9,21 @@ the listener with `AddConnectorListener()`. For each meter that connects it:
 1. waits for the connectivity push and looks up the **Ready** device profile whose system title the push carries in
    clear; no such profile (unknown, Pending, retired, or keys this host's key ring cannot read) refuses the connection
    (`connector.identification.unknown-title`, `connector.keys.unreadable`). An installation push sent before it is
-   logged and skipped;
+   logged and skipped. So is a push of a meter registered under a gateway (DCU), Ready or Pending: it is not verified, its
+   counter is not stored (`connector.identification.behind-gateway`), and the next push must arrive within the same timeout;
 2. verifies the push's AES-GCM tag with the profile's effective keys (its own, else its device model profile's), checks the title against the name, and accepts the push
    counter only if the profile's `HighestPushCounter` is none yet or below it, saving the new value before going on
    (one conditional `UPDATE`, so a replay is refused even across restarts and between connections);
 3. logs in as the management client with the profile's effective connection profile (its own, else its device model profile's, else the default one; client SAP, client system title, security
    policy, response timeout, max PDU size), reads the clock (`0-0:1.0.0.255`), device ID 1 (`0-0:96.1.0.255`) and
-   active energy import (`1-0:1.8.0.255`), and records the read on the profile, which writes `cn.device.read.v1` to the
+   active energy import (`1-0:1.8.0.255`, not asked of a gateway, which has none), and records the read on the profile, which writes `cn.device.read.v1` to the
    outbox in the same save;
 4. keeps the TCP connection open and counts the meter as online (`connector.devices.online` gauge, meter
    `Sergin.MeterMinder.Connector`).
 5. sends the operator's COSEM requests (`cn.cosem_request`) to the meters connected here, one at a time per meter
-   (below).
+   (below), and to the meters under a gateway (DCU) connected here, through it, as many at once as its connection profile's
+   `MaxParallelAssociations`;
+6. reads the meters under a gateway connected here as in step 3, about once a day each, when no request needs the gateway.
 
 Settings and keys are read per connection, so an edit on the `/cn/` pages applies on the meter's next dial-in. The keys
 are protected with ASP.NET Core Data Protection; the key ring is in `cn.data_protection_keys`, shared with `Hosts.All`.
@@ -47,6 +50,9 @@ policy applies.
 | `Port` | 4056 | Listener port. |
 | `IdentificationTimeoutSeconds` | 10 | A connection with no connectivity push by then is closed. A listener option, not a connection setting: until the push names the meter there are no settings. |
 | `ReceiveTimeoutSeconds` | 30 | How long to wait for a meter's reply. An idle connection is never closed for inactivity. |
+| `GatewayMeterReadAgeHours` | 24 | A meter under a gateway is read when it was never read, or last read longer ago than this. At most 8760. |
+| `GatewayMeterCheckMinutes` | 15 | How often the meters of a connected gateway are checked for that. At most 1440. |
+| `Cosem:UnclaimedSeconds` | 30 | How long an operator's request waits for a Connector before it expires. At least 10. Set it the same in `Hosts.All`. |
 
 A bad value stops start and names the key. Keys and the client system title are no longer configuration: they are a
 device profile's (or its model profile's) and its connection profile's.
@@ -56,7 +62,7 @@ device profile's (or its model profile's) and its connection profile's.
 In Development only, and only with `Count` above 0, the host makes sure before the listener opens that a live default
 connection profile exists (it creates **FID2 development**: client SAP 1, policy 3, title `ClientSystemTitle`,
 when no record is the default); that each copied DeviceManagement model (`cn.device_model`) named in `ModelNames`
-(default `ITF-1P-100`, `ITF-3P-200`, the simulator's Iran Transfo models) has a live model profile, FID2, holding the
+(default `ITF-1P-100`, `ITF-3P-200`, `ITF-DCU-50`, the simulator's Iran Transfo models) has a live model profile, FID2, holding the
 three keys below as its defaults when it holds none; and that each name `NamePrefix` + serial `FirstSerial` ..
 `FirstSerial + Count - 1` (eight digits) has a profile. Each seeded profile names the device id derived from its name
 (the first 16 bytes of SHA-256 over the name). A device the copy knows (`cn.device`) is opened on its model and holds no
@@ -65,8 +71,14 @@ derived from its name, so it is Ready. A profile seeded earlier with its own key
 are cleared (the same keys, so its push counter stays). A device the copy does not know is opened with no model, holding
 the keys and the connection profile itself, with its FID2 title entered. It is idempotent.
 
+With `Gateways:Count` above 0 it also opens the profiles of the simulator's gateways (DCUs) and of the meters behind them, puts
+each meter under its gateway and gives it the address the simulated DCU knows it by: its serial as 4 bytes, on network 0
+(`SRG0010710001001` is `00989A69`). Only for devices the copy knows, so run `dev-seed.sql` first. An address set by hand
+stays as it is, and so does a meter unregistered by hand once the Connector has opened its profile; one unregistered before that
+is put under its gateway again.
+
 `docker-compose/.files/seed/dev-seed.sql` gives the simulator's 100 DeviceManagement devices the same id, spread over
-the 4 regions and 12 areas, and, once the `cn` migrations have run, writes the copy rows of the Iran Transfo
+the 4 regions and 12 areas, adds the DCU `SRG2000700000001` with its 5 meters, and, once the `cn` migrations have run, writes the copy rows of the Iran Transfo
 manufacturer, its models and those devices. SQL cannot write protected keys, so the model profiles are this seed's: run
 `dev-seed.sql`, then (re)start the Connector (or run Sync from Device Management in the UI).
 
@@ -78,9 +90,12 @@ manufacturer, its models and those devices. SQL cannot write protected keys, so 
 | `Count` | 100 |
 | `NamePrefix` | `SRG00107` (manufacturer `SRG`, device type 001 single phase, function type 07) |
 | `FirstSerial` | 10000001 |
+| `Gateways:Count` | 1 (default 0) |
+| `Gateways:NamePrefix` | `SRG20007` (device type 200, a gateway) |
+| `Gateways:FirstSerial`, `Gateways:MetersPerGateway`, `Gateways:FirstMeterSerial` | unset: 1, 5, 10001001; as in `Simulator:Gateways`. The meters' names start with `NamePrefix` above. |
 | `ClientSystemTitle` | `SRGHES01` |
 | `EncryptionKeyHex`, `AuthenticationKeyHex`, `MasterKeyHex` | the test keys |
-| `ModelNames` | unset: `ITF-1P-100`, `ITF-3P-200` (an empty list opens no model profile) |
+| `ModelNames` | unset: `ITF-1P-100`, `ITF-3P-200`, `ITF-DCU-50` (an empty list opens no model profile) |
 
 A malformed value stops start and names the key. Never point a seeded host at a real environment.
 
@@ -106,6 +121,21 @@ Both launch profiles set `DOTNET_ENVIRONMENT=Development`. The simulator keeps e
 profiles keep their `HighestPushCounter`: each meter's first pushes are refused as replays (`repeats invocation counter`)
 until its counter passes the stored one. Setting new keys on a profile resets its counter.
 
+### Simulated gateways (`Simulator:Gateways`)
+
+| Key | Default | |
+|---|---|---|
+| `Count` | 0, Development 1 | Gateways, each with one socket and its own identity, clock, serial number and firmware. |
+| `FirstSerial` | 1 | The first gateway is `SRG2000700000001`. |
+| `MetersPerGateway` | 5 | Extra meters behind each gateway. The `Meters` still dial in themselves; with a gateway `Meters:Count` may be 0. |
+| `FirstMeterSerial` | 10001001 | |
+| `ResponseDelayMilliseconds` | 0 | How long each frame to a meter behind a gateway takes. |
+| `SilentMeters` | 0 | The first n meters of each gateway never answer. |
+| `PushMetersFirst` | false | On each connection the gateway forwards a push of its first meter before its own. |
+| `PushMetersDuringReads` | false | It forwards one before each answer about itself. |
+
+The gateway drops, without an answer, a request for an address it does not know or a network id other than 0.
+
 In Docker Compose both start with the rest of the stack (no profile, so Visual Studio's Compose launch finds them):
 
 ```bash
@@ -120,8 +150,8 @@ publishes port 4056 on `127.0.0.1` and sends telemetry to the Aspire dashboard a
 With `Hosts.All`, this host and the simulator running as above:
 
 1. In `Hosts.All` (http://localhost:5002 under `dotnet run`), open Device Management, Devices, a device
-   `SRG00107100000nn`, then **COSEM commands** (`/cn/devices/{deviceId}/cosem`). The header says Online once the meter
-   was read.
+   `SRG00107100000nn`, then **COSEM commands** (`/cn/devices/{deviceId}/cosem`). The header says Connected while
+   the meter is.
 2. Guided tab: pick **Clock — read time** and Send. The current request goes Queued, then Succeeded, with the meter's
    date, deviation and status, and its UTC.
 3. **Disconnect control — disconnect** (confirm), then **read output state**: Disconnected. **Reconnect** to undo.
@@ -172,6 +202,12 @@ with a deleted state file: each meter's push at counter 0 refused as a replay, t
   `AddConnectorWorker()` removes `OutboxRelayService`, so the worker cannot mark a row processed with no handler. The
   consequence: the reported firmware reaches DeviceManagement only while `Hosts.All` runs; until then the rows wait in
   `cn.outbox_messages`.
+- **Deployment order with gateways.**
+  1. `Hosts.All` first. It applies the migrations, and an older one cannot relay a `cn.device.read.v1` with no energy, which a
+     gateway's read writes.
+  2. Then every Connector.
+  3. Stop the last older Connector before a meter is registered under a gateway. An older one knows neither the link nor the
+     limit: it takes such a meter for a direct one.
 - **Deployment order.** `Hosts.All` persists ASP.NET Core Data Protection (cookies, antiforgery, and the device keys) to
   `cn.data_protection_keys`. Outside Development the `cn` migration must be applied before `Hosts.All` starts: with the
   table missing every page fails, sign-in included.

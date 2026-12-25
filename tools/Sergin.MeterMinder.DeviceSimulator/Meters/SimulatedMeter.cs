@@ -23,14 +23,8 @@ public sealed partial class SimulatedMeter(
 
     public async Task RunAsync(string host, int port, CancellationToken cancellationToken)
     {
-        // One DLMS server per client SAP: FID2 meters hold parallel associations (§2.2.2), and a Gurux server
-        // holds one. The Public client's association stays open after a counter read, for example.
-        var management = new SimulatedMeterServer(identity, state, security, time, firmwareVersion, objectListDiffers);
-        var servers = new Dictionary<int, SimulatedMeterServer>
-        {
-            [SimulatedMeterServer.ManagementClient] = management,
-            [SimulatedMeterServer.PublicClient] = new SimulatedMeterServer(identity, state, security, time, firmwareVersion, objectListDiffers),
-        };
+        Dictionary<int, SimulatedMeterServer> servers = SimulatedMeterServer.CreatePerClient(identity, state, security, time, firmwareVersion, objectListDiffers);
+        SimulatedMeterServer management = servers[SimulatedMeterServer.ManagementClient];
         using var client = new TcpClient();
         await client.ConnectAsync(host, port, cancellationToken);
         NetworkStream stream = client.GetStream();
@@ -61,7 +55,7 @@ public sealed partial class SimulatedMeter(
         }
     }
 
-    private static async Task WriteAllAsync(NetworkStream stream, byte[][] messages, CancellationToken cancellationToken)
+    internal static async Task WriteAllAsync(NetworkStream stream, byte[][] messages, CancellationToken cancellationToken)
     {
         foreach (byte[] message in messages)
         {
@@ -70,7 +64,7 @@ public sealed partial class SimulatedMeter(
     }
 
     /// <summary>Reads exactly one wrapper frame; null when the peer closed the connection.</summary>
-    private static async Task<byte[]?> ReadFrameAsync(NetworkStream stream, CancellationToken cancellationToken)
+    internal static async Task<byte[]?> ReadFrameAsync(NetworkStream stream, CancellationToken cancellationToken)
     {
         byte[] header = new byte[WrapperHeaderLength];
         if (!await ReadExactlyOrEndAsync(stream, header, cancellationToken))

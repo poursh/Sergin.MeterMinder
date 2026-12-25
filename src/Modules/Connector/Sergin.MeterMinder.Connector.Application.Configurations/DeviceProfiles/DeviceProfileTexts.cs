@@ -46,7 +46,8 @@ public static class DeviceProfileTexts
         (DeviceProfilePendingReason.NameInvalidForStandard, "Name not valid for the device standard", null),
         (DeviceProfilePendingReason.NoSystemTitle, "No system title", null),
         (DeviceProfilePendingReason.SystemTitleInUse, "System title used by another device", null),
-        (DeviceProfilePendingReason.KeyMissing, "A key is missing", null));
+        (DeviceProfilePendingReason.KeyMissing, "A key is missing", null),
+        (DeviceProfilePendingReason.NoGatewayAddress, "The meter is under a gateway and has no address there", null));
 
     public static readonly FieldText Standard = Category.Field("Standard", "Device standard");
 
@@ -95,6 +96,12 @@ public static class DeviceProfileTexts
     public static readonly FieldText AuthenticationKeyHex = Category.Field("AuthenticationKeyHex", "Authentication key");
 
     public static readonly FieldText MasterKeyHex = Category.Field("MasterKeyHex", "Master key");
+
+    public static readonly FieldText NetworkId = Category.Field(
+        "NetworkId", "Network id", hint: "0 when the gateway/DCU has one network.");
+
+    public static readonly FieldText PhysicalAddressHex = Category.Field(
+        "PhysicalAddressHex", "Physical address", hint: "1 to 32 bytes in hexadecimal, such as 0A 0B 0C 01.");
 
     public static readonly FieldText CatalogEntry = Category.Field("CatalogEntry", "Object");
 
@@ -152,6 +159,18 @@ public static class DeviceProfileTexts
     public static readonly TextDefinition SystemTitleDerived = errors.Text(
         "SystemTitleDerived", "The system title follows from the name for this device standard.");
 
+    /// <summary><c>DeviceProfileErrorKeys.GatewayAddressFormat</c>: a text that is no physical address.</summary>
+    public static readonly TextDefinition GatewayAddressFormat = errors.Text(
+        "GatewayAddressFormat", "A physical address is 1 to 32 bytes, entered as pairs of hexadecimal digits.");
+
+    /// <summary><c>SetGatewayAddressCommand</c>: another live meter of the gateway has the address on that network.</summary>
+    public static readonly TextDefinition GatewayAddressTaken = errors.Text(
+        "GatewayAddressTaken", "Another meter of this Gateway/DCU already has the address {Address} on network {NetworkId}.");
+
+    /// <summary><c>SetGatewayAddressCommandValidator</c>: the device connects itself.</summary>
+    public static readonly TextDefinition NotUnderGateway = errors.Text(
+        "NotUnderGateway", "This device is not registered under a Gateway/DCU, so it has no address there.");
+
     /// <summary><c>Cosem.RequestInProgress</c>: the profile already has a pending or claimed COSEM request.</summary>
     public static readonly ErrorTextPair RequestInProgress = Pair(
         "RequestInProgress", "Request in progress", "This device already has a COSEM request in progress. Wait for it to finish.");
@@ -191,6 +210,38 @@ public static class DeviceProfileTexts
     /// <summary><c>Cosem.NotConnected</c>: no Connector took the request in time.</summary>
     public static readonly ErrorTextPair NotConnected = Pair(
         "NotConnected", "Meter not connected", "The meter is not connected.");
+
+    /// <summary><c>Cosem.GatewayNotConnected</c>: no Connector took the request of a meter under a gateway in time.</summary>
+    public static readonly ErrorTextPair GatewayNotConnected = Pair(
+        "GatewayNotConnected", "Gateway not connected", "The gateway of this meter is not connected.");
+
+    /// <summary>The Connector, before it sends: the meter's gateway or address is no longer the one the request was taken for.</summary>
+    public static readonly TextDefinition GatewayLinkChanged = errors.Text(
+        "GatewayLinkChanged", "The meter's gateway or address changed. Send the request again.");
+
+    /// <summary>The Connector, before it sends: the meter's profile cannot be used (Pending, retired, or its keys cannot be read).</summary>
+    public static readonly TextDefinition MeterNotReady = errors.Text("MeterNotReady", "The meter is not ready.");
+
+    /// <summary>The Connector, before it sends: the meter's gateway is deleted or has no profile.</summary>
+    public static readonly TextDefinition GatewayUnknown = errors.Text(
+        "GatewayUnknown", "The gateway of this meter was removed or is not set up in the Connector.");
+
+    /// <summary>The Connector: the answer that came through the gateway carries another request's invoke id.</summary>
+    public static readonly TextDefinition AnswerToEarlierRequest = errors.Text(
+        "AnswerToEarlierRequest", "The answer belongs to an earlier request. The meter may have carried this one out.");
+
+    /// <summary>The Connector: what came through the gateway could not be read, which a late answer to an earlier request can cause.</summary>
+    public static readonly TextDefinition AnswerUnreadable = errors.Text(
+        "AnswerUnreadable",
+        "The meter's answer could not be read. It may belong to an earlier request. The meter may have carried this one out. Wait a moment before you send again.");
+
+    /// <summary>The Connector: no answer came through the gateway within the meter's response timeout.</summary>
+    public static readonly TextDefinition MeterTimedOut = errors.Text(
+        "MeterTimedOut", "The meter did not answer in time. It may have carried the request out.");
+
+    /// <summary>The Connector: the request for a meter behind a gateway could not be built or encoded, so nothing of it left.</summary>
+    public static readonly TextDefinition RequestNotSent = errors.Text(
+        "RequestNotSent", "The request could not be prepared. It was not sent to the meter.");
 
     /// <summary><c>Cosem.ConnectorSilent</c>: a Connector took the request and stopped answering.</summary>
     public static readonly ErrorTextPair ConnectorSilent = Pair(

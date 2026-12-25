@@ -740,6 +740,11 @@ public sealed class DeviceProfileCommandTests(SerginWebApiFactory<Program> facto
         public Task<bool> IsSystemTitleTakenByOtherAsync(SystemTitle title, DeviceProfileId exceptId, CancellationToken cancellationToken = default)
             => inner.IsSystemTitleTakenByOtherAsync(title, exceptId, cancellationToken);
 
+        public Task<bool> IsGatewayAddressTakenByOtherAsync(
+            DeviceReference gatewayDeviceId, GatewayNetworkId networkId, GatewayPhysicalAddress address, DeviceProfileId exceptId,
+            CancellationToken cancellationToken = default)
+            => inner.IsGatewayAddressTakenByOtherAsync(gatewayDeviceId, networkId, address, exceptId, cancellationToken);
+
         public Task<IReadOnlyCollection<SystemTitleHolder>> SystemTitleHoldersAsync(
             IReadOnlyCollection<SystemTitle> titles, CancellationToken cancellationToken = default)
             => inner.SystemTitleHoldersAsync(titles, cancellationToken);

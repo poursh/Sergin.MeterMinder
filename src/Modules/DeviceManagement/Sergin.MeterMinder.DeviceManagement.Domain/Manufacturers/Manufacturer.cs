@@ -54,17 +54,17 @@ public class Manufacturer : AggregateRoot<ManufacturerId>
     /// (<c>IManufacturerRepository.GetWithModelsAsync</c>); on a manufacturer loaded through <c>GetAsync</c>
     /// the collection is empty and the check cannot see existing names.
     /// </summary>
-    public ErrorOr<DeviceModel> AddModel(DeviceModelName name, DateTime addedAtUtc)
+    public ErrorOr<DeviceModel> AddModel(DeviceModelName name, DeviceKind kind, DateTime addedAtUtc)
     {
         if (models.Exists(model => model.Name == name))
         {
             return NameInUse();
         }
 
-        var model = DeviceModel.Create(Id, name);
+        var model = DeviceModel.Create(Id, name, kind);
         models.Add(model);
 
-        Raise(new DeviceModelAddedDomainEvent(Guid.CreateVersion7(), addedAtUtc, Id, Name, model.Id, name));
+        Raise(new DeviceModelAddedDomainEvent(Guid.CreateVersion7(), addedAtUtc, Id, Name, model.Id, name, kind));
 
         return model;
     }
@@ -241,7 +241,7 @@ public sealed record ManufacturerUpdatedDomainEvent(Guid Id, DateTime OccurredOn
 
 public sealed record DeviceModelAddedDomainEvent(
     Guid Id, DateTime OccurredOnUtc, ManufacturerId ManufacturerId, ManufacturerName ManufacturerName,
-    DeviceModelInternalId DeviceModelId, DeviceModelName Name) : IDomainEvent;
+    DeviceModelInternalId DeviceModelId, DeviceModelName Name, DeviceKind Kind) : IDomainEvent;
 
 public sealed record DeviceModelRenamedDomainEvent(
     Guid Id, DateTime OccurredOnUtc, ManufacturerId ManufacturerId, ManufacturerName ManufacturerName,

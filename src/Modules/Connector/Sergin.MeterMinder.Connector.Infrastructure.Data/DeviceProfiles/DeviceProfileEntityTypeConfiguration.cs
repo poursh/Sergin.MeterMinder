@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.Data.ConnectionProfiles.Converters;
@@ -78,6 +79,20 @@ internal sealed class DeviceProfileEntityTypeConfiguration(DeviceKeyProtector ke
         builder.Property(p => p.ExpectedFirmwareId).HasConversion<FirmwareVersionReferenceConverter>();
         builder.HasIndex(p => p.ExpectedFirmwareId).HasDatabaseName(IndexPrefix + "expected_firmware_id");
         builder.Property(p => p.ExpectedFirmwareSourceAtUtc).IsConcurrencyToken();
+
+        // The gateway DM has the meter under: as the expected firmware, a reference with no foreign key and its own source time as
+        // a concurrency token, which also refuses an address saved for a gateway that changed meanwhile.
+        builder.Property(p => p.GatewayDeviceId).HasConversion<DeviceReferenceConverter>();
+        builder.Property(p => p.GatewaySourceAtUtc).IsConcurrencyToken();
+
+        // One live meter per address on a gateway's network. The filter names the live rows itself: the soft-delete convention
+        // adds them only to an index that has no filter.
+        builder.Property(p => p.GatewayNetworkId).HasConversion<GatewayNetworkIdConverter>();
+        builder.Property(p => p.GatewayPhysicalAddress).HasConversion<GatewayPhysicalAddressConverter>().HasColumnType("bytea");
+        builder.HasIndex(p => new { p.GatewayDeviceId, p.GatewayNetworkId, p.GatewayPhysicalAddress })
+            .IsUnique()
+            .HasDatabaseName(IConnectorUnitOfWork.GatewayAddressIndex)
+            .HasFilter("deleted_at_utc IS NULL AND gateway_physical_address IS NOT NULL");
 
         builder.Property(p => p.Status).HasConversion<string>().IsRequired();
         builder.Property(p => p.PendingReason).HasConversion<string>();

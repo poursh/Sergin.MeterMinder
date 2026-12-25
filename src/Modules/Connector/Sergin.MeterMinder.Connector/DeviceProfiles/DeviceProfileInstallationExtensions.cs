@@ -10,8 +10,10 @@ using Sergin.MeterMinder.Connector.Application.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetAudit;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetFirmwareOptions;
+using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetGatewayAddresses;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetList;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetOne;
+using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetPresence;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
@@ -25,6 +27,7 @@ using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceProfiles.Endpoints.
 using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceProfiles.Endpoints.GetAudit;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceProfiles.Endpoints.GetList;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceProfiles.Endpoints.GetOne;
+using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceProfiles.Endpoints.SetGatewayAddress;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceProfiles.Endpoints.SetKeys;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceProfiles.Endpoints.Update;
 
@@ -61,6 +64,8 @@ internal static class DeviceProfileInstallationExtensions
             connectionString, sp.GetRequiredService<CosemResultSignal>(), sp.GetRequiredService<ILogger<CosemResultListener>>()));
         services.AddTransient<IDeviceProfileAllQueryRepository, DeviceProfileQueryRepository>();
         services.AddTransient<IGetDeviceProfileQueryRepository, DeviceProfileQueryRepository>();
+        services.AddTransient<IGetDevicePresenceQueryRepository, DeviceProfileQueryRepository>();
+        services.AddTransient<IGetGatewayAddressesQueryRepository, DeviceProfileQueryRepository>();
         services.AddTransient<IGetDeviceProfileListQueryRepository, DeviceProfileQueryRepository>();
         services.AddTransient<IGetFirmwareVersionOptionsQueryRepository, DeviceProfileQueryRepository>();
         services.AddTransient<IGetDeviceProfileAuditQueryRepository, DeviceProfileQueryRepository>();
@@ -76,6 +81,7 @@ internal static class DeviceProfileInstallationExtensions
         new GetDeviceProfileAuditEndpoint().MapEndpoint(routeBuilder);
         new UpdateDeviceProfileEndpoint().MapEndpoint(routeBuilder);
         new SetDeviceKeysEndpoint().MapEndpoint(routeBuilder);
+        new SetGatewayAddressEndpoint().MapEndpoint(routeBuilder);
         new ClearDeviceKeyEndpoint().MapEndpoint(routeBuilder);
         new ClearDeviceConnectionProfileEndpoint().MapEndpoint(routeBuilder);
 

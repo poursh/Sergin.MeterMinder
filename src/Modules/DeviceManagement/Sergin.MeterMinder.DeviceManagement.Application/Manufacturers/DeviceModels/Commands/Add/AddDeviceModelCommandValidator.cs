@@ -19,5 +19,8 @@ internal sealed class AddDeviceModelCommandValidator : AbstractValidator<AddDevi
             .NotEmpty()
             .MaximumLength(DeviceModelName.MaxLength)
             .OverridePropertyName(nameof(AddDeviceModelCommand.Name));
+
+        RuleFor(x => x.Kind)
+            .IsInEnum();
     }
 }

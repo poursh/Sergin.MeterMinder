@@ -18,16 +18,19 @@ public class DeviceModel : Entity<DeviceModelInternalId>
 
     public DeviceModelName Name { get; private set; }
 
+    public DeviceKind Kind { get; private set; }
+
     public IReadOnlyCollection<FirmwareVersion> Firmware => firmware;
 
     // internal: Manufacturer.AddModel is the only caller.
-    internal static DeviceModel Create(ManufacturerId manufacturerId, DeviceModelName name)
+    internal static DeviceModel Create(ManufacturerId manufacturerId, DeviceModelName name, DeviceKind kind)
     {
         return new DeviceModel
         {
             Id = new DeviceModelInternalId(Guid.CreateVersion7()),
             ManufacturerId = manufacturerId,
-            Name = name
+            Name = name,
+            Kind = kind
         };
     }
 

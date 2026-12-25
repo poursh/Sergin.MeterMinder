@@ -12,6 +12,7 @@ using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.GetOne;
 using Sergin.MeterMinder.DeviceManagement.Application.Devices.Commands.GetOne;
 using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
+using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels;
 using Sergin.MeterMinder.DeviceManagement.Presentation.Grpc.Client.Devices;
 using Sergin.MeterMinder.DeviceManagement.Presentation.Grpc.Contracts;
 using Sergin.MeterMinder.DeviceManagement.Presentation.Grpc.Server.Devices;
@@ -178,6 +179,43 @@ public sealed class DeviceGrpcRoundTripTests : IAsyncLifetime
         Assert.Equal(expected, remote.Value);
         Assert.Equal(state, remote.Value.FirmwareState);
         Assert.Equal(reported, remote.Value.ReportedFirmwareAtUtc is not null);
+    }
+
+    [Theory]
+    [InlineData(DeviceKind.Meter)]
+    [InlineData(DeviceKind.Gateway)]
+    public async Task Grpc_round_trip_carries_the_device_kind(DeviceKind kind)
+    {
+        var deviceGuid = Guid.CreateVersion7();
+        DeviceQueryResponse expected = new(
+            deviceGuid, "DEV-11", Guid.CreateVersion7(), "XYZ-11", Guid.CreateVersion7(), "ACME", Kind: kind);
+        repository.Add(new DeviceIntenralId(deviceGuid), expected, RowVersion.Create());
+
+        ISender remoteSender = BuildRemoteProvider([DevicesReadPermission]).GetRequiredService<ISender>();
+        ErrorOr<DeviceQueryResponse> remote = await remoteSender.Send(new GetDeviceByIdQueryCommand(new DeviceIntenralId(deviceGuid)));
+
+        Assert.False(remote.IsError, remote.IsError ? remote.FirstError.Description : string.Empty);
+        Assert.Equal(expected, remote.Value);
+        Assert.Equal(kind, remote.Value.Kind);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Grpc_round_trip_carries_the_gateway(bool registered, bool named)
+    {
+        var deviceGuid = Guid.CreateVersion7();
+        DeviceQueryResponse expected = new(
+            deviceGuid, "DEV-12", Guid.CreateVersion7(), "XYZ-12", Guid.CreateVersion7(), "ACME",
+            GatewayId: registered ? Guid.CreateVersion7() : null, GatewayDeviceId: named ? "DCU-1" : null);
+        repository.Add(new DeviceIntenralId(deviceGuid), expected, RowVersion.Create());
+
+        ISender remoteSender = BuildRemoteProvider([DevicesReadPermission]).GetRequiredService<ISender>();
+        ErrorOr<DeviceQueryResponse> remote = await remoteSender.Send(new GetDeviceByIdQueryCommand(new DeviceIntenralId(deviceGuid)));
+
+        Assert.False(remote.IsError, remote.IsError ? remote.FirstError.Description : string.Empty);
+        Assert.Equal(expected, remote.Value);
     }
 
     [Fact]

@@ -1,0 +1,61 @@
+@* Registers meters under a gateway: opened from a gateway it picks one or more meters that are under no gateway, opened from a
+   meter it picks one gateway. The meters that were refused are listed with their reasons, and the dialog stays open. *@
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="2">
+            @if (Refusals.Count > 0)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true">
+                    <MudText Typo="Typo.body2">@Localizer.Text(DeviceUiTexts.NotRegistered)</MudText>
+                    @foreach (Refusal refusal in Refusals)
+                    {
+                        <MudText @key="refusal.DeviceId" Typo="Typo.body2"><span class="sergin-code">@refusal.DeviceId</span>: @refusal.Reason</MudText>
+                    }
+                </MudAlert>
+            }
+            <MudTextField @ref="searchField" T="string" Value="term" ValueChanged="SearchAsync" DebounceInterval="300" Immediate="true" Disabled="busy"
+                          Label="@ListLabel" Placeholder="@Localizer.Text(DeviceUiTexts.SearchPlaceholder)"
+                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Variant="Variant.Outlined"
+                          Margin="Margin.Dense" Clearable="true" />
+            @if (Loaded && Rows.Count == 0)
+            {
+                <MudText Typo="Typo.body2">@Localizer.Text(DeviceUiTexts.NothingToRegister)</MudText>
+            }
+            else if (PicksGateway)
+            {
+                <MudRadioGroup T="Guid?" Value="PickedGateway" ValueChanged="PickGateway" Disabled="busy" aria-label="@ListLabel">
+                    <MudStack Spacing="0">
+                        @foreach (GetDeviceListItem row in Rows)
+                        {
+                            <MudRadio @key="row.Id" T="Guid?" Value="row.Id" Dense="true" Color="Color.Primary">
+                                <span class="sergin-code">@row.DeviceId</span>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary" Inline="true" Class="ms-2">@row.DeviceModelName</MudText>
+                            </MudRadio>
+                        }
+                    </MudStack>
+                </MudRadioGroup>
+            }
+            else
+            {
+                <MudStack Spacing="0" role="group" aria-label="@ListLabel">
+                    @foreach (GetDeviceListItem row in Rows)
+                    {
+                        <MudCheckBox @key="row.Id" T="bool" Value="IsPicked(row)" ValueChanged="@(_ => Toggle(row))" Dense="true" Color="Color.Primary" Disabled="busy">
+                            <span class="sergin-code">@row.DeviceId</span>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary" Inline="true" Class="ms-2">@row.DeviceModelName</MudText>
+                        </MudCheckBox>
+                    }
+                </MudStack>
+            }
+            @if (total > Candidates.Count)
+            {
+                <MudText Typo="Typo.caption" Color="Color.Secondary">@MoreText</MudText>
+            }
+            <MudAlert Severity="Severity.Warning" Dense="true">@Localizer.Text(DeviceUiTexts.RegisterWarning)</MudAlert>
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Disabled="busy" OnClick="Cancel">@Localizer.Text(sent ? CommonTexts.Close : CommonTexts.Cancel)</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(busy || picked.Count == 0)" OnClick="RegisterAsync">@RegisterText</MudButton>
+    </DialogActions>
+</MudDialog>

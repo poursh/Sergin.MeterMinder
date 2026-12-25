@@ -17,7 +17,8 @@ All three aggregates are `Audited().SoftDeletable().Versioned()` and unscoped.
 
 `ConnectionProfiles/`, routes `/cn/connection-profiles`.
 
-- Holds: name, client SAP, client system title (8 ASCII), security policy, response timeout, max PDU size, `IsDefault`.
+- Holds: name, client SAP, client system title (8 ASCII), security policy, response timeout, max PDU size, `IsDefault`, `MaxParallelAssociations`.
+- `MaxParallelAssociations` (1 to 16; a create that omits it gets 1, an update that omits it keeps the stored one) is how many meters behind a gateway may have an association open at once. A device that is no gateway ignores it.
 - Delete is refused while a live device profile or model profile uses it, as its own or as a firmware version's override.
 - The **default** profile is also used implicitly by every device that names none on a model that names none. While any device inherits it, deleting it or clearing `IsDefault` is refused (`ConnectionProfileTexts.DefaultInherited`). To move the default, make another profile the default.
 - The identification timeout is a listener option (`Sergin:Connector:IdentificationTimeoutSeconds`), not a profile field. Before the push names the meter there is no profile.
@@ -38,6 +39,11 @@ All three aggregates are `Audited().SoftDeletable().Versioned()` and unscoped.
 `DeviceProfiles/`, routes `/cn/device-profiles`, permissions `permission.cn.devices.*`.
 
 - Holds: DM device id, FID2 logical device name, system title (the lookup key, unique among live rows), `DeviceModelId`, own connection profile and own keys (optional), `ExpectedFirmwareId` (DM's expected firmware, with its own source time), `ReportedFirmware` and `ReportedFirmwareAtUtc` (what the meter answered, see "Reported firmware"), `HighestPushCounter`, `LastReadAtUtc`.
+- Under a gateway (DCU): `GatewayDeviceId` (DM's id of the gateway, copied, with its own source time), and the meter's address there, `GatewayNetworkId` (one byte) and `GatewayPhysicalAddress` (1 to 32 bytes, hex to people), which the Connector owns.
+  - `SetGatewayAddressCommand` sets both: a transition with the update right, checked again on the device's scope. Refused for a device under no gateway.
+  - The address is unique per gateway and network id among live profiles (`ix_device_profile_gateway_address`). The handler turns that index's refusal into the validator's own error, which names the address.
+  - Any change of the gateway, unregistering included, clears the address (`ApplyGateway`). The same gateway again keeps it.
+  - The gateway may be deleted in DM or have no profile here. Nothing looks it up when the link is written.
 - `Status` and `PendingReason` are **stored**, computed by one C# rule (below).
 - Retired means soft deleted.
 - The list and the Connection panel show the effective values and where each comes from (Own, From firmware, From model, Default). The panel's response also carries `ExpectedFirmwareVersion` and `ExpectedFirmwareCopied` (false while a firmware is expected and its copy has not arrived), `ConnectionProfileFirmwareVersion`, `ReportedFirmware` and `ReportedFirmwareAtUtc`.
@@ -47,13 +53,17 @@ All three aggregates are `Audited().SoftDeletable().Versioned()` and unscoped.
 
 A profile is shown and edited where its device or model lives. `ConnectorPanels` (`IDetailPanelConfiguration`) adds a **Connection** panel to DM's device page (`DeviceManagementPanelKeys.Device`, `DeviceConnectionPanel`) and to the model page (`DeviceModel`, `DeviceModelConnectionPanel`). Presentation.Blazor references DM's Application.Contracts for the keys.
 
+- On a gateway the device panel also shows the effective limit and `GatewayAddressList`: its meters with their addresses and status. On a meter under a gateway it shows the gateway and the address. Both set an address with `SetGatewayAddressDialog`, the command's only place in the UI (it is hidden in the generated view).
+  - `GatewayDeviceIdText` in the panel's response is DM's answer for the caller, never the Connector's copy: it is null for a deleted gateway and for one out of reach, and the panel then says "Cannot be seen from here". Only the read by device fills it.
+  - `GetGatewayAddressesQueryCommand` asks DM for the gateway's meters the caller reaches, then reads their profiles. It never lists a profile DM did not name.
+  - The dialog reads the profile again after a refusal no field explains. When the meter's gateway changed meanwhile, it closes unsaved: the address was typed for the other gateway.
 - The panel reads by DM's id: `GetDeviceProfileByDeviceIdQueryCommand`, `GetDeviceModelProfileByModelIdQueryCommand`. Errors: `DeviceProfiles.NotOpened`, `DeviceProfiles.NotPermittedOnScope`, `DeviceModelProfiles.NotOpened`. NotOpened shows a "not opened yet" text with Reload; NotPermittedOnScope shows a text; a user with read on no scope sees no panel.
 - Actions: Edit connection, Set keys, Clear key, Clear connection profile and History (a dialog). Each shows only with its right on the current scope. The panel holds the version it read and reads again after every write.
 - **Model panel, "Connection profile per firmware"**: a `MudPaper` section under the model's settings, one row per **live** copy of a version of that model (`DeviceModelConnectionResponse.Firmwares`: version, the connection profile the model profile names for it, or "From model"). Set, Change and Clear need the model profile update right (any scope, the profile is global) and are sent at the version the panel read. `SetFirmwareConnectionDialog` picks the connection profile and keeps the pick on a 412 (it reads the version again and says so). A removed version (tombstone) is not listed, so its override can no longer be edited here; the removal consumer already drops it.
 - **Device panel, Firmware strip**: a `MudPaper` section with the **expected** firmware (its text, "None expected", or a "Not copied yet" chip while its copy has not arrived), the **reported** text with its read time ("Not read yet" before any read) and **Read now**. The connection profile's source reads "From firmware {version}" (`DeviceProfileUiTexts.FromFirmware`, a placeholder text; the version is `ConnectionProfileFirmwareVersion`). The reported text is display only; it never picks a connection profile.
 - **Read now** shows only with `DeviceProfilePermissions.CosemRead` on the device's scope (`permission.cn.devices.cosem-read`). The panel starts `ReadDeviceFirmwareCommand` through `StartTaskAsync` (the id travels in the target), polls the run's item (`GetTaskRunItemsQuery`, 1 second, at most 75 seconds) until it is final, says why in a snackbar when it did not succeed (`Cosem.NotConnected` for a meter that is not connected), and reads the profile again. An unchanged text still moves the read time here but publishes nothing, so DeviceManagement keeps the time of the last change.
 - After the first Connector start, run `dev-seed.sql` again (or Sync): profiles opened before the copies existed have no expected firmware until one of them runs.
-- **The device profile scope check**: device profiles are unscoped, so the pipeline passes any scope. `Update`, `SetKeys`, `ClearKey` and `ClearConnectionProfile` validators, and the by-device and audit read handlers, check the right again on the **device's scope** (reached through DM) and refuse with `DeviceProfiles.NotPermittedOnScope`.
+- **The device profile scope check**: device profiles are unscoped, so the pipeline passes any scope. `Update`, `SetKeys`, `ClearKey`, `ClearConnectionProfile` and `SetGatewayAddress` validators, and the by-device and audit read handlers, check the right again on the **device's scope** (reached through DM) and refuse with `DeviceProfiles.NotPermittedOnScope`.
 - **List links**: `/cn/device-profiles?firmware={guid}` opens the list filtered to the profiles expecting that firmware version, and `&differs=true` keeps those whose object list differs (`DeviceProfileListLink`, which builds the link and the filters; `DeviceProfileListPage` hands them to the generated list as `InitialFilters`). `firmware` is read as text: one that is not a Guid is ignored and the whole list shows; a Guid with no live version is sent, with the id as its chip, so no rows show. The firmware filter's options come from `GetFirmwareVersionOptionsQueryCommand` (read right, live copies by model then version). Blazor keeps `DeviceProfileListPage` for a navigation to the same route (the menu entry, a link to another firmware), so it works the filters out again when `firmware` or `differs` change and rebuilds the list with them (`@key` on a generation counter); a render with the same values leaves the list, and any filter the person removed, alone.
 - **The firmware object list page** (`FirmwareObjectLists/`): `/cn/firmware-versions/{id}/objects`, the id being DeviceManagement's id of the version (the list's id). Header (model, version, source, last change), the counts as links built by `DeviceProfileListLink`, then a `MudTable` of the objects (class id and name, OBIS, version; a filter box; the list is already sorted by class then OBIS). The reader needs `permission.cn.device-model-profiles.read`; Add object, Change version, Remove, Clear list, Delete list and Create list need `permission.cn.firmware-object-lists.update` on any scope. One dialog (`FirmwareObjectDialog`) serves Add and Change version and keeps what was typed on a refusal, as `SetFirmwareConnectionDialog` does; an empty Class or Version is refused under its field and nothing is sent. Every edit is sent at the version the page read, then the page reads again however it ended. The model page's firmware table has an Object list column (`FirmwareConnectionItem.ObjectCount` and `ObjectListSource`; Open, or Create for a holder of the update right, both linking here) and the device panel's firmware strip an Object list chip (`Color.Success` Matches, `Color.Warning` Differs, neutral otherwise) that links to the COSEM page only with `permission.cn.devices.cosem-read`.
 - **Redirects**: `DeviceProfileDetailPage` serves `/cn/device-profiles/{id}` and `/edit`; `DeviceModelProfileDetailPage` the model equivalents. They redirect (`replace: true`, a 302 on prerender) to `/dm/devices/{DeviceId}` or `/dm/manufacturers/{ManufacturerId}/models/{DeviceModelId}`. A profile not found shows the problem panel, no redirect. A model profile whose `cn.device_model` row is missing (no manufacturer id) goes to `/cn/device-model-profiles?model-unknown=true`; the list shows `ModelUnknown` as an alert (a snackbar would not survive).
@@ -71,7 +81,8 @@ A profile is shown and edited where its device or model lives. `ConnectorPanels`
 - **Readiness is one rule**: `DeviceProfileReadiness.Evaluate`. C# only, never repeated in SQL.
   - Generic is Ready with a name, an entered title and three effective keys.
   - FID2 is Ready with a valid name, a derived title no other live profile holds, and three effective keys.
-  - Otherwise Pending with a reason: `NoName`, `NameInvalidForStandard`, `NoSystemTitle`, `SystemTitleInUse`, `KeyMissing`.
+  - Otherwise Pending with a reason: `NoName`, `NameInvalidForStandard`, `NoSystemTitle`, `SystemTitleInUse`, `KeyMissing`, `NoGatewayAddress`.
+  - `NoGatewayAddress` is the last check, for both standards: a meter under a gateway with no address there.
   - Every change raises `DeviceProfileChanged`. `ReassessOnDeviceProfileChanged` re-runs the rule in the same save. Reassessment raises nothing, so it cannot loop.
 - **A released title frees the waiting profile in the same save.** When a profile gives up a title (change or retirement), profiles Pending `SystemTitleInUse` for that title are judged again (`DeviceProfileReassessor.ReleaseAsync`).
   - A retired profile's title is cleared as it retires (`ReleaseSystemTitle`). Without this, the save fails with 23505 when the waiting row is older.
@@ -87,6 +98,8 @@ The Connector shows device id text, model and manufacturer without reading `dm`.
 
 - Tables (`Domain/Devices/`, plain, not aggregates): `cn.device`, `cn.device_model` (with `removed_at_utc`), `cn.firmware_version` (model id, version text, `removed_at_utc`), `cn.manufacturer`. Each keyed by DM's id and each has `source_occurred_at_utc`.
 - The expected firmware lives on the device profile (`expected_firmware_id`, `expected_firmware_source_at_utc`, the concurrency token), written by the device created/updated events, `dm.device.expected-firmware-set.v1` and Sync, each only when strictly newer. A set event for a device with no live profile is dropped; the nightly Sync catches it up.
+- The link to a gateway lives on the device profile in the same way (`gateway_device_id`, `gateway_source_at_utc`, a concurrency token), written by `dm.device.gateway-set.v1` and Sync. Sync reads the list item's `GatewayId`, never `GatewayDeviceId`: that text is null also for a deleted or hidden gateway.
+- `cn.device_model.kind` (`meter` or `gateway`, the Connector's own `DeviceKind`) comes from the added event and Sync. An unknown text is an error. A kind never changes in DM, so it is taken whatever the source time: a rename that overtook the add opens the row as a meter.
 - **Newest source time wins.** Events arrive at least once and unordered. A row takes only a strictly newer event. Times go through `SourceTime.Of` (whole microseconds, as Postgres stores them).
 - `source_occurred_at_utc` is also the EF concurrency token. A stale save fails: a consumer retries; a Sync attempt fails with `DeviceProfiles.ChangedMeanwhile`, which the task retries.
 - `dm.device.deleted.v1` drops the device row and writes a tombstone, so a late create copies nothing.
@@ -119,7 +132,7 @@ The Connector shows device id text, model and manufacturer without reading `dm`.
 
 ## The listener (`Connector.Infrastructure/Dlms/`)
 
-`AddConnectorListener()` binds `Sergin:Connector` (`Port`, `ReceiveTimeoutSeconds`, `IdentificationTimeoutSeconds`). Start order:
+`AddConnectorListener()` binds `Sergin:Connector` (`Port`, `ReceiveTimeoutSeconds`, `IdentificationTimeoutSeconds`, `GatewayMeterReadAgeHours`, `GatewayMeterCheckMinutes`). Start order:
 
 1. `ConnectorSchemaCheck`: stops start when `cn.device_profile` is missing.
 2. `ConnectorDevSeeder`: Development only, when `DevSeed:Count` > 0.
@@ -129,13 +142,28 @@ Steps 1 and 2 are skipped when an `IDeviceDirectory` was registered earlier (the
 
 - `EfDeviceDirectory` (singleton) opens a scope per call.
 - `FindReadyAsync` finds a push's system title among **stored** Ready profiles, then resolves effective keys and connection profile. Missing key: refused. No connection profile: refused and logged `connector.connection-profile.missing`.
-- A read is saved through the repository, stamped with `SystemActor.Id`, and published as `cn.device.read.v1`. Nothing consumes it yet.
+- `FindByProfileAsync` answers by the profile id with the same rules. `DeviceEndpoint.Route` says how to reach a meter under a gateway: the gateway's logical device name, the network id and the address. When the gateway is deleted or has no live profile here, the route stays with an empty name (`IsGatewayKnown` false), so the meter is never taken for a direct one.
+- **A push of a device under a gateway never identifies a connection.** `ConnectivityPushIdentifierProvider` skips it, Ready or Pending (`IsBehindGatewayAsync`), without verifying it or storing its counter (`connector.identification.behind-gateway`), and waits for the next push within the same deadline. So a registered meter that dials in itself is closed at the timeout.
+- `MeterReader` holds the reading steps and takes the device's `MeterSessions` lock itself. For a meter with a route, pass it the **gateway's** connection: it opens the meter's view (`OpenGatewayView`). `FirstContactReader` only registers the connection and calls it.
+- A read is saved through the repository, stamped with `SystemActor.Id`, and published as `cn.device.read.v1`. Nothing consumes it yet. Its energy is null for a gateway (by the kind of its model's copy), never zero. A `Hosts.All` older than that cannot relay such a row, so update it before the Connector.
 - `RecordFirmwareAsync(profileId, raw, readAtUtc)` records the firmware text (see "Reported firmware"); `DeviceEndpoint.FirmwareObis` is the standard's code, resolved with the keys.
+
+### Who is connected
+
+`cn.device_presence` (`Dlms/Presence/`): one row per device profile whose own socket is open, so the pages can show it. A sign only: requests are routed by `OnlineDevices`.
+
+- `DevicePresenceWriter` (registered by `AddConnectorListener()`, so never in `Hosts.All`) renews the rows at start, when a device connects (at once, but renewals are at least 1 s apart, as each writes every row) and every 15 s, and clears them on stop (3 s at most). A failing or hanging store is logged and disturbs nothing else.
+- A device is connected while `last_seen_at_utc` is less than 45 s old on the **database's** clock. A new query over the table needs that condition (`PresenceJoins` in `DeviceProfileQueryRepository`).
+- **The newest connection wins.** A device that dialled another Connector leaves its old socket open for up to two minutes: the old Connector neither deletes nor takes over the row, and `DevicePresenceStore` remembers the connection that lost, so it does not come back after the winner hangs up. Start times are sent as ages, measured with a `Stopwatch` timestamp taken when the device connects. So a host's clock changes nothing, neither when it is wrong nor when it is set while a device is connected.
+- Two renewals can deadlock (the upsert locks in id order, the delete in no order). The store tries once more after SQLSTATE 40P01.
+- No foreign key and nothing on the profile: a renewal never moves its row version. A retired profile gets no row, and readers join live profiles only.
+- The Connection panel reads it with the record and the COSEM page's header on its own, then both read it alone every 15 s (`GetDevicePresenceQueryCommand`; the texts and the poll are `DevicePresenceSign`'s). A refused poll (`Forbidden`, `NotFound`) clears the sign; any other failure keeps the last state. A meter under a gateway shows its gateway's state; a reader who may not see the gateway gets none (`GatewayConnected` null), and the read by id never tells it.
+- A Connector on a database without the table logs a warning every 15 s and works otherwise. The deploy order is in the host's README.
 
 ### Reported firmware
 
 - **Which object**: class 1, attribute 2, `IDeviceStandard.FirmwareObis` (`1-0:0.2.0.255` for both FID2 and Generic).
-- **On every accepted connection** `FirstContactReader` reads it in a **second association, after** clock, serial and energy are read and recorded. Its own step `read-firmware`: a meter that refuses or lacks the object, or an answer that is not an octet or visible string, is logged and shown in `OnlineDevices.Failures` at that step, and the first read stands. Nothing about firmware is stored then.
+- **On every accepted connection** `MeterReader` reads it in a **second association, after** clock, serial and energy are read and recorded. Its own step `read-firmware`: a meter that refuses or lacks the object, or an answer that is not an octet or visible string, is logged and shown in `OnlineDevices.Failures` at that step, and the first read stands. Nothing about firmware is stored then.
 - **`DeviceProfile.ReportFirmware(raw, readAtUtc)`** trims spaces and NULs from both ends, cuts at 200 characters, and always moves `ReportedFirmwareAtUtc`. It raises `DeviceFirmwareReportedDomainEvent` only when the text is new or differs, so a meter that connects every few minutes publishes once. The translator maps it to DM's `DeviceFirmwareReportedIntegrationEvent` (`cn.device.firmware-reported.v1`; `DeviceId` is DM's id). A text with nothing in it is no answer and changes nothing.
 - **Read now** is `ReadDeviceFirmwareCommand` (`cn.device-profile.read-device-firmware`, `cosem-read`, one unfinished run per profile, not schedulable; the shared `CosemRequestCheck` rules). It queues the Get through the COSEM request path, waits, parses the stored `result_xml`, and calls `ReportFirmware` in one save. An unconnected meter fails with `Cosem.NotConnected`. An unchanged text moves the read time on the profile and **publishes nothing**, so DM's read time is the time of the last change (the spec's "published only when the text changes").
 - The firmware a meter reports never picks the connection profile (the expected firmware does).
@@ -145,18 +173,21 @@ Steps 1 and 2 are skipped when an `IDeviceDirectory` was registered earlier (the
 `ConnectorDevSeeder`, in order:
 
 1. Ensure the default connection profile.
-2. For each model in `DevSeed:ModelNames` (default `ITF-1P-100`, `ITF-3P-200`), open or switch its model profile to FID2 and give it the test keys if it has none. Save.
+2. For each model in `DevSeed:ModelNames` (default `ITF-1P-100`, `ITF-3P-200`, `ITF-DCU-50`), open or switch its model profile to FID2 and give it the test keys if it has none. Save.
 3. Open a profile for each seeded name on its device's model. Devices inherit the keys and the default connection profile.
-4. On older profiles, clear own keys **only where they equal the test keys**. Hand-set keys and push counters survive. Save.
+4. On older profiles, clear own keys **only where they equal the test keys**. Hand-set keys and push counters survive.
+5. Open the profiles of `DevSeed:Gateways` (the DCU and the meters behind it), only for devices the copy knows. Save.
+6. Put each of these meters under its DCU, unless DeviceManagement already said something about its gateway, and give it its address (the serial, 4 bytes, network 0) when it has none and no other meter holds it. An address set by hand stays. A meter unregistered by hand stays so only once the Connector has opened its profile: a profile that the seed itself opens knows nothing of its gateway yet, so the seed links it again. Save.
 
-It saves twice. One save would make the fan-out see cleared keys as a change and forget the counter.
+The first two saves are two on purpose. One save would make the fan-out see cleared keys as a change and forget the counter.
 It writes no firmware data (DM's tables are not its to write): `dev-seed.sql` adds versions `1.0.0` and `1.1.0` to the models, expects `1.0.0` on the simulator's devices, and writes their `cn` copies. A profile the DevSeed opens after the script has no expected firmware yet: run the script again after the first Connector start, or run Sync.
-`dev-seed.sql` writes the copy rows first. It cannot write protected keys, so run it, then start the Connector.
+`dev-seed.sql` writes the copy rows first. It cannot write protected keys, so run it, then start the Connector. Until then the simulator's DCU is refused as unknown and dials again.
 
 ## COSEM requests
 
 An operator sends a GET, SET or ACTION to one meter from `/cn/devices/{dmDeviceId}/cosem` (DM's device detail links to it as
-"COSEM commands"). `Hosts.All` runs the request as a task; `Hosts.Connector` sends it on the meter's open socket.
+"COSEM commands"). `Hosts.All` runs the request as a task; `Hosts.Connector` sends it on the meter's open socket, or on its
+gateway's (see "Through a gateway").
 Design: `docs/superpowers/specs/2026-12-13-cosem-object-commands-design.md`.
 
 - **Tasks** (one record each, `ITaskCommand<DeviceProfile, …>`): `cn.device-profile.read-cosem-object` (a guided GET),
@@ -172,7 +203,7 @@ Design: `docs/superpowers/specs/2026-12-13-cosem-object-commands-design.md`.
   is refused with `Cosem.NotPermittedOnScope`.
 - **Catalog**: a device standard's `Catalog` (`Domain/DeviceStandards/Cosem/`). FID2 offers the clock (read, set to HES
   time, set to a value) and disconnect control (read output and control state, remote disconnect, remote reconnect).
-  Generic offers none. Clock writes send a COSEM `date-time` with clock status `0x00` and the day of week from the date; HES
+  Generic offers none. Ask `DeviceStandards.CatalogOf` and `ObjectsOf` with the device's kind: a gateway has the clock only. Clock writes send a COSEM `date-time` with clock status `0x00` and the day of week from the date; HES
   time is UTC, deviation 0; an entered deviation is −720…+840 or `0x8000` (not specified), Blue Book sign (UTC = local +
   deviation). Disconnect methods send `integer 0`.
 
@@ -188,6 +219,9 @@ finds its row and waits for it again: a request is queued and sent once. At most
   `failed` ("The Connector stopped answering."), on the database clock, each notifying `cn_cosem_result`. Without it a row
   whose runner is gone (run cancelled or settled by recovery, Connector killed, the 5 s shutdown write failed) would block
   the meter for good. The windows come from `CosemLimitsReader` (`CosemLimits`).
+- `last_seen_at_utc` (NULL on an older row, and always on a request of a direct meter) is the Connector's last sign of life for
+  the request, on the database clock. Every window counts from the later of it and its own stamp: `GREATEST`, which ignores
+  NULL. That holds for the claim, both runner windows and the sweep: a new query over these windows needs it too.
 - `status` and `operation` are stored **lower case** (`pending`, `claimed`, `succeeded`, `failed`, `expired`, `cancelled`;
   `get`, `set`, `action`). Raw SQL compares lower-case text.
 - `value_xml` holds the value as Gurux XML (free-form: at most 4096 characters); a "set to HES time" request stores the
@@ -212,7 +246,8 @@ finds its row and waits for it again: a request is queued and sent once. At most
 1. Queue the row and notify `cn_cosem_request`.
 2. Wait on the result signal or `PollSeconds`, keeping the task alive.
 3. Pending longer than `UnclaimedSeconds` since queued, measured in SQL on the database clock: `pending → expired`,
-   `Cosem.NotConnected`, "The meter is not connected." Nothing waits for the meter's next dial-in.
+   `Cosem.NotConnected`, "The meter is not connected.", or `Cosem.GatewayNotConnected` when the profile is under a gateway
+   (the store decides, in the same update). Nothing waits for the next dial-in.
 4. Claimed longer than the connection profile's response timeout + `ClaimedGraceSeconds` since `claimed_at_utc`, measured
    in SQL on the database clock: `claimed → failed`, `Cosem.ConnectorSilent`, "The Connector stopped answering." A late
    Connector write expects `claimed` and changes nothing.
@@ -229,8 +264,9 @@ finds its row and waits for it again: a request is queued and sent once. At most
 
 ### The Connector side (`CosemRequestWorker`, in `Hosts.Connector`)
 
-- **Claim**: up to 32 pending rows for meters connected here and not busy here, oldest first, on start, on
-  `cn_cosem_request`, when a meter here is free again, and every 5 s. The pick is a `MATERIALIZED` CTE with
+- **Claim**: up to 32 pending rows for direct meters connected here and not busy here, oldest first, on start, on
+  `cn_cosem_request`, when a meter here is free again, when a gateway here has been read, and every 5 s. The pick is a
+  `MATERIALIZED` CTE with
   `FOR UPDATE SKIP LOCKED` (as `IN (subquery)` the planner may re-run it and claim more than the limit). The update sets
   `claimed_at_utc = now()`: the database clock, never the host's, since the task measures silence on it.
 - **Never a stale row**: the claim skips a pending row queued more than `UnclaimedSeconds` ago (database clock). The
@@ -243,11 +279,60 @@ finds its row and waits for it again: a request is queued and sent once. At most
   request take it for the whole association. It is not re-entrant: take it once per request. Different meters run in
   parallel; one meter's requests run in queue order.
 - A meter that hung up between claim and send: the row goes back to `pending`, to be claimed elsewhere or to expire.
-- Never retried here. Any exception fails the row with its message.
+- Never retried here. Any exception of a send fails the row with its message; a profile that cannot be read before it fails the row
+  with `RequestNotSent`, and the exception goes to the log.
 - **Shutdown**: a request whose send has not started (waiting for the lock or its turn) goes back to `pending`. One whose
   send has started, of any operation, is `failed` with "Connector stopped while the request was in flight; the meter may
   have carried it out." (`StoppedInFlight`, written within 5 s). A write is never sent twice. If that write fails, the row
   stays `claimed` until the task side fails it as silent or the next request for the meter sweeps it.
+
+#### Through a gateway
+
+- **The live link decides, never the socket.** The claim joins the profile: a meter under a gateway is picked for the gateway's
+  name only, whatever connection it still has of its own. Once the meter's lock is held the worker reads the link again.
+  When it changed, the request **fails** with a text that says so (`GatewayLinkChanged`, `GatewayUnknown`, `MeterNotReady`):
+  handed back, it would be claimed and refused in a loop. Nothing was sent.
+- **Slots** (`GatewaySlots`): `MaxParallelAssociations` of the gateway's connection profile, one set per open connection, opened
+  when the gateway's own first read ends. The worker takes slots **before** it claims, asks for no more rows than it took, and
+  returns the unused ones. A gateway's own request takes one too. A changed limit applies from the gateway's next connection.
+- One run per request, each with its own slot, so a silent gateway holds up neither direct meters nor another gateway. The
+  runs of one meter still queue on its `MeterSessions` lock, in claim order, each holding its slot.
+- A gateway that hung up **or redialled** before the send: the row goes back to `pending`. After the send started, it fails.
+- **Sign of life**: every 5 s, on a timer of its own, the worker touches the pending rows of the gateways connected here and
+  the rows it runs through them (`TouchAsync`), so a wait for a slot does not expire. A finished or already stale row is never
+  touched. `UnclaimedSeconds` below 10 stops start.
+- **Late answers**: the gateway's connection survives a timeout, so an answer may come during the next request. Another meter's
+  is dropped by its address (`Sergin.Dlms`). For the same meter each request carries another invoke id (C2 to CF), which the
+  library repeats when it asks for the next block, and an answer with a different one in any block fails the request
+  (`AnswerToEarlierRequest`). A late answer met while associating fails it too (`AnswerUnreadable`), and its own answers are
+  then late for the next one: requests sent back to back can keep failing until the meter has been quiet for a moment. A direct
+  meter keeps C1. `GatewayInvokeIds` gives the ids and checks the answers, for the requests and for `MeterReader`'s reads alike.
+- **Stored errors never name the gateway**: the reader may not see it. On this path a request that cannot be
+  built or encoded is `RequestNotSent` (tried before the association), a timeout is `MeterTimedOut`, and any later exception that
+  is no `IOException` is `AnswerUnreadable`; the original of the last two goes to the log.
+- **The Connector's own reads** (`GatewayMeterReads`): a meter under a gateway never connects, so the Connector that holds the
+  gateway's connection reads it. Due: Ready, and never read or `last_read_at_utc` older than `GatewayMeterReadAgeHours` (24, on
+  the database's clock), oldest first. The due meters are listed when the gateway's slots open and every
+  `GatewayMeterCheckMinutes` (15), never on another wake-up.
+  - Only the worker's loop hands out slots. It claims first, then gives each slot left over to the next due meter; when the claim
+    itself fails, to none. A finished read wakes the loop, so a request waits for no more than the reads already running.
+  - One read is one slot, whatever it reads: clock, serial and energy, then firmware (about 14 answers together), then the object
+    list when due (about 7 more, and one per block). Each answer may take up to the meter's response timeout, and nothing limits
+    the whole, so a slow meter with a long list can hold the slot for minutes, once per firmware. A silent one holds it for one
+    timeout.
+  - A meter that did not answer is not tried again on the same connection of the gateway for `GatewayMeterReadAgeHours`,
+    unless its address changes. A read that could not be recorded counts the same. A later step that fails (firmware, object list) does not.
+  - The link, the address and the keys are read once the meter's lock is held. A meter that moved, or is not Ready, is left for the next check.
+  - A meter with a request running through the gateway keeps its place in the list and takes no slot.
+  - Two Connectors that both hold a connection of one gateway may both read a meter: `MeterSessions` and the list are per process.
+- **Deploy order**: migrate with `Hosts.All` first. A Connector on an older database identifies no device at all, direct meters
+  included, until `Hosts.All` has migrated: `EfDeviceDirectory` reads the profile's gateway columns too. Without
+  `last_seen_at_utc` it cannot claim either. It logs and tries again. An older Connector beside a new one claims by name alone, so stop it before meters go under gateways.
+
+- **Known limit**: the task engine in `Hosts.All` runs at most `Environment.ProcessorCount` run items at once, of every module
+  together, and a COSEM task that waits for a busy gateway keeps its place. Enough waiting requests delay every other task, and
+  the requests to direct meters. The cure is a change in SharedKernel.
+
 - A multi-block GET answer is joined into one (`Sergin.Dlms` `GetResponseBlocks.ToNormal`), so `object_list` works. A Data array of more than one element still fails the request.
 - `Sergin.Dlms` `ClientConnection` joins a wrapper frame split across socket reads. A frame that never completes is dropped after the receive timeout.
 - **First-contact clock**: read as `CosemDateTime` (UTC = local + deviation). Deviation `0x8000` (not specified) is not
@@ -272,7 +357,7 @@ per-method access modes) for the page.
 - **The read record**: `cn.device_object_list_read`, one row per device profile (no foreign key, not on the profile, so a read never bumps the profile's row version). `read_at_utc` and `object_count` of the last good read, the `firmware` it is stamped with, and `failed_firmware` and `failed_at_utc` of the last failed automatic read. `read_at_utc` NULL with a failure set means a failure with no good read before it. **Stamp rule**: the list is stamped with the reported firmware only when the meter reported it on the connection that read the list (`reported_firmware_at_utc >= connected_at_utc`); otherwise the stamp is NULL, since the meter may have been updated since. The operator's Discover (`CosemRequestQueue.CompleteAsync`) and the automatic read (`ObjectListStore.StoreAsync`) write the same rows and record.
 - **State**, never stored: `NoFirmwareList`, `NotDiscovered`, `Matches`, `Differs` (only `Differs` is flagged). One rule in two places: `ObjectListStateSql` for the list, its count, the filter and the by-device detail, and `ObjectListComparison` in Domain for the COSEM page's Differences panel. `ObjectListStateTests` and `ObjectListComparisonTests` run the same cases (`ObjectListCases`). The comparison always uses the **expected** firmware's list; only Promote looks at the reported firmware.
 - **Fingerprints**: the SQL compares two stored values, `objects_fingerprint` on `cn.firmware_object_list` and on `cn.device_object_list_read`, so the list, its count, the filter and the firmware page counts read no object row. `cn.object_list_fingerprint(class_ids, obises, versions)` is the rule (md5 of the sorted `class:obis:version` set; the empty set has one too). Triggers (migration `AddObjectListFingerprints`) keep both columns equal to it after every insert, update or delete of an object, and recompute them whenever an owner row is inserted or updated (an `ON CONFLICT DO UPDATE` included; the per-owner functions are `VOLATILE`, so a write that waited on a lock hashes what the other transaction committed), so every writer stays right: EF, `ObjectListStore`, `dev-seed.sql`, tests, a hand fix. The columns are not in the EF model. A change to the rule is a new migration that replaces the function and refills both columns. The C# comparison reads the objects, since it shows which ones differ.
-- **Automatic read**: after `read-firmware`, `FirstContactReader` asks `IObjectListStore.FindDueAsync`; when a read is due it Gets `15/0-0:40.0.0.255/2` in an association of its own, under the same meter lock, and stores the answer (step `discover-objects`). Due: the meter reported a firmware on this connection and either no list was read under it, or the last failure under it is 24 hours old or more. A failure is recorded beside the last good read and never undoes the first read of the connection. A firmware change reads again at once; a reconnect under the same firmware does not.
+- **Automatic read**: after `read-firmware`, `MeterReader` asks `IObjectListStore.FindDueAsync`; when a read is due it Gets `15/0-0:40.0.0.255/2` in an association of its own, under the same meter lock, and stores the answer (step `discover-objects`). Due: the meter reported a firmware on this connection and either no list was read under it, or the last failure under it is 24 hours old or more. A failure is recorded beside the last good read and never undoes the first read of the connection. A firmware change reads again at once; a reconnect under the same firmware does not.
 - **Counts and the `differs` filter are not limited by scope**: device profiles are unscoped and `cn` holds no scope for a device, so the counts on the firmware page and the list filter see exactly the rows `/cn/device-profiles` lists.
 - **Rights**: a holder of `permission.cn.devices.cosem-read` sees the expected firmware's list and the comparison on the COSEM page, without `permission.cn.device-model-profiles.read` (which the firmware page and Promote need). The tree and the Differences panel sort by class id, then OBIS, ordinal, and keep one tree object per OBIS.
 - **Deploy order**: migrate with `Hosts.All` before a Connector of this version starts. The migration adds the three tables and backfills a read record for every profile that already has `cn.cosem_object` rows (firmware NULL); `ConnectorSchemaCheck` looks only for `cn.device_profile`, so it does not catch a Connector started first: it would meet a missing table at its first object list read.
@@ -282,7 +367,7 @@ per-method access modes) for the page.
 
 Route `/cn/devices/{deviceId}/cosem`; `?obis=` selects an object (`CosemPage`, `Presentation.Blazor/DeviceProfiles/Cosem/`).
 
-- **Header**: `CosemOnline` (Online when the meter answered in the last 15 minutes, a read or a request, and no later request expired; Offline after an expired request).
+- **Header**: the live sign of the Connection panel (see "Who is connected"), on a poll of its own, since the page's other poll runs only while a request is unfinished. The page needs `cosem-read`, the sign the profile's read right: without it the page shows no sign and works otherwise. For a meter under a gateway, the gateway with a link, or "Cannot be seen from here" when DM does not name it to the caller; a pending request then reads "Waiting for the gateway".
 - **Left, `CosemObjectTree`**: the object list of a successful read (caption "From the meter, read yyyy-MM-dd HH:mm"; a read that listed nothing is an empty tree, "No guided commands" shows only when no read happened), else the list of the expected firmware ("From firmware 1.1.0 list", every Get kept, `CosemTreeSource.FirmwareVersion`), else the standard's `CosemObjectList` ("FID2 standard list"; FID2 lists 11 objects, Generic none, only "Any object"), grouped by interface class. `CosemTreeSource` picks which.
 - **Differences and promote**: `CosemDifferences` (a `MudPaper` above the tree) shows the `ObjectListComparison` of the query: open on `Differs`, closed on `Matches`, a line saying why for the other two states. The button `data-command="promote"` ("Use as firmware {Version} list") sits beside Discover for a user holding `permission.cn.firmware-object-lists.update` and `permission.cn.device-model-profiles.read`; while `PromoteBlock` is not `None` it is disabled and the reason shows under it. A click reads the list with `GetFirmwareObjectListQueryCommand` (its version, its object count), confirms, then sends `PromoteCosemObjectListCommand` at that version, or `CreateFirmwareObjectListCommand` when there is no list. A stale version or a conflict never retries: the page says the list was changed and reads the state again.
 - **Right, `CosemObjectPanel`**: the object's attribute rows and method rows, with the latest value per attribute (`GetCosemObjectValuesQueryCommand`).

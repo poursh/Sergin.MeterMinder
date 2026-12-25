@@ -1,0 +1,43 @@
+@* The Gateway/DCU panel on a meter's page: the gateway it is reached through, with a link when the reader can see it, or that
+   it connects directly, and Register or Unregister for a reader who may update devices. Nothing at all on a gateway's page. *@
+@if (state != PanelState.Hidden && state != PanelState.Loading)
+{
+    <MudPaper Outlined="true" Elevation="0" Class="pa-4 mb-4 dm-device-gateway-panel" role="region" aria-label="@Localizer.Text(DeviceUiTexts.GatewayTitle)">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-3">
+            <MudText Typo="Typo.h6">@Localizer.Text(DeviceUiTexts.GatewayTitle)</MudText>
+            @if (state == PanelState.Loaded && canUpdate)
+            {
+                @if (meter?.GatewayId is null)
+                {
+                    <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="busy"
+                               OnClick="RegisterAsync">@Localizer.Text(DeviceUiTexts.RegisterUnderGateway)</MudButton>
+                }
+                else
+                {
+                    <MudButton Variant="Variant.Outlined" Color="Color.Error" Size="Size.Small" Disabled="busy"
+                               OnClick="UnregisterAsync">@Localizer.Text(DeviceUiTexts.Unregister)</MudButton>
+                }
+            }
+        </MudStack>
+
+        @if (state == PanelState.Failed)
+        {
+            <SerginProblemPanel Problem="problem" />
+        }
+        else if (meter?.GatewayId is null)
+        {
+            <MudText Typo="Typo.body2">@Localizer.Text(DeviceUiTexts.ConnectsDirectly)</MudText>
+        }
+        else if (meter.GatewayDeviceId is null)
+        {
+            <MudText Typo="Typo.body2">@Localizer.Text(DeviceUiTexts.ReachedThroughHidden)</MudText>
+        }
+        else
+        {
+            <MudText Typo="Typo.body2">
+                @Localizer.Text(DeviceUiTexts.ReachedThrough)
+                <MudLink Href="@($"/dm/devices/{meter.GatewayId}")" Typo="Typo.body2" Class="sergin-code">@meter.GatewayDeviceId</MudLink>
+            </MudText>
+        }
+    </MudPaper>
+}

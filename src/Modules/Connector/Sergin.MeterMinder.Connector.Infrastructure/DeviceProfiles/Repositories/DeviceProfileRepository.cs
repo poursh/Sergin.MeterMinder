@@ -85,6 +85,20 @@ internal partial class DeviceProfileRepository(IConnectorDbContext dbContext, IL
     public Task<bool> IsSystemTitleTakenByOtherAsync(SystemTitle title, DeviceProfileId exceptId, CancellationToken cancellationToken = default)
         => AnyAsync(p => p.SystemTitle == title && p.Id != exceptId, cancellationToken);
 
+    // As above, live rows only.
+    public Task<bool> IsGatewayAddressTakenByOtherAsync(
+        DeviceReference gatewayDeviceId,
+        GatewayNetworkId networkId,
+        GatewayPhysicalAddress address,
+        DeviceProfileId exceptId,
+        CancellationToken cancellationToken = default)
+        => AnyAsync(
+            p => p.GatewayDeviceId == gatewayDeviceId
+                && p.GatewayNetworkId == networkId
+                && p.GatewayPhysicalAddress == address
+                && p.Id != exceptId,
+            cancellationToken);
+
     public async Task<IReadOnlyCollection<SystemTitleHolder>> SystemTitleHoldersAsync(
         IReadOnlyCollection<SystemTitle> titles, CancellationToken cancellationToken = default)
     {

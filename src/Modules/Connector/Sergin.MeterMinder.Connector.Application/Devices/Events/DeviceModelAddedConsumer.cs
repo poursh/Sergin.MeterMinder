@@ -29,6 +29,7 @@ internal sealed class DeviceModelAddedConsumer(
             modelId,
             integrationEvent.Name,
             manufacturerId,
+            DeviceKindNames.Parse(integrationEvent.Kind),
             integrationEvent.OccurredOnUtc);
 
         writer.WriteManufacturer(

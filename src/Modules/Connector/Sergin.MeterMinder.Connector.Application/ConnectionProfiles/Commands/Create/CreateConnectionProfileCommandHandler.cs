@@ -18,7 +18,8 @@ internal sealed class CreateConnectionProfileCommandHandler(
             request.SecurityPolicy,
             request.ResponseTimeout,
             request.MaxPduSize,
-            request.IsDefault);
+            request.IsDefault,
+            new MaxParallelAssociations(request.MaxParallelAssociations));
 
         repository.Insert(settings);
 

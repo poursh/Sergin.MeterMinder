@@ -17,22 +17,27 @@ public sealed class DeviceModel
 
     public ManufacturerReference ManufacturerId { get; private set; } = null!;
 
+    public DeviceKind Kind { get; private set; }
+
     public DateTime? RemovedAtUtc { get; private set; }
 
     public DateTime SourceOccurredAtUtc { get; private set; }
 
-    public static DeviceModel Record(DeviceModelReference id, string name, ManufacturerReference manufacturerId, DateTime occurredOnUtc)
+    public static DeviceModel Record(
+        DeviceModelReference id, string name, ManufacturerReference manufacturerId, DateTime occurredOnUtc, DeviceKind kind)
         => new()
         {
             DeviceModelId = id,
             Name = name,
             ManufacturerId = manufacturerId,
+            Kind = kind,
             SourceOccurredAtUtc = SourceTime.Of(occurredOnUtc),
         };
 
+    /// <summary>A tombstone for a model never copied. The remove event says no kind, so it is recorded as a meter model.</summary>
     public static DeviceModel RecordRemoved(DeviceModelReference id, string name, ManufacturerReference manufacturerId, DateTime occurredOnUtc)
     {
-        DeviceModel model = Record(id, name, manufacturerId, occurredOnUtc);
+        DeviceModel model = Record(id, name, manufacturerId, occurredOnUtc, DeviceKind.Meter);
         model.RemovedAtUtc = model.SourceOccurredAtUtc;
 
         return model;
@@ -51,6 +56,23 @@ public sealed class DeviceModel
         Name = name;
         ManufacturerId = manufacturerId;
         SourceOccurredAtUtc = at;
+
+        return true;
+    }
+
+    /// <summary>
+    /// Takes the model's kind whatever its source time: a model never changes kind in DM, but a copy opened by an event that
+    /// carries none (a rename that overtook the add), or written before the kind was copied, says Meter. Returns whether it
+    /// changed; a removed model keeps its own.
+    /// </summary>
+    public bool TakeKind(DeviceKind kind)
+    {
+        if (RemovedAtUtc is not null || kind == Kind)
+        {
+            return false;
+        }
+
+        Kind = kind;
 
         return true;
     }

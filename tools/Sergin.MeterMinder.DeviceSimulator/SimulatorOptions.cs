@@ -43,6 +43,7 @@ public sealed class SimulatorOptions
 
     public SimulatorSecurityOptions Security { get; set; } = new();
     public SimulatorMeterOptions Meters { get; set; } = new();
+    public SimulatorGatewayOptions Gateways { get; set; } = new();
 }
 
 public sealed class SimulatorSecurityOptions
@@ -66,6 +67,41 @@ public sealed class SimulatorMeterOptions
     public byte FunctionType { get; set; } = 7;
     public int ProductionYear { get; set; } = 2026;
     public double LoadWatts { get; set; } = 1000;
+}
+
+/// <summary>
+/// Gateways (DCUs), each with its own socket and its own meters behind it. The meters are extra: <see cref="SimulatorMeterOptions"/>
+/// still dial in themselves. Manufacturer, function type, year and load come from there, and so does the type of the meters.
+/// </summary>
+public sealed class SimulatorGatewayOptions
+{
+    public int Count { get; set; }
+
+    /// <summary>The gateways' own serials start here.</summary>
+    public uint FirstSerial { get; set; } = 1;
+
+    public int MetersPerGateway { get; set; } = 5;
+
+    /// <summary>The serials of the meters behind the gateways start here: the first gateway takes the first <see cref="MetersPerGateway"/>, and so on.</summary>
+    public uint FirstMeterSerial { get; set; } = 10_001_001;
+
+    /// <summary>
+    /// How long each frame to a meter behind a gateway takes. The gateway's own answers are not delayed, except with
+    /// <see cref="PushMetersDuringReads"/>: then each of them first waits for the turn of the first meter.
+    /// </summary>
+    public int ResponseDelayMilliseconds { get; set; }
+
+    /// <summary>The first n meters of each gateway never answer.</summary>
+    public int SilentMeters { get; set; }
+
+    /// <summary>On every connection, the gateway forwards the connectivity push of its first meter before it sends its own pushes.</summary>
+    public bool PushMetersFirst { get; set; }
+
+    /// <summary>
+    /// The gateway forwards a connectivity push of its first meter before each answer to a request for itself, so a push
+    /// arrives while the Connector waits for that answer.
+    /// </summary>
+    public bool PushMetersDuringReads { get; set; }
 }
 
 /// <summary>Names the offending key, so a bad setting fails start with a message that says what to fix.</summary>
@@ -104,9 +140,9 @@ internal sealed class SimulatorOptionsValidator : IValidateOptions<SimulatorOpti
             failures.Add("Simulator:ObjectListMismatchShare must be between 0 and 1.");
         }
 
-        if (options.Meters.Count < 1)
+        if (options.Meters.Count < (options.Gateways.Count > 0 ? 0 : 1))
         {
-            failures.Add("Simulator:Meters:Count must be at least 1.");
+            failures.Add("Simulator:Meters:Count must be at least 1, or 0 when Simulator:Gateways:Count is above 0.");
         }
 
         if (options.Meters.FirstSerial + (uint)Math.Max(options.Meters.Count - 1, 0) > MeterIdentity.MaxSerial)
@@ -114,7 +150,54 @@ internal sealed class SimulatorOptionsValidator : IValidateOptions<SimulatorOpti
             failures.Add($"Simulator:Meters:FirstSerial plus Count must stay at or below {MeterIdentity.MaxSerial}.");
         }
 
+        CheckGateways(options, failures);
+
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
+    }
+
+    private static void CheckGateways(SimulatorOptions options, List<string> failures)
+    {
+        SimulatorGatewayOptions gateways = options.Gateways;
+        int before = failures.Count;
+        CheckNotNegative(gateways.Count, nameof(gateways.Count), failures);
+        CheckNotNegative(gateways.MetersPerGateway, nameof(gateways.MetersPerGateway), failures);
+        CheckNotNegative(gateways.ResponseDelayMilliseconds, nameof(gateways.ResponseDelayMilliseconds), failures);
+        CheckNotNegative(gateways.SilentMeters, nameof(gateways.SilentMeters), failures);
+        if (gateways.Count == 0 || failures.Count > before)
+        {
+            return;
+        }
+
+        // The state file knows a device by its serial alone, so no two devices may share one.
+        var direct = new SerialRange(options.Meters.FirstSerial, options.Meters.Count);
+        var own = new SerialRange(gateways.FirstSerial, gateways.Count);
+        var behind = new SerialRange(gateways.FirstMeterSerial, (long)gateways.Count * gateways.MetersPerGateway);
+
+        if (own.End > MeterIdentity.MaxSerial + 1L || own.Overlaps(direct) || own.Overlaps(behind))
+        {
+            failures.Add($"Simulator:Gateways:FirstSerial plus Count must stay at or below {MeterIdentity.MaxSerial} and share no serial with the meters.");
+        }
+
+        if (behind.End > MeterIdentity.MaxSerial + 1L || behind.Overlaps(direct))
+        {
+            failures.Add($"Simulator:Gateways:FirstMeterSerial plus all meters behind gateways must stay at or below {MeterIdentity.MaxSerial} and share no serial with Simulator:Meters.");
+        }
+    }
+
+    private static void CheckNotNegative(int value, string key, List<string> failures)
+    {
+        if (value < 0)
+        {
+            failures.Add($"Simulator:Gateways:{key} must not be negative.");
+        }
+    }
+
+    private readonly record struct SerialRange(long First, long Count)
+    {
+        /// <summary>The first serial after the range.</summary>
+        public long End => First + Count;
+
+        public bool Overlaps(SerialRange other) => Math.Max(First, other.First) < Math.Min(End, other.End);
     }
 
     private static void CheckKey(string value, string key, List<string> failures)

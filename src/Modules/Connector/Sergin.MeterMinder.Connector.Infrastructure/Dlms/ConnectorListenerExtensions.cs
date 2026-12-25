@@ -23,7 +23,8 @@ public static class ConnectorListenerExtensions
     /// <c>Sergin:Connector</c>. The profiles are read through <see cref="IDeviceDirectory"/>; one registered before this call
     /// (an in-memory one in a test) is kept, otherwise the module's database is. The operator's COSEM requests are claimed and
     /// sent by <see cref="CosemRequestWorker"/>, from the <see cref="ICosemRequestQueue"/> registered before this call, else from
-    /// <c>cn.cosem_request</c> over <c>Sergin:ConnectionStrings:Database</c>.
+    /// <c>cn.cosem_request</c> over <c>Sergin:ConnectionStrings:Database</c>. <see cref="DevicePresenceWriter"/> writes which devices are
+    /// connected, to the <see cref="IDevicePresenceStore"/> registered before this call, else to <c>cn.device_presence</c>.
     /// </summary>
     public static IHostApplicationBuilder AddConnectorListener(this IHostApplicationBuilder builder)
     {
@@ -62,7 +63,11 @@ public static class ConnectorListenerExtensions
         builder.Services.AddSingleton<IdentifiedDevices>();
         builder.Services.AddSingleton<OnlineDevices>();
         builder.Services.AddSingleton<MeterSessions>();
+        builder.Services.AddSingleton<GatewayInvokeIds>();
+        builder.Services.AddSingleton<MeterReader>();
         builder.Services.AddSingleton<IDeviceConnectedHandler, FirstContactReader>();
+        builder.Services.TryAddSingleton(TimeProvider.System);
+        builder.Services.AddSingleton<GatewayMeterReads>();
 
         // The unclaimed window is the task side's own setting (Sergin:Connector:Cosem): a row past it is never claimed.
         builder.Services.TryAddSingleton<ICosemRequestQueue>(services => new CosemRequestQueue(
@@ -77,6 +82,12 @@ public static class ConnectorListenerExtensions
                 ?? throw new InvalidOperationException("Connection string 'Sergin:ConnectionStrings:Database' is not configured.")));
         builder.Services.TryAddSingleton<ICosemRequestSender, CosemRequestSender>();
         builder.Services.AddHostedService<CosemRequestWorker>();
+
+        // Last, so it stops first: the pages stop showing this Connector's devices before the shutdown closes their sockets.
+        builder.Services.TryAddSingleton<IDevicePresenceStore>(services => new DevicePresenceStore(
+            services.GetRequiredService<IConfiguration>().GetSection("Sergin").GetConnectionString("Database")
+                ?? throw new InvalidOperationException("Connection string 'Sergin:ConnectionStrings:Database' is not configured.")));
+        builder.Services.AddHostedService<DevicePresenceWriter>();
 
         return builder;
     }

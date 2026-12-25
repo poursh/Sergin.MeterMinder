@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Sergin.Dlms;
@@ -48,8 +50,8 @@ public sealed class IdentificationTests : IDisposable
         IdentificationTimeoutSeconds = identificationTimeoutSeconds,
     };
 
-    private ConnectivityPushIdentifierProvider Provider(ConnectorListenerOptions options, IdentifiedDevices? identified = null)
-        => new(directory, identified ?? new IdentifiedDevices(), Microsoft.Extensions.Options.Options.Create(options), NullLogger<ConnectivityPushIdentifierProvider>.Instance);
+    private ConnectivityPushIdentifierProvider Provider(ConnectorListenerOptions options, IdentifiedDevices? identified = null, ILogger<ConnectivityPushIdentifierProvider>? logger = null)
+        => new(directory, identified ?? new IdentifiedDevices(), Microsoft.Extensions.Options.Options.Create(options), logger ?? NullLogger<ConnectivityPushIdentifierProvider>.Instance);
 
     private async Task<ClientConnection> AcceptAsync()
     {
@@ -148,6 +150,22 @@ public sealed class IdentificationTests : IDisposable
         Assert.True(configuration.IsClient);
     }
 
+    [Fact]
+    public async Task Configuration_OfAMeterBehindAGateway_CarriesItsRoute()
+    {
+        Guid direct = directory.AddReady(identity.LogicalDeviceName);
+        Guid behind = directory.AddBehindGateway("SRG0010710001001", "SRG2000700000001", [0x00, 0x98, 0x9A, 0x69]);
+
+        DeviceConfiguration own = ConnectorDeviceConfiguration.For((await directory.FindByProfileAsync(direct, CancellationToken.None))!);
+        DeviceConfiguration routed = ConnectorDeviceConfiguration.For((await directory.FindByProfileAsync(behind, CancellationToken.None))!);
+
+        Assert.Null(own.GatewaySettings);
+        Assert.Equal("SRG0010710001001", routed.DeviceId);
+        Assert.Equal("SRG2000700000001", routed.GatewaySettings.DeviceId);
+        Assert.Equal(0, routed.GatewaySettings.GatewayNegotiatedProtocolSettings.NetworkId);
+        Assert.Equal("00989A69", routed.GatewaySettings.GatewayNegotiatedProtocolSettings.PhysicalAddress);
+    }
+
     // DLMS meters start their invocation counter at 0: a new meter's first push is accepted, and so is the first push
     // after a key change, which resets the profile's counter to none.
     [Fact]
@@ -205,6 +223,71 @@ public sealed class IdentificationTests : IDisposable
         Assert.NotNull(directory.HighestPushCounter(identity.LogicalDeviceName));
         Assert.True(identified.TryGet(identity.LogicalDeviceName, out DeviceEndpoint? endpoint));
         Assert.Equal(identity.LogicalDeviceName, endpoint.LogicalDeviceName);
+    }
+
+    // A push of a meter behind a gateway is skipped before it is verified: it proves nothing, so it cannot harm the gateway either.
+    [Fact]
+    public async Task PushOfAMeterBehindAGateway_IsSkippedUnverified_AndLogged()
+    {
+        var behind = new MeterIdentity("SRG", 90, MeterType.SinglePhase, 7, 2026, 10001001);
+        directory.AddBehindGateway(behind.LogicalDeviceName, identity.LogicalDeviceName, SimulatedGateway.AddressOf(behind.Serial));
+        directory.AddReady(identity.LogicalDeviceName);
+        byte[] unverifiable = ServerOf(behind, TestKeys.OtherKey).ConnectivityPushMessages().Single();
+        byte[] own = ServerOf(identity, TestKeys.AuthenticationKey).ConnectivityPushMessages().Single();
+        using var gateway = new TcpClient();
+        await gateway.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, stop.Token);
+        ClientConnection connection = await AcceptAsync();
+        await gateway.GetStream().WriteAsync((byte[])[.. unverifiable, .. own], stop.Token);
+        var logger = new RecordingLogger();
+
+        Result<string> result = await Provider(Options(), logger: logger).GetDeviceIdentifier(connection);
+
+        Assert.True(result.IsSuccessfull, result.ErrorReason?.ErrorMessage);
+        Assert.Equal(identity.LogicalDeviceName, result.Data);
+        Assert.Null(directory.HighestPushCounter(behind.LogicalDeviceName));
+        Assert.Equal("connector.identification.behind-gateway", Assert.Single(logger.EventNames));
+    }
+
+    // Skipping must not extend the wait: a meter that keeps pushing is closed at the one deadline of the connection.
+    [Fact]
+    public async Task EndlessPushesOfAMeterBehindAGateway_EndInTheTimeout()
+    {
+        directory.AddBehindGateway(identity.LogicalDeviceName, "SRG2000700000001", SimulatedGateway.AddressOf(identity.Serial));
+        SimulatedMeterServer server = ServerOf(identity, TestKeys.AuthenticationKey);
+        using var meter = new TcpClient();
+        await meter.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, stop.Token);
+        ClientConnection connection = await AcceptAsync();
+#pragma warning disable CA2025 // Dispose, which owns the connection, runs after this task was awaited below
+        Task<Result<string>> identifying = Provider(Options(identificationTimeoutSeconds: 1)).GetDeviceIdentifier(connection);
+#pragma warning restore CA2025
+
+        var clock = Stopwatch.StartNew();
+        while (!identifying.IsCompleted && clock.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            await meter.GetStream().WriteAsync(server.ConnectivityPushMessages().Single(), stop.Token);
+            await Task.Delay(20, stop.Token);
+        }
+
+        Result<string> result = await identifying.WaitAsync(TimeSpan.FromSeconds(1), stop.Token);
+        Assert.False(result.IsSuccessfull);
+        Assert.Contains("No connectivity push arrived", result.ErrorReason.ErrorMessage, StringComparison.Ordinal);
+        Assert.True(clock.Elapsed > TimeSpan.FromMilliseconds(800), $"Refused after {clock.Elapsed}.");
+    }
+
+    private static SimulatedMeterServer ServerOf(MeterIdentity of, byte[] authenticationKey)
+        => new(of, MeterState.CreateNew(of.Serial, 1000, TimeProvider.System), new MeterSecurity(authenticationKey, TestKeys.EncryptionKey, TestKeys.MasterKey), TimeProvider.System);
+
+    private sealed class RecordingLogger : ILogger<ConnectivityPushIdentifierProvider>
+    {
+        public List<string?> EventNames { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            => EventNames.Add(eventId.Name);
     }
 
     // One meter's unreadable keys refuse that meter alone; the listener carries on with the others.

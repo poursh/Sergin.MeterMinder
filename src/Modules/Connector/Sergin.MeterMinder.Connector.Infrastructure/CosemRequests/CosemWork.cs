@@ -8,8 +8,13 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
 /// <param name="ValueXml">The data element for Set and Action, or <see cref="Application.Cosem.CosemData.HesTimeNowMarker"/>.</param>
 /// <param name="AccessSelector">The selective access of a Get (1 range, 2 entries), or null for a plain Get.</param>
 /// <param name="AccessXml">The access parameters' data element that goes with <paramref name="AccessSelector"/>.</param>
+/// <param name="GatewayName">
+/// The gateway the claim took a slot of: the meter's, or the device itself when it is a gateway. Null for a device claimed by its
+/// own connection.
+/// </param>
 public sealed record CosemWork(
     Guid Id,
+    Guid DeviceProfileId,
     string LogicalDeviceName,
     CosemOperation Operation,
     ushort ClassId,
@@ -17,4 +22,5 @@ public sealed record CosemWork(
     byte Index,
     string? ValueXml,
     byte? AccessSelector = null,
-    string? AccessXml = null);
+    string? AccessXml = null,
+    string? GatewayName = null);

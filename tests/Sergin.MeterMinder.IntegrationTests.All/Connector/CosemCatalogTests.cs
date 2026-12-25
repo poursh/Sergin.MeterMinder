@@ -1,5 +1,6 @@
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.MeterMinder.Connector.Domain.Devices;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 
@@ -31,6 +32,19 @@ public class CosemCatalogTests
         Assert.Equal(
             new CosemCatalogEntry("disconnect.remote-disconnect", 70, "0-0:96.3.10.255", CosemOperation.Action, 1, CosemValueKind.ActionZero, true),
             catalog.Find("disconnect.remote-disconnect"));
+    }
+
+    // A gateway measures nothing and has no disconnector.
+    [Fact]
+    public void Gateway_is_offered_the_clock_only()
+    {
+        Assert.Equal(
+            ["clock.time.get", "clock.time.set-now", "clock.time.set", "clock.time-zone.set"],
+            DeviceStandards.CatalogOf(DeviceStandardCode.Fid2, DeviceKind.Gateway).Entries.Select(e => e.Key));
+        Assert.Equal(["association.current", "clock"], DeviceStandards.ObjectsOf(DeviceStandardCode.Fid2, DeviceKind.Gateway).Objects.Select(o => o.Key));
+        Assert.Empty(DeviceStandards.CatalogOf(DeviceStandardCode.Generic, DeviceKind.Gateway).Entries);
+        Assert.Same(DeviceStandards.Fid2.Catalog, DeviceStandards.CatalogOf(DeviceStandardCode.Fid2, DeviceKind.Meter));
+        Assert.Same(DeviceStandards.Fid2.Objects, DeviceStandards.ObjectsOf(DeviceStandardCode.Fid2, DeviceKind.Meter));
     }
 
     [Fact]

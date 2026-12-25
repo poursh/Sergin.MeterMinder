@@ -1,6 +1,7 @@
 #pragma warning disable BL0006 // The render tree frames are the only way to read what a page shows without a browser.
 using ErrorOr;
 using MediatR;
+using System.Collections.Concurrent;
 using System.Net;
 using System.Reflection;
 using System.Text;
@@ -13,6 +14,7 @@ using Microsoft.Extensions.Logging;
 using MudBlazor;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetPresence;
 using Sergin.MeterMinder.Connector.Domain.CosemRequests;
 using Sergin.SharedKernel.Application.Concurrency;
 using Sergin.SharedKernel.Application.Securities.Authorization;
@@ -53,6 +55,19 @@ internal sealed class LiveCosemPage : IAsyncDisposable
 
     /// <summary>Re-reads the requests as a result signal or a poll tick does.</summary>
     public Task RefreshAsync() => renderer.Dispatcher.InvokeAsync(() => renderer.Page.RefreshNowAsync());
+
+    /// <summary>Reads whether the device is connected, as a tick of the page's 15 seconds does.</summary>
+    public Task RefreshPresenceAsync() => renderer.Dispatcher.InvokeAsync(() => renderer.Page.RefreshPresenceAsync());
+
+    /// <summary>Does so on each tick of a timer of the test's own, until the page is disposed.</summary>
+    public async Task PollPresenceEveryAsync(TimeSpan interval)
+    {
+        using var timer = new PeriodicTimer(interval);
+        await renderer.Dispatcher.InvokeAsync(() => renderer.Page.PollPresenceAsync(timer));
+    }
+
+    /// <summary>Presses the header's Reload.</summary>
+    public Task ReloadAsync() => renderer.Dispatcher.InvokeAsync(() => renderer.Page.ReloadAsync());
 
     /// <summary>Disposes the page alone, as a circuit that dies does; the renderer and scope stay until <see cref="DisposeAsync"/>.</summary>
     public Task DisposePageAsync() => renderer.Dispatcher.InvokeAsync(() => renderer.Page.DisposeAsync().AsTask());
@@ -194,13 +209,29 @@ internal sealed class LiveCosemPage : IAsyncDisposable
 
     /// <summary>
     /// The page's dispatcher. Armed, it holds the first requests-query answer that carries a succeeded current request (the
-    /// end of a run) until released: that re-read finishes late, after the page has gone on.
+    /// end of a run) until released: that re-read finishes late, after the page has gone on. It remembers the presence queries,
+    /// and can hold the answer of one of them or give another one.
     /// </summary>
     internal sealed class HoldingDispatcher(ISerginDispatcher inner) : ISerginDispatcher
     {
         private readonly TaskCompletionSource released = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource presenceHeld = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private TaskCompletionSource? presenceHold;
         private int armed;
+
+        /// <summary>The devices whose connection was asked for, in order.</summary>
+        public ConcurrentQueue<Guid> PresenceReads { get; } = [];
+
+        /// <summary>In place of the presence query's own answer; it may throw.</summary>
+        public Func<Error>? PresenceAnswer { get; set; }
+
+        /// <summary>Ends when a presence answer is being held.</summary>
+        public Task PresenceHeld => presenceHeld.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
+        /// <summary>Holds the next presence answer until the returned source is completed.</summary>
+        public TaskCompletionSource HoldNextPresence() =>
+            presenceHold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         /// <summary>Ends when an answer is being held.</summary>
         public Task Held => held.Task;
@@ -213,7 +244,24 @@ internal sealed class LiveCosemPage : IAsyncDisposable
 
         public async Task<ErrorOr<TResponse>> SendAsync<TResponse>(IRequest<ErrorOr<TResponse>> request, CancellationToken cancellationToken = default)
         {
+            if (request is GetDevicePresenceQueryCommand presence)
+            {
+                PresenceReads.Enqueue(presence.DmDeviceId);
+
+                if (PresenceAnswer is not null)
+                {
+                    return PresenceAnswer();
+                }
+            }
+
             ErrorOr<TResponse> answer = await inner.SendAsync(request, cancellationToken);
+
+            if (request is GetDevicePresenceQueryCommand && presenceHold is { } waiting)
+            {
+                presenceHold = null;
+                presenceHeld.TrySetResult();
+                await waiting.Task;
+            }
 
             if (answer.IsError
                 || answer.Value is not CosemRequestsResponse { Current.Status: CosemRequestStatus.Succeeded }

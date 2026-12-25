@@ -25,6 +25,14 @@ internal class ManufacturerRepository(IDeviceManagementDbContext dbContext)
         return Set.SelectMany(m => m.Models).AnyAsync(model => model.Id == id, cancellationToken);
     }
 
+    public Task<DeviceKind?> GetModelKindAsync(DeviceModelInternalId id, CancellationToken cancellationToken = default)
+    {
+        return Set.SelectMany(m => m.Models)
+            .Where(model => model.Id == id)
+            .Select(model => (DeviceKind?)model.Kind)
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
     // Live firmware of a live model: the soft-delete filter hides a removed version or model on both hops.
     public Task<bool> FirmwareBelongsToModelAsync(
         FirmwareVersionId firmwareId, DeviceModelInternalId modelId, CancellationToken cancellationToken = default)

@@ -33,6 +33,9 @@ public static class CosemErrorCodes
     /// <summary>No Connector took the request in time: the meter is not connected.</summary>
     public const string NotConnected = "Cosem.NotConnected";
 
+    /// <summary>No Connector took the request in time, and the meter is under a gateway: the gateway is not connected.</summary>
+    public const string GatewayNotConnected = "Cosem.GatewayNotConnected";
+
     /// <summary>A Connector took the request and stopped answering.</summary>
     public const string ConnectorSilent = "Cosem.ConnectorSilent";
 

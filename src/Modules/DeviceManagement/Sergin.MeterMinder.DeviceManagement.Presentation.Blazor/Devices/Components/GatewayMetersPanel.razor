@@ -1,0 +1,66 @@
+@using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.GetGatewayMeters
+@* The Meters panel on a gateway's page: the meters registered under it that the reader can see, how many more are in other
+   scopes, and Register and Unregister for a reader who may update devices. Nothing at all on a meter's page. *@
+@if (state != PanelState.Hidden && state != PanelState.Loading)
+{
+    <MudPaper Outlined="true" Elevation="0" Class="pa-4 mb-4 dm-gateway-meters-panel" role="region" aria-label="@Title">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-3">
+            <MudText Typo="Typo.h6">@Title</MudText>
+            @if (state == PanelState.Loaded && canUpdate)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" Disabled="busy" StartIcon="@Icons.Material.Outlined.Add"
+                           OnClick="RegisterAsync">@Localizer.Text(DeviceUiTexts.RegisterMeters)</MudButton>
+            }
+        </MudStack>
+
+        @if (state == PanelState.Failed)
+        {
+            <SerginProblemPanel Problem="problem" />
+        }
+        else
+        {
+            @if (Meters.Count == 0)
+            {
+                <MudText Typo="Typo.body2">@Localizer.Text(inOtherScopes == 0 ? DeviceUiTexts.GatewayMetersEmpty : DeviceUiTexts.GatewayMetersNoneSeen)</MudText>
+            }
+            else
+            {
+                <MudSimpleTable Dense="true" Elevation="0" Outlined="true">
+                    <thead>
+                        <tr>
+                            <th>@Localizer.Text(DeviceTexts.DeviceId.Label)</th>
+                            <th>@Localizer.Text(DeviceTexts.DeviceModelName.Label)</th>
+                            <th>@Localizer.Text(DeviceTexts.ScopeId.Label)</th>
+                            @if (canUpdate)
+                            {
+                                <th aria-label="@Localizer.Text(DeviceUiTexts.Unregister)"></th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (GatewayMeterItem meter in Meters)
+                        {
+                            <tr @key="meter.Id">
+                                <td><MudLink Href="@($"/dm/devices/{meter.Id}")" Class="sergin-code">@meter.DeviceId</MudLink></td>
+                                <td>@meter.DeviceModelName</td>
+                                <td>@meter.ScopePath</td>
+                                @if (canUpdate)
+                                {
+                                    <td style="text-align: end">
+                                        <MudButton Variant="Variant.Text" Color="Color.Error" Size="Size.Small" Disabled="busy"
+                                                   aria-label="@Localizer.Text(DeviceUiTexts.UnregisterMeter, new { meter.DeviceId })"
+                                                   OnClick="@(() => UnregisterAsync(meter))">@Localizer.Text(DeviceUiTexts.Unregister)</MudButton>
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            }
+            @if (inOtherScopes > 0)
+            {
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-2">@InOtherScopesText</MudText>
+            }
+        }
+    </MudPaper>
+}

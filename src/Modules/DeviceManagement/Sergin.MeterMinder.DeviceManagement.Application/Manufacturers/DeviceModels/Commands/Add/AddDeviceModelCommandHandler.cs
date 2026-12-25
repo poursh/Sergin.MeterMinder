@@ -23,7 +23,7 @@ internal sealed class AddDeviceModelCommandHandler(
             return Error.NotFound();
         }
 
-        ErrorOr<DeviceModel> added = manufacturer.AddModel(request.Name, clock.UtcNow);
+        ErrorOr<DeviceModel> added = manufacturer.AddModel(request.Name, request.Kind, clock.UtcNow);
 
         if (added.IsError)
         {

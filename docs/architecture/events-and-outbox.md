@@ -62,9 +62,10 @@ public sealed record DeviceCreatedIntegrationEvent(...) : IIntegrationEvent;
 |---|---|---|
 | `sk.scopes.moved.v1` | UserAccess | every module context: rewrites `scope_path` |
 | `dm.device.created.v1`, `updated.v1`, `deleted.v1` | DeviceManagement | Connector |
+| `dm.device.gateway-set.v1` (null gateway: unregistered) | DeviceManagement | Connector |
 | `dm.manufacturer.updated.v1` | DeviceManagement | Connector |
-| `dm.device-model.added.v1`, `renamed.v1`, `removed.v1` | DeviceManagement | Connector |
-| `cn.device.read.v1` | Connector | none yet |
+| `dm.device-model.added.v1` (with the kind), `renamed.v1`, `removed.v1` | DeviceManagement | Connector |
+| `cn.device.read.v1` (no energy for a gateway) | Connector | none yet |
 | `cn.device.firmware-reported.v1` | Connector (the record is DeviceManagement's: it consumes it) | DeviceManagement |
 
 Design: `docs/superpowers/specs/2026-09-13-outbox-design.md`. Read it before you add an event.

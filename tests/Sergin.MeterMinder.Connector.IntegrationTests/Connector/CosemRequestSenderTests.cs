@@ -18,7 +18,7 @@ public class CosemRequestSenderTests
     [Fact]
     public void Get_names_the_attribute()
     {
-        var work = new CosemWork(Guid.CreateVersion7(), "M", CosemOperation.Get, 1, "0-0:96.1.0.255", 2, null);
+        var work = new CosemWork(Guid.CreateVersion7(), Guid.CreateVersion7(), "M", CosemOperation.Get, 1, "0-0:96.1.0.255", 2, null);
 
         Assert.Equal("C001C100010000600100FF0200", Encode(CosemRequestSender.BuildRequest(work, SentAt)));
     }
@@ -27,7 +27,7 @@ public class CosemRequestSenderTests
     public void Build_request_get_with_selection_adds_access_selection()
     {
         (byte selector, string parameters) = CosemAccessSelection.Build(CosemSelection.ByEntry(95, 96));
-        var work = new CosemWork(Guid.CreateVersion7(), "M", CosemOperation.Get, 7, "1-0:99.1.0.255", 2, null, selector, parameters);
+        var work = new CosemWork(Guid.CreateVersion7(), Guid.CreateVersion7(), "M", CosemOperation.Get, 7, "1-0:99.1.0.255", 2, null, selector, parameters);
 
         string xml = CosemRequestSender.BuildRequest(work, SentAt);
 
@@ -45,7 +45,7 @@ public class CosemRequestSenderTests
     [Fact]
     public void Build_request_get_without_selection_has_none()
     {
-        var work = new CosemWork(Guid.CreateVersion7(), "M", CosemOperation.Get, 7, "1-0:99.1.0.255", 7, null);
+        var work = new CosemWork(Guid.CreateVersion7(), Guid.CreateVersion7(), "M", CosemOperation.Get, 7, "1-0:99.1.0.255", 7, null);
 
         string xml = CosemRequestSender.BuildRequest(work, SentAt);
 
@@ -61,7 +61,7 @@ public class CosemRequestSenderTests
     public void Build_request_with_selection_on_a_set_or_action_throws(CosemOperation operation)
     {
         (byte selector, string parameters) = CosemAccessSelection.Build(CosemSelection.ByEntry(1, 2));
-        var work = new CosemWork(Guid.CreateVersion7(), "M", operation, 7, "1-0:99.1.0.255", 2, CosemData.Integer(0), selector, parameters);
+        var work = new CosemWork(Guid.CreateVersion7(), Guid.CreateVersion7(), "M", operation, 7, "1-0:99.1.0.255", 2, CosemData.Integer(0), selector, parameters);
 
         Assert.Throws<InvalidOperationException>(() => CosemRequestSender.BuildRequest(work, SentAt));
     }
@@ -70,7 +70,7 @@ public class CosemRequestSenderTests
     [Fact]
     public void Set_to_hes_time_sends_the_utc_time_at_send()
     {
-        var work = new CosemWork(Guid.CreateVersion7(), "M", CosemOperation.Set, 8, "0-0:1.0.0.255", 2, CosemData.HesTimeNowMarker);
+        var work = new CosemWork(Guid.CreateVersion7(), Guid.CreateVersion7(), "M", CosemOperation.Set, 8, "0-0:1.0.0.255", 2, CosemData.HesTimeNowMarker);
 
         Assert.Equal(
             "C101C100080000010000FF0200090C07EA0C0D070A141E00000000",
@@ -81,7 +81,7 @@ public class CosemRequestSenderTests
     public void Set_sends_the_value_as_given()
     {
         var work = new CosemWork(
-            Guid.CreateVersion7(), "M", CosemOperation.Set, 8, "0-0:1.0.0.255", 2, """<OctetString Value="07E9060F070C1E00008000FF" />""");
+            Guid.CreateVersion7(), Guid.CreateVersion7(), "M", CosemOperation.Set, 8, "0-0:1.0.0.255", 2, """<OctetString Value="07E9060F070C1E00008000FF" />""");
 
         Assert.Equal(
             "C101C100080000010000FF0200090C07E9060F070C1E00008000FF",
@@ -92,7 +92,7 @@ public class CosemRequestSenderTests
     [Fact]
     public void Action_sends_its_parameter()
     {
-        var work = new CosemWork(Guid.CreateVersion7(), "M", CosemOperation.Action, 70, "0-0:96.3.10.255", 1, CosemData.Integer(0));
+        var work = new CosemWork(Guid.CreateVersion7(), Guid.CreateVersion7(), "M", CosemOperation.Action, 70, "0-0:96.3.10.255", 1, CosemData.Integer(0));
 
         Assert.Equal("C301C10046000060030AFF01010F00", Encode(CosemRequestSender.BuildRequest(work, SentAt)));
     }
@@ -182,6 +182,40 @@ public class CosemRequestSenderTests
 
         Assert.False(result.Succeeded);
         Assert.Contains("2 parts to a Set request", result.Error, StringComparison.Ordinal);
+    }
+
+    // Behind a gateway each request carries another invoke id, so a late answer to the one before is told apart.
+    [Fact]
+    public void Request_carries_the_invoke_id_it_is_given()
+    {
+        CosemWork read = new(Guid.CreateVersion7(), Guid.CreateVersion7(), "TST0000000000001", CosemOperation.Get, 8, "0-0:1.0.0.255", 2, null);
+
+        Assert.Equal("C001C200080000010000FF0200", Encode(CosemRequestSender.BuildRequest(read, SentAt, "C2")));
+    }
+
+    [Theory]
+    [InlineData("C2", true)]
+    [InlineData("42", true)] // the priority bits are not part of the id
+    [InlineData("C1", false)]
+    [InlineData("CF", false)]
+    public void Answer_is_the_requests_only_with_its_invoke_id(string answered, bool expected)
+    {
+        string answer = Block(lastBlock: true, 1, "00").Replace("\"C1\"", $"\"{answered}\"", StringComparison.Ordinal);
+
+        Assert.Equal(expected, GatewayInvokeIds.Answers([answer], "C2"));
+        Assert.Equal(expected, GatewayInvokeIds.Answers([$"<SetResponse><SetResponseNormal><InvokeIdAndPriority Value=\"{answered}\" /><Result Value=\"Success\" /></SetResponseNormal></SetResponse>"], "C2"));
+        Assert.Equal(expected, GatewayInvokeIds.Answers([$"<ActionResponse><ActionResponseNormal><InvokeIdAndPriority Value=\"{answered}\" /><Result Value=\"Success\" /></ActionResponseNormal></ActionResponse>"], "C2"));
+    }
+
+    // A late block of an earlier read, in the middle of this one's.
+    [Fact]
+    public void Every_block_must_carry_the_requests_invoke_id()
+    {
+        string own = Block(lastBlock: false, 1, "00").Replace("\"C1\"", "\"C2\"", StringComparison.Ordinal);
+        string late = Block(lastBlock: true, 2, "00");
+
+        Assert.True(GatewayInvokeIds.Answers([own, own], "C2"));
+        Assert.False(GatewayInvokeIds.Answers([own, late], "C2"));
     }
 
     private static string Block(bool lastBlock, int number, string rawHex)

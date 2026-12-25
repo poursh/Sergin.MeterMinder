@@ -2,6 +2,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Sergin.MeterMinder.DeviceManagement.Application.Devices;
 using Sergin.MeterMinder.DeviceManagement.Application.Devices.Commands.GetAudit;
+using Sergin.MeterMinder.DeviceManagement.Application.Devices.Commands.GetGatewayMeters;
 using Sergin.MeterMinder.DeviceManagement.Application.Devices.Commands.GetList;
 using Sergin.MeterMinder.DeviceManagement.Application.Devices.Commands.GetOne;
 using Sergin.MeterMinder.DeviceManagement.Application.Devices.Commands.GetOverview;
@@ -29,6 +30,7 @@ internal static class DeviceInstallationExtensions
         services.AddTransient<IGetDeviceListQueryRepository, DeviceQueryRepository>();
         services.AddTransient<IGetDeviceOverviewQueryRepository, DeviceQueryRepository>();
         services.AddTransient<IGetDeviceAuditQueryRepository, DeviceQueryRepository>();
+        services.AddTransient<IGetGatewayMetersQueryRepository, DeviceQueryRepository>();
 
         return services;
     }

@@ -13,7 +13,37 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
     private readonly Dictionary<string, Entry> byName = new(StringComparer.Ordinal);
     private readonly List<(Guid ProfileId, DeviceReading Reading)> reads = [];
     private readonly List<(Guid ProfileId, string Raw, DateTimeOffset ReadAtUtc)> firmwares = [];
+    private readonly Dictionary<Guid, DateTimeOffset> lastReads = [];
+    private readonly List<Guid> lookups = [];
     private readonly Lock gate = new();
+    private int checks;
+
+    /// <summary>How many times a gateway's due meters were listed.</summary>
+    public int Checks => Volatile.Read(ref checks);
+
+    /// <summary>When true, a read cannot be recorded, as with a database that went away.</summary>
+    public bool RecordThrows { get; set; }
+
+    /// <summary>When true, how a device is reached cannot be read, as with a database that went away.</summary>
+    public bool LinkThrows { get; set; }
+
+    /// <summary>How many times the endpoint of this device was looked up by its profile: once for each read or request behind a gateway.</summary>
+    public int LookupsOf(string logicalDeviceName)
+    {
+        lock (gate)
+        {
+            return lookups.Count(id => id == byName[logicalDeviceName].Endpoint.ProfileId);
+        }
+    }
+
+    /// <summary>Makes this device last read that long ago.</summary>
+    public void SetLastRead(string logicalDeviceName, TimeSpan ago)
+    {
+        lock (gate)
+        {
+            lastReads[byName[logicalDeviceName].Endpoint.ProfileId] = DateTimeOffset.UtcNow - ago;
+        }
+    }
 
     public IReadOnlyCollection<(Guid ProfileId, DeviceReading Reading)> Reads
     {
@@ -42,6 +72,43 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
     public Guid AddReady(string logicalDeviceName, string encryptionKeyHex = TestKeys.EncryptionKeyHex, string authenticationKeyHex = TestKeys.AuthenticationKeyHex, ushort maxPduSize = 1024)
         => Add(logicalDeviceName, Status.Ready, encryptionKeyHex, authenticationKeyHex, maxPduSize);
 
+    /// <summary>A Ready gateway (DCU).</summary>
+    public Guid AddGateway(string logicalDeviceName, int maxParallel = 1)
+        => Add(logicalDeviceName, Status.Ready, TestKeys.EncryptionKeyHex, TestKeys.AuthenticationKeyHex, 1024, isGateway: true, maxParallel);
+
+    /// <summary>
+    /// A meter registered under a gateway, at its address there; <paramref name="ready"/> false leaves it Pending. A name already
+    /// here keeps its profile, as a registration does. An empty <paramref name="gatewayName"/> is a gateway with no profile.
+    /// </summary>
+    public Guid AddBehindGateway(string logicalDeviceName, string gatewayName, byte[] physicalAddress, bool ready = true)
+        => Add(
+            logicalDeviceName, ready ? Status.Ready : Status.Pending, TestKeys.EncryptionKeyHex, TestKeys.AuthenticationKeyHex, 1024,
+            route: new GatewayRoute(gatewayName, 0, physicalAddress));
+
+    /// <summary>How long the Connector waits for each answer of this device, from its next request on.</summary>
+    public void SetResponseTimeout(string logicalDeviceName, TimeSpan timeout)
+    {
+        lock (gate)
+        {
+            Entry entry = byName[logicalDeviceName];
+            byName[logicalDeviceName] = new Entry(entry.SystemTitle, entry.Endpoint with { ResponseTimeout = timeout }, entry.Status)
+            {
+                HighestPushCounter = entry.HighestPushCounter,
+            };
+        }
+    }
+
+    /// <summary>The profile with this name and the gateway it is under; null when there is none.</summary>
+    public (Guid ProfileId, string? GatewayName)? LinkOf(string logicalDeviceName)
+    {
+        lock (gate)
+        {
+            return byName.TryGetValue(logicalDeviceName, out Entry? entry)
+                ? (entry.Endpoint.ProfileId, entry.Endpoint.Route?.GatewayName)
+                : null;
+        }
+    }
+
     public Guid AddPending(string logicalDeviceName) => Add(logicalDeviceName, Status.Pending, TestKeys.EncryptionKeyHex, TestKeys.AuthenticationKeyHex, 1024);
 
     /// <summary>A Ready profile whose keys cannot be unprotected: the lookup answers null, as <c>EfDeviceDirectory</c> does.</summary>
@@ -65,6 +132,36 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
         }
     }
 
+    public Task<DeviceEndpoint?> FindByProfileAsync(Guid profileId, CancellationToken cancellationToken)
+    {
+        ThrowIfLinkUnreadable();
+
+        lock (gate)
+        {
+            lookups.Add(profileId);
+            Entry? entry = byName.Values.SingleOrDefault(e => e.Endpoint.ProfileId == profileId);
+            return Task.FromResult(entry is { Status: Status.Ready } ? entry.Endpoint : null);
+        }
+    }
+
+    public Task<bool> IsBehindGatewayAsync(byte[] systemTitle, CancellationToken cancellationToken)
+    {
+        lock (gate)
+        {
+            return Task.FromResult(byName.Values.Any(e => e.Endpoint.Route is not null && e.SystemTitle.AsSpan().SequenceEqual(systemTitle)));
+        }
+    }
+
+    public Task<bool> IsBehindGatewayAsync(Guid profileId, CancellationToken cancellationToken)
+    {
+        ThrowIfLinkUnreadable();
+
+        lock (gate)
+        {
+            return Task.FromResult(byName.Values.Any(e => e.Endpoint.Route is not null && e.Endpoint.ProfileId == profileId));
+        }
+    }
+
     public Task<bool> TryAcceptPushCounterAsync(Guid profileId, uint counter, CancellationToken cancellationToken)
     {
         lock (gate)
@@ -80,11 +177,38 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
         }
     }
 
-    public Task RecordReadAsync(Guid profileId, DeviceReading reading, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<GatewayMeterToRead>> ListMetersToReadAsync(Guid gatewayProfileId, TimeSpan age, CancellationToken cancellationToken)
     {
         lock (gate)
         {
+            Interlocked.Increment(ref checks);
+            string gatewayName = byName.Values.Single(e => e.Endpoint.ProfileId == gatewayProfileId).Endpoint.LogicalDeviceName;
+            DateTimeOffset before = DateTimeOffset.UtcNow - age;
+
+            return Task.FromResult<IReadOnlyList<GatewayMeterToRead>>(
+            [
+                .. byName.Values
+                    .Where(e => e.Status == Status.Ready && e.Endpoint.Route?.GatewayName == gatewayName)
+                    .Select(e => (e.Endpoint, LastRead: lastReads.GetValueOrDefault(e.Endpoint.ProfileId, DateTimeOffset.MinValue)))
+                    .Where(meter => meter.LastRead < before)
+                    .OrderBy(meter => meter.LastRead).ThenBy(meter => meter.Endpoint.ProfileId)
+                    .Select(meter => new GatewayMeterToRead(
+                        meter.Endpoint.ProfileId, meter.Endpoint.LogicalDeviceName, meter.Endpoint.Route!.NetworkId, meter.Endpoint.Route.PhysicalAddress)),
+            ]);
+        }
+    }
+
+    public Task RecordReadAsync(Guid profileId, DeviceReading reading, CancellationToken cancellationToken)
+    {
+        if (RecordThrows)
+        {
+            throw new InvalidOperationException("The database is down.");
+        }
+
+        lock (gate)
+        {
             reads.Add((profileId, reading));
+            lastReads[profileId] = reading.ReadAtUtc;
         }
 
         return Task.CompletedTask;
@@ -100,19 +224,34 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
         return Task.CompletedTask;
     }
 
-    private Guid Add(string logicalDeviceName, Status status, string encryptionKeyHex, string authenticationKeyHex, ushort maxPduSize)
+    private void ThrowIfLinkUnreadable()
+    {
+        if (LinkThrows)
+        {
+            throw new InvalidOperationException("The database is down.");
+        }
+    }
+
+    private Guid Add(
+        string logicalDeviceName, Status status, string encryptionKeyHex, string authenticationKeyHex, ushort maxPduSize,
+        bool isGateway = false, int maxParallel = 1, GatewayRoute? route = null)
     {
         var endpoint = new DeviceEndpoint(
             Guid.CreateVersion7(), logicalDeviceName, Convert.FromHexString(encryptionKeyHex), Convert.FromHexString(authenticationKeyHex),
             ClientSap: 1, TestKeys.HesSystemTitle, SecurityPolicy: 3, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5), MaxPduSize: maxPduSize,
-            FirmwareObis: "1-0:0.2.0.255");
+            FirmwareObis: "1-0:0.2.0.255", isGateway, maxParallel, route);
 
         lock (gate)
         {
-            byName[logicalDeviceName] = new Entry(Fid2Standard.Derive(new LogicalDeviceName(logicalDeviceName)).Value, endpoint, status);
-        }
+            if (byName.TryGetValue(logicalDeviceName, out Entry? known))
+            {
+                endpoint = endpoint with { ProfileId = known.Endpoint.ProfileId };
+            }
 
-        return endpoint.ProfileId;
+            byName[logicalDeviceName] = new Entry(Fid2Standard.Derive(new LogicalDeviceName(logicalDeviceName)).Value, endpoint, status);
+
+            return endpoint.ProfileId;
+        }
     }
 
     private enum Status

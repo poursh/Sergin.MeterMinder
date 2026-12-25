@@ -36,6 +36,9 @@ internal sealed class CreateConnectionProfileCommandValidator : AbstractValidato
         RuleFor(x => (int)x.MaxPduSize.Value)
             .GreaterThanOrEqualTo(MaxPduSize.Min)
             .OverridePropertyName(nameof(CreateConnectionProfileCommand.MaxPduSize));
+
+        RuleFor(x => x.MaxParallelAssociations)
+            .InclusiveBetween(MaxParallelAssociations.Min, MaxParallelAssociations.Max);
     }
 
     private static bool IsNameShaped(ConnectionProfileName name) =>

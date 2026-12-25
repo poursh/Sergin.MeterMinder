@@ -286,7 +286,7 @@ public sealed class ObjectListStoreTests(SerginWebApiFactory<Program> factory) :
 
         string name = "Q" + Guid.CreateVersion7().ToString("N")[^15..];
         CosemRequest request = await QueueObjectListAsync(name, viaQueue);
-        await queue.ClaimAsync([name], "test-claimer", 32, CancellationToken.None);
+        await queue.ClaimAsync([name], [], "test-claimer", 32, CancellationToken.None);
         Assert.True(await queue.CompleteAsync(request.Id, "test-claimer", true, null, TwoObjects, null, Connected, CancellationToken.None));
         Assert.True(await store.StoreAsync(viaStore, TwoObjects, Connected, Connected.AddMinutes(2), CancellationToken.None));
 

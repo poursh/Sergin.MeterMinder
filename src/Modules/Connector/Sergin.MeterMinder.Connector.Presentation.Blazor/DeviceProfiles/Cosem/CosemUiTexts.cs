@@ -230,12 +230,8 @@ public static class CosemUiTexts
     public static readonly TextDefinition MeterAnswered = category.Text(
         "MeterAnswered", "The meter refused: {ResultCode}.", "{ResultCode} is the meter's data-access or action result, translated.");
 
-    /// <summary>The header's connection line: whether the meter answered lately (see <see cref="CosemOnline"/>).</summary>
+    /// <summary>The label of the header's connection line, whose value is a <see cref="DevicePresenceSign"/>.</summary>
     public static readonly TextDefinition Connection = category.Text("Connection", "Connection");
-
-    public static readonly TextDefinition Online = category.Text("Online", "Online");
-
-    public static readonly TextDefinition Offline = category.Text("Offline", "Offline");
 
     // The DLMS data-access-result and action-result values, by the name the Connector stores (Gurux's ErrorCode names; an
     // action result uses the same names). Blue Book numbers in the descriptions.
@@ -307,6 +303,8 @@ public static class CosemUiTexts
         "FreeFormConfirm", "Send {Request} to the meter? The meter carries it out at once.");
 
     public static readonly TextDefinition StatusPending = statuses.Text("Pending", "Waiting for the Connector");
+
+    public static readonly TextDefinition StatusPendingGateway = statuses.Text("PendingGateway", "Waiting for the gateway");
 
     public static readonly TextDefinition StatusClaimed = statuses.Text("Claimed", "Sending");
 
@@ -593,9 +591,10 @@ public static class CosemUiTexts
     /// <summary>What the person confirms before entry <paramref name="key"/> is sent, or null when it has no text of its own.</summary>
     public static TextDefinition? EntryConfirm(string key) => byKey.TryGetValue(key, out (TextDefinition Label, TextDefinition? Confirm) texts) ? texts.Confirm : null;
 
-    /// <summary>The name of a request status.</summary>
-    public static TextDefinition StatusText(CosemRequestStatus status) => status switch
+    /// <summary>The name of a request status. A request that takes a slot of a gateway waits for that gateway.</summary>
+    public static TextDefinition StatusText(CosemRequestStatus status, bool throughGateway) => status switch
     {
+        CosemRequestStatus.Pending when throughGateway => StatusPendingGateway,
         CosemRequestStatus.Pending => StatusPending,
         CosemRequestStatus.Claimed => StatusClaimed,
         CosemRequestStatus.Succeeded => StatusSucceeded,

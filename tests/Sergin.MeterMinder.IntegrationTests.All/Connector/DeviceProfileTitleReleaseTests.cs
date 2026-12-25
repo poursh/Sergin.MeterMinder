@@ -312,6 +312,11 @@ public sealed class DeviceProfileTitleReleaseTests(SerginWebApiFactory<Program> 
             return inner.SystemTitleHoldersAsync(titles, cancellationToken);
         }
 
+        public Task<bool> IsGatewayAddressTakenByOtherAsync(
+            DeviceReference gatewayDeviceId, GatewayNetworkId networkId, GatewayPhysicalAddress address, DeviceProfileId exceptId,
+            CancellationToken cancellationToken = default)
+            => inner.IsGatewayAddressTakenByOtherAsync(gatewayDeviceId, networkId, address, exceptId, cancellationToken);
+
         public Task<bool> IsSystemTitleTakenByOtherAsync(SystemTitle title, DeviceProfileId exceptId, CancellationToken cancellationToken = default)
         {
             counter.CountSingle();

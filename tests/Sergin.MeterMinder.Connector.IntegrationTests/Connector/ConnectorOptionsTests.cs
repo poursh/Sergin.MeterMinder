@@ -22,6 +22,7 @@ public class ConnectorOptionsTests
         builder.Services.AddSingleton<IDeviceDirectory>(new InMemoryDeviceDirectory());
         builder.Services.AddSingleton<ICosemRequestQueue, InMemoryCosemRequestQueue>();
         builder.Services.AddSingleton<IObjectListStore, InMemoryObjectListStore>();
+        builder.Services.AddSingleton<IDevicePresenceStore, InMemoryDevicePresenceStore>();
         builder.AddConnectorListener();
         return builder.Build();
     }
@@ -33,6 +34,12 @@ public class ConnectorOptionsTests
     [InlineData("ReceiveTimeoutSeconds", "0")]
     [InlineData("IdentificationTimeoutSeconds", "0")]
     [InlineData("SchemaWaitSeconds", "-1")]
+    [InlineData("GatewayMeterReadAgeHours", "0")]
+    [InlineData("GatewayMeterReadAgeHours", "8761")]
+    [InlineData("GatewayMeterReadAgeHours", "NaN")]
+    [InlineData("GatewayMeterCheckMinutes", "0")]
+    [InlineData("GatewayMeterCheckMinutes", "1441")]
+    [InlineData("GatewayMeterCheckMinutes", "NaN")]
     public async Task Options_BadValue_FailsStartNamingTheKey(string key, string value)
     {
         using IHost host = Build(new() { ["Sergin:Connector:Port"] = "0", [$"Sergin:Connector:{key}"] = value });
@@ -52,6 +59,8 @@ public class ConnectorOptionsTests
         Assert.Equal(0, options.Port);
         Assert.Equal(10, options.IdentificationTimeoutSeconds);
         Assert.Equal(30, options.ReceiveTimeoutSeconds);
+        Assert.Equal(24, options.GatewayMeterReadAgeHours);
+        Assert.Equal(15, options.GatewayMeterCheckMinutes);
     }
 
     // This machine only by default, so a run outside a container opens no port to the network. The container image sets 0.0.0.0.

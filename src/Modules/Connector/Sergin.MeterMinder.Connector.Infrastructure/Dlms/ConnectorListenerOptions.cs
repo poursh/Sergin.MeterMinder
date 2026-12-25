@@ -11,6 +11,12 @@ public sealed class ConnectorListenerOptions
 {
     public const string SectionName = "Sergin:Connector";
 
+    /// <summary>One year.</summary>
+    internal const int MaxGatewayMeterReadAgeHours = 8760;
+
+    /// <summary>One day.</summary>
+    internal const int MaxGatewayMeterCheckMinutes = 1440;
+
     /// <summary>
     /// The local IP address to listen on. The default takes connections from this machine only. Meters on a network need the
     /// address of the interface they dial, or <c>0.0.0.0</c> for all of them; the container image sets <c>0.0.0.0</c>.
@@ -33,6 +39,12 @@ public sealed class ConnectorListenerOptions
     /// Development sets a wait, since a debugger launch starts both hosts together and restarts neither.
     /// </summary>
     public double SchemaWaitSeconds { get; set; }
+
+    /// <summary>A meter behind a gateway (DCU) is read when it was never read, or last read longer ago than this.</summary>
+    public double GatewayMeterReadAgeHours { get; set; } = 24;
+
+    /// <summary>How often a connected gateway's meters are looked through for ones to read.</summary>
+    public double GatewayMeterCheckMinutes { get; set; } = 15;
 }
 
 /// <summary>Names the offending key, so a bad setting fails start with a message that says what to fix.</summary>
@@ -65,6 +77,19 @@ internal sealed class ConnectorListenerOptionsValidator : IValidateOptions<Conne
         if (options.SchemaWaitSeconds < 0)
         {
             failures.Add($"{ConnectorListenerOptions.SectionName}:SchemaWaitSeconds must not be negative.");
+        }
+
+        // Written so that NaN fails too.
+        if (options.GatewayMeterReadAgeHours is not (> 0 and <= ConnectorListenerOptions.MaxGatewayMeterReadAgeHours))
+        {
+            failures.Add(
+                $"{ConnectorListenerOptions.SectionName}:GatewayMeterReadAgeHours must be above zero and at most {ConnectorListenerOptions.MaxGatewayMeterReadAgeHours}.");
+        }
+
+        if (options.GatewayMeterCheckMinutes is not (> 0 and <= ConnectorListenerOptions.MaxGatewayMeterCheckMinutes))
+        {
+            failures.Add(
+                $"{ConnectorListenerOptions.SectionName}:GatewayMeterCheckMinutes must be above zero and at most {ConnectorListenerOptions.MaxGatewayMeterCheckMinutes}.");
         }
 
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);

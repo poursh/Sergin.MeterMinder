@@ -2,6 +2,7 @@ using FluentValidation;
 using MediatR;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.GetOne;
 using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
 using Sergin.SharedKernel.Application.Commands.Types;
@@ -89,6 +90,23 @@ internal sealed class DeviceProfileScopeCheck(
     /// <summary>The caller holds <paramref name="permission"/> on the current scope, the one DM's read reached the device through.</summary>
     public async Task<bool> HoldsOnCurrentScopeAsync(PermissionDefinition permission, CancellationToken cancellationToken)
         => await authorization.CurrentUserHasAsync(permission, cancellationToken);
+
+    /// <summary>
+    /// The DeviceManagement device, for a query that reads the Connector's side of it: refused when the device is out of the caller's
+    /// reach, and then when the caller does not hold the read right on the device's scope.
+    /// </summary>
+    public async Task<ErrorOr<DeviceQueryResponse>> ReadableDeviceAsync(Guid dmDeviceId, CancellationToken cancellationToken)
+    {
+        ErrorOr<DeviceQueryResponse> device = await CosemDeviceReach.CheckAsync(sender, dmDeviceId, cancellationToken);
+
+        if (!device.IsError && !await HoldsOnCurrentScopeAsync(DeviceProfilePermissions.Read, cancellationToken))
+        {
+            return Error.Forbidden(
+                DeviceProfileErrorCodes.NotPermittedOnScope, DeviceProfileTexts.ProfileNotPermittedOnScope.Detail.Default);
+        }
+
+        return device;
+    }
 
     /// <summary>
     /// The profile is live and its device is in the caller's reach. In process, through the whole pipeline: DM checks its read

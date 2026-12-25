@@ -6,13 +6,14 @@ using Sergin.MeterMinder.DeviceSimulator.Meters;
 namespace Sergin.MeterMinder.DeviceSimulator;
 
 /// <summary>
-/// Runs every configured meter: each dials in after its share of the startup spread, and redials whenever its
+/// Runs every configured meter and gateway: each dials in after its share of the startup spread, and redials whenever its
 /// connection closes. Meter state is saved every 30 seconds and on stop.
 /// </summary>
 internal sealed partial class SimulatorFleet(
     IOptions<SimulatorOptions> options,
     MeterStateStore stateStore,
     TimeProvider time,
+    GatewayAssociations associations,
     ILoggerFactory loggerFactory) : BackgroundService
 {
     private static readonly TimeSpan saveInterval = TimeSpan.FromSeconds(30);
@@ -29,22 +30,25 @@ internal sealed partial class SimulatorFleet(
         var meters = new List<SimulatedMeter>();
         for (int i = 0; i < settings.Meters.Count; i++)
         {
-            uint serial = settings.Meters.FirstSerial + (uint)i;
-            MeterState state = saved.TryGetValue(serial, out MeterState? known)
-                ? known
-                : MeterState.CreateNew(serial, settings.Meters.LoadWatts, time);
-            states.Add(state);
-
-            var identity = new MeterIdentity(
-                settings.Meters.Manufacturer, settings.Meters.ManufacturerNumber, settings.Meters.Type,
-                settings.Meters.FunctionType, settings.Meters.ProductionYear, serial);
+            (MeterIdentity identity, MeterState state) = Device(settings, saved, settings.Meters.Type, settings.Meters.FirstSerial + (uint)i);
             meters.Add(new SimulatedMeter(identity, state, security, time, logger, FirmwareOf(settings, i), ObjectListDiffers(settings, i)));
         }
 
-        LogStarting(logger, meters.Count, settings.ConnectorHost, settings.ConnectorPort);
+        List<SimulatedGateway> gateways = CreateGateways(settings, saved, security);
 
-        TimeSpan step = meters.Count > 1 ? TimeSpan.FromSeconds(settings.StartupSpreadSeconds / meters.Count) : TimeSpan.Zero;
-        Task[] running = [.. meters.Select((meter, index) => RunMeterAsync(meter, step * index, settings, stoppingToken)), SaveRegularlyAsync(stoppingToken)];
+        LogStarting(logger, meters.Count, settings.ConnectorHost, settings.ConnectorPort);
+        if (gateways.Count > 0)
+        {
+            LogStartingGateways(logger, gateways.Count, settings.Gateways.MetersPerGateway);
+        }
+
+        Dialler[] diallers =
+        [
+            .. meters.Select(meter => new Dialler(meter.Identity.LogicalDeviceName, meter.RunAsync)),
+            .. gateways.Select(gateway => new Dialler(gateway.Identity.LogicalDeviceName, gateway.RunAsync)),
+        ];
+        TimeSpan step = diallers.Length > 1 ? TimeSpan.FromSeconds(settings.StartupSpreadSeconds / diallers.Length) : TimeSpan.Zero;
+        Task[] running = [.. diallers.Select((dialler, index) => RunDeviceAsync(dialler, step * index, settings, stoppingToken)), SaveRegularlyAsync(stoppingToken)];
 
         await Task.WhenAll(running);
     }
@@ -55,7 +59,35 @@ internal sealed partial class SimulatorFleet(
         Save();
     }
 
-    private async Task RunMeterAsync(SimulatedMeter meter, TimeSpan startDelay, SimulatorOptions settings, CancellationToken stoppingToken)
+    private List<SimulatedGateway> CreateGateways(SimulatorOptions settings, IReadOnlyDictionary<uint, MeterState> saved, MeterSecurity security)
+    {
+        string? firmwareVersion = string.IsNullOrEmpty(settings.FirmwareVersion) ? null : settings.FirmwareVersion;
+        var gateways = new List<SimulatedGateway>();
+        for (int i = 0; i < settings.Gateways.Count; i++)
+        {
+            uint firstMeter = settings.Gateways.FirstMeterSerial + (uint)(i * settings.Gateways.MetersPerGateway);
+            (MeterIdentity Identity, MeterState State)[] behind =
+                [.. Enumerable.Range(0, settings.Gateways.MetersPerGateway).Select(n => Device(settings, saved, settings.Meters.Type, firstMeter + (uint)n))];
+            (MeterIdentity identity, MeterState state) = Device(settings, saved, MeterType.Gateway, settings.Gateways.FirstSerial + (uint)i);
+            gateways.Add(new SimulatedGateway(identity, state, behind, security, time, logger, settings.Gateways, firmwareVersion, associations));
+        }
+
+        return gateways;
+    }
+
+    /// <summary>A device's identity and its saved state, or a new one; the state is saved with the others from now on.</summary>
+    private (MeterIdentity Identity, MeterState State) Device(SimulatorOptions settings, IReadOnlyDictionary<uint, MeterState> saved, MeterType type, uint serial)
+    {
+        double loadWatts = type == MeterType.Gateway ? 0 : settings.Meters.LoadWatts;
+        MeterState state = saved.TryGetValue(serial, out MeterState? known) ? known : MeterState.CreateNew(serial, loadWatts, time);
+        states.Add(state);
+
+        return (new MeterIdentity(
+            settings.Meters.Manufacturer, settings.Meters.ManufacturerNumber, type,
+            settings.Meters.FunctionType, settings.Meters.ProductionYear, serial), state);
+    }
+
+    private async Task RunDeviceAsync(Dialler dialler, TimeSpan startDelay, SimulatorOptions settings, CancellationToken stoppingToken)
     {
         try
         {
@@ -65,11 +97,11 @@ internal sealed partial class SimulatorFleet(
             {
                 try
                 {
-                    await meter.RunAsync(settings.ConnectorHost, settings.ConnectorPort, stoppingToken);
+                    await dialler.RunAsync(settings.ConnectorHost, settings.ConnectorPort, stoppingToken);
                 }
                 catch (Exception ex) when (ex is IOException or System.Net.Sockets.SocketException)
                 {
-                    LogDialFailed(logger, meter.Identity.LogicalDeviceName, ex.Message);
+                    LogDialFailed(logger, dialler.LogicalDeviceName, ex.Message);
                 }
 
                 await Task.Delay(RedialDelay(settings.RedialDelaySeconds), time, stoppingToken);
@@ -80,6 +112,9 @@ internal sealed partial class SimulatorFleet(
             // Stopping.
         }
     }
+
+    /// <summary>What dials in on its own socket: a meter or a gateway.</summary>
+    private sealed record Dialler(string LogicalDeviceName, Func<string, int, CancellationToken, Task> RunAsync);
 
     private async Task SaveRegularlyAsync(CancellationToken stoppingToken)
     {
@@ -137,6 +172,9 @@ internal sealed partial class SimulatorFleet(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Starting {Count} simulated meters against {Host}:{Port}.")]
     private static partial void LogStarting(ILogger logger, int count, string host, int port);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Starting {Count} simulated gateways with {MetersPerGateway} meters each.")]
+    private static partial void LogStartingGateways(ILogger logger, int count, int metersPerGateway);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Meter {LogicalDeviceName} could not reach the Connector: {Reason}")]
     private static partial void LogDialFailed(ILogger logger, string logicalDeviceName, string reason);

@@ -24,6 +24,10 @@ public sealed partial class CosemHistory
     [Parameter]
     public int TotalCount { get; set; }
 
+    /// <summary>The requests take a slot of a gateway, the meter's or the device itself: a waiting one waits for that gateway.</summary>
+    [Parameter]
+    public bool ThroughGateway { get; set; }
+
     /// <summary>The viewer's time zone.</summary>
     [Parameter]
     public TimeZoneInfo TimeZone { get; set; } = TimeZoneInfo.Utc;

@@ -42,4 +42,9 @@ message DeviceData {
   optional string reported_firmware = 10;
   optional string reported_firmware_at_utc = 11;
   optional string firmware_state = 12;
+  // The DeviceKind member name; absent reads as Meter.
+  optional string kind = 13;
+  // Absent when the device is under no gateway. The device id alone is absent when the caller cannot reach the gateway.
+  optional string gateway_id = 14;
+  optional string gateway_device_id = 15;
 }

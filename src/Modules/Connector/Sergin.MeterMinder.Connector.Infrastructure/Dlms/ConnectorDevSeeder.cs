@@ -35,6 +35,12 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 /// profiles: with no model it is Generic, so it holds the keys and the connection profile itself and its FID2-derived title is
 /// entered. Idempotent: a model profile already FID2 with defaults, or a profile already inheriting, is left as it is.
 /// </para>
+/// <para>
+/// A gateway (DCU) of <see cref="ConnectorDevSeedOptions.Gateways"/> gets a profile only when the copy knows it, and so does each
+/// meter behind it: the Connector must know that the one is a gateway and that the others do not connect themselves. A meter's
+/// profile takes the link <c>dev-seed.sql</c> gives its device, unless DeviceManagement has said something about it since, and an
+/// address when it has none. An address someone set stays.
+/// </para>
 /// </remarks>
 internal sealed partial class ConnectorDevSeeder(
     IServiceScopeFactory scopes,
@@ -68,9 +74,19 @@ internal sealed partial class ConnectorDevSeeder(
         // changes no effective key.
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
-        int added = await EnsureDeviceProfilesAsync(scope, seed, settings, keys, cancellationToken);
+        int added = await EnsureDeviceProfilesAsync(
+            scope, [.. Enumerable.Range(0, seed.Count).Select(seed.NameOf)], openUnknown: true, settings, keys, cancellationToken);
+        int behind = await EnsureDeviceProfilesAsync(
+            scope, GatewayNames(seed), openUnknown: false, settings, keys, cancellationToken);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        if (seed.Gateways.Count > 0)
+        {
+            int addressed = await EnsureGatewayAddressesAsync(scope, seed, cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            LogGatewaysSeeded(logger, behind, addressed);
+        }
 
         string first = seed.NameOf(0);
         string last = seed.NameOf(seed.Count - 1);
@@ -97,7 +113,8 @@ internal sealed partial class ConnectorDevSeeder(
             new SecurityPolicy(SecurityPolicy.Max),
             new TimeoutSeconds(30),
             new MaxPduSize(1024),
-            isDefault: true);
+            isDefault: true,
+            new MaxParallelAssociations(MaxParallelAssociations.Min));
         settingsRepository.Insert(settings);
         LogSettingsCreated(logger, ConnectorDevSeedOptions.SettingsName);
 
@@ -154,15 +171,29 @@ internal sealed partial class ConnectorDevSeeder(
         return changed;
     }
 
-    /// <summary>Opens the profile of each name of the range that has none, and moves an earlier seeded one onto its model's keys. Returns how many it opened.</summary>
+    /// <summary>The names of the seed's gateways and of the meters behind them.</summary>
+    private static IReadOnlyCollection<string> GatewayNames(ConnectorDevSeedOptions seed) =>
+    [
+        .. Enumerable.Range(0, Math.Max(seed.Gateways.Count, 0)).SelectMany(index =>
+            seed.Gateways.MeterSerialsOf(index).Select(seed.NameOf).Prepend(seed.Gateways.NameOf(index))),
+    ];
+
+    /// <summary>
+    /// Opens the profile of each name that has none, and moves an earlier seeded one onto its model's keys. A device the copy does
+    /// not know gets a profile only with <paramref name="openUnknown"/>. Returns how many it opened.
+    /// </summary>
     private static async Task<int> EnsureDeviceProfilesAsync(
-        IServiceScope scope, ConnectorDevSeedOptions seed, ConnectionProfile settings, SeedKeys keys, CancellationToken cancellationToken)
+        IServiceScope scope,
+        IReadOnlyCollection<string> names,
+        bool openUnknown,
+        ConnectionProfile settings,
+        SeedKeys keys,
+        CancellationToken cancellationToken)
     {
         IDeviceProfileRepository profiles = scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>();
         IDeviceModelProfileRepository modelProfiles = scope.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>();
         IDeviceRepository copy = scope.ServiceProvider.GetRequiredService<IDeviceRepository>();
 
-        var names = Enumerable.Range(0, seed.Count).Select(index => seed.NameOf(index)).ToList();
         IReadOnlyDictionary<DeviceReference, Device> copied = await copy.GetDevicesAsync(
             [.. names.Select(name => new DeviceReference(ConnectorDevSeedOptions.DeviceIdOf(name)))], cancellationToken);
 
@@ -197,9 +228,9 @@ internal sealed partial class ConnectorDevSeeder(
                 continue;
             }
 
-            if (await profiles.IsTakenAsync(name, cancellationToken))
+            if (row is null && !openUnknown || await profiles.IsTakenAsync(name, cancellationToken))
             {
-                // Another device's profile holds the name: left alone.
+                // Unknown, or another device's profile holds the name: left alone.
                 continue;
             }
 
@@ -220,6 +251,50 @@ internal sealed partial class ConnectorDevSeeder(
         return added;
     }
 
+    /// <summary>
+    /// Puts each meter of the seed's gateways under its gateway and gives it an address there when it has none. Returns how many
+    /// addresses it set.
+    /// </summary>
+    private static async Task<int> EnsureGatewayAddressesAsync(
+        IServiceScope scope, ConnectorDevSeedOptions seed, CancellationToken cancellationToken)
+    {
+        IDeviceProfileRepository profiles = scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>();
+        IReadOnlyDictionary<DeviceReference, Device> copied = await scope.ServiceProvider.GetRequiredService<IDeviceRepository>().GetDevicesAsync(
+            [.. GatewayNames(seed).Select(name => new DeviceReference(ConnectorDevSeedOptions.DeviceIdOf(name)))], cancellationToken);
+        var network = new GatewayNetworkId(0);
+
+        int addressed = 0;
+        foreach ((int index, uint serial) in Enumerable.Range(0, seed.Gateways.Count)
+            .SelectMany(index => seed.Gateways.MeterSerialsOf(index).Select(serial => (index, serial))))
+        {
+            var gateway = new DeviceReference(ConnectorDevSeedOptions.DeviceIdOf(seed.Gateways.NameOf(index)));
+            var device = new DeviceReference(ConnectorDevSeedOptions.DeviceIdOf(seed.NameOf(serial)));
+            if (!copied.ContainsKey(gateway)
+                || !copied.TryGetValue(device, out Device? row)
+                || await profiles.GetByDeviceAsync(device, cancellationToken) is not { } meter)
+            {
+                continue;
+            }
+
+            // The time of the copy's row, so every later event is newer. A time already there is DeviceManagement's own word.
+            if (meter.GatewaySourceAtUtc is null)
+            {
+                meter.ApplyGateway(gateway, row.SourceOccurredAtUtc);
+            }
+
+            var address = new GatewayPhysicalAddress(ConnectorDevSeedGatewayOptions.AddressOf(serial));
+            if (meter.GatewayDeviceId == gateway
+                && meter.GatewayPhysicalAddress is null
+                && !await profiles.IsGatewayAddressTakenByOtherAsync(gateway, network, address, meter.Id, cancellationToken))
+            {
+                meter.SetGatewayAddress(network, address);
+                addressed++;
+            }
+        }
+
+        return addressed;
+    }
+
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Development seed: created the default connection profile \"{Name}\".")]
@@ -228,6 +303,11 @@ internal sealed partial class ConnectorDevSeeder(
     [LoggerMessage(Level = LogLevel.Information,
         Message = "Development seed: opened or updated {Models} FID2 device model profiles; added {Added} of {Count} device profiles, {First} to {Last}; the rest already existed.")]
     private static partial void LogSeeded(ILogger logger, int models, int added, int count, string first, string last);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Development seed: added {Added} profiles of gateways and their meters, and set {Addressed} addresses. A gateway that is not "
+            + "in DeviceManagement's copy yet is left out: run dev-seed.sql, then restart the Connector.")]
+    private static partial void LogGatewaysSeeded(ILogger logger, int added, int addressed);
 
     private static DeviceKey? OwnKeyOf(DeviceProfile profile, DeviceKeyKind kind) => kind switch
     {

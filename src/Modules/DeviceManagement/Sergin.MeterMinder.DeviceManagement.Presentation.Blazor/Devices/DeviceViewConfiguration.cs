@@ -1,7 +1,9 @@
 using MudBlazor;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.ReadProfile;
+using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.RegisterUnderGateway;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.SetExpectedFirmware;
+using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.UnregisterFromGateway;
 using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
 using Sergin.MeterMinder.DeviceManagement.Presentation.Blazor.Devices.Components;
@@ -23,6 +25,10 @@ internal sealed class DeviceViewConfiguration : IAggregateViewConfiguration<Devi
 
         // Dispatched from code until the device's pages have a picker of the model's firmware versions.
         view.Command<SetDeviceExpectedFirmwareCommand>().Hidden();
+
+        // Dispatched from the gateway panels' own dialogs: registering needs a picker, and both must warn that the gateway is not told.
+        view.Command<RegisterDeviceUnderGatewayCommand>().Hidden();
+        view.Command<UnregisterDeviceFromGatewayCommand>().Hidden();
 
         view.Command<ReadDeviceProfileCommand>()
             .Label(DeviceUiTexts.ReadProfile)
@@ -46,6 +52,9 @@ internal sealed class DeviceViewConfiguration : IAggregateViewConfiguration<Devi
             detail.Field(x => x.ManufacturerName).Link(x => $"/dm/manufacturers/{x.ManufacturerId}");
             detail.Field(x => x.ReportedFirmware).WhenEmpty(DeviceUiTexts.NotReported);
             detail.Field(x => x.FirmwareState).Component<DeviceFirmwareStateValue>();
+
+            // The Gateway/DCU panel shows it, with its link and what an unseen gateway needs said.
+            detail.Field(x => x.GatewayDeviceId).Hidden();
         });
 
         // A device's model is a child of its manufacturer: a manufacturer picker, then that manufacturer's models.
@@ -69,6 +78,7 @@ internal sealed class DeviceViewConfiguration : IAggregateViewConfiguration<Devi
             list.Field(x => x.ReportedFirmware).Hidden();
             list.Field(x => x.ReportedFirmwareAtUtc).Hidden();
             list.Field(x => x.ExpectedFirmwareId).Hidden();
+            list.Filter(DeviceListFields.Kind, typeof(DeviceKindFilter));
             list.Filter(DeviceListFields.FirmwareMismatch, typeof(DeviceFirmwareMismatchFilter));
             list.Filter(DeviceListFields.ScopeId, typeof(DeviceScopeFilter)).SearchPlaceholder(DeviceUiTexts.SearchPlaceholder);
         });

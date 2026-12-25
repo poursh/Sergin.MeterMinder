@@ -83,6 +83,12 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_default");
 
+                    b.Property<int>("MaxParallelAssociations")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("max_parallel_associations");
+
                     b.Property<int>("MaxPduSize")
                         .HasColumnType("integer")
                         .HasColumnName("max_pdu_size");
@@ -182,6 +188,10 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                     b.Property<int>("Index")
                         .HasColumnType("integer")
                         .HasColumnName("index");
+
+                    b.Property<DateTime?>("LastSeenAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_at_utc");
 
                     b.Property<string>("LogicalDeviceName")
                         .IsRequired()
@@ -387,6 +397,23 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expected_firmware_source_at_utc");
 
+                    b.Property<Guid?>("GatewayDeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("gateway_device_id");
+
+                    b.Property<byte?>("GatewayNetworkId")
+                        .HasColumnType("smallint")
+                        .HasColumnName("gateway_network_id");
+
+                    b.Property<byte[]>("GatewayPhysicalAddress")
+                        .HasColumnType("bytea")
+                        .HasColumnName("gateway_physical_address");
+
+                    b.Property<DateTime?>("GatewaySourceAtUtc")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("gateway_source_at_utc");
+
                     b.Property<long?>("HighestPushCounter")
                         .HasColumnType("bigint")
                         .HasColumnName("highest_push_counter");
@@ -466,6 +493,11 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasDatabaseName("ix_device_profile_system_title")
                         .HasFilter("deleted_at_utc IS NULL");
 
+                    b.HasIndex("GatewayDeviceId", "GatewayNetworkId", "GatewayPhysicalAddress")
+                        .IsUnique()
+                        .HasDatabaseName("ix_device_profile_gateway_address")
+                        .HasFilter("deleted_at_utc IS NULL AND gateway_physical_address IS NOT NULL");
+
                     b.ToTable("device_profile", "cn", t =>
                         {
                             t.HasCheckConstraint("ck_device_profile_soft_delete", "(deleted_at_utc IS NULL) = (deleted_by IS NULL)");
@@ -521,6 +553,13 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("device_model_id");
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("meter")
+                        .HasColumnName("kind");
+
                     b.Property<Guid>("ManufacturerId")
                         .HasColumnType("uuid")
                         .HasColumnName("manufacturer_id");
@@ -543,6 +582,34 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasName("pk_device_model");
 
                     b.ToTable("device_model", "cn");
+                });
+
+            modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.Devices.DevicePresence", b =>
+                {
+                    b.Property<Guid>("DeviceProfileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_profile_id");
+
+                    b.Property<DateTime>("ConnectedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("connected_at_utc");
+
+                    b.Property<string>("Connector")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("connector");
+
+                    b.Property<DateTime>("LastSeenAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_at_utc");
+
+                    b.HasKey("DeviceProfileId")
+                        .HasName("pk_device_presence");
+
+                    b.HasIndex("Connector")
+                        .HasDatabaseName("ix_device_presence_connector");
+
+                    b.ToTable("device_presence", "cn");
                 });
 
             modelBuilder.Entity("Sergin.MeterMinder.Connector.Domain.Devices.FirmwareVersion", b =>

@@ -53,6 +53,17 @@ public interface IDeviceProfileRepository : IRepository<DeviceProfile, DevicePro
     Task<bool> IsSystemTitleTakenByOtherAsync(SystemTitle title, DeviceProfileId exceptId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Whether a live profile other than <paramref name="exceptId"/> has the address on that network of the gateway (advisory:
+    /// <c>ix_device_profile_gateway_address</c> is the guarantee).
+    /// </summary>
+    Task<bool> IsGatewayAddressTakenByOtherAsync(
+        DeviceReference gatewayDeviceId,
+        GatewayNetworkId networkId,
+        GatewayPhysicalAddress address,
+        DeviceProfileId exceptId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// The live profiles holding any of <paramref name="titles"/>, as this unit of work holds them: a tracked profile answers
     /// with its title in memory (and not at all when it is removed or retired), any other with its stored one. One query for
     /// the batch, so a reassessment of many profiles asks once.

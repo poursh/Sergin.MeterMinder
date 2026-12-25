@@ -7,4 +7,7 @@ public enum MeterType
     ThreePhaseDirect = 3,
     ThreePhaseCt = 4,
     ThreePhaseCtPt = 5,
+
+    /// <summary>A gateway (DCU). Not a FID2 code: FID2 has none for it.</summary>
+    Gateway = 200,
 }

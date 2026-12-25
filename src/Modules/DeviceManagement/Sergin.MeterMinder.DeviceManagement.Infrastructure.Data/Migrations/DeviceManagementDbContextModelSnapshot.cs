@@ -59,6 +59,10 @@ namespace Sergin.MeterMinder.DeviceManagement.Infrastructure.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("expected_firmware_id");
 
+                    b.Property<Guid?>("GatewayId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("gateway_id");
+
                     b.Property<DateTime?>("ModifiedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("modified_at_utc");
@@ -94,6 +98,9 @@ namespace Sergin.MeterMinder.DeviceManagement.Infrastructure.Data.Migrations
 
                     b.HasIndex("ExpectedFirmwareId")
                         .HasDatabaseName("ix_device_expected_firmware_id");
+
+                    b.HasIndex("GatewayId")
+                        .HasDatabaseName("ix_device_gateway_id");
 
                     b.HasIndex("ScopeId")
                         .HasDatabaseName("ix_device_scope_id");
@@ -163,6 +170,13 @@ namespace Sergin.MeterMinder.DeviceManagement.Infrastructure.Data.Migrations
                     b.Property<Guid?>("DeletedBy")
                         .HasColumnType("uuid")
                         .HasColumnName("deleted_by");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("meter")
+                        .HasColumnName("kind");
 
                     b.Property<Guid>("ManufacturerId")
                         .HasColumnType("uuid")
@@ -705,6 +719,12 @@ namespace Sergin.MeterMinder.DeviceManagement.Infrastructure.Data.Migrations
                         .HasForeignKey("ExpectedFirmwareId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_device_firmware_version_expected_firmware_id");
+
+                    b.HasOne("Sergin.MeterMinder.DeviceManagement.Domain.Devices.Device", null)
+                        .WithMany()
+                        .HasForeignKey("GatewayId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_device_device_gateway_id");
                 });
 
             modelBuilder.Entity("Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels.DeviceModel", b =>

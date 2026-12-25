@@ -22,6 +22,7 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
     private readonly Action<IServiceCollection>? configure;
     private readonly List<IHost> fleets = [];
     private readonly List<Dictionary<string, string?>> fleetSettings = [];
+    private uint gateways;
     private readonly string stateDirectory = Directory.CreateTempSubdirectory("connector-").FullName;
     private IHost connector;
 
@@ -31,6 +32,7 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         InMemoryDeviceDirectory directory,
         InMemoryCosemRequestQueue requests,
         InMemoryObjectListStore objectLists,
+        InMemoryDevicePresenceStore presence,
         Action<IServiceCollection>? configure)
     {
         this.connectorSettings = connectorSettings;
@@ -39,6 +41,7 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         Profiles = directory;
         Requests = requests;
         ObjectLists = objectLists;
+        Presence = presence;
     }
 
     public int Port { get; private init; }
@@ -49,7 +52,15 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
 
     public InMemoryObjectListStore ObjectLists { get; }
 
+    public InMemoryDevicePresenceStore Presence { get; }
+
     public OnlineDevices OnlineDevices => connector.Services.GetRequiredService<OnlineDevices>();
+
+    public GatewayInvokeIds InvokeIds => connector.Services.GetRequiredService<GatewayInvokeIds>();
+
+    public MeterReader MeterReader => connector.Services.GetRequiredService<MeterReader>();
+
+    public ICosemRequestSender Sender => connector.Services.GetRequiredService<ICosemRequestSender>();
 
     public MeterSessions MeterSessions => connector.Services.GetRequiredService<MeterSessions>();
 
@@ -70,12 +81,13 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         }
 
         var directory = new InMemoryDeviceDirectory();
-        var requests = new InMemoryCosemRequestQueue();
+        var requests = new InMemoryCosemRequestQueue(directory);
         var objectLists = new InMemoryObjectListStore();
-        IHost connector = BuildConnector(settings, directory, requests, objectLists, configure);
+        var presence = new InMemoryDevicePresenceStore();
+        IHost connector = BuildConnector(settings, directory, requests, objectLists, presence, configure);
         await connector.StartAsync();
 
-        return new ConnectorAndFleet(settings, connector, directory, requests, objectLists, configure) { Port = port };
+        return new ConnectorAndFleet(settings, connector, directory, requests, objectLists, presence, configure) { Port = port };
     }
 
     /// <summary>The logical device name the simulator gives the meter with <paramref name="serial"/>.</summary>
@@ -83,6 +95,49 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
     {
         var meters = new SimulatorMeterOptions();
         return new MeterIdentity(meters.Manufacturer, meters.ManufacturerNumber, meters.Type, meters.FunctionType, meters.ProductionYear, serial).LogicalDeviceName;
+    }
+
+    /// <summary>The logical device name the simulator gives the gateway with <paramref name="serial"/>.</summary>
+    public static string GatewayNameOf(uint serial)
+    {
+        var meters = new SimulatorMeterOptions();
+        return new MeterIdentity(meters.Manufacturer, meters.ManufacturerNumber, MeterType.Gateway, meters.FunctionType, meters.ProductionYear, serial).LogicalDeviceName;
+    }
+
+    /// <summary>
+    /// Starts one gateway with <paramref name="meters"/> meters behind it and no direct meter, each with its profile: the first
+    /// gateway has serial 1 and meters from 10 001 001, the next one serial 2 and meters from 10 001 101. <paramref name="simulator"/>
+    /// sets more <c>Simulator:</c> keys (<c>Gateways:PushMetersFirst</c>, say). The meters count as just read, so that the Connector
+    /// does not read them by itself, unless <paramref name="metersRead"/> is false: then they are as the directory has them.
+    /// </summary>
+    public async Task AddGatewayAsync(int meters, Dictionary<string, string?>? simulator = null, int maxParallel = 1, bool metersReady = true, bool metersRead = true)
+    {
+        uint firstMeter = 10_001_001 + gateways * 100;
+        uint serial = ++gateways;
+        string name = GatewayNameOf(serial);
+        Profiles.AddGateway(name, maxParallel);
+        for (uint meter = firstMeter; meter < firstMeter + (uint)meters; meter++)
+        {
+            Profiles.AddBehindGateway(NameOf(meter), name, SimulatedGateway.AddressOf(meter), metersReady);
+            if (metersRead)
+            {
+                Profiles.SetLastRead(NameOf(meter), TimeSpan.Zero);
+            }
+        }
+
+        var settings = new Dictionary<string, string?>
+        {
+            ["Gateways:Count"] = "1",
+            ["Gateways:FirstSerial"] = serial.ToString(CultureInfo.InvariantCulture),
+            ["Gateways:MetersPerGateway"] = meters.ToString(CultureInfo.InvariantCulture),
+            ["Gateways:FirstMeterSerial"] = firstMeter.ToString(CultureInfo.InvariantCulture),
+        };
+        foreach ((string key, string? value) in simulator ?? [])
+        {
+            settings[key] = value;
+        }
+
+        await AddFleetAsync(0, stateName: $"gateway-{serial}", registerReady: false, simulator: settings);
     }
 
     /// <summary>Starts a fleet; unless <paramref name="registerReady"/> is false, each of its meters first gets a Ready profile with the test keys. <paramref name="simulator"/> sets more <c>Simulator:</c> keys (the firmware version, say); <paramref name="maxPduSize"/> is the PDU size the profiles ask for.</summary>
@@ -151,9 +206,12 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
     {
         await connector.StopAsync();
         connector.Dispose();
-        connector = BuildConnector(connectorSettings, Profiles, Requests, ObjectLists, configure);
+        connector = BuildConnector(connectorSettings, Profiles, Requests, ObjectLists, Presence, configure);
         await connector.StartAsync();
     }
+
+    /// <summary>The associations the meters behind the gateways of one fleet held.</summary>
+    public GatewayAssociations AssociationsOf(int fleet) => fleets[fleet].Services.GetRequiredService<GatewayAssociations>();
 
     /// <summary>Stops one fleet, so its meters hang up while the others stay connected.</summary>
     public Task StopFleetAsync(int index) => fleets[index].StopAsync();
@@ -183,6 +241,7 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         InMemoryDeviceDirectory directory,
         InMemoryCosemRequestQueue requests,
         InMemoryObjectListStore objectLists,
+        InMemoryDevicePresenceStore presence,
         Action<IServiceCollection>? configure)
     {
         HostApplicationBuilder builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
@@ -190,6 +249,7 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         builder.Services.AddSingleton<IDeviceDirectory>(directory);
         builder.Services.AddSingleton<ICosemRequestQueue>(requests);
         builder.Services.AddSingleton<IObjectListStore>(objectLists);
+        builder.Services.AddSingleton<IDevicePresenceStore>(presence);
         configure?.Invoke(builder.Services);
         builder.AddConnectorListener();
         return builder.Build();

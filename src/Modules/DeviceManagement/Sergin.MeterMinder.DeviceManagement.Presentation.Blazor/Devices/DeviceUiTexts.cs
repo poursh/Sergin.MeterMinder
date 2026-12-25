@@ -72,6 +72,89 @@ public static class DeviceUiTexts
     public static readonly TextDefinition DeviceChanged =
         category.Text("DeviceChanged", "The device changed after this dialog opened. Your choice is kept; save again to apply it.");
 
+    /// <summary>The title of the Meters panel on a gateway's page; <c>{Count}</c> is the number of meters it lists.</summary>
+    public static readonly TextDefinition GatewayMetersTitle = category.Text("GatewayMetersTitle", "Meters ({Count})");
+
+    public static readonly TextDefinition GatewayMetersEmpty =
+        category.Text("GatewayMetersEmpty", "No meters are registered under this gateway/DCU yet.");
+
+    /// <summary>Shown when none of the gateway's meters is listed and some are in other scopes.</summary>
+    public static readonly TextDefinition GatewayMetersNoneSeen =
+        category.Text("GatewayMetersNoneSeen", "No meters of this gateway/DCU can be seen from here.");
+
+    public static readonly TextDefinition OneMeterInOtherScopes =
+        category.Text("OneMeterInOtherScopes", "1 more meter is in a scope you cannot see from here.");
+
+    public static readonly TextDefinition MetersInOtherScopes =
+        category.Text("MetersInOtherScopes", "{Count} more meters are in scopes you cannot see from here.");
+
+    /// <summary>The title of the panel on a meter's page that shows its gateway.</summary>
+    public static readonly TextDefinition GatewayTitle = category.Text("GatewayTitle", "Gateway/DCU");
+
+    /// <summary>Followed by a link that shows the gateway's device id.</summary>
+    public static readonly TextDefinition ReachedThrough =
+        category.Text("ReachedThrough", "This meter is reached through this gateway/DCU:", "Followed by a link to the gateway.");
+
+    public static readonly TextDefinition ReachedThroughHidden =
+        category.Text("ReachedThroughHidden", "This meter is under a gateway/DCU that cannot be seen from here.");
+
+    public static readonly TextDefinition ConnectsDirectly = category.Text("ConnectsDirectly", "This meter connects directly.");
+
+    public static readonly TextDefinition RegisterMeters = category.Text("RegisterMeters", "Register meters");
+
+    public static readonly TextDefinition RegisterMetersTitle = category.Text("RegisterMetersTitle", "Register meters under {DeviceId}");
+
+    public static readonly TextDefinition RegisterUnderGateway =
+        category.Text("RegisterUnderGateway", "Register under a gateway/DCU");
+
+    public static readonly TextDefinition RegisterUnderGatewayTitle =
+        category.Text("RegisterUnderGatewayTitle", "Register {DeviceId} under a gateway/DCU");
+
+    public static readonly TextDefinition RegisterWarning = category.Text(
+        "RegisterWarning",
+        "This changes the record in MeterMinder only. The DCU is not told. Make sure the DCU itself is set up to serve this meter. "
+        + "Then enter the meter's address in its Connection panel.");
+
+    public static readonly TextDefinition FreeMeters = category.Text("FreeMeters", "Meters that are under no gateway/DCU");
+
+    public static readonly TextDefinition Gateways = category.Text("Gateways", "Gateways/DCUs");
+
+    public static readonly TextDefinition NothingToRegister = category.Text("NothingToRegister", "Nothing found.");
+
+    public static readonly TextDefinition MoreToRegister =
+        category.Text("MoreToRegister", "Showing {Shown} of {Total}. Search to find the others.");
+
+    public static readonly TextDefinition Register = category.Text("Register", "Register");
+
+    /// <summary>The confirm button once meters are picked.</summary>
+    public static readonly TextDefinition RegisterCount = category.Text("RegisterCount", "Register {Count}");
+
+    public static readonly TextDefinition Registered = category.Text("Registered", "{Count} registered");
+
+    /// <summary>Heads the refused meters, each with its reason.</summary>
+    public static readonly TextDefinition NotRegistered = category.Text("NotRegistered", "Not registered:");
+
+    /// <summary>Notifies one refused meter when the dialog that would list it is gone.</summary>
+    public static readonly TextDefinition MeterNotRegistered =
+        category.Text("MeterNotRegistered", "{DeviceId} was not registered: {Reason}");
+
+    public static readonly TextDefinition Unregister = category.Text("Unregister", "Unregister");
+
+    /// <summary>What a screen reader hears for the Unregister button of one row.</summary>
+    public static readonly TextDefinition UnregisterMeter = category.Text("UnregisterMeter", "Unregister {DeviceId}");
+
+    public static readonly TextDefinition UnregisterTitle = category.Text("UnregisterTitle", "Unregister {DeviceId}?");
+
+    public static readonly TextDefinition UnregisterWarning = category.Text(
+        "UnregisterWarning",
+        "This changes the record in MeterMinder only. The DCU is not told and may still serve this meter. "
+        + "The address in the Connection panel is cleared.");
+
+    public static readonly TextDefinition UnregisterEffect =
+        category.Text("UnregisterEffect", "After this, MeterMinder expects the meter to connect directly.");
+
+    public static readonly TextDefinition Unregistered = category.Text("Unregistered", "Meter unregistered");
+
     public static readonly TextDefinition OverviewDevices = overview.Text("Devices", "Devices");
 
     public static readonly TextDefinition OverviewInScope = overview.Text("InScope", "in this scope");

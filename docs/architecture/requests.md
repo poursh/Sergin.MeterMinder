@@ -66,7 +66,7 @@ builder.RequirePermissions(DevicePermissions.Delete);
 
 - A command that targets an existing entity, child or child collection of a `Versioned()` root requires a version. Create commands and queries never do.
 - `builder.WithoutExpectedVersion()` opts out (`MoveScope`, `DeleteScope`). The registry refuses it where no version would be required.
-- `Commands/Types/MigrationPinTests` pins the forty-one guarded commands.
+- `Commands/Types/MigrationPinTests` pins the forty-four guarded commands.
 - Mechanics: [aggregate-features.md](aggregate-features.md#row-version).
 
 ## Validation
@@ -101,3 +101,4 @@ builder.RequirePermissions(DevicePermissions.Delete);
 - Not found is bare `Error.NotFound()`.
 - A domain error a person sees carries its text key: `Error.Validation(nameof(X.Name), "<English>", ErrorText.Of(<Aggregate>ErrorKeys.NameInUse))`.
 - Do not translate Postgres error codes in one handler. That is a separate cross-cutting change.
+- One exception: a handler that expects one particular duplicate may catch `UniqueKeyConflictException` with a filter on its `ConstraintName`, to answer the error its validator gives (`SetGatewayAddressCommandHandler`). Any other duplicate stays with the pipeline.

@@ -25,6 +25,20 @@ Cross-module rules are in the root `.claude/CLAUDE.md` and `docs/architecture/`.
 - `RemoveFirmwareVersionCommandValidator` refuses while a live device in any scope expects the version (`AnyDeviceExpectingFirmwareAsync`). A soft delete fires no foreign key.
 - `DeviceQueryResponse` carries the expected version's id, text and release date; they ride the gRPC `DeviceData` as optional fields.
 
+### Meters under a gateway (DCU)
+
+The code says `Gateway`, the UI says "Gateway/DCU".
+
+- **The kind belongs to the model**: `DeviceModel.Kind` (`DeviceKind.Meter` or `Gateway`), stored as `meter` or `gateway` in `dm.device_model.kind`. It is chosen when the model is added and never changes. A wrong one is fixed by removing the model and adding it again. A missing kind, in a request or on the gRPC wire, means Meter.
+- **The link belongs to the meter**: `Device.GatewayId` (`dm.device.gateway_id`, nullable, FK to `dm.device` `ON DELETE RESTRICT`). `RegisterDeviceUnderGatewayCommand` and `UnregisterDeviceFromGatewayCommand` are transitions with the device update right, at the **meter's** row version. They have no WebApi route.
+- It is a record in this system only. The DCU is told nothing, and both dialogs must say so before the confirm button.
+- Refused: a target that is no gateway; a gateway under a gateway; a meter that is under another gateway (unregister it first). A device out of reach is not found. The same gateway again changes nothing and raises nothing.
+- While the link depends on the kind it cannot change: a gateway with live meters is not deleted and gets no Meter model; a registered meter gets no Gateway model. A registered meter may be deleted; it then no longer counts.
+- These checks count meters in every scope (`CountMetersOfGatewayAsync`). They are advisory (`GatewayLinkRules`): a register and a delete of its gateway at the same moment can both pass. The meter can then still be unregistered.
+- **A gateway out of the caller's reach is never named.** `GatewayId` is returned anyway, so the meter does not look free; `GatewayDeviceId` (the text) is null. It is null for a deleted gateway too. Code that asks whether a meter has a gateway reads `GatewayId`.
+- `GetGatewayMetersQueryCommand` gives the meters the caller reaches, each with its row version, and only the number of the others.
+- Registering clears nothing here, but the Connector drops the meter's address on every change of the gateway (its own CLAUDE.md).
+
 ### Manufacturer and DeviceModel
 
 - `Manufacturer`: `Name` required, `Address` optional. `ManufacturerAddressConverter` is the reference for a nullable converter.
@@ -65,6 +79,8 @@ Routes are WebApi routes. Permission names: `DevicePermissions` and `Manufacture
 | Delete device | `DELETE /dm/devices/{id}` | Device Delete | yes |
 | Get device, list, overview, audit | `GET /dm/devices...` | Device Read | |
 | Read profile (task) | page only | Device ReadProfile | no |
+| Register under a gateway, unregister | page only | Device Update | yes (the meter's) |
+| Meters of a gateway | page only | Device Read | |
 | Create manufacturer | `POST /dm/manufacturers` | Manufacturer Update | |
 | Update manufacturer | `PUT /dm/manufacturers/{id}` | Manufacturer Update | yes |
 | Delete manufacturer | `DELETE /dm/manufacturers/{id}` | Manufacturer Delete | yes |
@@ -81,12 +97,13 @@ Every write command has one except `ReadDeviceProfileCommand`. List queries have
   - shape: `DeviceId` not empty, at most 100; `DeviceModelId` not empty.
   - `MustBeUniqueIn(devices)` on `DeviceId`.
   - `MustExistIn(manufacturers.ModelExistsAsync, DeviceModelTexts.Singular)` on `DeviceModelId`.
-- `UpdateDeviceCommandValidator` checks uniqueness with `IsTakenByOtherAsync`, which leaves the device itself out.
+- `UpdateDeviceCommandValidator` checks uniqueness with `IsTakenByOtherAsync`, which leaves the device itself out, and refuses a model of the other kind while a gateway link depends on it.
+- `DeleteDeviceCommandValidator` refuses while live meters are registered under the device (`CountMetersOfGatewayAsync`).
 - `AddDeviceModelCommandValidator` is shape only. The handler returns not-found for a missing manufacturer. `AddModel` refuses a duplicate name.
 - `DeleteManufacturerCommandValidator` refuses while a live device uses one of its models (`AnyUsingManufacturerAsync`).
 - `RemoveDeviceModelCommandValidator` refuses while a live device uses the model (`AnyUsingModelAsync`).
 
-These two exist because a soft delete fires no foreign key.
+The in-use checks exist because a soft delete fires no foreign key.
 
 ## Things that are easy to break
 
@@ -117,8 +134,9 @@ These two exist because a soft delete fires no foreign key.
 Publishes, each from a domain event through a translator in `.Application`:
 
 - `dm.device.created.v1`, `dm.device.updated.v1`, `dm.device.deleted.v1`
+- `dm.device.gateway-set.v1` (the gateway's id, or null when unregistered; only on a change)
 - `dm.manufacturer.updated.v1`
-- `dm.device-model.added.v1`, `dm.device-model.renamed.v1` (both carry the manufacturer name), `dm.device-model.removed.v1`
+- `dm.device-model.added.v1`, `dm.device-model.renamed.v1` (both carry the manufacturer name, the added one also the kind), `dm.device-model.removed.v1`
 - `dm.firmware-version.added.v1`, `dm.firmware-version.updated.v1`, `dm.firmware-version.removed.v1` (one removal per version when its model or manufacturer goes)
 
 Each event carries the time from `IDateTimeProvider`. The Connector orders its copy by that time.
@@ -130,6 +148,9 @@ Consumes `sk.scopes.moved.v1` through SharedKernel's `ScopePathRewriteHandler`, 
 All pages are generated. Each page file is `@page`, `@layout SerginPageLayout` and one generated view.
 
 - `Devices/DeviceViewConfiguration.cs` is the one place for Device UI facts: routes, titles, Read profile, delete confirms, links, the manufacturer-to-model picker, the scope filter (`DeviceScopeFilter`) and the overview slots.
+- Device list: a Type column and filter (`DeviceKindFilter`, field `kind`), and the gateway's column. The field `underGateway` (`"true"` or `"false"`) has no filter in the UI: the Register dialog uses it to list the free meters.
+- `DeviceManagementPanels` (`IDetailPanelConfiguration`) adds to the device page `GatewayMetersPanel` for a gateway or `DeviceGatewayPanel` for a meter (order 5; each shows nothing on the other kind), then `DeviceFirmwarePanel`. The two commands are hidden in the generated view: only these panels' dialogs send them (`RegisterMetersDialog`, `UnregisterMeterDialog`).
+- `RegisterMetersDialog` sends one command per meter and lists each refusal, so one refusal does not stop the others. It cannot be closed while it sends.
 - `Manufacturers/ManufacturerViewConfiguration.cs` holds the manufacturer and model pages, including the model section and `DisabledWhen` for Remove.
 - The generated form turns a blank `Address` into `null`.
 - Panel keys: `DeviceManagementPanelKeys.Device` (`dm.device`, on `DeviceViewConfiguration`) and `DeviceModel` (`dm.device-model`, on the model child view). Another module adds its panels to these pages by key (the Connector adds its Connection panel). A key names one view for good: do not rename it.
@@ -145,6 +166,7 @@ All pages are generated. Each page file is `@page`, `@layout SerginPageLayout` a
 
 ## Designs
 
+- Gateways (DCUs): `docs/superpowers/specs/2026-12-24-gateway-dcu-design.md`
 - Device models: `docs/superpowers/specs/2026-09-16-device-models-design.md`
 - Full CRUD: `docs/superpowers/specs/2026-10-01-dm-full-crud-design.md`
 - Child folder layout: `docs/superpowers/specs/2026-09-17-child-entity-folder-layout-design.md`

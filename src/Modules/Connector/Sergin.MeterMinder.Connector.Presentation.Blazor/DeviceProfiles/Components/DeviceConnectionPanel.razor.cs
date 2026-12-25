@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Logging;
 using MudBlazor;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles;
@@ -7,9 +8,11 @@ using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetAudit;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetByDevice;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetPresence;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.ReadFirmware;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 using Sergin.SharedKernel.Application.Concurrency;
@@ -32,6 +35,7 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Compon
 /// DeviceManagement's id, each setting's effective value and where it comes from, and the actions its reader holds the right for
 /// on the current scope. A key is shown only as Set or Not set, never its bytes. The profile and its version are read again when
 /// the page's generation moves and after every write, so the next write is sent at the version just read.
+/// Whether the device is connected is read alone, every 15 seconds while the panel is open.
 /// </summary>
 public sealed partial class DeviceConnectionPanel : IDisposable
 {
@@ -39,8 +43,9 @@ public sealed partial class DeviceConnectionPanel : IDisposable
     private const string Schema = "cn";
 
     private static readonly TimeSpan readPoll = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan readLimit = TimeSpan.FromSeconds(75);
 
+    private PeriodicTimer? presenceTimer;
+    private DevicePresenceQueryResponse? presence;
     private bool gone;
     private PanelState state = PanelState.Loading;
     private SerginProblem? problem;
@@ -52,6 +57,9 @@ public sealed partial class DeviceConnectionPanel : IDisposable
     private bool canCosemRead;
     private bool busy;
     private bool reading;
+
+    // Counts the reads of the record, so that the gateway's address list is read with it.
+    private int reads;
 
     private enum PanelState
     {
@@ -92,6 +100,12 @@ public sealed partial class DeviceConnectionPanel : IDisposable
     [Inject]
     private IStringLocalizer Localizer { get; set; } = default!;
 
+    [Inject]
+    private ILogger<DeviceConnectionPanel> Logger { get; set; } = default!;
+
+    /// <summary>How long Read now follows its run; the run itself has no such limit.</summary>
+    internal TimeSpan ReadLimit { get; set; } = TimeSpan.FromSeconds(75);
+
     /// <summary>The version of the profile as last read: what a write sent from here is checked against.</summary>
     internal RowVersion? LoadedVersion { get; private set; }
 
@@ -108,15 +122,19 @@ public sealed partial class DeviceConnectionPanel : IDisposable
         await LoadAsync();
     }
 
+    // Polling starts here too: a prerendered panel is never disposed by a circuit, so it must hold no timer.
     // The browser's zone is asked after the first render: JS interop is not available while prerendering, where the time shows
     // in the app-wide default zone.
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender)
+        if (firstRender && !gone)
         {
+            presenceTimer = new PeriodicTimer(DevicePresenceSign.PollInterval);
+            _ = PollPresenceAsync(presenceTimer);
+
             timeZone = await TimeZones.GetTimeZoneAsync();
 
-            if (Record?.LastReadAtUtc is not null || Record?.ReportedFirmwareAtUtc is not null)
+            if (Record?.LastReadAtUtc is not null || Record?.ReportedFirmwareAtUtc is not null || presence?.ConnectedSinceUtc is not null)
             {
                 StateHasChanged();
             }
@@ -145,14 +163,17 @@ public sealed partial class DeviceConnectionPanel : IDisposable
         if (result.IsError)
         {
             Record = null;
+            presence = null;
             LoadedVersion = null;
             state = await StateOfAsync(result.FirstError);
 
             return;
         }
 
+        reads++;
         Record = result.Value.Value;
         LoadedVersion = result.Value.Version;
+        presence = new DevicePresenceQueryResponse(Record.GatewayDeviceId, Record.ConnectedSinceUtc, Record.GatewayConnected);
         canRead = await ScopeAuthorization.CurrentUserHasAsync(DeviceProfilePermissions.Read);
         canUpdate = await ScopeAuthorization.CurrentUserHasAsync(DeviceProfilePermissions.Update);
         canKeys = await ScopeAuthorization.CurrentUserHasAsync(DeviceProfilePermissions.Keys);
@@ -231,6 +252,31 @@ public sealed partial class DeviceConnectionPanel : IDisposable
         await ReloadAsync();
     }
 
+    // The busy flag holds from the click to the reload, so a double click opens one dialog.
+    private async Task SetAddressAsync()
+    {
+        if (busy || LoadedVersion is null || Record is not { GatewayDeviceId: { } gateway } profile)
+        {
+            return;
+        }
+
+        busy = true;
+
+        try
+        {
+            await DialogService.ShowSetGatewayAddressAsync(
+                Localizer,
+                new GatewayMeterAddress(
+                    profile.Id, LoadedVersion, profile.DeviceIdText, gateway, profile.GatewayDeviceIdText,
+                    profile.GatewayNetworkId, profile.GatewayPhysicalAddress));
+            await LoadAsync();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
     private async Task ClearKeyAsync(DeviceKeyKind key)
     {
         if (await DialogService.ConfirmDeleteAsync(
@@ -285,7 +331,7 @@ public sealed partial class DeviceConnectionPanel : IDisposable
 
     private async Task FollowReadAsync(Guid run)
     {
-        DateTime limit = DateTime.UtcNow + readLimit;
+        DateTime limit = DateTime.UtcNow + ReadLimit;
 
         while (!gone && DateTime.UtcNow < limit)
         {
@@ -303,10 +349,61 @@ public sealed partial class DeviceConnectionPanel : IDisposable
 
             await Task.Delay(readPoll);
         }
+
+        // Behind a busy gateway a request waits for its turn longer than this follows it.
+        if (!gone)
+        {
+            Snackbar.Add(Localizer.Text(DeviceProfileUiTexts.ReadContinues), Severity.Info);
+        }
     }
 
-    // The panel went away while a read ran: the wait ends at its next poll and nothing more is shown.
-    public void Dispose() => gone = true;
+    /// <summary>Reads the sign on each tick until the panel is disposed.</summary>
+    internal Task PollPresenceAsync(PeriodicTimer timer) =>
+        DevicePresenceSign.PollAsync(timer, () => gone, RefreshPresenceAsync);
+
+    /// <summary>
+    /// Reads whether the shown device is connected, and nothing else, so a dialog opened from here keeps its record and version.
+    /// A refusal (the right was taken away, or the device or its profile is gone) clears the sign. The last state stays when the read
+    /// fails otherwise, and when the panel shows another device or read its record again meanwhile.
+    /// </summary>
+    internal async Task RefreshPresenceAsync()
+    {
+        Guid device = Context.RecordId;
+        int read = reads;
+
+        if (gone || Record?.DeviceId != device)
+        {
+            return;
+        }
+
+        try
+        {
+            (bool answered, DevicePresenceQueryResponse? now) = await DevicePresenceSign.ReadAsync(Dispatcher, device);
+
+            if (gone || device != Context.RecordId || device != Record?.DeviceId || read != reads)
+            {
+                return;
+            }
+
+            if (answered && now != presence)
+            {
+                presence = now;
+                StateHasChanged();
+            }
+        }
+        catch (Exception exception)
+        {
+            // Nothing awaits a tick: a failed read is logged, and the next tick tries again.
+            LogPresenceFailed(Logger, exception);
+        }
+    }
+
+    // The panel went away: a wait for a read or a presence answer ends at its next step and nothing more is shown.
+    public void Dispose()
+    {
+        gone = true;
+        presenceTimer?.Dispose();
+    }
 
     private Task ClearConnectionProfileAsync() =>
         SendAsync(new ClearDeviceConnectionProfileCommand(new DeviceProfileId(Record!.Id)), DeviceProfileUiTexts.ConnectionProfileCleared);
@@ -349,6 +446,13 @@ public sealed partial class DeviceConnectionPanel : IDisposable
         await ReloadAsync();
     }
 
+    private (TextDefinition Text, bool Connected)? Sign => DevicePresenceSign.Of(presence);
+
+    private string ConnectedSinceText(DateTime sinceUtc) =>
+        Localizer.Text(
+            DeviceProfileUiTexts.ConnectedSince,
+            new { Time = Formatter.DateTime(new DateTimeOffset(DateTime.SpecifyKind(sinceUtc, DateTimeKind.Utc)), timeZone) });
+
     private static Color StatusColor(DeviceProfileQueryResponse profile) =>
         profile.Status == nameof(DeviceProfileStatus.Ready) ? Color.Success : Color.Warning;
 
@@ -367,6 +471,19 @@ public sealed partial class DeviceConnectionPanel : IDisposable
         profile.ConnectionProfileSource == ValueSource.FromFirmware && profile.ConnectionProfileFirmwareVersion is { } version
             ? Localizer.Text(DeviceProfileUiTexts.FromFirmware, new { Version = version })
             : SourceText(profile.ConnectionProfileSource);
+
+    private static bool IsGateway(DeviceProfileQueryResponse profile) => profile.Kind == DeviceKindNames.Gateway;
+
+    private string AddressSource(DeviceProfileQueryResponse profile) =>
+        profile.GatewayPhysicalAddress is null ? string.Empty : SourceText(ValueSource.Own);
+
+    // The limit is the effective connection profile's, so it comes from where that comes from.
+    private string ServedAtOnceText(DeviceProfileQueryResponse profile) => profile.MaxParallelAssociations switch
+    {
+        null => SourceText(ValueSource.NotSet),
+        1 => Localizer.Text(DeviceProfileUiTexts.ServedOneByOne, new { Count = Formatter.Number(1) }),
+        { } limit => Localizer.Text(DeviceProfileUiTexts.ServedInterleaved, new { Count = Formatter.Number(limit) }),
+    };
 
     private string ReadAtText(DateTime readAtUtc) =>
         Localizer.Text(
@@ -401,4 +518,7 @@ public sealed partial class DeviceConnectionPanel : IDisposable
         profile.LastReadAtUtc is { } readAt
             ? Formatter.DateTime(new DateTimeOffset(DateTime.SpecifyKind(readAt, DateTimeKind.Utc)), timeZone)
             : Localizer.Text(DeviceProfileUiTexts.NeverRead);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The Connection panel could not read whether the device is connected.")]
+    private static partial void LogPresenceFailed(ILogger logger, Exception exception);
 }

@@ -1,0 +1,13 @@
+@* Asks before a meter is taken from its gateway, and says that the gateway itself is not told. *@
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="2">
+            <MudText Typo="Typo.body2">@Localizer.Text(DeviceUiTexts.UnregisterEffect)</MudText>
+            <MudAlert Severity="Severity.Warning" Dense="true">@Localizer.Text(DeviceUiTexts.UnregisterWarning)</MudAlert>
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Disabled="busy" OnClick="Cancel">@Localizer.Text(CommonTexts.Cancel)</MudButton>
+        <MudButton Color="Color.Error" Variant="Variant.Filled" Disabled="busy" OnClick="ConfirmAsync">@Localizer.Text(DeviceUiTexts.Unregister)</MudButton>
+    </DialogActions>
+</MudDialog>

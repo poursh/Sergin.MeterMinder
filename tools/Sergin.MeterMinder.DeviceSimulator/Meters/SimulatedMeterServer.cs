@@ -10,6 +10,7 @@ namespace Sergin.MeterMinder.DeviceSimulator.Meters;
 /// <summary>
 /// One FID2 meter's DLMS server: the first-version object model (spec, "The simulator"), a management association
 /// (client SAP 1, HLS-GMAC, ciphered) and a public association (client SAP 16, no security, two objects only).
+/// A gateway (<see cref="MeterType.Gateway"/>) has no active energy, so no load profile, and no disconnect control.
 /// Not thread-safe: its meter drives it from one loop.
 /// </summary>
 internal sealed class SimulatedMeterServer : GXDLMSSecureServer
@@ -34,6 +35,7 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
 
     private readonly MeterState state;
     private readonly TimeProvider time;
+    private readonly BlockTransferGuard blocks;
     private readonly GXDLMSAssociationLogicalName management;
     private readonly GXDLMSAssociationLogicalName publicAssociation;
     private readonly GXDLMSClock clock = new("0.0.1.0.0.255");
@@ -52,6 +54,7 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
     {
         this.state = state;
         this.time = time;
+        blocks = new BlockTransferGuard(security);
 
         Ciphering.SystemTitle = identity.SystemTitle;
         Ciphering.BlockCipherKey = security.EncryptionKey;
@@ -115,6 +118,7 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
         publicAssociation.XDLMSContextInfo.MaxReceivePduSize = MaxPduSize;
         publicAssociation.XDLMSContextInfo.MaxSendPduSize = MaxPduSize;
 
+        bool isGateway = identity.Type == MeterType.Gateway;
         List<GXDLMSObject> everything =
         [
             new GXDLMSSapAssignment("0.0.41.0.0.255") { SapAssignmentList = { new(ManagementLogicalDevice, identity.LogicalDeviceName) } },
@@ -131,13 +135,11 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
             new GXDLMSData("1.0.0.8.0.255") { Value = (ushort)900 },
             new GXDLMSData("1.0.0.8.4.255") { Value = (ushort)900 },
             clock,
-            disconnectControl,
-            activeEnergyImport,
-            activeEnergyExport,
+            .. isGateway ? (GXDLMSObject[])[] : [disconnectControl, activeEnergyImport, activeEnergyExport],
             activePower,
             voltage,
             eventCode,
-            loadProfile,
+            .. isGateway ? (GXDLMSObject[])[] : [loadProfile],
             eventLog,
             new GXDLMSTcpUdpSetup("0.0.25.0.0.255"),
             ipv4,
@@ -160,6 +162,18 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
 
         Initialize();
     }
+
+    /// <summary>
+    /// One server per client SAP: FID2 meters hold parallel associations (§2.2.2), and a Gurux server holds one. The Public
+    /// client's association stays open after a counter read, for example.
+    /// </summary>
+    public static Dictionary<int, SimulatedMeterServer> CreatePerClient(
+        MeterIdentity identity, MeterState state, MeterSecurity security, TimeProvider time, string? firmwareVersion, bool objectListDiffers = false)
+        => new()
+        {
+            [ManagementClient] = new SimulatedMeterServer(identity, state, security, time, firmwareVersion, objectListDiffers),
+            [PublicClient] = new SimulatedMeterServer(identity, state, security, time, firmwareVersion, objectListDiffers),
+        };
 
     // FID2 load profile: 15-minute intervals, one row per interval of the previous day by the meter's own clock.
     private GXDLMSProfileGeneric BuildLoadProfile()
@@ -214,9 +228,17 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
         return profile;
     }
 
-    /// <summary>Handles one wrapper frame and returns the reply, or null when there is nothing to send.</summary>
+    /// <summary>
+    /// Handles one wrapper frame and returns the reply, or null when there is nothing to send: also for the next block asked
+    /// for with another invoke id than the Get's.
+    /// </summary>
     public byte[]? Handle(byte[] frame)
     {
+        if (blocks.IsForeignNextBlock(frame))
+        {
+            return null;
+        }
+
         bool ciphered = CipheredFrame.TryReadInvocationCounter(frame, out uint received);
 
         // A ciphered request must carry a counter above the last one accepted (FID2 §17.4.1); Gurux refuses it

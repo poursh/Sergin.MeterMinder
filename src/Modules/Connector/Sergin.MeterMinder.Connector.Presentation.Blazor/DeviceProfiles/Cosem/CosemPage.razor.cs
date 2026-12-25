@@ -7,6 +7,7 @@ using Sergin.MeterMinder.Connector.Application.Configurations.FirmwareObjectList
 using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.CosemRequests;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetPresence;
 using Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists.Commands.Create;
 using Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists.Commands.Promote;
@@ -23,7 +24,6 @@ using Sergin.SharedKernel.Application.Concurrency;
 using Sergin.SharedKernel.Application.Securities.Authorization;
 using Sergin.SharedKernel.Application.Tasks.Commands;
 using Sergin.SharedKernel.Application.Tasks.Queries;
-using Sergin.SharedKernel.Application.Times;
 using Sergin.SharedKernel.Presentation.Blazor.Errors;
 using Sergin.SharedKernel.Presentation.Blazor.Modules;
 using Sergin.SharedKernel.Presentation.Blazor.TimeZones;
@@ -46,7 +46,8 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 /// The page re-reads the requests on the result
 /// signal and every 2 seconds while the current request is unfinished; both stop when it is disposed. Read, write and
 /// free-form rights are all held on the current scope: the page's query checks read there, so the forms follow the same rule.
-/// The header's connection is <see cref="CosemOnline"/>'s.
+/// The header's connection is the live <see cref="DevicePresenceSign"/>, read again every 15 seconds on a poll of its own. It
+/// needs the profile's read right, which the page does not: without it the page shows no sign.
 /// The tree is <see cref="CosemTreeSource"/>'s: the meter's stored object list when there is one, else the standard's.
 /// Discover (the header's button, or the object_list row's "Refresh tree") runs the task that stores a new list; the page
 /// reads the list again once it sees a newer succeeded Get of the object_list.
@@ -105,6 +106,13 @@ public sealed partial class CosemPage : IAsyncDisposable
     private TimeZoneInfo timeZone = TimeZoneInfo.Utc;
     private IDisposable? subscription;
     private PeriodicTimer? poller;
+    private PeriodicTimer? presencePoller;
+
+    // The last answer and the device it is about, so that it is never shown for another one.
+    private (Guid Device, DevicePresenceQueryResponse? State)? presence;
+
+    // Counts the presence reads: an answer that a later read overtook is dropped.
+    private int presenceReads;
     private volatile bool disposed;
 
     /// <summary>The DeviceManagement device's id.</summary>
@@ -146,9 +154,6 @@ public sealed partial class CosemPage : IAsyncDisposable
     private IStringLocalizer Localizer { get; set; } = default!;
 
     [Inject]
-    private IDateTimeProvider Clock { get; set; } = default!;
-
-    [Inject]
     private ILogger<CosemPage> Logger { get; set; } = default!;
 
     [Inject]
@@ -176,7 +181,10 @@ public sealed partial class CosemPage : IAsyncDisposable
     // The tree's content: the meter's stored object list, else the standard's (none for Generic).
     private IReadOnlyList<CosemObjectDefinition> Objects => source.Objects;
 
-    private CosemCatalog? Catalog => header?.Standard is { } standard ? DeviceStandards.Get(standard).Catalog : null;
+    private CosemCatalog? Catalog => header is { Standard: { } standard } shown ? DeviceStandards.CatalogOf(standard, shown.Kind) : null;
+
+    // A gateway's own requests take one of its slots too, so they wait for it as its meters' do.
+    private bool ThroughGateway => header is { BehindGateway: true } or { Kind: DeviceKind.Gateway };
 
     // Reads are always allowed here (the page's query checked the read right); sets and actions follow the other two.
     private CosemRights Rights => new(true, canWrite, canFreeForm);
@@ -271,14 +279,10 @@ public sealed partial class CosemPage : IAsyncDisposable
         _ => null,
     };
 
-    private string? ConnectionText => header?.ProfileId is null
-        ? null
-        : CosemOnline.Derive(header.LastReadAtUtc, latestFinished, Clock.UtcNow) switch
-        {
-            CosemConnection.Online => Localizer.Text(CosemUiTexts.Online),
-            CosemConnection.Offline => Localizer.Text(CosemUiTexts.Offline),
-            _ => null,
-        };
+    private string? ConnectionText =>
+        header?.ProfileId is not null && presence is { } read && read.Device == DeviceId && DevicePresenceSign.Of(read.State) is { } sign
+            ? Localizer.Text(sign.Text)
+            : null;
 
     private string? LastReadText => header?.LastReadAtUtc is { } utc
         ? Formatter.DateTime(new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)), timeZone)
@@ -330,6 +334,8 @@ public sealed partial class CosemPage : IAsyncDisposable
             subscription = Signal.Subscribe(OnResult);
             poller = new PeriodicTimer(pollInterval);
             _ = PollAsync(poller);
+            presencePoller = new PeriodicTimer(DevicePresenceSign.PollInterval);
+            _ = PollPresenceAsync(presencePoller);
 
             timeZone = await TimeZones.GetTimeZoneAsync();
             StateHasChanged();
@@ -344,6 +350,8 @@ public sealed partial class CosemPage : IAsyncDisposable
         subscription = null;
         poller?.Dispose();
         poller = null;
+        presencePoller?.Dispose();
+        presencePoller = null;
         runEnd?.TrySetResult(false);
 
         return ValueTask.CompletedTask;
@@ -737,7 +745,7 @@ public sealed partial class CosemPage : IAsyncDisposable
     private async Task OpenResultAsync(CosemRequestItem item)
     {
         string subtitle = Localizer.Text(CosemUiTexts.Sent, new { Time = Time(item.RequestedAtUtc) })
-            + " · " + Localizer.Text(CosemUiTexts.StatusText(item.Status));
+            + " · " + Localizer.Text(CosemUiTexts.StatusText(item.Status, ThroughGateway));
 
         await ShowResultAsync(CosemRequestText.Label(Localizer, item, Formatter, timeZone), subtitle, CosemRequestText.ResultView(Localizer, item));
     }
@@ -805,7 +813,7 @@ public sealed partial class CosemPage : IAsyncDisposable
 
         problem = null;
         header = loaded.Value;
-        source = CosemTreeSource.Standard(header.Standard is { } standard ? DeviceStandards.Get(standard).Objects : CosemObjectList.Empty);
+        source = CosemTreeSource.Standard(header.Standard is { } standard ? DeviceStandards.ObjectsOf(standard, header.Kind) : CosemObjectList.Empty);
 
         // On the current scope, where the page's query checked the read right: one rule for every right the page shows.
         canWrite = await Authorization.CurrentUserHasAsync(DeviceProfilePermissions.CosemWrite);
@@ -819,6 +827,7 @@ public sealed partial class CosemPage : IAsyncDisposable
         }
 
         await RefreshAsync(quietly: false, reloadValues: true);
+        await RefreshPresenceAsync();
     }
 
     // The meter's stored object list becomes the tree; a failed read leaves the tree as it is (the standard's on a first load).
@@ -839,7 +848,7 @@ public sealed partial class CosemPage : IAsyncDisposable
             return true;
         }
 
-        source = CosemTreeSource.From(stored.Value, DeviceStandards.Get(standard).Objects);
+        source = CosemTreeSource.From(stored.Value, DeviceStandards.ObjectsOf(standard, header.Kind));
         firmware = stored.Value.Firmware;
         discoveredCount = stored.Value.Objects.Count;
         return true;
@@ -848,7 +857,7 @@ public sealed partial class CosemPage : IAsyncDisposable
     private static bool IsAssociation(string obis) =>
         string.Equals(CosemTreeSource.Normalize(obis), AssociationObjectList.Obis, StringComparison.Ordinal);
 
-    private Task ReloadAsync()
+    internal Task ReloadAsync()
     {
         loadedDevice = null;
         return OnParametersSetAsync();
@@ -1041,6 +1050,46 @@ public sealed partial class CosemPage : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Reads the sign on each tick until the page is disposed. Not on <see cref="PollAsync"/>'s ticks, which read only while a
+    /// request is unfinished.
+    /// </summary>
+    internal Task PollPresenceAsync(PeriodicTimer timer) =>
+        DevicePresenceSign.PollAsync(timer, () => disposed, RefreshPresenceAsync);
+
+    /// <summary>
+    /// Reads whether the device is connected, and nothing else. The page renders only when that changed. The last state stays when
+    /// the read fails, which never fails the page.
+    /// </summary>
+    internal async Task RefreshPresenceAsync()
+    {
+        if (disposed || header?.ProfileId is null)
+        {
+            return;
+        }
+
+        Guid device = DeviceId;
+        int asked = ++presenceReads;
+
+        try
+        {
+            (bool answered, DevicePresenceQueryResponse? state) = await DevicePresenceSign.ReadAsync(Dispatcher, device);
+
+            if (!answered || disposed || device != DeviceId || asked != presenceReads || presence == (device, state))
+            {
+                return;
+            }
+
+            presence = (device, state);
+            StateHasChanged();
+        }
+        catch (Exception exception)
+        {
+            // Nothing awaits a tick: a failed read is logged, and the next tick tries again.
+            LogPresenceFailed(Logger, exception);
+        }
+    }
+
     private async Task RefreshFromOutsideAsync()
     {
         // A signal or tick already on its way when the page went: its renderer is gone, so nothing is posted.
@@ -1066,4 +1115,7 @@ public sealed partial class CosemPage : IAsyncDisposable
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The COSEM commands page could not read its requests again.")]
     private static partial void LogRefreshFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The COSEM commands page could not read whether the device is connected.")]
+    private static partial void LogPresenceFailed(ILogger logger, Exception exception);
 }

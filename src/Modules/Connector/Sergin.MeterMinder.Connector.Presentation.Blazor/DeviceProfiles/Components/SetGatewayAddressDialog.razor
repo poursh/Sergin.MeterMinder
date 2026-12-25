@@ -1,0 +1,22 @@
+@* The address of a meter on its gateway's network: a network id, 0 to begin with, and the physical address in hex. *@
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="2">
+            @if (changed)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true">@Localizer.Text(DeviceProfileUiTexts.KeysChanged)</MudAlert>
+            }
+            <MudText Typo="Typo.body2">@Intro</MudText>
+            <MudTextField @ref="networkField" T="string" @bind-Value="NetworkId" Variant="Variant.Outlined" InputMode="InputMode.numeric" autocomplete="off" data-field="network-id"
+                          Label="@Localizer.Text(DeviceProfileTexts.NetworkId.Label)" HelperText="@Localizer.Text(DeviceProfileTexts.NetworkId.Hint!)"
+                          Error="@(ErrorOf(nameof(SetGatewayAddressCommand.NetworkId)) is not null)" ErrorText="@ErrorOf(nameof(SetGatewayAddressCommand.NetworkId))" />
+            <MudTextField @ref="addressField" T="string" @bind-Value="PhysicalAddress" Variant="Variant.Outlined" Class="sergin-code" autocomplete="off" data-field="physical-address"
+                          Label="@Localizer.Text(DeviceProfileTexts.PhysicalAddressHex.Label)" HelperText="@Localizer.Text(DeviceProfileTexts.PhysicalAddressHex.Hint!)"
+                          Error="@(ErrorOf(nameof(SetGatewayAddressCommand.PhysicalAddressHex)) is not null)" ErrorText="@ErrorOf(nameof(SetGatewayAddressCommand.PhysicalAddressHex))" />
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Disabled="busy" OnClick="Cancel">@Localizer.Text(CommonTexts.Cancel)</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="busy" data-command="save" OnClick="SaveAsync">@Localizer.Text(CommonTexts.Save)</MudButton>
+    </DialogActions>
+</MudDialog>

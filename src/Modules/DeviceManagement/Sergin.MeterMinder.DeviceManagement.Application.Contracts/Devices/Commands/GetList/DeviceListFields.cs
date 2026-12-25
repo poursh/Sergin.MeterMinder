@@ -16,6 +16,15 @@ public static class DeviceListFields
     public const string ScopeId = "scopeId";
     public const string CreatedAtUtc = "createdAtUtc";
 
+    /// <summary>The model's kind: sortable, and filterable with equals on the stored name, <c>meter</c> or <c>gateway</c>.</summary>
+    public const string Kind = "kind";
+
+    /// <summary>
+    /// Whether the device is registered under a gateway, seen or not: filterable with equals, <c>"false"</c> for the devices
+    /// under no gateway and <c>"true"</c> for the others.
+    /// </summary>
+    public const string UnderGateway = "underGateway";
+
     /// <summary>The firmware state by name: sortable, and filterable with equals.</summary>
     public const string FirmwareState = "firmwareState";
 
@@ -26,6 +35,8 @@ public static class DeviceListFields
         ListField.SortOnly(DeviceId),
         ListField.SortOnly(DeviceModelName),
         ListField.SortOnly(ManufacturerName),
+        new ListField(Kind, ListFieldKind.Text, Sortable: true, new HashSet<FilteringType> { FilteringType.equals }),
+        ListField.FilterOnly(UnderGateway, ListFieldKind.Text, FilteringType.equals),
         new ListField(FirmwareState, ListFieldKind.Text, Sortable: true, new HashSet<FilteringType> { FilteringType.equals }),
         ListField.FilterOnly(FirmwareMismatch, ListFieldKind.Text, FilteringType.equals),
         ListField.FilterOnly(ManufacturerId, ListFieldKind.Identifier, FilteringType.equals),

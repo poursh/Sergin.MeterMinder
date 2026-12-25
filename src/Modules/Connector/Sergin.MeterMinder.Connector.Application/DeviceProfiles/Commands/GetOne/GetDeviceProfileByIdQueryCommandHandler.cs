@@ -16,6 +16,7 @@ internal sealed class GetDeviceProfileByIdQueryCommandHandler(IGetDeviceProfileQ
             return Error.NotFound();
         }
 
-        return res;
+        // Nothing here asks DM whether the caller may see the gateway.
+        return res with { Value = res.Value with { GatewayConnected = null } };
     }
 }

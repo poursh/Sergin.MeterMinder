@@ -248,6 +248,38 @@ public sealed class DeviceConnectionPanelTests(SerginWebApiFactory<Program> fact
         });
     }
 
+    // Nothing claims the request here, so its run is still under way at the limit, as behind a busy gateway.
+    [Fact]
+    public async Task Read_now_says_that_a_read_it_no_longer_follows_goes_on()
+    {
+        (_, Guid device) = await new CosemCommandValidationTests(factory).ReadyProfileAsync();
+
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        ((IHostEnvironmentNavigationManager)scope.ServiceProvider.GetRequiredService<NavigationManager>())
+            .Initialize("http://localhost/", $"http://localhost/dm/devices/{device}");
+        await using var renderer = new HtmlRenderer(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+        ISnackbar snackbar = scope.ServiceProvider.GetRequiredService<ISnackbar>();
+
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            DeviceConnectionPanel? panel = null;
+            await renderer.RenderComponentAsync<PanelHost>(ParameterView.FromDictionary(
+                new Dictionary<string, object?>(StringComparer.Ordinal)
+                {
+                    [nameof(PanelHost.Device)] = device,
+                    [nameof(PanelHost.Capture)] = (Action<DeviceConnectionPanel>)(instance => panel = instance),
+                }));
+            Assert.NotNull(panel);
+            panel.ReadLimit = TimeSpan.FromSeconds(1);
+
+            await panel.ReadNowAsync().WaitAsync(TimeSpan.FromSeconds(30));
+
+            Snackbar shown = Assert.Single(snackbar.ShownSnackbars);
+            Assert.Equal(Severity.Info, shown.Severity);
+            Assert.Contains("continues in the background", shown.Message, StringComparison.Ordinal);
+        });
+    }
+
     [Fact]
     public async Task Set_keys_from_panel_passes_loaded_version()
     {

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.GetOne;
+using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels;
 using Sergin.MeterMinder.DeviceManagement.Presentation.Grpc.Contracts;
 using Sergin.SharedKernel.Presentation.Grpc.Dispatching;
 using Sergin.SharedKernel.Presentation.Grpc.Errors;
@@ -41,6 +42,10 @@ public sealed class GetDeviceByIdGrpcInvoker(DeviceService.DeviceServiceClient c
             : null;
         FirmwareState state = data.HasFirmwareState ? Enum.Parse<FirmwareState>(data.FirmwareState) : FirmwareState.NotReported;
 
+        DeviceKind kind = data.HasKind ? Enum.Parse<DeviceKind>(data.Kind) : DeviceKind.Meter;
+        Guid? gatewayId = data.HasGatewayId ? Guid.Parse(data.GatewayId) : null;
+        string? gatewayDeviceId = data.HasGatewayDeviceId ? data.GatewayDeviceId : null;
+
         return new DeviceQueryResponse(
             Guid.Parse(data.Id),
             data.DeviceId,
@@ -53,6 +58,9 @@ public sealed class GetDeviceByIdGrpcInvoker(DeviceService.DeviceServiceClient c
             releaseDate,
             reported,
             reportedAt,
-            state);
+            state,
+            kind,
+            gatewayId,
+            gatewayDeviceId);
     }
 }

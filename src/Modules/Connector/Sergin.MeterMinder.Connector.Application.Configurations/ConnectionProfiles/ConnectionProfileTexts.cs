@@ -28,6 +28,12 @@ public static class ConnectionProfileTexts
 
     public static readonly FieldText IsDefault = Category.Field("IsDefault", "Default");
 
+    public static readonly FieldText MaxParallelAssociations = Category.Field(
+        "MaxParallelAssociations",
+        "Meters served at once behind a gateway",
+        hint: "1 serves meters one after another. More interleaves them: use it only for a gateway that supports it. "
+            + "Applies at the gateway's next connection.");
+
     public static readonly TextDefinition Singular = Category.Text("Singular", "Connection profile");
 
     /// <summary><c>Create/UpdateConnectionProfileCommandValidator</c>: the client system title is not eight ASCII characters.</summary>

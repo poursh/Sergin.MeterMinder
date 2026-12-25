@@ -28,6 +28,12 @@ internal sealed class DeviceModelEntityTypeConfiguration : IEntityTypeConfigurat
             .HasConversion<DeviceModelNameConverter>()
             .IsRequired();
 
+        // The default is for a row written without the column; the models that existed before it are meters.
+        builder.Property(model => model.Kind)
+            .HasConversion<DeviceKindConverter>()
+            .HasDefaultValue(DeviceKind.Meter)
+            .IsRequired();
+
         // The versions are the model's own, as the models are the manufacturer's. ClientCascade: the database constraint is (the migration says it)
         // ON DELETE RESTRICT (a real delete of a model with versions must fail), while EF still treats a version dropped from
         // the collection as deleted with its foreign key kept, which the soft-delete and row-version interceptors rely on —

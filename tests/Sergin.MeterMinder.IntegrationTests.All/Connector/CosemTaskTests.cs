@@ -184,6 +184,21 @@ public sealed class CosemTaskTests(SerginWebApiFactory<Program> factory)
     }
 
     [Fact]
+    public async Task No_connector_with_the_gateway_expires_as_gateway_not_connected()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+        await new DeviceProfileCommandTests(factory).ExecuteAsync(
+            "UPDATE cn.device_profile SET gateway_device_id = @gateway, gateway_network_id = 0, gateway_physical_address = '\\x01'::bytea WHERE id = @profile;",
+            ("gateway", Guid.CreateVersion7()), ("profile", profile));
+
+        Ended ended = await RunAsync(new ReadCosemObjectCommand(Target, ClockGet), profile);
+
+        Assert.Equal((CosemErrorCodes.GatewayNotConnected, 1), (ended.ErrorCode, ended.Attempts));
+        Assert.Equal("The gateway of this meter is not connected.", ended.ErrorDescription);
+        Assert.Equal("expired", Assert.Single(await RowsAsync(profile)).Status);
+    }
+
+    [Fact]
     public async Task Silent_connector_fails_as_ConnectorSilent()
     {
         (Guid profile, _) = await ReadyProfileAsync();
@@ -535,8 +550,8 @@ public sealed class CosemTaskTests(SerginWebApiFactory<Program> factory)
         public Task<bool> TryFailSilentAsync(Guid id, TimeSpan limit, string error, CancellationToken cancellationToken)
             => inner.TryFailSilentAsync(id, limit, error, cancellationToken);
 
-        public Task<bool> TryExpireUnclaimedAsync(Guid id, TimeSpan limit, string error, CancellationToken cancellationToken)
-            => inner.TryExpireUnclaimedAsync(id, limit, error, cancellationToken);
+        public Task<bool> TryExpireUnclaimedAsync(Guid id, TimeSpan limit, CancellationToken cancellationToken)
+            => inner.TryExpireUnclaimedAsync(id, limit, cancellationToken);
 
         public Task<bool> AnyUnfinishedAsync(DeviceProfileId profile, CosemLimits limits, CancellationToken cancellationToken)
             => inner.AnyUnfinishedAsync(profile, limits, cancellationToken);

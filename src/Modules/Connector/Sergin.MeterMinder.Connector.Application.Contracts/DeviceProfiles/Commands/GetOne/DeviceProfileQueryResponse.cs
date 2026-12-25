@@ -1,4 +1,5 @@
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
 
@@ -64,4 +65,35 @@ public sealed record DeviceProfileQueryResponse(
     bool ExpectedFirmwareCopied,
     string? ReportedFirmware,
     DateTime? ReportedFirmwareAtUtc,
-    ObjectListState ObjectListState);
+    ObjectListState ObjectListState)
+{
+    /// <summary>What the device is, from its model's copy (<see cref="DeviceKindNames"/>); a meter while the copy has no row for it.</summary>
+    public string Kind { get; init; } = DeviceKindNames.Meter;
+
+    /// <summary>DeviceManagement's id of the gateway the meter is under; null for a device that connects itself.</summary>
+    public Guid? GatewayDeviceId { get; init; }
+
+    /// <summary>
+    /// The gateway's id as DeviceManagement shows it to the caller. Only the read by device asks for it; null also while
+    /// <see cref="GatewayDeviceId"/> is set, when the gateway is deleted or out of the caller's reach.
+    /// </summary>
+    public string? GatewayDeviceIdText { get; init; }
+
+    /// <summary>The meter's network on its gateway; null while the meter has no address there.</summary>
+    public byte? GatewayNetworkId { get; init; }
+
+    /// <summary>The meter's address on that network, in upper-case hex; null while it has none.</summary>
+    public string? GatewayPhysicalAddress { get; init; }
+
+    /// <summary>The effective connection profile's limit, which matters only for a gateway; null without a connection profile.</summary>
+    public int? MaxParallelAssociations { get; init; }
+
+    /// <summary>When the device's own connection started; null while it has none, and for a meter under a gateway.</summary>
+    public DateTime? ConnectedSinceUtc { get; init; }
+
+    /// <summary>
+    /// Whether the meter's gateway is connected; null for a device under no gateway. Only the read by device tells it, and only when
+    /// it names the gateway (<see cref="GatewayDeviceIdText"/>).
+    /// </summary>
+    public bool? GatewayConnected { get; init; }
+}

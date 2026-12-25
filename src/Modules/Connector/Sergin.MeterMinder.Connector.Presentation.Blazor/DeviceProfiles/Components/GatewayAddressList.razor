@@ -1,0 +1,49 @@
+@* On a gateway's Connection panel: its meters that the reader can see, each with its address there, its status and Set address.
+   Nothing at all for a gateway with no such meter. *@
+@using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetGatewayAddresses
+@if (problem is not null || Items.Count > 0)
+{
+    <MudPaper Outlined="true" Elevation="0" Class="pa-3 mb-3 cn-gateway-addresses" role="region" aria-label="@Localizer.Text(DeviceProfileUiTexts.MeterAddresses)">
+        <MudText Typo="Typo.subtitle1">@Localizer.Text(DeviceProfileUiTexts.MeterAddresses)</MudText>
+        @if (problem is not null)
+        {
+            <SerginProblemPanel Problem="problem" />
+        }
+        else
+        {
+            <MudSimpleTable Dense="true" Elevation="0" Class="mt-2">
+                <thead>
+                    <tr>
+                        <th>@Localizer.Text(DeviceProfileTexts.DeviceIdText.Label)</th>
+                        <th>@Localizer.Text(DeviceProfileTexts.NetworkId.Label)</th>
+                        <th>@Localizer.Text(DeviceProfileTexts.PhysicalAddressHex.Label)</th>
+                        <th>@Localizer.Text(DeviceProfileTexts.Status.Label)</th>
+                        @if (CanUpdate)
+                        {
+                            <th aria-label="@Localizer.Text(DeviceProfileUiTexts.SetAddress)"></th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (GatewayAddressItem meter in Items)
+                    {
+                        <tr @key="meter.ProfileId">
+                            <td><MudLink Href="@($"/dm/devices/{meter.DeviceId}")" Class="sergin-code">@meter.DeviceIdText</MudLink></td>
+                            <td>@(meter.NetworkId?.ToString(CultureInfo.InvariantCulture) ?? NotSet)</td>
+                            <td><span class="@(meter.PhysicalAddress is null ? null : "sergin-code")">@(meter.PhysicalAddress ?? NotSet)</span></td>
+                            <td><MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@(IsReady(meter) ? Color.Success : Color.Warning)">@Localizer.Text(IsReady(meter) ? DeviceProfileTexts.Ready : DeviceProfileTexts.Pending)</MudChip></td>
+                            @if (CanUpdate)
+                            {
+                                <td style="text-align: end">
+                                    <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="busy"
+                                               aria-label="@Localizer.Text(meter.PhysicalAddress is null ? DeviceProfileUiTexts.SetAddressOf : DeviceProfileUiTexts.ChangeAddressOf, new { DeviceId = meter.DeviceIdText })"
+                                               OnClick="@(() => SetAddressAsync(meter))">@Localizer.Text(meter.PhysicalAddress is null ? DeviceProfileUiTexts.SetAddress : DeviceProfileUiTexts.ChangeAddress)</MudButton>
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        }
+    </MudPaper>
+}

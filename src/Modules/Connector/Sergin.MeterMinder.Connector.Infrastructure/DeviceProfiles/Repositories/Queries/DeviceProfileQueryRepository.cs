@@ -2,8 +2,11 @@ using System.Data.Common;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetFirmwareOptions;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetList;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetPresence;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetGatewayAddresses;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.Connector.Infrastructure.FirmwareObjectLists;
 using Sergin.SharedKernel.Application;
 using Sergin.SharedKernel.Application.Aggregates;
@@ -72,6 +75,21 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
         LEFT JOIN cn.manufacturer f ON f.manufacturer_id = m.manufacturer_id
         """;
 
+    // A device is connected while its Connector renews its row (cn.device_presence); 45 seconds without that and the row says
+    // nothing. A meter under a gateway has its gateway's state only: a socket of its own is not used.
+    private const string PresenceJoins =
+        """
+        LEFT JOIN cn.device_presence op ON op.device_profile_id = p.id AND op.last_seen_at_utc > now() - interval '45 seconds'
+        LEFT JOIN cn.device_profile gp ON gp.device_id = p.gateway_device_id AND gp.deleted_at_utc IS NULL
+        LEFT JOIN cn.device_presence gpr ON gpr.device_profile_id = gp.id AND gpr.last_seen_at_utc > now() - interval '45 seconds'
+        """;
+
+    private const string PresenceColumns =
+        """
+        CASE WHEN p.gateway_device_id IS NULL THEN op.connected_at_utc END AS connectedSinceUtc,
+        CASE WHEN p.gateway_device_id IS NOT NULL THEN gpr.device_profile_id IS NOT NULL END AS gatewayConnected
+        """;
+
     private const string Columns =
         $"""
         p.id, {DeviceIdTextSql} AS deviceIdText, m.name AS modelName, f.name AS manufacturerName,
@@ -120,11 +138,15 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
                (p.expected_firmware_id IS NULL OR ef.firmware_version_id IS NOT NULL) AS expectedFirmwareCopied,
                p.reported_firmware AS reportedFirmware, p.reported_firmware_at_utc AS reportedFirmwareAtUtc,
                {ObjectListStateSql.State} AS objectListState,
+               coalesce(m.kind, '{DeviceKindNames.Meter}') AS kind, p.gateway_device_id AS gatewayDeviceId,
+               p.gateway_network_id AS gatewayNetworkId, upper(encode(p.gateway_physical_address, 'hex')) AS gatewayPhysicalAddress,
+               s.max_parallel_associations AS maxParallelAssociations, {PresenceColumns},
                p.row_version AS rowVersion
         FROM cn.device_profile p
         {EffectiveJoins}
         {ObjectListStateSql.Joins}
         {CopyJoins}
+        {PresenceJoins}
         """;
 
     public async Task<Versioned<DeviceProfileQueryResponse>?> GetDeviceProfileById(DeviceProfileId id, CancellationToken cancellationToken = default)
@@ -138,11 +160,22 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
         using DbConnection connection = await connectionFactory.CreateConnectionAsync();
 
         IEnumerable<Versioned<DeviceProfileQueryResponse>> rows =
-            await connection.QueryAsync<DeviceProfileQueryResponse, Guid, Versioned<DeviceProfileQueryResponse>>(
+            await connection.QueryAsync<DeviceProfileQueryResponse, GatewayColumns, Guid, Versioned<DeviceProfileQueryResponse>>(
                 query,
-                (profile, rowVersion) => new Versioned<DeviceProfileQueryResponse>(profile, RowVersion.Create(rowVersion)),
+                (profile, gateway, rowVersion) => new Versioned<DeviceProfileQueryResponse>(
+                    profile with
+                    {
+                        Kind = gateway.Kind,
+                        GatewayDeviceId = gateway.GatewayDeviceId,
+                        GatewayNetworkId = (byte?)gateway.GatewayNetworkId,
+                        GatewayPhysicalAddress = gateway.GatewayPhysicalAddress,
+                        MaxParallelAssociations = gateway.MaxParallelAssociations,
+                        ConnectedSinceUtc = gateway.ConnectedSinceUtc,
+                        GatewayConnected = gateway.GatewayConnected,
+                    },
+                    RowVersion.Create(rowVersion)),
                 new { Id = id },
-                splitOn: "rowVersion");
+                splitOn: "kind,rowVersion");
 
         return rows.SingleOrDefault();
     }
@@ -213,6 +246,41 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
         return [.. await connection.QueryAsync<FirmwareVersionOption>(query)];
     }
 
+    public async Task<DevicePresenceQueryResponse?> GetDevicePresenceAsync(Guid dmDeviceId, CancellationToken cancellationToken = default)
+    {
+        using DbConnection connection = await connectionFactory.CreateConnectionAsync();
+
+        const string query =
+            $"""
+            SELECT p.gateway_device_id AS gatewayDeviceId, {PresenceColumns}
+            FROM cn.device_profile p
+            {PresenceJoins}
+            WHERE p.device_id = @DmDeviceId AND p.deleted_at_utc IS NULL;
+            """;
+
+        return await connection.QuerySingleOrDefaultAsync<DevicePresenceQueryResponse>(query, new { DmDeviceId = dmDeviceId });
+    }
+
+    public async Task<IReadOnlyList<GatewayAddressRow>> GetGatewayAddressesAsync(
+        Guid gatewayDeviceId, IReadOnlyCollection<Guid> deviceIds, CancellationToken cancellationToken = default)
+    {
+        using DbConnection connection = await connectionFactory.CreateConnectionAsync();
+
+        const string query =
+            $"""
+            SELECT p.id AS profileId, p.device_id AS deviceId, p.gateway_network_id AS networkId,
+                   upper(encode(p.gateway_physical_address, 'hex')) AS physicalAddress, {StatusSql} AS status, p.row_version AS version
+            FROM cn.device_profile p
+            WHERE p.gateway_device_id = @GatewayDeviceId AND p.device_id = ANY(@DeviceIds) AND p.deleted_at_utc IS NULL;
+            """;
+
+        return
+        [
+            .. await connection.QueryAsync<GatewayAddressRow>(
+                query, new { GatewayDeviceId = gatewayDeviceId, DeviceIds = deviceIds.ToArray() }),
+        ];
+    }
+
     public async Task<AuditInfo?> GetDeviceProfileAuditAsync(DeviceProfileId id, CancellationToken cancellationToken = default)
     {
         using DbConnection connection = await connectionFactory.CreateConnectionAsync();
@@ -226,4 +294,10 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
 
         return await connection.QuerySingleOrDefaultAsync<AuditInfo>(query, new { Id = id.Value });
     }
+
+    // The detail's columns the response holds as properties: Postgres has no one-byte number, and Dapper binds a constructor by
+    // exact type.
+    private sealed record GatewayColumns(
+        string Kind, Guid? GatewayDeviceId, short? GatewayNetworkId, string? GatewayPhysicalAddress, int? MaxParallelAssociations,
+        DateTime? ConnectedSinceUtc, bool? GatewayConnected);
 }

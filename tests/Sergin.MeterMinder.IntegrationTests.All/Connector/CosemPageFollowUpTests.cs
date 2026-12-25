@@ -12,6 +12,7 @@ using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 using Sergin.MeterMinder.IntegrationTests.All.Authorization;
+using Sergin.SharedKernel.Application.Localizations;
 using Sergin.SharedKernel.Application.Securities.Authorization;
 using Sergin.SharedKernel.Application.Securities.Users;
 using Sergin.SharedKernel.Application.Tasks.Queries;
@@ -31,7 +32,6 @@ namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 /// the item's code translated;</item>
 /// <item>a stored failure, a meter refusal and an expiry read through their declared texts, never the stored English or the
 /// raw result name;</item>
-/// <item>the header's connection follows the latest evidence;</item>
 /// <item>the requests query refuses a profile out of reach and never shows another device's request for a foreign run.</item>
 /// </list>
 /// The text checks use a localizer that answers every key with the key itself, so a text that went through its declaration
@@ -87,6 +87,12 @@ public sealed class CosemPageFollowUpTests(SerginWebApiFactory<Program> factory)
         CosemRequestItem expired = Item(CosemRequestStatus.Expired, error: DeviceProfileTexts.NotConnected.Detail.Default);
 
         Assert.Equal(DeviceProfileTexts.NotConnected.Detail.Key.Value, CosemRequestText.Failure(keys, expired));
+
+        CosemRequestItem behindGateway = Item(CosemRequestStatus.Expired, error: DeviceProfileTexts.GatewayNotConnected.Detail.Default);
+        Assert.Equal(DeviceProfileTexts.GatewayNotConnected.Detail.Key.Value, CosemRequestText.Failure(keys, behindGateway));
+        Assert.Equal(
+            DeviceProfileTexts.GatewayNotConnected.Detail.Key.Value,
+            CosemRequestText.RunItemFailure(keys, CosemErrorCodes.GatewayNotConnected, "The gateway of this meter is not connected."));
     }
 
     [Fact]
@@ -97,6 +103,15 @@ public sealed class CosemPageFollowUpTests(SerginWebApiFactory<Program> factory)
 
         Assert.Equal(DeviceProfileTexts.ConnectorSilent.Detail.Key.Value, CosemRequestText.Failure(keys, silent));
         Assert.Equal(DeviceProfileTexts.RequestFailed.Detail.Key.Value, CosemRequestText.Failure(keys, dropped));
+        foreach (TextDefinition connectors in new[]
+        {
+            DeviceProfileTexts.GatewayLinkChanged, DeviceProfileTexts.MeterNotReady, DeviceProfileTexts.GatewayUnknown, DeviceProfileTexts.AnswerToEarlierRequest,
+            DeviceProfileTexts.AnswerUnreadable, DeviceProfileTexts.MeterTimedOut, DeviceProfileTexts.RequestNotSent,
+        })
+        {
+            Assert.Equal(connectors.Key.Value, CosemRequestText.Failure(keys, Item(CosemRequestStatus.Failed, error: connectors.Default)));
+        }
+
         Assert.Null(CosemRequestText.Failure(keys, Item(CosemRequestStatus.Succeeded)));
     }
 
@@ -197,25 +212,6 @@ public sealed class CosemPageFollowUpTests(SerginWebApiFactory<Program> factory)
     public void Every_dlms_result_has_a_text(string resultCode)
     {
         Assert.NotNull(CosemUiTexts.ResultCodeText(resultCode));
-    }
-
-    [Fact]
-    public void Connection_follows_the_latest_evidence()
-    {
-        DateTime now = new(2026, 12, 14, 10, 0, 0, DateTimeKind.Utc);
-
-        Assert.Equal(CosemConnection.Unknown, CosemOnline.Derive(null, null, now));
-        Assert.Equal(CosemConnection.Online, CosemOnline.Derive(now.AddMinutes(-5), null, now));
-        Assert.Equal(CosemConnection.Unknown, CosemOnline.Derive(now.AddHours(-2), null, now));
-        Assert.Equal(CosemConnection.Online, CosemOnline.Derive(null, Item(CosemRequestStatus.Succeeded, completed: now.AddMinutes(-1)), now));
-
-        // A refusal is an answer; a failure without a result says nothing.
-        Assert.Equal(CosemConnection.Online, CosemOnline.Derive(null, Item(CosemRequestStatus.Failed, resultCode: "ReadWriteDenied", completed: now.AddMinutes(-1)), now));
-        Assert.Equal(CosemConnection.Unknown, CosemOnline.Derive(null, Item(CosemRequestStatus.Failed, error: "x", completed: now.AddMinutes(-1)), now));
-
-        // An expiry after the last answer is Offline; a read after the expiry is Online again.
-        Assert.Equal(CosemConnection.Offline, CosemOnline.Derive(now.AddMinutes(-10), Item(CosemRequestStatus.Expired, completed: now.AddMinutes(-1)), now));
-        Assert.Equal(CosemConnection.Online, CosemOnline.Derive(now.AddMinutes(-1), Item(CosemRequestStatus.Expired, completed: now.AddMinutes(-10)), now));
     }
 
     [Fact]
@@ -466,13 +462,13 @@ public sealed class CosemPageFollowUpTests(SerginWebApiFactory<Program> factory)
     }
 
     private static CosemRequestItem Item(
-        CosemRequestStatus status, string? error = null, string? resultCode = null, DateTime? completed = null)
+        CosemRequestStatus status, string? error = null, string? resultCode = null)
     {
-        DateTime at = completed ?? DateTime.UtcNow;
+        DateTime at = DateTime.UtcNow;
 
         return new CosemRequestItem(
             Guid.CreateVersion7(), "clock.time.get", CosemOperation.Get, 8, "0-0:1.0.0.255", 2, status, resultCode, null, error,
-            "someone", at, completed, null);
+            "someone", at, null, null);
     }
 
     private async Task<ErrorOr<TResponse>> SendAsync<TResponse>(

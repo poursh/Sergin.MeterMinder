@@ -32,7 +32,7 @@
                         {
                             <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-1" />
                         }
-                        @Localizer.Text(CosemUiTexts.StatusText(context.Status))
+                        @Localizer.Text(CosemUiTexts.StatusText(context.Status, ThroughGateway))
                     </MudChip>
                 </MudTd>
                 <MudTd Class="cosem-history-reason">@CosemRequestText.Reason(Localizer, context)</MudTd>

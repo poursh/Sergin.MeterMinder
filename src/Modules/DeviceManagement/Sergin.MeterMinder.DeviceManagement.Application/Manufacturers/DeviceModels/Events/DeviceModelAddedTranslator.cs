@@ -1,5 +1,6 @@
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.DeviceModels.Events;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
+using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels;
 using Sergin.SharedKernel.Application.Events.Integration;
 
 namespace Sergin.MeterMinder.DeviceManagement.Application.Manufacturers.DeviceModels.Events;
@@ -17,6 +18,7 @@ internal sealed class DeviceModelAddedTranslator : IIntegrationEventTranslator<D
             domainEvent.DeviceModelId.Value,
             domainEvent.ManufacturerId.Value,
             domainEvent.Name.Value,
-            domainEvent.ManufacturerName.Value);
+            domainEvent.ManufacturerName.Value,
+            domainEvent.Kind.ToName());
     }
 }

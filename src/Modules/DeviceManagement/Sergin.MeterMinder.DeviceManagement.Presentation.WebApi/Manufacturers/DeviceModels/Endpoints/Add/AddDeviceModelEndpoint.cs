@@ -18,7 +18,7 @@ internal class AddDeviceModelEndpoint : IEndpoint
                 [FromRoute] Guid manufacturerId, [FromBody] NewDeviceModelModel deviceModel, ISender sender) =>
             {
                 ErrorOr<AddDeviceModelCommandResponse> res = await sender.Send(
-                    new AddDeviceModelCommand(new ManufacturerId(manufacturerId), new DeviceModelName(deviceModel.Name)));
+                    new AddDeviceModelCommand(new ManufacturerId(manufacturerId), new DeviceModelName(deviceModel.Name), deviceModel.Kind));
 
                 return res.ToApiResult();
             })

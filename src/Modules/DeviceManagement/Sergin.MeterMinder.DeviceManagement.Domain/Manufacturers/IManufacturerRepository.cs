@@ -18,6 +18,9 @@ public interface IManufacturerRepository : IRepository<Manufacturer, Manufacture
     /// </summary>
     Task<bool> ModelExistsAsync(DeviceModelInternalId id, CancellationToken cancellationToken = default);
 
+    /// <summary>The kind of a live model, or null when there is none: what <c>UpdateDeviceCommandValidator</c> compares a device's kind with.</summary>
+    Task<DeviceKind?> GetModelKindAsync(DeviceModelInternalId id, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Whether the firmware version is a live version of the live model — a <c>SELECT EXISTS</c>, nothing loaded. What
     /// <c>SetDeviceExpectedFirmwareCommandValidator</c> checks a device's expected firmware against.
