@@ -23,11 +23,22 @@ public partial class AddDevicePassword : Migration
             table: "device_model_profile",
             type: "bytea",
             nullable: true);
+
+        migrationBuilder.CreateIndex(
+            name: "ix_device_profile_gateway_device_id",
+            schema: "cn",
+            table: "device_profile",
+            column: "gateway_device_id");
     }
 
     /// <inheritdoc />
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.DropIndex(
+            name: "ix_device_profile_gateway_device_id",
+            schema: "cn",
+            table: "device_profile");
+
         migrationBuilder.DropColumn(
             name: "password",
             schema: "cn",

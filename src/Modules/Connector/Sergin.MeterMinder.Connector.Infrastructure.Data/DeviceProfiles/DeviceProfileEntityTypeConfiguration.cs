@@ -88,6 +88,9 @@ internal sealed class DeviceProfileEntityTypeConfiguration(DeviceKeyProtector ke
         builder.Property(p => p.GatewayDeviceId).HasConversion<DeviceReferenceConverter>();
         builder.Property(p => p.GatewaySourceAtUtc).IsConcurrencyToken();
 
+        // Readiness asks for a gateway's meters, those with no address too, which the address index below leaves out.
+        builder.HasIndex(p => p.GatewayDeviceId).HasDatabaseName(IndexPrefix + "gateway_device_id");
+
         // One live meter per address on a gateway's network. The filter names the live rows itself: the soft-delete convention
         // adds them only to an index that has no filter.
         builder.Property(p => p.GatewayNetworkId).HasConversion<GatewayNetworkIdConverter>();

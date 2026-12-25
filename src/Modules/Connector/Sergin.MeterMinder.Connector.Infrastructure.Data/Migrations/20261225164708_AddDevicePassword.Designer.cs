@@ -12,7 +12,7 @@ using Sergin.MeterMinder.Connector.Infrastructure.Data;
 namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
 {
     [DbContext(typeof(ConnectorDbContext))]
-    [Migration("20261225163629_AddDevicePassword")]
+    [Migration("20261225164708_AddDevicePassword")]
     partial class AddDevicePassword
     {
         /// <inheritdoc />
@@ -493,6 +493,9 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
 
                     b.HasIndex("ExpectedFirmwareId")
                         .HasDatabaseName("ix_device_profile_expected_firmware_id");
+
+                    b.HasIndex("GatewayDeviceId")
+                        .HasDatabaseName("ix_device_profile_gateway_device_id");
 
                     b.HasIndex("LogicalDeviceName")
                         .IsUnique()

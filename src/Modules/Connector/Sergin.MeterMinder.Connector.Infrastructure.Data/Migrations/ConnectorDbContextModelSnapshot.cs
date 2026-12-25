@@ -491,6 +491,9 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                     b.HasIndex("ExpectedFirmwareId")
                         .HasDatabaseName("ix_device_profile_expected_firmware_id");
 
+                    b.HasIndex("GatewayDeviceId")
+                        .HasDatabaseName("ix_device_profile_gateway_device_id");
+
                     b.HasIndex("LogicalDeviceName")
                         .IsUnique()
                         .HasDatabaseName("ix_device_profile_logical_device_name")

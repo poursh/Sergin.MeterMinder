@@ -19,6 +19,9 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles;
 /// <para>
 /// A gateway whose standard signs in with a password signs in for its meters too, so what a meter needs follows from its
 /// gateway's model profile: the live meters of every gateway in a batch are judged with it.
+/// Two limits: a meter Ready with no title, since another profile held it, waits for nothing, so it gets the title only at its
+/// next change or Sync; and a gateway whose secrets this host cannot read is left out of a model profile's fan-out, so its
+/// meters are not judged again by it.
 /// </para>
 /// </summary>
 internal sealed class DeviceProfileReassessor(IDeviceProfileRepository profiles, IDeviceModelProfileRepository modelProfiles)
@@ -39,7 +42,15 @@ internal sealed class DeviceProfileReassessor(IDeviceProfileRepository profiles,
     {
         ArgumentNullException.ThrowIfNull(batch);
 
-        IReadOnlySet<SystemTitle> released = await JudgeAsync(await WithMetersAsync(batch, cancellationToken), cancellationToken);
+        await ReassessCompleteAsync(await WithMetersAsync(batch, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>As <see cref="ReassessAllAsync"/>, for a batch that already holds its gateways' meters (Sync's: every live profile).</summary>
+    public async Task ReassessCompleteAsync(IReadOnlyCollection<DeviceProfileToJudge> batch, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(batch);
+
+        IReadOnlySet<SystemTitle> released = await JudgeAsync(batch, cancellationToken);
 
         await ReleaseAsync(released, cancellationToken);
     }

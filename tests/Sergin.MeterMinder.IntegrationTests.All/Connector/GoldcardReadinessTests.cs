@@ -7,8 +7,10 @@ using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Events;
+using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.DeviceModels.Events;
 using Sergin.SharedKernel.Infrastracture.Data;
 using Sergin.SharedKernel.IntegrationTests;
+using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 
@@ -101,6 +103,43 @@ public sealed class GoldcardReadinessTests(SerginWebApiFactory<Program> factory)
         await OpenDcuAsync(await OpenModelAsync(DeviceStandardCode.GoldcardDcu), device: dcuDevice);
 
         Assert.Equal(DeviceProfileStatus.Ready, (await commands.LoadAsync(meter.Id.Value)).Status);
+    }
+
+    [Fact]
+    public async Task Sync_judges_a_dcu_and_its_meter_in_one_batch()
+    {
+        DeviceProfile dcu = await OpenDcuAsync(await OpenModelAsync(DeviceStandardCode.GoldcardDcu, ModelPassword));
+        DeviceProfile meter = await OpenMeterAsync(dcu.DeviceId);
+
+        // As an older rule would have left both.
+        await commands.ExecuteAsync(
+            "UPDATE cn.device_profile SET status = 'Pending', pending_reason = 'KeyMissing' WHERE id IN (@dcu, @meter);",
+            ("dcu", dcu.Id.Value),
+            ("meter", meter.Id.Value));
+
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            await ConnectorSync.RunSucceededAsync(factory.Services, scope.ServiceProvider.GetRequiredService<ISerginDispatcher>());
+        }
+
+        Assert.Equal(DeviceProfileStatus.Ready, (await commands.LoadAsync(dcu.Id.Value)).Status);
+        Assert.Equal(DeviceProfileStatus.Ready, (await commands.LoadAsync(meter.Id.Value)).Status);
+    }
+
+    // With no model profile the DCU is Generic, which signs in with keys, so its meters need their own again.
+    [Fact]
+    public async Task Removing_the_dcus_model_profile_makes_its_meters_pending_KeyMissing()
+    {
+        DeviceModelReference model = await OpenModelAsync(DeviceStandardCode.GoldcardDcu, ModelPassword);
+        DeviceProfile dcu = await OpenDcuAsync(model);
+        DeviceProfile meter = await OpenMeterAsync(dcu.DeviceId);
+        Assert.Equal(DeviceProfileStatus.Ready, meter.Status);
+
+        await copy.DeliverAsync("dm.device-model.removed.v1", new DeviceModelRemovedIntegrationEvent(
+            Guid.CreateVersion7(), DateTime.UtcNow, model.Value, Guid.CreateVersion7(), "removed"));
+
+        Assert.Equal(DeviceProfilePendingReason.NoSystemTitle, (await commands.LoadAsync(dcu.Id.Value)).PendingReason);
+        AssertKeyMissing(await commands.LoadAsync(meter.Id.Value));
     }
 
     // The title belongs to another live profile, so a meter that signs in itself would wait for it.
