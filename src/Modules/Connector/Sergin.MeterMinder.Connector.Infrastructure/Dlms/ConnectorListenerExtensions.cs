@@ -1,3 +1,4 @@
+using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -50,6 +51,8 @@ public static class ConnectorListenerExtensions
                 new SerginDlmsServerConfiguration
                 {
                     Name = "meters",
+                    // A bad address never listens: ValidateOnStart stops start and names the key.
+                    ListenAddress = IPAddress.TryParse(options.ListenAddress, out IPAddress? address) ? address : IPAddress.Loopback,
                     Port = options.Port,
                     ReceiveTimeout = (int)TimeSpan.FromSeconds(options.ReceiveTimeoutSeconds).TotalMilliseconds,
                     IsUnsolicitedFrame = ConnectorFrames.IsPush,

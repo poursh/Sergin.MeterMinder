@@ -1,3 +1,4 @@
+using System.Net;
 using Microsoft.Extensions.Options;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
@@ -15,6 +16,12 @@ public sealed class ConnectorListenerOptions
 
     /// <summary>One day.</summary>
     internal const int MaxGatewayMeterCheckMinutes = 1440;
+
+    /// <summary>
+    /// The local IP address to listen on. The default takes connections from this machine only. Meters on a network need the
+    /// address of the interface they dial, or <c>0.0.0.0</c> for all of them; the container image sets <c>0.0.0.0</c>.
+    /// </summary>
+    public string ListenAddress { get; set; } = "127.0.0.1";
 
     public int Port { get; set; } = 4056;
 
@@ -46,6 +53,11 @@ internal sealed class ConnectorListenerOptionsValidator : IValidateOptions<Conne
     public ValidateOptionsResult Validate(string? name, ConnectorListenerOptions options)
     {
         var failures = new List<string>();
+
+        if (!IPAddress.TryParse(options.ListenAddress, out _))
+        {
+            failures.Add($"{ConnectorListenerOptions.SectionName}:ListenAddress must be an IP address, such as 127.0.0.1 or 0.0.0.0.");
+        }
 
         if (options.Port is < 0 or > 65535)
         {

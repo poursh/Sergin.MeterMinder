@@ -46,6 +46,7 @@ policy applies.
 
 | Key | Default | |
 |---|---|---|
+| `ListenAddress` | 127.0.0.1 | The local IP address to listen on. The default takes connections from this machine only. **A Connector that runs outside a container and serves real meters must set it**: the address of the interface they dial, or `0.0.0.0` for all. The container image sets `0.0.0.0`. |
 | `Port` | 4056 | Listener port. |
 | `IdentificationTimeoutSeconds` | 10 | A connection with no connectivity push by then is closed. A listener option, not a connection setting: until the push names the meter there are no settings. |
 | `ReceiveTimeoutSeconds` | 30 | How long to wait for a meter's reply. An idle connection is never closed for inactivity. |
@@ -140,7 +141,7 @@ docker compose -f docker-compose/docker-compose.yml up --build
 ```
 
 The simulator keeps its state file on the `simulator-state` volume, so a recreated container carries on from its counters. `docker compose down -v`, or deleting that volume, restarts the counters from 0, and the stored counters must then be cleared too (re-seed after resetting the database, or set new keys on the profiles). The Connector container starts after the app container and restarts on failure until the app has migrated `cn`. It
-exposes port 4056 and sends telemetry to the Aspire dashboard at http://localhost:18888.
+publishes port 4056 on `127.0.0.1` and sends telemetry to the Aspire dashboard at http://localhost:18888.
 
 ## Trying a COSEM request with the simulator
 
