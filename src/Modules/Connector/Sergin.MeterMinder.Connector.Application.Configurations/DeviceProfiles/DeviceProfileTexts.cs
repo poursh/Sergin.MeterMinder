@@ -47,14 +47,16 @@ public static class DeviceProfileTexts
         (DeviceProfilePendingReason.NoSystemTitle, "No system title", null),
         (DeviceProfilePendingReason.SystemTitleInUse, "System title used by another device", null),
         (DeviceProfilePendingReason.KeyMissing, "A key is missing", null),
-        (DeviceProfilePendingReason.NoGatewayAddress, "The meter is under a gateway and has no address there", null));
+        (DeviceProfilePendingReason.NoGatewayAddress, "The meter is under a gateway and has no address there", null),
+        (DeviceProfilePendingReason.PasswordMissing, "The password is missing", null));
 
     public static readonly FieldText Standard = Category.Field("Standard", "Device standard");
 
     /// <summary>The standard's names on the device profile pages; the same words as the model profile's.</summary>
     public static readonly EnumTexts<DeviceStandardCode> StandardValues = Category.Values(
         (DeviceStandardCode.Generic, "Generic", null),
-        (DeviceStandardCode.Fid2, "FID2", null));
+        (DeviceStandardCode.Fid2, "FID2", null),
+        (DeviceStandardCode.GoldcardDcu, "Goldcard DCU", null));
 
     public static readonly FieldText ConnectionProfileSource = Category.Field("ConnectionProfileSource", "Connection profile from");
 

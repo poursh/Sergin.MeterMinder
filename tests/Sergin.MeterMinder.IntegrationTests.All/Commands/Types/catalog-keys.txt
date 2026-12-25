@@ -538,6 +538,7 @@ connector.device-model-profiles.singular
 connector.device-model-profiles.title
 connector.device-model-profiles.values.device-standard-code.fid2
 connector.device-model-profiles.values.device-standard-code.generic
+connector.device-model-profiles.values.device-standard-code.goldcard-dcu
 connector.device-profiles.address-intro
 connector.device-profiles.address-intro-hidden
 connector.device-profiles.address-saved
@@ -914,9 +915,11 @@ connector.device-profiles.values.device-profile-pending-reason.name-invalid-for-
 connector.device-profiles.values.device-profile-pending-reason.no-gateway-address
 connector.device-profiles.values.device-profile-pending-reason.no-name
 connector.device-profiles.values.device-profile-pending-reason.no-system-title
+connector.device-profiles.values.device-profile-pending-reason.password-missing
 connector.device-profiles.values.device-profile-pending-reason.system-title-in-use
 connector.device-profiles.values.device-standard-code.fid2
 connector.device-profiles.values.device-standard-code.generic
+connector.device-profiles.values.device-standard-code.goldcard-dcu
 connector.device-profiles.values.object-list-state.differs
 connector.device-profiles.values.object-list-state.matches
 connector.device-profiles.values.object-list-state.no-firmware-list

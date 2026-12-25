@@ -72,5 +72,8 @@ internal sealed class DeviceModelProfileEntityTypeConfiguration(DeviceKeyProtect
         builder.Property(p => p.EncryptionKey).HasConversion(keyConverter).HasColumnType("bytea");
         builder.Property(p => p.AuthenticationKey).HasConversion(keyConverter).HasColumnType("bytea");
         builder.Property(p => p.MasterKey).HasConversion(keyConverter).HasColumnType("bytea");
+
+        ValueConverter passwordConverter = new DevicePasswordConverter(keyProtector);
+        builder.Property(p => p.Password).HasConversion(passwordConverter).HasColumnType("bytea");
     }
 }

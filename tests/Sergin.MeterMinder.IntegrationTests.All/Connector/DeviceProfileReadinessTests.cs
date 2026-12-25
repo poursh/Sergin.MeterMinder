@@ -13,6 +13,7 @@ namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 public class DeviceProfileReadinessTests
 {
     private const string Fid2Name = "SRG0010710000001";
+    private const string DcuName = "GCED90000005";
 
     private static readonly SystemTitle enteredTitle = new([1, 2, 3, 4, 5, 6, 7, 8]);
 
@@ -206,11 +207,155 @@ public class DeviceProfileReadinessTests
         AssertRaises(profile, p => p.UseConnectionProfile(null));
         AssertRaises(profile, p => p.SetKeys(NewKey(), null, null, model: null));
         AssertRaises(profile, p => p.ClearKey(DeviceKeyKind.Encryption, model: null));
+        AssertRaises(profile, p => p.SetPassword(new DevicePassword("12345678")));
+        AssertRaises(profile, p => p.ClearPassword());
         AssertRaises(profile, p => p.MoveToModel(new DeviceModelReference(Guid.CreateVersion7()), null, null));
 
         profile.ClearDomainEvents();
         profile.ForgetPushCounterIfInheriting(encryptionChanged: true, authenticationChanged: true);
         Assert.Empty(profile.DomainEvents);
+    }
+
+    [Fact]
+    public void Dcu_without_password_is_pending_PasswordMissing()
+    {
+        DeviceProfile profile = Open(new LogicalDeviceName(DcuName));
+        profile.SetKeys(NewKey(), NewKey(), NewKey(), model: null);
+
+        Assert.Equal(
+            new DeviceProfileReadinessResult(DeviceProfileStatus.Pending, DeviceProfilePendingReason.PasswordMissing, null),
+            EvaluateDcu(profile, DcuModel()));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Dcu_with_name_and_password_is_ready_without_keys_or_title(bool own)
+    {
+        DeviceProfile profile = Open(new LogicalDeviceName(DcuName));
+        DeviceModelProfile model = DcuModel();
+
+        if (own)
+        {
+            profile.SetPassword(new DevicePassword("12345678"));
+        }
+        else
+        {
+            model.SetDefaultPassword(new DevicePassword("12345678"));
+        }
+
+        Assert.Equal(new DeviceProfileReadinessResult(DeviceProfileStatus.Ready, null, null), EvaluateDcu(profile, model));
+    }
+
+    [Fact]
+    public void Dcu_with_no_name_is_pending_NoName()
+    {
+        DeviceProfile profile = Open(name: null);
+        profile.SetPassword(new DevicePassword("12345678"));
+
+        Assert.Equal(
+            new DeviceProfileReadinessResult(DeviceProfileStatus.Pending, DeviceProfilePendingReason.NoName, null), EvaluateDcu(profile, DcuModel()));
+    }
+
+    [Fact]
+    public void Dcu_keeps_its_stored_title()
+    {
+        DeviceProfile profile = Open(new LogicalDeviceName(DcuName));
+        profile.EnterSystemTitle(enteredTitle);
+        profile.SetPassword(new DevicePassword("12345678"));
+        IDeviceStandard standard = DeviceStandards.Get(DeviceStandardCode.GoldcardDcu);
+
+        profile.ApplyReadiness(EvaluateDcu(profile, DcuModel()), standard.DerivesSystemTitle);
+
+        Assert.Equal(DeviceProfileStatus.Ready, profile.Status);
+        Assert.Equal(enteredTitle, profile.SystemTitle);
+    }
+
+    [Fact]
+    public void Meter_behind_it_is_ready_without_keys_or_title()
+    {
+        DeviceProfile generic = MeterBehind("meter-7");
+        DeviceProfile fid2 = MeterBehind(Fid2Name);
+
+        Assert.Equal(
+            new DeviceProfileReadinessResult(DeviceProfileStatus.Ready, null, null),
+            DeviceProfileReadiness.Evaluate(generic, null, DeviceStandards.Generic, derivedTitleHeldByOther: false, gatewaySignsIn: true));
+        Assert.Equal(
+            new DeviceProfileReadinessResult(DeviceProfileStatus.Ready, null, Fid2Standard.Derive(new LogicalDeviceName(Fid2Name))),
+            DeviceProfileReadiness.Evaluate(fid2, Fid2Model(), DeviceStandards.Fid2, derivedTitleHeldByOther: false, gatewaySignsIn: true));
+
+        // Behind a gateway that does not sign in for it, the same meter needs its keys.
+        Assert.Equal(
+            DeviceProfilePendingReason.KeyMissing,
+            DeviceProfileReadiness.Evaluate(fid2, Fid2Model(), DeviceStandards.Fid2, derivedTitleHeldByOther: false).Reason);
+    }
+
+    [Fact]
+    public void Meter_behind_it_without_address_is_pending_NoGatewayAddress()
+    {
+        DeviceProfile profile = MeterBehind("meter-7", withAddress: false);
+
+        Assert.Equal(
+            new DeviceProfileReadinessResult(DeviceProfileStatus.Pending, DeviceProfilePendingReason.NoGatewayAddress, null),
+            DeviceProfileReadiness.Evaluate(profile, null, DeviceStandards.Generic, derivedTitleHeldByOther: false, gatewaySignsIn: true));
+    }
+
+    [Fact]
+    public void Fid2_meter_behind_it_with_a_wrong_name_is_pending()
+    {
+        DeviceProfile profile = MeterBehind("meter-7");
+
+        Assert.Equal(
+            new DeviceProfileReadinessResult(DeviceProfileStatus.Pending, DeviceProfilePendingReason.NameInvalidForStandard, null),
+            DeviceProfileReadiness.Evaluate(profile, Fid2Model(), DeviceStandards.Fid2, derivedTitleHeldByOther: false, gatewaySignsIn: true));
+    }
+
+    [Fact]
+    public void Fid2_meter_behind_it_is_ready_when_its_title_is_in_use()
+    {
+        DeviceProfile profile = MeterBehind(Fid2Name);
+
+        Assert.Equal(
+            new DeviceProfileReadinessResult(DeviceProfileStatus.Ready, null, null),
+            DeviceProfileReadiness.Evaluate(profile, Fid2Model(), DeviceStandards.Fid2, derivedTitleHeldByOther: true, gatewaySignsIn: true));
+    }
+
+    [Fact]
+    public void Default_password_raises_only_on_a_change()
+    {
+        DeviceModelProfile model = DcuModel();
+        model.ClearDomainEvents();
+
+        model.ClearDefaultPassword();
+        Assert.Empty(model.DomainEvents);
+
+        model.SetDefaultPassword(new DevicePassword("12345678"));
+        model.SetDefaultPassword(new DevicePassword("12345678"));
+        DeviceModelProfileChanged raised = Assert.IsType<DeviceModelProfileChanged>(Assert.Single(model.DomainEvents));
+        Assert.False(raised.EncryptionChanged || raised.AuthenticationChanged);
+
+        model.ClearDefaultPassword();
+        Assert.Null(model.Password);
+        Assert.Equal(2, model.DomainEvents.Count);
+    }
+
+    private static DeviceProfileReadinessResult EvaluateDcu(DeviceProfile profile, DeviceModelProfile model)
+        => DeviceProfileReadiness.Evaluate(profile, model, DeviceStandards.Get(DeviceStandardCode.GoldcardDcu), derivedTitleHeldByOther: false);
+
+    private static DeviceModelProfile DcuModel()
+        => DeviceModelProfile.Open(new DeviceModelReference(Guid.CreateVersion7()), DeviceStandardCode.GoldcardDcu);
+
+    private static DeviceProfile MeterBehind(string name, bool withAddress = true)
+    {
+        DeviceProfile profile = Open(new LogicalDeviceName(name));
+        profile.ApplyGateway(new DeviceReference(Guid.CreateVersion7()), DateTime.UtcNow);
+
+        if (withAddress)
+        {
+            profile.SetGatewayAddress(new GatewayNetworkId(0), new GatewayPhysicalAddress("175800006421"u8.ToArray()));
+        }
+
+        return profile;
     }
 
     private static void AssertRaises(DeviceProfile profile, Action<DeviceProfile> change)

@@ -1,6 +1,7 @@
 using ErrorOr;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 
@@ -72,6 +73,53 @@ public class DeviceStandardTests
         Assert.Equal(new LogicalDeviceName(Fid2Name), DeviceStandards.Fid2.NameFromDeviceId(Fid2Name));
         Assert.Null(DeviceStandards.Fid2.NameFromDeviceId("MTR-1"));
     }
+
+    [Fact]
+    public void Goldcard_code_round_trips_as_text()
+    {
+        Assert.Equal("goldcard-dcu", DeviceStandardCodeText.Of(DeviceStandardCode.GoldcardDcu));
+        Assert.Equal(DeviceStandardCode.GoldcardDcu, DeviceStandardCodeText.Parse("goldcard-dcu"));
+        Assert.Equal(DeviceStandardCode.GoldcardDcu, DeviceStandards.Get(DeviceStandardCode.GoldcardDcu).Code);
+    }
+
+    [Fact]
+    public void Goldcard_catalog_is_the_clock_only()
+    {
+        IDeviceStandard goldcard = DeviceStandards.Get(DeviceStandardCode.GoldcardDcu);
+
+        Assert.Equal(
+            ["clock.time.get", "clock.time.set-now", "clock.time.set", "clock.time-zone.set"],
+            goldcard.Catalog.Entries.Select(entry => entry.Key));
+        CosemObjectDefinition clock = Assert.Single(goldcard.Objects.Objects);
+        Assert.Equal("clock", clock.Key);
+    }
+
+    [Fact]
+    public void Goldcard_signs_in_by_password_for_gateways_only_and_reads_its_own_firmware_code()
+    {
+        IDeviceStandard goldcard = DeviceStandards.Get(DeviceStandardCode.GoldcardDcu);
+
+        Assert.Equal(DeviceSignIn.Password, goldcard.SignIn);
+        Assert.True(goldcard.ForGatewaysOnly);
+        Assert.Equal("0-0:96.1.9.255", goldcard.FirmwareObis);
+        Assert.False(goldcard.DerivesSystemTitle);
+        Assert.Null(goldcard.NameFromDeviceId(Fid2Name));
+
+        Assert.All([DeviceStandards.Generic, DeviceStandards.Fid2], standard =>
+        {
+            Assert.Equal(DeviceSignIn.Keys, standard.SignIn);
+            Assert.False(standard.ForGatewaysOnly);
+        });
+    }
+
+    [Theory]
+    [InlineData("GCED90000005", true)]
+    [InlineData("aaaaaaaaaaaaaaaa", true)]
+    [InlineData("", false)]
+    [InlineData("aaaaaaaaaaaaaaaaa", false)]
+    [InlineData("Zähler", false)]
+    public void Goldcard_names_are_1_to_16_printable_ascii(string name, bool valid)
+        => Assert.Equal(!valid, DeviceStandards.Get(DeviceStandardCode.GoldcardDcu).ValidateName(name).IsError);
 
     [Fact]
     public void Codes_RoundTrip_AndUnknownCodeNamesIt()

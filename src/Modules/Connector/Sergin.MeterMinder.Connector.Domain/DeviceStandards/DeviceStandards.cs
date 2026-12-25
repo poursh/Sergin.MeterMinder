@@ -6,17 +6,20 @@ namespace Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 /// <summary>The device standards by code.</summary>
 public static class DeviceStandards
 {
-    private const ushort ClockClassId = 8;
+    internal const ushort ClockClassId = 8;
     private const ushort AssociationClassId = 15;
 
     public static IDeviceStandard Generic { get; } = new GenericStandard();
 
     public static IDeviceStandard Fid2 { get; } = new Fid2Standard();
 
+    public static IDeviceStandard GoldcardDcu { get; } = new GoldcardDcuStandard();
+
     public static IDeviceStandard Get(DeviceStandardCode code) => code switch
     {
         DeviceStandardCode.Generic => Generic,
         DeviceStandardCode.Fid2 => Fid2,
+        DeviceStandardCode.GoldcardDcu => GoldcardDcu,
         _ => throw new ArgumentOutOfRangeException(nameof(code), code, "Unknown device standard code."),
     };
 

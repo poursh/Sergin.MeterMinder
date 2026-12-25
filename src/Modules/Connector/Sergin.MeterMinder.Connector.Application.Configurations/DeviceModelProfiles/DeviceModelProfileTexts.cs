@@ -23,7 +23,8 @@ public static class DeviceModelProfileTexts
 
     public static readonly EnumTexts<DeviceStandardCode> StandardValues = Category.Values(
         (DeviceStandardCode.Generic, "Generic", null),
-        (DeviceStandardCode.Fid2, "FID2", null));
+        (DeviceStandardCode.Fid2, "FID2", null),
+        (DeviceStandardCode.GoldcardDcu, "Goldcard DCU", null));
 
     public static readonly FieldText ConnectionProfileId = Category.Field(
         "ConnectionProfileId", "Connection profile", hint: "Left empty, the model's devices take the default connection profile.");

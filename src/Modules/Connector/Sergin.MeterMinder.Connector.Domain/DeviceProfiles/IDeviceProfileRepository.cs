@@ -43,6 +43,20 @@ public interface IDeviceProfileRepository : IRepository<DeviceProfile, DevicePro
     /// <summary>The live profiles of the devices of a model, tracked: one added or changed earlier in this unit of work first, then the database.</summary>
     Task<IReadOnlyCollection<DeviceProfile>> GetByModelAsync(DeviceModelReference modelId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// The live profiles of the meters under any of the gateways, tracked, as this unit of work holds them (as
+    /// <see cref="GetByModelAsync"/>). One whose keys this host cannot read is left out and logged.
+    /// </summary>
+    Task<IReadOnlyCollection<DeviceProfile>> GetByGatewaysAsync(
+        IReadOnlyCollection<DeviceReference> gatewayDeviceIds, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The model each of the devices is on, as this unit of work holds it (as <see cref="SystemTitleHoldersAsync"/>). A device
+    /// with no live profile, or whose profile has no model, has no entry.
+    /// </summary>
+    Task<IReadOnlyDictionary<DeviceReference, DeviceModelReference>> GetModelsOfAsync(
+        IReadOnlyCollection<DeviceReference> deviceIds, CancellationToken cancellationToken = default);
+
     /// <summary>Whether a live profile other than <paramref name="exceptId"/> uses the name — <c>IsTakenAsync</c> for an update.</summary>
     Task<bool> IsTakenByOtherAsync(LogicalDeviceName key, DeviceProfileId exceptId, CancellationToken cancellationToken = default);
 

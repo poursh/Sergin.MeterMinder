@@ -61,6 +61,9 @@ internal sealed class DeviceProfileEntityTypeConfiguration(DeviceKeyProtector ke
         builder.Property(p => p.AuthenticationKey).HasConversion(keyConverter).HasColumnType("bytea");
         builder.Property(p => p.MasterKey).HasConversion(keyConverter).HasColumnType("bytea");
 
+        ValueConverter passwordConverter = new DevicePasswordConverter(keyProtector);
+        builder.Property(p => p.Password).HasConversion(passwordConverter).HasColumnType("bytea");
+
         // A bigint, not Npgsql's default xid mapping for uint; NULL until a push is accepted.
         builder.Property(p => p.HighestPushCounter).HasConversion<long?>();
 

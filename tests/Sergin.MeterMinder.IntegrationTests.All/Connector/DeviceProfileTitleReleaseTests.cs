@@ -359,6 +359,14 @@ public sealed class DeviceProfileTitleReleaseTests(SerginWebApiFactory<Program> 
         public Task<IReadOnlyCollection<DeviceProfile>> GetByModelAsync(DeviceModelReference modelId, CancellationToken cancellationToken = default)
             => inner.GetByModelAsync(modelId, cancellationToken);
 
+        public Task<IReadOnlyCollection<DeviceProfile>> GetByGatewaysAsync(
+            IReadOnlyCollection<DeviceReference> gatewayDeviceIds, CancellationToken cancellationToken = default)
+            => inner.GetByGatewaysAsync(gatewayDeviceIds, cancellationToken);
+
+        public Task<IReadOnlyDictionary<DeviceReference, DeviceModelReference>> GetModelsOfAsync(
+            IReadOnlyCollection<DeviceReference> deviceIds, CancellationToken cancellationToken = default)
+            => inner.GetModelsOfAsync(deviceIds, cancellationToken);
+
         public Task<bool> IsTakenByOtherAsync(LogicalDeviceName key, DeviceProfileId exceptId, CancellationToken cancellationToken = default)
             => inner.IsTakenByOtherAsync(key, exceptId, cancellationToken);
 
