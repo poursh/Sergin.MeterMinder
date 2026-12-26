@@ -258,6 +258,24 @@ public sealed class DeviceModelProfileCommandTests(SerginWebApiFactory<Program> 
         await AssertGoldcardRefusedAsync(model);
     }
 
+    [Theory]
+    [InlineData("nope")]
+    [InlineData(null)]
+    public async Task Unknown_or_missing_standard_is_a_validation_error(string? standard)
+    {
+        (_, Guid model) = await OpenModelAsync(DeviceStandardCode.Generic, null, null, null);
+
+        ErrorOr<Versioned<UpdateDeviceModelProfileCommandResponse>> sent = await SendAsync(new UpdateDeviceModelProfileCommand(
+            await ProfileIdOfAsync(model), standard is null ? null! : new DeviceStandardCode(standard), null));
+
+        Assert.True(sent.IsError);
+        Error error = Assert.Single(sent.Errors);
+        Assert.Equal(ErrorType.Validation, error.Type);
+        Assert.Equal(nameof(UpdateDeviceModelProfileCommand.Standard), error.Code);
+        Assert.NotEmpty(error.Description);
+        Assert.Equal(DeviceStandardCode.Generic, (await LoadModelAsync(model)).Standard);
+    }
+
     [Fact]
     public async Task Goldcard_standard_reads_back_in_list_detail_and_cosem_page()
     {

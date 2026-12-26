@@ -19,7 +19,7 @@ public class DeviceModelProfile : AggregateRoot<DeviceModelProfileId>
 
     public DeviceModelReference DeviceModelId { get; private set; } = null!;
 
-    public DeviceStandardCode Standard { get; private set; }
+    public DeviceStandardCode Standard { get; private set; } = DeviceStandardCode.Generic;
 
     public ConnectionProfileId? ConnectionProfileId { get; private set; }
 
@@ -35,7 +35,9 @@ public class DeviceModelProfile : AggregateRoot<DeviceModelProfileId>
     /// <summary>The connection profile a firmware version of the model has of its own, at most one per version.</summary>
     public IReadOnlyCollection<FirmwareConnection> FirmwareConnections => firmwareConnections;
 
-    public static DeviceModelProfile Open(DeviceModelReference deviceModelId, DeviceStandardCode standard = DeviceStandardCode.Generic)
+    /// <param name="deviceModelId">The DeviceManagement model.</param>
+    /// <param name="standard">Generic when null.</param>
+    public static DeviceModelProfile Open(DeviceModelReference deviceModelId, DeviceStandardCode? standard = null)
     {
         ArgumentNullException.ThrowIfNull(deviceModelId);
 
@@ -43,13 +45,15 @@ public class DeviceModelProfile : AggregateRoot<DeviceModelProfileId>
         {
             Id = new DeviceModelProfileId(Guid.CreateVersion7()),
             DeviceModelId = deviceModelId,
-            Standard = standard,
+            Standard = standard ?? DeviceStandardCode.Generic,
         };
     }
 
     /// <summary>Chooses the standard and the connection profile (null: devices take the default record); raises only on a change.</summary>
     public void Update(DeviceStandardCode standard, ConnectionProfileId? connectionProfileId)
     {
+        ArgumentNullException.ThrowIfNull(standard);
+
         if (Standard == standard && ConnectionProfileId == connectionProfileId)
         {
             return;

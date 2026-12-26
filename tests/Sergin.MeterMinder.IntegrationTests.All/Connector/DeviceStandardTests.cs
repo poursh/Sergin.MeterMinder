@@ -1,3 +1,4 @@
+using System.Text.Json;
 using ErrorOr;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
@@ -77,8 +78,7 @@ public class DeviceStandardTests
     [Fact]
     public void Goldcard_code_round_trips_as_text()
     {
-        Assert.Equal("goldcard-dcu", DeviceStandardCodeText.Of(DeviceStandardCode.GoldcardDcu));
-        Assert.Equal(DeviceStandardCode.GoldcardDcu, DeviceStandardCodeText.Parse("goldcard-dcu"));
+        Assert.Equal("goldcard-dcu", DeviceStandardCode.GoldcardDcu.Value);
         Assert.Equal(DeviceStandardCode.GoldcardDcu, DeviceStandards.Get(DeviceStandardCode.GoldcardDcu).Code);
     }
 
@@ -121,15 +121,32 @@ public class DeviceStandardTests
     public void Goldcard_names_are_1_to_16_printable_ascii(string name, bool valid)
         => Assert.Equal(!valid, DeviceStandards.Get(DeviceStandardCode.GoldcardDcu).ValidateName(name).IsError);
 
-    [Fact]
-    public void Codes_RoundTrip_AndUnknownCodeNamesIt()
+    [Theory]
+    [InlineData("fid2")]
+    [InlineData("goldcard-dcu")]
+    public void Code_is_its_text(string text)
     {
-        foreach (DeviceStandardCode code in Enum.GetValues<DeviceStandardCode>())
-        {
-            Assert.Equal(code, DeviceStandardCodeText.Parse(DeviceStandardCodeText.Of(code)));
-        }
+        var code = new DeviceStandardCode(text);
 
-        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => DeviceStandardCodeText.Parse("foo"));
-        Assert.Contains("'foo'", error.Message, StringComparison.Ordinal);
+        Assert.Equal(text, code.Value);
+        Assert.Equal(text, code.ToString());
+        Assert.Equal(new DeviceStandardCode(text), code);
+        Assert.Equal($"\"{text}\"", JsonSerializer.Serialize(code));
+        Assert.Equal(code, JsonSerializer.Deserialize<DeviceStandardCode>($"\"{text}\""));
     }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Fid2")]
+    [InlineData("goldcard dcu")]
+    [InlineData("-fid2")]
+    [InlineData("fid2-")]
+    [InlineData("a--b")]
+    [InlineData("fid2\n")]
+    public void Badly_formed_code_is_refused(string text)
+        => Assert.Contains($"'{text}'", Assert.Throws<ArgumentException>(() => new DeviceStandardCode(text)).Message, StringComparison.Ordinal);
+
+    [Fact]
+    public void Badly_formed_json_code_is_refused_as_json()
+        => Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<DeviceStandardCode>("\"Not a code\""));
 }

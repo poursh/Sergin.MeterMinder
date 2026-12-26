@@ -7,6 +7,7 @@ using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
 using Sergin.SharedKernel.Infrastracture.Data;
 using Sergin.SharedKernel.IntegrationTests;
@@ -53,7 +54,7 @@ public sealed class DeviceModelProfileSchemaTests(SerginWebApiFactory<Program> f
     }
 
     [Fact]
-    public async Task StoredUnknownStandard_FailsLoadNamingIt()
+    public async Task StoredUnknownStandard_LoadsAndFailsNamingItWhenUsed()
     {
         var modelId = new DeviceModelReference(Guid.CreateVersion7());
         Guid id;
@@ -68,21 +69,11 @@ public sealed class DeviceModelProfileSchemaTests(SerginWebApiFactory<Program> f
         await ExecuteAsync(id);
 
         using IServiceScope fresh = factory.Services.CreateScope();
-        Exception failure = await Assert.ThrowsAnyAsync<Exception>(
-            () => fresh.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>().GetByModelAsync(modelId));
+        DeviceModelProfile? loaded = await fresh.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>().GetByModelAsync(modelId);
 
-        Assert.Contains("'foo'", MessagesOf(failure), StringComparison.Ordinal);
-    }
-
-    private static string MessagesOf(Exception exception)
-    {
-        var messages = new List<string>();
-        for (Exception? current = exception; current is not null; current = current.InnerException)
-        {
-            messages.Add(current.Message);
-        }
-
-        return string.Join(" | ", messages);
+        Assert.NotNull(loaded);
+        InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => DeviceStandards.Get(loaded.Standard));
+        Assert.Contains("'foo'", failure.Message, StringComparison.Ordinal);
     }
 
     private async Task ExecuteAsync(Guid id)

@@ -373,7 +373,8 @@ internal sealed partial class ConnectorDevSeeder(
     /// </summary>
     private static bool IsUntouched(IConnectorDbContext context, DeviceModelProfile profile)
         => context.Set<DeviceModelProfile>().Entry(profile).Property<DateTime?>(AuditColumns.ModifiedAtUtc).CurrentValue is null
-            && profile is { Standard: DeviceStandardCode.Generic, ConnectionProfileId: null, Password: null, FirmwareConnections.Count: 0 }
+            && profile.Standard == DeviceStandardCode.Generic
+            && profile is { ConnectionProfileId: null, Password: null, FirmwareConnections.Count: 0 }
             && keyKinds.All(kind => profile.DefaultKey(kind) is null);
 
     /// <summary>The live connection profile of that name, whatever it holds, else a new one.</summary>

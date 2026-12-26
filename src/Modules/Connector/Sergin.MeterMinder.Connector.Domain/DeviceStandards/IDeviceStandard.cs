@@ -4,12 +4,15 @@ using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 namespace Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 
 /// <summary>
-/// How one device standard names its meters and settles their system titles. The picker's text is not here: the domain
-/// cannot see <c>TextDefinition</c>, so the enum's value texts carry it.
+/// How one device standard names its meters and settles their system titles. Its name for people is not here: the domain
+/// cannot see <c>TextDefinition</c>, so <see cref="NameKey"/> says which text it is.
 /// </summary>
 public interface IDeviceStandard
 {
     DeviceStandardCode Code { get; }
+
+    /// <summary>The key of the text that names the standard to a person.</summary>
+    string NameKey { get; }
 
     /// <summary>The COSEM requests this standard offers; empty when it offers none.</summary>
     CosemCatalog Catalog { get; }

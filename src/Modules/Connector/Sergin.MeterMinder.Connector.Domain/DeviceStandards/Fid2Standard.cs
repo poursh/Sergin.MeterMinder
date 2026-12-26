@@ -18,6 +18,8 @@ public sealed class Fid2Standard : IDeviceStandard
 
     public DeviceStandardCode Code => DeviceStandardCode.Fid2;
 
+    public string NameKey => "connector.device-standards.fid2";
+
     public CosemCatalog Catalog => Fid2CosemCatalog.Instance;
 
     public CosemObjectList Objects => Fid2CosemObjects.Instance;

@@ -441,12 +441,12 @@ public sealed class GoldcardPanelTests(SerginWebApiFactory<Program> factory)
 
     // The same digits are an address in hex and a meter number, and stand for different bytes.
     [Theory]
-    [InlineData(DeviceStandardCode.GoldcardDcu, DeviceStandardCode.Generic)]
-    [InlineData(DeviceStandardCode.Generic, DeviceStandardCode.GoldcardDcu)]
-    public async Task Address_dialog_does_not_save_when_its_gateway_takes_the_other_form_meanwhile(DeviceStandardCode before, DeviceStandardCode after)
+    [InlineData("goldcard-dcu", "generic")]
+    [InlineData("generic", "goldcard-dcu")]
+    public async Task Address_dialog_does_not_save_when_its_gateway_takes_the_other_form_meanwhile(string before, string after)
     {
         World world = await gateways.WorldAsync();
-        await FollowAsync(world.GatewayModel, before);
+        await FollowAsync(world.GatewayModel, new DeviceStandardCode(before));
         Device gateway = await gateways.DeviceAsync(world, "gateway", world.GatewayModel);
         Device meter = await gateways.MeterAsync(world, "meter", gateway);
 
@@ -454,7 +454,7 @@ public sealed class GoldcardPanelTests(SerginWebApiFactory<Program> factory)
         {
             Task pressed = circuit.PressAsync("SetAddressAsync");
             circuit.Dialog.PhysicalAddress = MeterNumber;
-            await FollowAsync(world.GatewayModel, after);
+            await FollowAsync(world.GatewayModel, new DeviceStandardCode(after));
             await commands.SetKeysAsync(meter.Profile, DeviceProfileCommandTests.KeyA, null, null);
 
             await circuit.SaveAsync();

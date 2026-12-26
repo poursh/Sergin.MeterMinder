@@ -23,7 +23,7 @@ public sealed partial class EditModelConnectionDialog
 {
     private const int MaxOptions = 200;
 
-    private DeviceStandardCode standard;
+    private DeviceStandardCode standard = DeviceStandardCode.Generic;
     private Guid? connectionProfile;
     private IReadOnlyList<PickerOption> options = [];
     private IReadOnlyList<Error> errors = [];
@@ -54,6 +54,9 @@ public sealed partial class EditModelConnectionDialog
 
     [Inject]
     private IStringLocalizer Localizer { get; set; } = default!;
+
+    [Inject]
+    private TextCatalog Texts { get; set; } = default!;
 
     // The version the next save is sent at: the one the panel read, replaced after a stale answer.
     internal RowVersion HeldVersion { get; private set; } = default!;

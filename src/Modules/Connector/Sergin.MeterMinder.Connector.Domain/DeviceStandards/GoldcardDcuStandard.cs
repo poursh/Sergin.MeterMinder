@@ -11,6 +11,8 @@ internal sealed class GoldcardDcuStandard : IDeviceStandard
 {
     public DeviceStandardCode Code => DeviceStandardCode.GoldcardDcu;
 
+    public string NameKey => "connector.device-standards.goldcard-dcu";
+
     public CosemCatalog Catalog { get; } =
         new(Fid2CosemCatalog.Instance.Entries.Where(entry => entry.ClassId == DeviceStandards.ClockClassId));
 

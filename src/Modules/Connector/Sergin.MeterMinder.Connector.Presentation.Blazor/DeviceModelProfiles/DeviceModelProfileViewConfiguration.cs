@@ -8,6 +8,7 @@ using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Com
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.SetPassword;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.Update;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
+using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceModelProfiles.Components;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles;
 using Sergin.SharedKernel.Presentation.Blazor.Aggregates.Configuration;
 
@@ -44,6 +45,7 @@ internal sealed class DeviceModelProfileViewConfiguration : IAggregateViewConfig
         view.Detail<DeviceModelProfileQueryResponse>(detail =>
         {
             detail.Title(x => x.ModelName);
+            detail.Field(x => x.Standard).Component<DeviceStandardValue>();
             detail.Field(x => x.ConnectionProfileName).Link(profile => profile.ConnectionProfileId is { } id
                 ? $"/cn/connection-profiles/{id}"
                 : "/cn/connection-profiles");
@@ -54,6 +56,7 @@ internal sealed class DeviceModelProfileViewConfiguration : IAggregateViewConfig
         view.List<GetDeviceModelProfileListItem>(list =>
         {
             list.Title(x => x.ModelName).SearchPlaceholder(DeviceModelProfileUiTexts.SearchPlaceholder);
+            list.Field(x => x.Standard).Component<DeviceStandardValue>();
             list.Field(x => x.EncryptionKeySet).BoolTexts(DeviceProfileUiTexts.KeySet, DeviceProfileUiTexts.KeyNotSet);
             list.Field(x => x.AuthenticationKeySet).BoolTexts(DeviceProfileUiTexts.KeySet, DeviceProfileUiTexts.KeyNotSet);
             list.Field(x => x.MasterKeySet).BoolTexts(DeviceProfileUiTexts.KeySet, DeviceProfileUiTexts.KeyNotSet);

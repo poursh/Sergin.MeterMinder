@@ -1,13 +1,21 @@
 using System.Net;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetList;
+using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.IntegrationTests.All.Authorization;
 using Sergin.SharedKernel.Application.Securities.Users;
 using Sergin.SharedKernel.Domain.Securities;
 using Sergin.SharedKernel.IntegrationTests;
+using Sergin.SharedKernel.Presentation.Blazor.Aggregates;
+using Sergin.SharedKernel.Presentation.Blazor.Aggregates.Model;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 
@@ -28,6 +36,27 @@ public sealed class DeviceModelProfilePageTests(SerginWebApiFactory<Program> fac
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("Device model profiles", html, StringComparison.Ordinal);
+    }
+
+    // The rows load after the prerender, so the list's own field and component are rendered with a row.
+    [Theory]
+    [InlineData("generic", "Generic")]
+    [InlineData("goldcard-dcu", "Goldcard DCU")]
+    public async Task List_shows_the_standards_name(string code, string name)
+    {
+        FieldView field = Assert.Single(
+            factory.Services.GetRequiredService<AggregateViewRegistry>().For<DeviceModelProfile>().ListFields,
+            item => item.Name.Equals(nameof(GetDeviceModelProfileListItem.Standard), StringComparison.OrdinalIgnoreCase));
+        var row = new GetDeviceModelProfileListItem(
+            Guid.CreateVersion7(), Guid.CreateVersion7(), "model", "maker", new DeviceStandardCode(code), null, null, false, false, false);
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        await using var renderer = new HtmlRenderer(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+
+        string html = await renderer.Dispatcher.InvokeAsync(async () => (await renderer.RenderComponentAsync(
+            field.Component!,
+            ParameterView.FromDictionary(new Dictionary<string, object?>(StringComparer.Ordinal) { ["Value"] = field.Get(row) }))).ToHtmlString());
+
+        Assert.Equal(name, html.Trim());
     }
 
     [Fact]

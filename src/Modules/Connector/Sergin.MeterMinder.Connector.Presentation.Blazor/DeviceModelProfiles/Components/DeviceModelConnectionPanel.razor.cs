@@ -81,6 +81,9 @@ public sealed partial class DeviceModelConnectionPanel
     [Inject]
     private IStringLocalizer Localizer { get; set; } = default!;
 
+    [Inject]
+    private TextCatalog Texts { get; set; } = default!;
+
     /// <summary>The version of the model profile as last read: what a write sent from here is checked against.</summary>
     internal RowVersion? LoadedVersion { get; private set; }
 

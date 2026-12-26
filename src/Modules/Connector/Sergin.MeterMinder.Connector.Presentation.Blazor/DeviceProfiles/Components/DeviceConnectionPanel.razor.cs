@@ -103,6 +103,9 @@ public sealed partial class DeviceConnectionPanel : IDisposable
     private IStringLocalizer Localizer { get; set; } = default!;
 
     [Inject]
+    private TextCatalog Texts { get; set; } = default!;
+
+    [Inject]
     private ILogger<DeviceConnectionPanel> Logger { get; set; } = default!;
 
     /// <summary>How long Read now follows its run; the run itself has no such limit.</summary>
@@ -561,10 +564,10 @@ public sealed partial class DeviceConnectionPanel : IDisposable
         Localizer.Text(source == ValueSource.NotSet ? DeviceProfileUiTexts.KeyNotSet : DeviceProfileUiTexts.KeySet);
 
     private string SystemTitleSource(DeviceProfileQueryResponse profile) =>
-        (profile.SystemTitleHex, profile.Standard) switch
+        (profile.SystemTitleHex, DeviceStandards.Get(profile.Standard).DerivesSystemTitle) switch
         {
             (null, _) => SourceText(ValueSource.NotSet),
-            (_, DeviceStandardCode.Fid2) => Localizer.Text(DeviceProfileUiTexts.Derived),
+            (_, true) => Localizer.Text(DeviceProfileUiTexts.Derived),
             _ => SourceText(ValueSource.Own),
         };
 

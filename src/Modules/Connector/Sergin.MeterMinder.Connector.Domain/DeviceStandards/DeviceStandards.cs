@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 
@@ -15,13 +16,18 @@ public static class DeviceStandards
 
     public static IDeviceStandard GoldcardDcu { get; } = new GoldcardDcuStandard();
 
-    public static IDeviceStandard Get(DeviceStandardCode code) => code switch
+    public static IReadOnlyList<IDeviceStandard> All { get; } = [Generic, Fid2, GoldcardDcu];
+
+    /// <exception cref="InvalidOperationException">No standard has the code.</exception>
+    public static IDeviceStandard Get(DeviceStandardCode code)
+        => TryGet(code, out IDeviceStandard? standard) ? standard : throw new InvalidOperationException($"Unknown device standard code '{code}'.");
+
+    public static bool TryGet(DeviceStandardCode code, [NotNullWhen(true)] out IDeviceStandard? standard)
     {
-        DeviceStandardCode.Generic => Generic,
-        DeviceStandardCode.Fid2 => Fid2,
-        DeviceStandardCode.GoldcardDcu => GoldcardDcu,
-        _ => throw new ArgumentOutOfRangeException(nameof(code), code, "Unknown device standard code."),
-    };
+        standard = All.FirstOrDefault(item => item.Code == code);
+
+        return standard is not null;
+    }
 
     /// <summary>
     /// The requests the standard offers for a device of <paramref name="kind"/>. A gateway measures and switches nothing: of a

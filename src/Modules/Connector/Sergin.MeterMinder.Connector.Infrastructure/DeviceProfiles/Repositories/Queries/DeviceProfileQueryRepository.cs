@@ -126,11 +126,10 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
 
     // The detail shows where each value comes from: the device's own, its live model profile's, or (for the connection
     // profile only) the record marked default. Display only: readiness is DeviceProfileReadiness's, stored in status.
-    // Dapper reads the standard into the enum by name, which has no dash, so the stored code goes out without its own.
     private const string DetailSelect =
         $"""
         SELECT p.id, p.device_id AS deviceId, {DeviceIdTextSql} AS deviceIdText, m.name AS modelName,
-               f.name AS manufacturerName, replace(coalesce(mp.standard, 'generic'), '-', '') AS standard,
+               f.name AS manufacturerName, coalesce(mp.standard, 'generic') AS standard,
                p.logical_device_name AS logicalDeviceName, upper(encode(p.system_title, 'hex')) AS systemTitleHex,
                p.connection_profile_id AS connectionProfileId, s.id AS effectiveConnectionProfileId,
                s.name AS connectionProfileName, {ConnectionProfileSourceSql} AS connectionProfileSource,

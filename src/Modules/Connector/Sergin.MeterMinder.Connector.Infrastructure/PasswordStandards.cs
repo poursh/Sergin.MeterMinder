@@ -10,8 +10,8 @@ internal static class PasswordStandards
 {
     public static string[] Codes { get; } =
     [
-        .. Enum.GetValues<DeviceStandardCode>()
-            .Where(code => DeviceStandards.Get(code).SignIn == DeviceSignIn.Password)
-            .Select(DeviceStandardCodeText.Of),
+        .. DeviceStandards.All
+            .Where(standard => standard.SignIn == DeviceSignIn.Password)
+            .Select(standard => standard.Code.Value),
     ];
 }

@@ -1,3 +1,4 @@
+using Sergin.MeterMinder.Connector.Application.Configurations.DeviceStandards;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
 using MudBlazor;
@@ -154,6 +155,9 @@ public sealed partial class CosemPage : IAsyncDisposable
     private IStringLocalizer Localizer { get; set; } = default!;
 
     [Inject]
+    private TextCatalog Texts { get; set; } = default!;
+
+    [Inject]
     private ILogger<CosemPage> Logger { get; set; } = default!;
 
     [Inject]
@@ -268,7 +272,7 @@ public sealed partial class CosemPage : IAsyncDisposable
     private string UnderOtherText(string? read) =>
         read is null ? Localizer.Text(CosemUiTexts.PromoteUnderUnknown) : Localizer.Text(CosemUiTexts.PromoteUnderOther, new { Read = read });
 
-    private string? StandardText => header?.Standard is { } standard ? Localizer.Text(DeviceProfileTexts.StandardValues.For(standard)) : null;
+    private string? StandardText => header?.Standard is { } standard ? Localizer.Text(Texts.NameOf(DeviceStandards.Get(standard))) : null;
 
     private string? StatusText => header?.Status switch
     {

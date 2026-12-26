@@ -1,34 +1,67 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using Sergin.SharedKernel.Domain;
+
 namespace Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 
-/// <summary>The device standards a meter or a model can follow. Stored as <c>generic</c>, <c>fid2</c> or <c>goldcard-dcu</c> (see <see cref="DeviceStandardCodeText"/>).</summary>
-public enum DeviceStandardCode
+/// <summary>
+/// The code a device standard is known and stored by, such as <c>generic</c> or <c>fid2</c>: lower-case words and digits joined
+/// by dashes. A code says nothing about whether its standard is loaded. Equal by value.
+/// </summary>
+[JsonConverter(typeof(DeviceStandardCodeJsonConverter))]
+public sealed partial record DeviceStandardCode : IValueObject<string>
 {
-    Generic,
-    Fid2,
-    GoldcardDcu,
+    /// <exception cref="ArgumentException">The value is not a well-formed code.</exception>
+    public DeviceStandardCode(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+
+        if (!WellFormed().IsMatch(value))
+        {
+            throw new ArgumentException($"'{value}' is not a device standard code: lower-case letters and digits, in words joined by dashes.", nameof(value));
+        }
+
+        Value = value;
+    }
+
+    /// <summary>The standard of a model that chose none.</summary>
+    public static DeviceStandardCode Generic { get; } = new("generic");
+
+    public static DeviceStandardCode Fid2 { get; } = new("fid2");
+
+    public static DeviceStandardCode GoldcardDcu { get; } = new("goldcard-dcu");
+
+    public string Value { get; }
+
+    public override string ToString() => Value;
+
+    [GeneratedRegex(@"\A[a-z0-9]+(-[a-z0-9]+)*\z", RegexOptions.CultureInvariant)]
+    private static partial Regex WellFormed();
 }
 
-/// <summary>The stored text of a <see cref="DeviceStandardCode"/>; an unknown stored text is an error, never Generic.</summary>
-public static class DeviceStandardCodeText
+/// <summary>A code as its plain text.</summary>
+internal sealed class DeviceStandardCodeJsonConverter : JsonConverter<DeviceStandardCode>
 {
-    private const string GenericText = "generic";
-    private const string Fid2Text = "fid2";
-    private const string GoldcardDcuText = "goldcard-dcu";
-
-    public static string Of(DeviceStandardCode code) => code switch
+    public override DeviceStandardCode? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
-        DeviceStandardCode.Generic => GenericText,
-        DeviceStandardCode.Fid2 => Fid2Text,
-        DeviceStandardCode.GoldcardDcu => GoldcardDcuText,
-        _ => throw new ArgumentOutOfRangeException(nameof(code), code, "Unknown device standard code."),
-    };
+        string? text = reader.GetString();
 
-    /// <exception cref="InvalidOperationException">The text is not a stored device standard code.</exception>
-    public static DeviceStandardCode Parse(string stored) => stored switch
+        try
+        {
+            return text is null ? null : new DeviceStandardCode(text);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new JsonException(ex.Message, ex);
+        }
+    }
+
+    public override void Write(Utf8JsonWriter writer, DeviceStandardCode value, JsonSerializerOptions options)
     {
-        GenericText => DeviceStandardCode.Generic,
-        Fid2Text => DeviceStandardCode.Fid2,
-        GoldcardDcuText => DeviceStandardCode.GoldcardDcu,
-        _ => throw new InvalidOperationException($"Unknown device standard code '{stored}'."),
-    };
+        ArgumentNullException.ThrowIfNull(writer);
+        ArgumentNullException.ThrowIfNull(value);
+
+        writer.WriteStringValue(value.Value);
+    }
 }

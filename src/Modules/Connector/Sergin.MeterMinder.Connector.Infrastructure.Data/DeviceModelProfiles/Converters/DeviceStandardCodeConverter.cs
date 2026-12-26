@@ -3,11 +3,11 @@ using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.Data.DeviceModelProfiles.Converters;
 
-/// <summary>A standard as stored: its code text. A stored text no standard knows fails the load naming it.</summary>
+/// <summary>A standard as stored: its code text. Whether a standard with that code is loaded is asked when it is used.</summary>
 internal sealed class DeviceStandardCodeConverter : ValueConverter<DeviceStandardCode, string>
 {
     public DeviceStandardCodeConverter()
-        : base(code => DeviceStandardCodeText.Of(code), stored => DeviceStandardCodeText.Parse(stored))
+        : base(code => code.Value, stored => new DeviceStandardCode(stored))
     {
     }
 }

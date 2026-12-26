@@ -1,7 +1,6 @@
 @using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.Update
 @using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles
 @using Sergin.SharedKernel.Presentation.Blazor.Aggregates.Runtime
-@using Sergin.MeterMinder.Connector.Domain.DeviceStandards
 @* Edit connection: the device standard the model's devices follow and the connection profile they take unless they name
    another, where "Use the default connection profile" clears the model's own choice. *@
 <MudDialog>
@@ -14,9 +13,9 @@
             <MudSelect T="DeviceStandardCode" @bind-Value="standard" Variant="Variant.Outlined"
                        Label="@Localizer.Text(DeviceModelProfileTexts.Standard.Label)" HelperText="@Localizer.Text(DeviceModelProfileTexts.Standard.Hint!)"
                        Error="@(ErrorOf(nameof(UpdateDeviceModelProfileCommand.Standard)) is not null)" ErrorText="@ErrorOf(nameof(UpdateDeviceModelProfileCommand.Standard))">
-                @foreach (DeviceStandardCode value in Enum.GetValues<DeviceStandardCode>())
+                @foreach (IDeviceStandard item in DeviceStandards.All)
                 {
-                    <MudSelectItem T="DeviceStandardCode" Value="@value">@Localizer.Text(DeviceModelProfileTexts.StandardValues.For(value))</MudSelectItem>
+                    <MudSelectItem T="DeviceStandardCode" Value="@item.Code">@Localizer.Text(Texts.NameOf(item))</MudSelectItem>
                 }
             </MudSelect>
             <MudSelect T="Guid?" @bind-Value="connectionProfile" Variant="Variant.Outlined" Clearable="false"
