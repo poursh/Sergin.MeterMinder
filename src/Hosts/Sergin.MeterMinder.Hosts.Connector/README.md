@@ -58,6 +58,9 @@ policy applies.
 A bad value stops start and names the key. Keys and the client system title are no longer configuration: they are a
 device profile's (or its model profile's) and its connection profile's.
 
+When a listener cannot open its port, the whole Connector stops, the other listener included. It logs the error and exits with
+code 1, so a restart policy such as Compose's `on-failure` starts it again. A normal stop exits with 0.
+
 ### Goldcard DCUs (`Sergin:Connector:Goldcard`)
 
 A Goldcard data concentrator (DCU) logs in with its number and signs in with a password, so it has a listener of its own.
