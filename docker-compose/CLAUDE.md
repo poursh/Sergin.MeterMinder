@@ -62,7 +62,7 @@ docker cp docker-compose/.files/seed/dev-seed.sql Sergin.Database:/tmp/dev-seed.
 docker exec Sergin.Database psql -U postgres -d Sergin_DB -v ON_ERROR_STOP=1 -f /tmp/dev-seed.sql
 ```
 
-Run `dev-seed.sql` first, then `dev-seed-users.sql`. A rerun adds what is missing and keeps what you changed: a deleted device stays deleted, an unregistered meter stays so. `dev-seed.sql` refuses a database with the older `MTR-<n>` devices. It also writes the Connector's copy rows. SQL cannot write protected keys, so start the Connector after it, then run it once more for the expected firmware of the profiles.
+Run `dev-seed.sql` first, then `dev-seed-users.sql`. A rerun adds what is missing and keeps what you changed: a deleted device stays deleted, an unregistered meter stays so. One exception: an FID2 device whose expected firmware you cleared gets `1.0.0` again. `dev-seed.sql` refuses a database with the older `MTR-<n>` devices. It also writes the Connector's copy rows. SQL cannot write protected keys, so start the Connector after it, then run it once more for the expected firmware of the profiles.
 
 ### Users
 

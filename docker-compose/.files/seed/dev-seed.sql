@@ -7,6 +7,8 @@
 --   docker exec Sergin.Database psql -U postgres -d Sergin_DB -v ON_ERROR_STOP=1 -f /tmp/dev-seed.sql
 -- Idempotent: a rerun adds only what is missing, and never a device, model or manufacturer someone deleted.
 -- Never run against a real environment.
+-- An error stops the script, also when psql was started without the option.
+\set ON_ERROR_STOP on
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM dm.device WHERE device_id LIKE 'MTR-%') THEN
@@ -1519,7 +1521,7 @@ ON CONFLICT (id) DO NOTHING;
 COMMIT;
 
 -- Firmware versions: 1.0.0 and 1.1.0 on every model, and 1.0.0 as the firmware each FID2 simulator device is expected to run (the
--- simulator's meters answer 1.0.0 by default, so they match; set Simulator:MismatchShare to see a mismatch). Version ids are
+-- simulator's meters answer 1.0.0, but the first 10 by Simulator:MismatchShare in its Development settings). Version ids are
 -- derived from the model and the version, so a rerun adds nothing. A device that already expects a firmware keeps it. Inserted
 -- directly, so no dm.firmware-version.added.v1 or dm.device.expected-firmware-set.v1 is published: the Connector's copy rows
 -- are written below, and the profile's expected firmware by the second half of this script (or Sync from Device Management).
@@ -1578,7 +1580,7 @@ WHERE p.device_id = d.id AND p.deleted_at_utc IS NULL AND d.deleted_at_utc IS NU
 COMMIT;
 
 -- The object list of firmware 1.0.0 on every model that has a simulated FID2 meter: the list the simulator's meters give, so those
--- meters Match, and with Simulator__ObjectListMismatchShare=0.1 the last tenth Differs. A Manual list, written only for a
+-- meters Match, except the 10 that Simulator:ObjectListMismatchShare makes Differ. A Manual list, written only for a
 -- firmware that has none yet; a list an operator made or edited is left alone, and a rerun adds nothing. The rows between the
 -- markers must equal the simulator's (SeededFirmwareListTests). Skipped until the cn migration for firmware object lists ran.
 SELECT to_regclass('cn.firmware_object_list') IS NOT NULL AS have_object_lists \gset

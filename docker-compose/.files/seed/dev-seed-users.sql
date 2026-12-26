@@ -1,6 +1,7 @@
 -- DEV ONLY mock users, roles and scoped grants. Needs dev-seed.sql first (scope tree by name).
 -- Usernames match the Keycloak realm users (password = username); first sign-in links the row by username.
---   docker exec -i -e PGPASSWORD=<pwd> Sergin.Database psql -U postgres -d Sergin_DB -v ON_ERROR_STOP=1 < docker-compose/.files/seed/dev-seed-users.sql
+--   docker cp docker-compose/.files/seed/dev-seed-users.sql Sergin.Database:/tmp/dev-seed-users.sql
+--   docker exec Sergin.Database psql -U postgres -d Sergin_DB -v ON_ERROR_STOP=1 -f /tmp/dev-seed-users.sql
 -- Idempotent: each block runs once, guarded by a row it inserts (role region-manager, user demo.user.001).
 -- A realm user who signed in first already has a row; the insert keeps it and the grants still attach to it.
 SELECT count(*) = 0 AS no_tree FROM ua.scopes WHERE name = 'North Region' AND deleted_at_utc IS NULL \gset

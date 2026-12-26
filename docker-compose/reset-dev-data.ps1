@@ -107,9 +107,19 @@ if ((Invoke-Docker 'could not inspect the database.' @('inspect', '--format', '{
 
 Write-Host "This deletes the database $database of the Compose project '$($project[0])', with everything added by hand:"
 Write-Host 'devices, users, roles, translations and messages. Keycloak logins stay.'
-if (-not $Force -and (Read-Host 'Type reset to go on') -ne 'reset') {
-    Write-Host 'Nothing was changed.'
-    exit 1
+if (-not $Force) {
+    # A prompt that fails, as under -NonInteractive, must stop here: PowerShell would skip the whole statement and go on.
+    try {
+        $answer = Read-Host 'Type reset to go on' -ErrorAction Stop
+    }
+    catch {
+        Stop-Reset 'cannot ask for confirmation here. Nothing was changed. Use -Force to skip the question.'
+    }
+
+    if ($answer -ne 'reset') {
+        Write-Host 'Nothing was changed.'
+        exit 1
+    }
 }
 
 # 2. A new, empty database.
