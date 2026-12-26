@@ -16,9 +16,10 @@ await app.UseSerginWebUiAsync<App>(modules);
 - `UseSerginWebUiAsync` checks routes, migrates every module (Development only), and maps the Razor components.
 - Host details (home page, RCL references, settings): [src/Hosts/CLAUDE.md](../../src/Hosts/CLAUDE.md).
 
-**`Sergin.MeterMinder.Hosts.Connector`** is a worker. It calls `AddSerginWorker([new ConnectorModule()], "connector")` and `AddConnectorListener()`.
+**`Sergin.MeterMinder.Hosts.Connector`** is a worker. It calls `AddSerginWorker([new ConnectorModule()], "connector")` and `AddConnectorListener(listeners => listeners.AddGoldcard())`.
 
 - It listens for meters on port 4056. A second listener for Goldcard DCUs, port 4059, is off unless `Sergin:Connector:Goldcard:Enabled` is `true`. Development turns it on.
+- The callback picks the listeners that the integrations bring. How to write one: "A listener of an integration" in `src/Modules/Connector/CLAUDE.md`.
 - No UI, no HTTP pipeline.
 - Every send and save runs as one system user. Its id is `SystemActor.Id`, the same as the outbox relay's.
 - It never migrates. `ConnectorSchemaCheck` stops start if `cn.device_profile` or its `password` column is missing. Run Hosts.All once to migrate.
