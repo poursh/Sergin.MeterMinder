@@ -1,14 +1,18 @@
--- DEV ONLY mock data: 4 regions / 12 areas, 6 manufacturers, 14 models with firmware versions 1.0.0 and 1.1.0, N devices (default 1000), the device
--- simulator's 100 meters as devices spread over the regions and areas, its gateway (DCU) with 5 meters registered under it,
--- its Goldcard DCU with 3 meters registered under that, and two Settings languages (fa published and fully translated, de as a draft).
--- Run after the app has applied migrations (Development startup):
---   docker exec -i -e PGPASSWORD=<pwd> Sergin.Database psql -U postgres -d Sergin_DB -v ON_ERROR_STOP=1 -v device_count=100000 < docker-compose/.files/seed/dev-seed.sql
--- Idempotent and top-up only: scopes, catalog and languages are created once, devices MTR-<n> are added up to device_count.
+-- DEV ONLY test data: 4 regions / 12 areas, 5 manufacturers, 9 models with firmware versions 1.0.0 and 1.1.0, 1000 meters and
+-- 20 gateways (DCUs), and two Settings languages (fa published and fully translated, de as a draft). The device simulator plays
+-- every device but the ones that are offline on purpose; docker-compose/CLAUDE.md lists them and the other faults.
+-- docker-compose/reset-dev-data.ps1 runs this script on a new database, in the right order with the hosts. By hand, after the app
+-- has applied its migrations (copy the file into the container: a PowerShell pipe damages the Persian texts):
+--   docker cp docker-compose/.files/seed/dev-seed.sql Sergin.Database:/tmp/dev-seed.sql
+--   docker exec Sergin.Database psql -U postgres -d Sergin_DB -v ON_ERROR_STOP=1 -f /tmp/dev-seed.sql
+-- Idempotent: a rerun adds only what is missing, and never a device, model or manufacturer someone deleted.
 -- Never run against a real environment.
-\if :{?device_count}
-\else
-\set device_count 1000
-\endif
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM dm.device WHERE device_id LIKE 'MTR-%') THEN
+    RAISE EXCEPTION 'This database holds the old development data. Run docker-compose/reset-dev-data.ps1.';
+  END IF;
+END $$;
 
 SELECT count(*) = 0 AS need_scopes FROM ua.scopes WHERE name = 'North Region' \gset
 \if :need_scopes
@@ -29,24 +33,6 @@ SELECT gen_random_uuid(), a, p.id, p.path, now(), '01920000-0000-7000-8000-00000
 FROM r JOIN ua.scopes p ON p.name=r.name, unnest(r.areas) a;
 UPDATE ua.scopes c SET path = (p.path::text || '.' || replace(c.id::text,'-',''))::ltree
  FROM ua.scopes p WHERE c.parent_id=p.id AND p.parent_id='01920000-0000-7000-8000-0000000000b1' AND c.path=p.path;
-COMMIT;
-\endif
-
-SELECT count(*) = 0 AS need_catalog FROM dm.manufacturer WHERE name = 'Iran Transfo' \gset
-\if :need_catalog
-BEGIN;
-CREATE TEMP TABLE m(name text, addr text, models text[]) ON COMMIT DROP;
-INSERT INTO m VALUES
- ('Iran Transfo','Tehran, Iran',ARRAY['ITF-1P-100','ITF-3P-200']),
- ('Landis+Gyr','Zug, Switzerland',ARRAY['E350','E450','E650']),
- ('Itron','Liberty Lake, USA',ARRAY['ACE6000','SL7000']),
- ('Kamstrup','Skanderborg, Denmark',ARRAY['OMNIPOWER','MULTICAL 603']),
- ('Elster','Essen, Germany',ARRAY['A1800','A300']);
-INSERT INTO dm.manufacturer(id,name,address,created_at_utc,created_by,row_version)
-SELECT gen_random_uuid(),name,addr,now(),'01920000-0000-7000-8000-00000000000f',gen_random_uuid() FROM m;
-INSERT INTO dm.device_model(id,manufacturer_id,name,created_at_utc,created_by)
-SELECT gen_random_uuid(), mf.id, mo, now(),'01920000-0000-7000-8000-00000000000f'
-FROM m JOIN dm.manufacturer mf ON mf.name=m.name, unnest(m.models) mo;
 COMMIT;
 \endif
 
@@ -1454,119 +1440,81 @@ JOIN st.language l ON l.culture = t.culture
 ON CONFLICT (language_id,key) DO NOTHING;
 COMMIT;
 
--- Devices: MTR-<n> for n in (existing mock count + 1) .. device_count, spread over the 12 leaf areas.
-SELECT count(*) AS have FROM dm.device WHERE device_id LIKE 'MTR-%' \gset
-SELECT :have < :device_count AS need_devices \gset
-\if :need_devices
-BEGIN;
-WITH leaves AS (SELECT id, path, row_number() OVER (ORDER BY name) - 1 AS rn FROM ua.scopes WHERE nlevel(path)=3),
-mods AS (SELECT array_agg(id ORDER BY id) AS ids FROM dm.device_model WHERE kind = 'meter')
-INSERT INTO dm.device(id,device_id,device_model_id,created_at_utc,created_by,row_version,scope_id,scope_path)
-SELECT gen_random_uuid(),
-  'MTR-' || CASE WHEN g < 100000 THEN lpad(g::text,5,'0') ELSE g::text END,
-  mods.ids[1 + (g*7) % cardinality(mods.ids)],
-  now() - (random()*interval '365 days'), '01920000-0000-7000-8000-00000000000f', gen_random_uuid(),
-  l.id, l.path
-FROM generate_series(:have + 1, :device_count) g
-CROSS JOIN mods
-JOIN leaves l ON l.rn = g % 12;
-COMMIT;
-\endif
--- Simulator devices: one per meter the device simulator plays, SRG0010710000001 .. SRG0010710000100, the names the
--- Connector's DevSeed opens Ready profiles for. Round-robin over the 4 regions and 12 areas (16 scopes, about 6 each), on the
--- Iran Transfo meter models. Each device's id is derived from its name, the same id ConnectorDevSeedOptions.DeviceIdOf gives its
--- profile, so device and profile meet whichever is seeded first. Inserted directly, so no dm.device.created.v1 is published.
--- Top-up only: a name a live device already has is skipped.
-BEGIN;
-WITH sc AS (SELECT id, path, row_number() OVER (ORDER BY nlevel(path), name) - 1 AS rn
-            FROM ua.scopes WHERE nlevel(path) IN (2, 3) AND deleted_at_utc IS NULL),
-mods AS (SELECT array_agg(dm_.id ORDER BY dm_.name) AS ids
-         FROM dm.device_model dm_ JOIN dm.manufacturer mf ON mf.id = dm_.manufacturer_id
-         WHERE mf.name = 'Iran Transfo' AND dm_.kind = 'meter' AND dm_.deleted_at_utc IS NULL),
-n AS (SELECT g, 'SRG00107' || lpad((10000000 + g)::text, 8, '0') AS name FROM generate_series(1, 100) g)
-INSERT INTO dm.device(id,device_id,device_model_id,created_at_utc,created_by,row_version,scope_id,scope_path)
-SELECT substr(encode(sha256(convert_to(n.name, 'UTF8')), 'hex'), 1, 32)::uuid,
-  n.name,
-  mods.ids[1 + n.g % cardinality(mods.ids)],
-  now() - (random()*interval '90 days'), '01920000-0000-7000-8000-00000000000f', gen_random_uuid(),
-  sc.id, sc.path
-FROM n
-CROSS JOIN mods
-JOIN sc ON sc.rn = (n.g - 1) % (SELECT count(*) FROM sc)
-WHERE NOT EXISTS (SELECT 1 FROM dm.device d WHERE d.device_id = n.name AND d.deleted_at_utc IS NULL)
-ON CONFLICT (id) DO NOTHING;
-COMMIT;
-
--- The simulator's gateway (DCU), SRG2000700000001 on a model of kind gateway, and the 5 meters behind it, SRG0010710001001 ..
--- SRG0010710001005 on ITF-1P-100, all in Tabriz (else the first area there is). Ids are derived from the names, the model's too,
--- so a row someone deleted or renamed is not added again. A meter is put under the gateway only as it is added: one unregistered
--- since, or moved to another gateway, stays as it is. Inserted directly, so no event is published: the Connector's DevSeed
--- gives the meters' profiles the same link, and their addresses.
-BEGIN;
-INSERT INTO dm.device_model(id,manufacturer_id,name,kind,created_at_utc,created_by)
-SELECT substr(encode(sha256(convert_to('device-model:ITF-DCU-50', 'UTF8')), 'hex'), 1, 32)::uuid, mf.id, 'ITF-DCU-50', 'gateway',
-  now(), '01920000-0000-7000-8000-00000000000f'
-FROM dm.manufacturer mf WHERE mf.name = 'Iran Transfo' AND mf.deleted_at_utc IS NULL
-ORDER BY mf.created_at_utc LIMIT 1
-ON CONFLICT DO NOTHING;
-WITH area AS (SELECT id, path FROM ua.scopes WHERE nlevel(path) = 3 AND deleted_at_utc IS NULL ORDER BY name <> 'Tabriz', name LIMIT 1),
-model AS (SELECT dm_.id FROM dm.device_model dm_ JOIN dm.manufacturer mf ON mf.id = dm_.manufacturer_id
-          WHERE mf.name = 'Iran Transfo' AND dm_.name = 'ITF-DCU-50' AND dm_.kind = 'gateway' AND dm_.deleted_at_utc IS NULL LIMIT 1)
-INSERT INTO dm.device(id,device_id,device_model_id,created_at_utc,created_by,row_version,scope_id,scope_path)
-SELECT substr(encode(sha256(convert_to('SRG2000700000001', 'UTF8')), 'hex'), 1, 32)::uuid, 'SRG2000700000001', model.id,
-  now(), '01920000-0000-7000-8000-00000000000f', gen_random_uuid(), area.id, area.path
-FROM model CROSS JOIN area
-WHERE NOT EXISTS (SELECT 1 FROM dm.device d WHERE d.device_id = 'SRG2000700000001' AND d.deleted_at_utc IS NULL)
-ON CONFLICT (id) DO NOTHING;
-WITH area AS (SELECT id, path FROM ua.scopes WHERE nlevel(path) = 3 AND deleted_at_utc IS NULL ORDER BY name <> 'Tabriz', name LIMIT 1),
-model AS (SELECT dm_.id FROM dm.device_model dm_ JOIN dm.manufacturer mf ON mf.id = dm_.manufacturer_id
-          WHERE mf.name = 'Iran Transfo' AND dm_.name = 'ITF-1P-100' AND dm_.kind = 'meter' AND dm_.deleted_at_utc IS NULL LIMIT 1),
-n AS (SELECT 'SRG00107' || lpad((10001000 + g)::text, 8, '0') AS name FROM generate_series(1, 5) g)
-INSERT INTO dm.device(id,device_id,device_model_id,created_at_utc,created_by,row_version,scope_id,scope_path,gateway_id)
-SELECT substr(encode(sha256(convert_to(n.name, 'UTF8')), 'hex'), 1, 32)::uuid, n.name, model.id,
-  now(), '01920000-0000-7000-8000-00000000000f', gen_random_uuid(), area.id, area.path,
-  (SELECT g.id FROM dm.device g JOIN dm.device_model gm ON gm.id = g.device_model_id
-   WHERE g.device_id = 'SRG2000700000001' AND g.deleted_at_utc IS NULL AND gm.kind = 'gateway')
-FROM n CROSS JOIN model CROSS JOIN area
-WHERE NOT EXISTS (SELECT 1 FROM dm.device d WHERE d.device_id = n.name AND d.deleted_at_utc IS NULL)
-ON CONFLICT (id) DO NOTHING;
-COMMIT;
-
--- The simulator's Goldcard DCU, GCED90000005 on the gateway model GC-DCU-100, and the 3 meters behind it, 175800006421 ..
--- 175800006423 on GC-1P-100, all in Tabriz (else the first area there is). Ids and reruns as for the gateway above. The
--- Connector's DevSeed gives the DCU's model its standard and password, and the meters their link and addresses.
+-- The catalog. Ids are derived from the names, so a row someone deleted or renamed is not added again.
 BEGIN;
 INSERT INTO dm.manufacturer(id,name,address,created_at_utc,created_by,row_version)
-SELECT substr(encode(sha256(convert_to('manufacturer:Goldcard', 'UTF8')), 'hex'), 1, 32)::uuid, 'Goldcard', 'Zhejiang, China',
+SELECT substr(encode(sha256(convert_to('manufacturer:' || v.name, 'UTF8')), 'hex'), 1, 32)::uuid, v.name, v.address,
   now(), '01920000-0000-7000-8000-00000000000f', gen_random_uuid()
-WHERE NOT EXISTS (SELECT 1 FROM dm.manufacturer mf WHERE mf.name = 'Goldcard' AND mf.deleted_at_utc IS NULL)
+FROM (VALUES
+ ('Iran Transfo', 'Tehran, Iran'),
+ ('Hexing',       'Hangzhou, China'),
+ ('Landis+Gyr',   'Zug, Switzerland'),
+ ('Kamstrup',     'Skanderborg, Denmark'),
+ ('Goldcard',     'Zhejiang, China')
+) v(name, address)
 ON CONFLICT DO NOTHING;
 INSERT INTO dm.device_model(id,manufacturer_id,name,kind,created_at_utc,created_by)
-SELECT substr(encode(sha256(convert_to('device-model:' || v.name, 'UTF8')), 'hex'), 1, 32)::uuid, mf.id, v.name, v.kind,
+SELECT substr(encode(sha256(convert_to('device-model:' || v.name, 'UTF8')), 'hex'), 1, 32)::uuid,
+  substr(encode(sha256(convert_to('manufacturer:' || v.manufacturer, 'UTF8')), 'hex'), 1, 32)::uuid, v.name, v.kind,
   now(), '01920000-0000-7000-8000-00000000000f'
-FROM (SELECT id FROM dm.manufacturer WHERE name = 'Goldcard' AND deleted_at_utc IS NULL ORDER BY created_at_utc LIMIT 1) mf
-CROSS JOIN (VALUES ('GC-DCU-100', 'gateway'), ('GC-1P-100', 'meter')) AS v(name, kind)
+FROM (VALUES
+ ('Iran Transfo', 'ITF-1P-100',   'meter'),
+ ('Iran Transfo', 'ITF-1P-150',   'meter'),
+ ('Iran Transfo', 'ITF-DCU-50',   'gateway'),
+ ('Hexing',       'HXE110',       'meter'),
+ ('Hexing',       'HXE-DCU-50',   'gateway'),
+ ('Landis+Gyr',   'E350',         'meter'),
+ ('Kamstrup',     'OMNIPOWER 1P', 'meter'),
+ ('Goldcard',     'GC-1P-100',    'meter'),
+ ('Goldcard',     'GC-DCU-100',   'gateway')
+) v(manufacturer, name, kind)
 ON CONFLICT DO NOTHING;
-WITH area AS (SELECT id, path FROM ua.scopes WHERE nlevel(path) = 3 AND deleted_at_utc IS NULL ORDER BY name <> 'Tabriz', name LIMIT 1),
-model AS (SELECT dm_.id FROM dm.device_model dm_ JOIN dm.manufacturer mf ON mf.id = dm_.manufacturer_id
-          WHERE mf.name = 'Goldcard' AND dm_.name = 'GC-DCU-100' AND dm_.kind = 'gateway' AND dm_.deleted_at_utc IS NULL LIMIT 1)
-INSERT INTO dm.device(id,device_id,device_model_id,created_at_utc,created_by,row_version,scope_id,scope_path)
-SELECT substr(encode(sha256(convert_to('GCED90000005', 'UTF8')), 'hex'), 1, 32)::uuid, 'GCED90000005', model.id,
-  now(), '01920000-0000-7000-8000-00000000000f', gen_random_uuid(), area.id, area.path
-FROM model CROSS JOIN area
-WHERE NOT EXISTS (SELECT 1 FROM dm.device d WHERE d.device_id = 'GCED90000005' AND d.deleted_at_utc IS NULL)
-ON CONFLICT (id) DO NOTHING;
-WITH area AS (SELECT id, path FROM ua.scopes WHERE nlevel(path) = 3 AND deleted_at_utc IS NULL ORDER BY name <> 'Tabriz', name LIMIT 1),
-model AS (SELECT dm_.id FROM dm.device_model dm_ JOIN dm.manufacturer mf ON mf.id = dm_.manufacturer_id
-          WHERE mf.name = 'Goldcard' AND dm_.name = 'GC-1P-100' AND dm_.kind = 'meter' AND dm_.deleted_at_utc IS NULL LIMIT 1),
-n AS (SELECT (175800006420 + g)::text AS name FROM generate_series(1, 3) g)
+COMMIT;
+
+-- The devices, by the names the simulator dials in with and the Connector's DevSeed opens profiles for:
+--   200 direct meters           SRG0010710000001 .. 0200, round-robin over the 4 regions and 12 areas
+--    16 Goldcard DCUs           GCED90000005 .. 0020, with 40 meters each, 175800006421 .. 7060
+--     4 FID2 DCUs               SRG2000700000001 .. 0004, with 40 meters each, SRG0010710001001 .. 1160
+-- The DCUs go round-robin over the areas, Goldcard first, and a meter is in the area of its DCU. The ranges must equal those in
+-- the two appsettings.Development.json files (DevelopmentSettingsTests compares these with each other).
+-- A device's id is derived from its name, the id ConnectorDevSeedOptions.DeviceIdOf gives its profile. A meter is put under its
+-- DCU only as it is added: one unregistered since stays so. Inserted directly, so no event is published: the Connector's copy
+-- rows are written below, and its DevSeed gives the meters' profiles the same link, and their addresses.
+BEGIN;
+CREATE TEMP TABLE seed_device(n int, name text, model text, scope_name text, gateway text) ON COMMIT DROP;
+WITH areas AS (SELECT ARRAY['Tabriz','Shiraz','Mashhad','Kermanshah','Urmia','Bushehr','Birjand','Hamadan','Ardabil','Bandar Abbas','Zahedan','Ahvaz'] AS a),
+meter_models AS (SELECT ARRAY['E350','HXE110','ITF-1P-100','ITF-1P-150','OMNIPOWER 1P'] AS m),
+scopes AS (SELECT array_agg(name ORDER BY nlevel(path), name) AS s
+           FROM ua.scopes WHERE nlevel(path) IN (2, 3) AND deleted_at_utc IS NULL),
+dcus AS (
+  SELECT g AS n, 'GCED' || (90000004 + g)::text AS name, 'GC-DCU-100' AS model, a[1 + (g - 1) % 12] AS area
+  FROM areas, generate_series(1, 16) g
+  UNION ALL
+  SELECT 16 + g, 'SRG20007' || lpad(g::text, 8, '0'), CASE g % 2 WHEN 1 THEN 'ITF-DCU-50' ELSE 'HXE-DCU-50' END, a[1 + (g + 15) % 12]
+  FROM areas, generate_series(1, 4) g)
+INSERT INTO seed_device
+SELECT n, name, model, area, NULL FROM dcus
+UNION ALL
+SELECT 100 + n, 'SRG00107' || (10000000 + n)::text, m[1 + (n - 1) % 5], s[1 + (n - 1) % cardinality(s)], NULL
+FROM meter_models, scopes, generate_series(1, 200) n
+UNION ALL
+SELECT 1000 + m_.n, 'SRG00107' || (10001000 + m_.n)::text, m[1 + (m_.n - 1) % 5], d.area, d.name
+FROM meter_models, generate_series(1, 160) m_(n) JOIN dcus d ON d.n = 17 + (m_.n - 1) / 40
+UNION ALL
+SELECT 2000 + m_.n, (175800006420 + m_.n)::text, 'GC-1P-100', d.area, d.name
+FROM generate_series(1, 640) m_(n) JOIN dcus d ON d.n = 1 + (m_.n - 1) / 40;
+
+-- One insert: PostgreSQL checks the gateway's foreign key at its end. A DCU that is gone leaves its new meters without one.
 INSERT INTO dm.device(id,device_id,device_model_id,created_at_utc,created_by,row_version,scope_id,scope_path,gateway_id)
-SELECT substr(encode(sha256(convert_to(n.name, 'UTF8')), 'hex'), 1, 32)::uuid, n.name, model.id,
-  now(), '01920000-0000-7000-8000-00000000000f', gen_random_uuid(), area.id, area.path,
-  (SELECT g.id FROM dm.device g JOIN dm.device_model gm ON gm.id = g.device_model_id
-   WHERE g.device_id = 'GCED90000005' AND g.deleted_at_utc IS NULL AND gm.kind = 'gateway')
-FROM n CROSS JOIN model CROSS JOIN area
-WHERE NOT EXISTS (SELECT 1 FROM dm.device d WHERE d.device_id = n.name AND d.deleted_at_utc IS NULL)
+SELECT substr(encode(sha256(convert_to(sd.name, 'UTF8')), 'hex'), 1, 32)::uuid, sd.name, model.id,
+  now() - (sd.n * 7 % 90) * interval '1 day', '01920000-0000-7000-8000-00000000000f', gen_random_uuid(), s.id, s.path,
+  CASE WHEN NOT EXISTS (SELECT 1 FROM dm.device gone WHERE gone.deleted_at_utc IS NOT NULL
+                        AND gone.id = substr(encode(sha256(convert_to(sd.gateway, 'UTF8')), 'hex'), 1, 32)::uuid)
+       THEN substr(encode(sha256(convert_to(sd.gateway, 'UTF8')), 'hex'), 1, 32)::uuid END
+FROM seed_device sd
+JOIN ua.scopes s ON s.name = sd.scope_name AND s.deleted_at_utc IS NULL
+JOIN dm.device_model model ON model.id = substr(encode(sha256(convert_to('device-model:' || sd.model, 'UTF8')), 'hex'), 1, 32)::uuid
+WHERE NOT EXISTS (SELECT 1 FROM dm.device d WHERE d.device_id = sd.name AND d.deleted_at_utc IS NULL)
 ON CONFLICT (id) DO NOTHING;
 COMMIT;
 
@@ -1594,45 +1542,23 @@ WHERE f.device_model_id = d.device_model_id AND f.version = '1.0.0' AND f.delete
   AND (d.device_id LIKE 'SRG00107%' OR d.device_id LIKE 'SRG20007%') AND d.deleted_at_utc IS NULL AND d.expected_firmware_id IS NULL;
 COMMIT;
 
--- Link the Connector profiles a seed opened before the device ids were derived from the name (each then named a random
--- device): point each live profile at the live device of the same name. A device another live profile already names is
--- left alone. Skipped until the cn migrations have run.
-SELECT to_regclass('cn.device_profile') IS NOT NULL AS have_connector \gset
-\if :have_connector
-UPDATE cn.device_profile p
-SET device_id = d.id, row_version = gen_random_uuid(),
-    modified_at_utc = now(), modified_by = '01920000-0000-7000-8000-00000000000f'
-FROM dm.device d
-WHERE d.device_id = p.logical_device_name AND d.deleted_at_utc IS NULL AND p.deleted_at_utc IS NULL
-  AND d.device_id LIKE 'SRG00107%' AND p.device_id <> d.id
-  AND NOT EXISTS (SELECT 1 FROM cn.device_profile o WHERE o.device_id = d.id AND o.deleted_at_utc IS NULL);
-\endif
-
--- The Connector's copy of DeviceManagement's names for the simulator: the Iran Transfo manufacturer, its models and the
--- SRG00107... and SRG20007... devices, and the Goldcard manufacturer, its models, its DCU and 3 meters, as the dm events (or
--- Sync from Device Management) would have written them, so the Connector's DevSeed finds the models it opens model profiles for,
--- and each device's model, without a Sync. The model profiles, their keys and their password are the DevSeed's (SQL cannot
--- write protected values): run this script, then (re)start the Connector. Sync in the UI is enough for the 100 direct
--- meters; both DCUs need the restart, since Sync opens their models as Generic with no keys or password. Rows already copied are
--- left alone.
+-- The Connector's copy of DeviceManagement's names, as the dm events (or Sync from Device Management) would have written them,
+-- so the Connector's DevSeed finds the models it opens model profiles for, and each device's model, without a Sync. The model
+-- profiles, their keys and their password are the DevSeed's (SQL cannot write protected values): run this script, then (re)start
+-- the Connector. Sync does not replace that for the DCUs, since it opens their models as Generic with no keys or password.
+-- Rows already copied are left alone.
 -- Skipped until the cn migrations have run.
 SELECT to_regclass('cn.device') IS NOT NULL AS have_connector_copy \gset
 \if :have_connector_copy
 BEGIN;
 INSERT INTO cn.manufacturer(manufacturer_id,name,source_occurred_at_utc)
-SELECT mf.id, mf.name, now() FROM dm.manufacturer mf WHERE mf.name IN ('Iran Transfo', 'Goldcard') AND mf.deleted_at_utc IS NULL
+SELECT mf.id, mf.name, now() FROM dm.manufacturer mf WHERE mf.deleted_at_utc IS NULL
 ON CONFLICT DO NOTHING;
 INSERT INTO cn.device_model(device_model_id,name,manufacturer_id,kind,source_occurred_at_utc)
-SELECT dm_.id, dm_.name, dm_.manufacturer_id, dm_.kind, now()
-FROM dm.device_model dm_ JOIN dm.manufacturer mf ON mf.id = dm_.manufacturer_id
-WHERE mf.name IN ('Iran Transfo', 'Goldcard') AND mf.deleted_at_utc IS NULL AND dm_.deleted_at_utc IS NULL
+SELECT dm_.id, dm_.name, dm_.manufacturer_id, dm_.kind, now() FROM dm.device_model dm_ WHERE dm_.deleted_at_utc IS NULL
 ON CONFLICT DO NOTHING;
 INSERT INTO cn.device(device_id,device_id_text,device_model_id,source_occurred_at_utc)
-SELECT d.id, d.device_id, d.device_model_id, now()
-FROM dm.device d JOIN dm.device_model dm_ ON dm_.id = d.device_model_id JOIN dm.manufacturer mf ON mf.id = dm_.manufacturer_id
-WHERE d.deleted_at_utc IS NULL
-  AND (mf.name = 'Iran Transfo' AND (d.device_id LIKE 'SRG00107%' OR d.device_id LIKE 'SRG20007%')
-    OR mf.name = 'Goldcard' AND d.device_id IN ('GCED90000005', '175800006421', '175800006422', '175800006423'))
+SELECT d.id, d.device_id, d.device_model_id, now() FROM dm.device d WHERE d.deleted_at_utc IS NULL
 ON CONFLICT DO NOTHING;
 -- The firmware versions of the copied models, and the expected firmware of the profiles that exist (the Connector's DevSeed
 -- opens them when it starts, so on a first run rerun this script after it, or run Sync). A profile a Connector event or a Sync
@@ -1707,6 +1633,13 @@ COMMIT;
 \endif
 
 ANALYZE dm.device;
-SELECT count(*) AS devices FROM dm.device WHERE device_id LIKE 'MTR-%';
-SELECT count(*) AS simulator_devices FROM dm.device WHERE device_id LIKE 'SRG00107%' AND deleted_at_utc IS NULL;
-SELECT count(*) AS meters_under_gateways FROM dm.device WHERE gateway_id IS NOT NULL AND deleted_at_utc IS NULL;
+-- What the database holds now.
+SELECT CASE WHEN device_id LIKE 'GCED%' THEN '1 Goldcard DCUs' WHEN device_id LIKE 'SRG20007%' THEN '2 FID2 DCUs'
+            WHEN gateway_id IS NOT NULL THEN '3 meters behind DCUs' ELSE '4 direct meters' END AS device_group, count(*) AS devices
+FROM dm.device WHERE deleted_at_utc IS NULL GROUP BY 1 ORDER BY 1;
+SELECT s.name AS scope, count(*) FILTER (WHERE m.kind = 'gateway') AS dcus, count(*) FILTER (WHERE m.kind = 'meter') AS meters
+FROM dm.device d JOIN dm.device_model m ON m.id = d.device_model_id JOIN ua.scopes s ON s.id = d.scope_id
+WHERE d.deleted_at_utc IS NULL GROUP BY s.name, s.path ORDER BY nlevel(s.path), s.name;
+SELECT m.name AS model, m.kind, count(*) AS devices
+FROM dm.device d JOIN dm.device_model m ON m.id = d.device_model_id
+WHERE d.deleted_at_utc IS NULL GROUP BY m.name, m.kind ORDER BY m.kind, m.name;
