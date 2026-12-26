@@ -41,7 +41,7 @@ Everything added by hand is lost, users, roles and translations included. Keyclo
 
 | Other fault | Devices |
 |---|---|
-| Reports firmware `0.9.0`, expected `1.0.0` | direct meters `SRG0010710000001` to `0010` |
+| Reports firmware `0.9.0`, expected `1.0.0`. The UI says "Unknown version", since `0.9.0` is no version of the model | direct meters `SRG0010710000001` to `0010` |
 | Its object list differs from the firmware's | direct meters `SRG0010710000171` to `0180` |
 | Never answers, its DCU is online | the first 2 meters of each online DCU, such as `175800006421` and `SRG0010710001001` |
 
