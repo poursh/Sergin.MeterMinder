@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Sergin.Dlms.Server.Connections;
 
-namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
+namespace Sergin.MeterMinder.Connector.Integrations.Goldcard;
 
 /// <summary>
 /// What becomes of the frames on one Goldcard DCU's connection that answer no request, from its login until it closes. A heartbeat

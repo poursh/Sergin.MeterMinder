@@ -10,6 +10,7 @@ using Sergin.Dlms.Server.Interfaces;
 using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
 using Sergin.MeterMinder.Connector.Infrastructure.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
+using Sergin.MeterMinder.Connector.Integrations.Goldcard;
 using Sergin.MeterMinder.Connector.IntegrationTests.Support;
 using Sergin.MeterMinder.DeviceSimulator;
 
@@ -112,9 +113,9 @@ public class ConnectorOptionsTests
     [Fact]
     public void Goldcard_is_off_by_default()
     {
-        using IHost host = Build(new() { ["Sergin:Connector:Port"] = "0" });
+        using IHost host = Build(new() { ["Sergin:Connector:Port"] = "0" }, listeners => listeners.AddGoldcard());
 
-        GoldcardListenerOptions goldcard = host.Services.GetRequiredService<IOptions<ConnectorListenerOptions>>().Value.Goldcard;
+        GoldcardListenerOptions goldcard = host.Services.GetRequiredService<IOptions<GoldcardListenerOptions>>().Value;
 
         Assert.Equal((false, "127.0.0.1", 4059), (goldcard.Enabled, goldcard.ListenAddress, goldcard.Port));
         Assert.Equal("meters", Assert.Single(host.Services.GetRequiredService<IOptions<SerginServersConfiguration>>().Value.Servers).Configuration.Name);
@@ -129,7 +130,7 @@ public class ConnectorOptionsTests
             ["Sergin:Connector:ReceiveTimeoutSeconds"] = "7",
             ["Sergin:Connector:Goldcard:Enabled"] = "true",
             ["Sergin:Connector:Goldcard:ListenAddress"] = "0.0.0.0",
-        });
+        }, listeners => listeners.AddGoldcard());
 
         SerginServer[] servers = host.Services.GetRequiredService<IOptions<SerginServersConfiguration>>().Value.Servers;
 
@@ -140,6 +141,14 @@ public class ConnectorOptionsTests
 
         static (string Address, int Port, bool Skips) Listener(SerginServer server)
             => (server.Configuration.ListenAddress.ToString(), server.Configuration.Port, server.Configuration.SkipToNextFrame);
+    }
+
+    [Fact]
+    public void Goldcard_enabled_but_not_added_opens_no_port()
+    {
+        using IHost host = Build(new() { ["Sergin:Connector:Port"] = "0", ["Sergin:Connector:Goldcard:Enabled"] = "true" });
+
+        Assert.Equal("meters", Assert.Single(host.Services.GetRequiredService<IOptions<SerginServersConfiguration>>().Value.Servers).Configuration.Name);
     }
 
     [Theory]
@@ -154,7 +163,7 @@ public class ConnectorOptionsTests
             ["Sergin:Connector:Port"] = "4056",
             ["Sergin:Connector:Goldcard:Enabled"] = "true",
             [$"Sergin:Connector:Goldcard:{key}"] = value,
-        });
+        }, listeners => listeners.AddGoldcard());
 
         OptionsValidationException error = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync());
 
@@ -172,10 +181,10 @@ public class ConnectorOptionsTests
             ["Sergin:Connector:Port"] = port,
             ["Sergin:Connector:Goldcard:Enabled"] = enabled.ToString(),
             ["Sergin:Connector:Goldcard:Port"] = goldcardPort,
-        });
+        }, listeners => listeners.AddGoldcard());
 
         // Reading the options validates them.
-        Assert.Equal(enabled, host.Services.GetRequiredService<IOptions<ConnectorListenerOptions>>().Value.Goldcard.Enabled);
+        Assert.Equal(enabled, host.Services.GetRequiredService<IOptions<GoldcardListenerOptions>>().Value.Enabled);
     }
 
     // The seeded DCU is the one the simulator plays, so neither side needs settings to meet the other.

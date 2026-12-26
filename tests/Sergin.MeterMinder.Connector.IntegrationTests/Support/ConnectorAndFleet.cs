@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
+using Sergin.MeterMinder.Connector.Integrations.Goldcard;
 using Sergin.MeterMinder.DeviceSimulator;
 using Sergin.MeterMinder.DeviceSimulator.Meters;
 
@@ -303,7 +304,7 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         builder.Services.AddSingleton<IObjectListStore>(objectLists);
         builder.Services.AddSingleton<IDevicePresenceStore>(presence);
         configure?.Invoke(builder.Services);
-        builder.AddConnectorListener();
+        builder.AddConnectorListener(listeners => listeners.AddGoldcard());
         return builder.Build();
     }
 

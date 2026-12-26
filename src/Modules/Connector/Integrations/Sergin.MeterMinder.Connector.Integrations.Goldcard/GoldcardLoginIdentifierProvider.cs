@@ -3,8 +3,9 @@ using Microsoft.Extensions.Options;
 using Sergin.Dlms.Cosem;
 using Sergin.Dlms.Server.Connections;
 using Sergin.Dlms.Server.Interfaces;
+using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
-namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
+namespace Sergin.MeterMinder.Connector.Integrations.Goldcard;
 
 /// <summary>
 /// Identifies a Goldcard DCU by its login: its first frame, whose number must be the logical device name of a Ready profile that

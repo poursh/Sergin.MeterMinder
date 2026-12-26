@@ -8,6 +8,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
+using Sergin.MeterMinder.Connector.Integrations.Goldcard;
 using Sergin.MeterMinder.Connector.IntegrationTests.Support;
 using Sergin.MeterMinder.Hosts.Connector;
 
@@ -90,7 +91,7 @@ public sealed class ListenerPortTests
         builder.Services.AddSingleton<ICosemRequestQueue>(_ => new InMemoryCosemRequestQueue(directory));
         builder.Services.AddSingleton<IObjectListStore>(new InMemoryObjectListStore());
         builder.Services.AddSingleton<IDevicePresenceStore>(new InMemoryDevicePresenceStore());
-        builder.AddConnectorListener();
+        builder.AddConnectorListener(listeners => listeners.AddGoldcard());
         return builder.Build();
     }
 

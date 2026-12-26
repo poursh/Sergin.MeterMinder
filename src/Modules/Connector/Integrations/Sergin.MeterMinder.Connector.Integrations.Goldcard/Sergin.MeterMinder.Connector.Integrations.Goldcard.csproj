@@ -2,5 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Sergin.MeterMinder.Connector.Application.Configurations\Sergin.MeterMinder.Connector.Application.Configurations.csproj" />
     <ProjectReference Include="..\..\Sergin.MeterMinder.Connector.Domain\Sergin.MeterMinder.Connector.Domain.csproj" />
+    <!-- For the DCU's listener (AddGoldcard); Sergin.Dlms comes through it. -->
+    <ProjectReference Include="..\..\Sergin.MeterMinder.Connector.Infrastructure\Sergin.MeterMinder.Connector.Infrastructure.csproj" />
   </ItemGroup>
 </Project>
