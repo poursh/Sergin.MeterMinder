@@ -8,7 +8,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 /// registered under. The identifier stores it; the configuration provider and the reader take it from here, so a connection
 /// needs one lookup. A meter that redials replaces its entry with the endpoint of the new connection.
 /// </summary>
-internal sealed class IdentifiedDevices
+public sealed class IdentifiedDevices
 {
     private readonly ConcurrentDictionary<string, DeviceEndpoint> endpoints = new(StringComparer.Ordinal);
 

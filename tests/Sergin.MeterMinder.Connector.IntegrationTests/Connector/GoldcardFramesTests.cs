@@ -1,4 +1,4 @@
-using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
+using Sergin.MeterMinder.Connector.Integrations.Goldcard;
 
 namespace Sergin.MeterMinder.Connector.IntegrationTests.Connector;
 

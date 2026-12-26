@@ -20,7 +20,7 @@ Arrows show references. Dependencies point inward.
 | `Sergin.<Module>` (no suffix) | Composition root: the `<Module>Module` class | all of the above |
 
 The Connector has one more kind: `Integrations/Sergin.MeterMinder.Connector.Integrations.<Name>`, one per manufacturer or national standard.
-It holds that integration's device standards and texts, and references `.Domain` and `.Application.Configurations`.
+It holds that integration's device standards, texts and listener. It references `.Domain` and `.Application.Configurations`, and `.Infrastructure` when it has a listener.
 Only the composition root, a host or a test references an integration. No integration references another. `ConnectorIntegrationsTests` checks this.
 
 Rules:

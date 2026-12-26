@@ -81,7 +81,7 @@ A profile is shown and edited where its device or model lives. `ConnectorPanels`
   - `GenericStandard`: name of 1-16 printable ASCII characters; the title is entered (8 bytes, hex).
   - `GoldcardDcuStandard`: the name is the DCU number, 1-16 printable ASCII characters. It signs in with a password and has no use for keys or a title. Only a gateway model can take it.
 - **Add a manufacturer**:
-  1. Add the project `Integrations/Sergin.MeterMinder.Connector.Integrations.<Name>`. It references `.Domain` and `.Application.Configurations`, never another integration.
+  1. Add the project `Integrations/Sergin.MeterMinder.Connector.Integrations.<Name>`. It references `.Domain` and `.Application.Configurations`, never another integration. One with a listener of its own references `.Infrastructure` too (see "A listener of an integration").
   2. Add a public `IDeviceStandard` class with a parameterless constructor and a static `StandardCode`.
   3. Declare its name with `DeviceStandardTexts.Category.Text(...)`, point `NameKey` at that key, and add the key to `catalog-keys.txt`.
   4. Reference the project from `Sergin.MeterMinder.Connector` and add its assembly to `ConnectorIntegrations.Assemblies`.
@@ -146,7 +146,7 @@ The Connector shows device id text, model and manufacturer without reading `dm`.
 
 ## The listener (`Connector.Infrastructure/Dlms/`)
 
-`AddConnectorListener()` binds `Sergin:Connector` (`Port`, `ReceiveTimeoutSeconds`, `IdentificationTimeoutSeconds`, `GatewayMeterReadAgeHours`, `GatewayMeterCheckMinutes`, and `Goldcard` for the second listener, below). Start order:
+`AddConnectorListener()` binds `Sergin:Connector` (`Port`, `ReceiveTimeoutSeconds`, `IdentificationTimeoutSeconds`, `GatewayMeterReadAgeHours`, `GatewayMeterCheckMinutes`) and opens the meters' listener. An integration's own listener is added in the callback: `AddConnectorListener(listeners => listeners.AddGoldcard())`. Start order:
 
 1. `ConnectorSchemaCheck`: stops start when `cn.device_profile` or its `password` column is missing.
 2. `DeviceStandardsCheck`: stops start when a stored device standard is not loaded. The module registers it too; `AddConnectorWorker` removes that one, so it runs once, after the schema is there.
@@ -163,9 +163,21 @@ Steps 1 to 3 are skipped when an `IDeviceDirectory` was registered earlier (the 
 - A read is saved through the repository, stamped with `SystemActor.Id`, and published as `cn.device.read.v1`. Nothing consumes it yet. Its energy is null for a gateway (by the kind of its model's copy), never zero. A `Hosts.All` older than that cannot relay such a row, so update it before the Connector.
 - `RecordFirmwareAsync(profileId, raw, readAtUtc)` records the firmware text (see "Reported firmware"); `DeviceEndpoint.FirmwareObis` is the standard's code, resolved with the keys.
 
+### A listener of an integration
+
+A device that identifies itself in another way than a push needs a listener of its own. It lives in the integration's project:
+
+1. Reference `.Infrastructure` from the project. `Sergin.Dlms` comes through it.
+2. Write an `IDeviceIdentifierProvider`. It finds the profile through `IDeviceDirectory`, and calls `IdentifiedDevices.Remember` before it returns the logical device name.
+3. Write an options class under `Sergin:Connector:<Name>` with a validator, off by default. Its port must differ from the other listeners' ports.
+4. Write an extension of `ConnectorListenerBuilder` that binds the options with `ValidateOnStart` and calls `AddListener<TIdentifier>`.
+5. Call it in `Program.cs` of `Hosts.Connector`. A listener that no host adds opens no port, whatever its settings say, and nothing warns about it.
+
+`GoldcardListenerExtensions.AddGoldcard` is the example.
+
 ### The Goldcard listener
 
-A Goldcard DCU dials a listener of its own: `Sergin:Connector:Goldcard` (`Enabled` false, `ListenAddress`, `Port` 4059). It is a second `AddServer` in the same process, so what comes after identification is shared. Usage and security: the host's README. Design: `docs/superpowers/specs/2026-12-25-goldcard-dcu-listener-design.md`.
+It is in `Integrations.Goldcard`. A Goldcard DCU dials a listener of its own: `Sergin:Connector:Goldcard` (`Enabled` false, `ListenAddress`, `Port` 4059). It is a second `AddServer` in the same process, so what comes after identification is shared. Usage and security: the host's README. Design: `docs/superpowers/specs/2026-12-25-goldcard-dcu-listener-design.md`.
 
 - **Identifier**: `GoldcardLoginIdentifierProvider`. The first frame must be a login, and its DCU number the name of a Ready profile that signs in with a password (`FindReadyByNameAsync`). Anything else is refused without an answer. A login proves nothing.
 - **Link**: `GoldcardLink` handles the frames nobody asked for, until the connection closes. It answers heartbeats and repeated logins, also while a request runs. Another DCU number closes the connection.

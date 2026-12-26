@@ -1,4 +1,3 @@
-using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -20,15 +19,16 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 public static class ConnectorListenerExtensions
 {
     /// <summary>
-    /// The listener meters dial into, with push identification against the device profiles in <c>cn</c>, and when it is enabled a
-    /// second one for Goldcard DCUs, which log in with their number. Configured from <c>Sergin:Connector</c>.
+    /// The listener meters dial into, with push identification against the device profiles in <c>cn</c>, and the listeners that
+    /// <paramref name="listeners"/> adds. Configured from <c>Sergin:Connector</c>.
     /// The profiles are read through <see cref="IDeviceDirectory"/>; one registered before this call
     /// (an in-memory one in a test) is kept, otherwise the module's database is. The operator's COSEM requests are claimed and
     /// sent by <see cref="CosemRequestWorker"/>, from the <see cref="ICosemRequestQueue"/> registered before this call, else from
     /// <c>cn.cosem_request</c> over <c>Sergin:ConnectionStrings:Database</c>. <see cref="DevicePresenceWriter"/> writes which devices are
     /// connected, to the <see cref="IDevicePresenceStore"/> registered before this call, else to <c>cn.device_presence</c>.
     /// </summary>
-    public static IHostApplicationBuilder AddConnectorListener(this IHostApplicationBuilder builder)
+    /// <param name="listeners">Adds the integrations' own listeners, after the meters' one.</param>
+    public static IHostApplicationBuilder AddConnectorListener(this IHostApplicationBuilder builder, Action<ConnectorListenerBuilder>? listeners = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
 
@@ -48,9 +48,12 @@ public static class ConnectorListenerExtensions
         // The listener is built from these values before the container exists; ValidateOnStart still guards them.
         ConnectorListenerOptions options = section.Get<ConnectorListenerOptions>() ?? new ConnectorListenerOptions();
 
+        var added = new ConnectorListenerBuilder(builder, (int)TimeSpan.FromSeconds(options.ReceiveTimeoutSeconds).TotalMilliseconds);
+        listeners?.Invoke(added);
+
         builder.Services
             .AddSergin(builder.Configuration)
-            .AddDlmsService<ConnectorDeviceConfigurationProvider>(servers => AddListeners(servers, options));
+            .AddDlmsService<ConnectorDeviceConfigurationProvider>(servers => AddListeners(servers, options, added));
 
         builder.Services.TryAddSingleton<IDeviceDirectory, EfDeviceDirectory>();
         builder.Services.TryAddSingleton<IDateTimeProvider, DefaultDateTimeProvider>();
@@ -86,43 +89,19 @@ public static class ConnectorListenerExtensions
         return builder;
     }
 
-    private static void AddListeners(SerginDlmsServiceBuilder servers, ConnectorListenerOptions options)
+    private static void AddListeners(SerginDlmsServiceBuilder servers, ConnectorListenerOptions options, ConnectorListenerBuilder added)
     {
-        int receiveTimeout = (int)TimeSpan.FromSeconds(options.ReceiveTimeoutSeconds).TotalMilliseconds;
-
         servers.AddServer<ConnectivityPushIdentifierProvider>(
             new SerginDlmsServerConfiguration
             {
                 Name = "meters",
-                ListenAddress = AddressOf(options.ListenAddress),
+                ListenAddress = ConnectorListenerBuilder.AddressOf(options.ListenAddress),
                 Port = options.Port,
-                ReceiveTimeout = receiveTimeout,
+                ReceiveTimeout = added.ReceiveTimeoutMilliseconds,
                 IsUnsolicitedFrame = ConnectorFrames.IsPush,
             });
 
-        if (!options.Goldcard.Enabled)
-        {
-            return;
-        }
-
-        servers.AddServer<GoldcardLoginIdentifierProvider>(
-            new SerginDlmsServerConfiguration
-            {
-                Name = "goldcard",
-                ListenAddress = AddressOf(options.Goldcard.ListenAddress),
-                Port = options.Goldcard.Port,
-                ReceiveTimeout = receiveTimeout,
-                IsUnsolicitedFrame = GoldcardFrames.IsUnsolicited,
-
-                // A DCU's login and heartbeat may declare fewer bytes than they carry.
-                SkipToNextFrame = true,
-
-                // Its answers have no prefix, so without this the next request would take the late answer of the one before.
-                MatchAnswers = true,
-            });
-
-        // A bad address never listens: ValidateOnStart stops start and names the key.
-        static IPAddress AddressOf(string configured) => IPAddress.TryParse(configured, out IPAddress? address) ? address : IPAddress.Loopback;
+        added.AddTo(servers);
     }
 
     // Development only, and only with a Count above zero: ready profiles for the simulator's names (appsettings.Development.json).

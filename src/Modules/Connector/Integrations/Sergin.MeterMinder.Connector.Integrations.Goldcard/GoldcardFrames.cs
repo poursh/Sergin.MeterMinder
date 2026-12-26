@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
+namespace Sergin.MeterMinder.Connector.Integrations.Goldcard;
 
 /// <summary>What a Goldcard DCU sends without being asked.</summary>
 internal enum GoldcardFrameKind

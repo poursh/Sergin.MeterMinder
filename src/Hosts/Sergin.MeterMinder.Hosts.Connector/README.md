@@ -4,7 +4,8 @@ The Connector host: the listener that FAHAM FID2 meters dial into. It composes t
 `AddConnectorWorker()` (`AddSerginWorker([new ConnectorModule()], "connector")` without the task hosted services:
 `Hosts.All` runs the tasks), so everything it saves runs as the `connector` system identity
 (audit stamps carry `SystemActor.Id`, the same id the outbox relay stamps; the name `connector` is not stored), and adds
-the listener with `AddConnectorListener()`. A second listener takes Goldcard DCUs (see "Goldcard DCUs"). For each FID2 meter that connects it:
+the listener with `AddConnectorListener(listeners => listeners.AddGoldcard())`. The second listener, which `AddGoldcard()` adds, takes Goldcard DCUs
+(see "Goldcard DCUs"). For each FID2 meter that connects it:
 
 1. waits for the connectivity push and looks up the **Ready** device profile whose system title the push carries in
    clear; no such profile (unknown, Pending, retired, or keys this host's key ring cannot read) refuses the connection
