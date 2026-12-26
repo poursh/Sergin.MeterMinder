@@ -2,7 +2,11 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
+using Sergin.Dlms.Cosem;
+using Sergin.Dlms.Server;
+using Sergin.Dlms.Server.Connections;
 using Sergin.Dlms.Server.Hosting.DlmsService.DependencyInjection;
+using Sergin.Dlms.Server.Interfaces;
 using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
 using Sergin.MeterMinder.Connector.Infrastructure.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
@@ -17,7 +21,7 @@ namespace Sergin.MeterMinder.Connector.IntegrationTests.Connector;
 /// </summary>
 public class ConnectorOptionsTests
 {
-    private static IHost Build(Dictionary<string, string?> settings)
+    private static IHost Build(Dictionary<string, string?> settings, Action<ConnectorListenerBuilder>? listeners = null)
     {
         HostApplicationBuilder builder = Host.CreateApplicationBuilder();
         builder.Configuration.AddInMemoryCollection(settings);
@@ -25,7 +29,7 @@ public class ConnectorOptionsTests
         builder.Services.AddSingleton<ICosemRequestQueue, InMemoryCosemRequestQueue>();
         builder.Services.AddSingleton<IObjectListStore, InMemoryObjectListStore>();
         builder.Services.AddSingleton<IDevicePresenceStore, InMemoryDevicePresenceStore>();
-        builder.AddConnectorListener();
+        builder.AddConnectorListener(listeners);
         return builder.Build();
     }
 
@@ -81,6 +85,28 @@ public class ConnectorOptionsTests
 
         SerginServer server = Assert.Single(host.Services.GetRequiredService<IOptions<SerginServersConfiguration>>().Value.Servers);
         Assert.Equal(expected, server.Configuration.ListenAddress.ToString());
+    }
+
+    [Fact]
+    public void Added_listener_comes_after_the_meters_one()
+    {
+        var settings = new Dictionary<string, string?> { ["Sergin:Connector:Port"] = "0", ["Sergin:Connector:ReceiveTimeoutSeconds"] = "7" };
+        int receiveTimeout = 0;
+
+        using IHost alone = Build(settings);
+        using IHost both = Build(settings, listeners =>
+        {
+            receiveTimeout = listeners.ReceiveTimeoutMilliseconds;
+            listeners.AddListener<RefusingIdentifier>(new SerginDlmsServerConfiguration { Name = "extra" });
+        });
+
+        Assert.Equal(["meters"], NamesOf(alone));
+        Assert.Equal(["meters", "extra"], NamesOf(both));
+        Assert.Equal(7000, receiveTimeout);
+        Assert.NotNull(both.Services.GetService<RefusingIdentifier>());
+
+        static IEnumerable<string> NamesOf(IHost host)
+            => host.Services.GetRequiredService<IOptions<SerginServersConfiguration>>().Value.Servers.Select(server => server.Configuration.Name);
     }
 
     [Fact]
@@ -173,5 +199,10 @@ public class ConnectorOptionsTests
         IEnumerable<IHostedService> hosted = host.Services.GetServices<IHostedService>();
 
         Assert.DoesNotContain(hosted, service => service is ConnectorSchemaCheck or DeviceStandardsCheck or ConnectorDevSeeder);
+    }
+
+    private sealed class RefusingIdentifier : IDeviceIdentifierProvider
+    {
+        public Task<Result<string>> GetDeviceIdentifier(ClientConnection connection) => Task.FromResult(Result.Error<string>("refused"));
     }
 }

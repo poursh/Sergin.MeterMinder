@@ -1,4 +1,3 @@
-using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -28,7 +27,8 @@ public static class ConnectorListenerExtensions
     /// <c>cn.cosem_request</c> over <c>Sergin:ConnectionStrings:Database</c>. <see cref="DevicePresenceWriter"/> writes which devices are
     /// connected, to the <see cref="IDevicePresenceStore"/> registered before this call, else to <c>cn.device_presence</c>.
     /// </summary>
-    public static IHostApplicationBuilder AddConnectorListener(this IHostApplicationBuilder builder)
+    /// <param name="listeners">Adds the integrations' own listeners, after the meters' one.</param>
+    public static IHostApplicationBuilder AddConnectorListener(this IHostApplicationBuilder builder, Action<ConnectorListenerBuilder>? listeners = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
 
@@ -48,9 +48,12 @@ public static class ConnectorListenerExtensions
         // The listener is built from these values before the container exists; ValidateOnStart still guards them.
         ConnectorListenerOptions options = section.Get<ConnectorListenerOptions>() ?? new ConnectorListenerOptions();
 
+        var added = new ConnectorListenerBuilder(builder, (int)TimeSpan.FromSeconds(options.ReceiveTimeoutSeconds).TotalMilliseconds);
+        listeners?.Invoke(added);
+
         builder.Services
             .AddSergin(builder.Configuration)
-            .AddDlmsService<ConnectorDeviceConfigurationProvider>(servers => AddListeners(servers, options));
+            .AddDlmsService<ConnectorDeviceConfigurationProvider>(servers => AddListeners(servers, options, added));
 
         builder.Services.TryAddSingleton<IDeviceDirectory, EfDeviceDirectory>();
         builder.Services.TryAddSingleton<IDateTimeProvider, DefaultDateTimeProvider>();
@@ -86,19 +89,19 @@ public static class ConnectorListenerExtensions
         return builder;
     }
 
-    private static void AddListeners(SerginDlmsServiceBuilder servers, ConnectorListenerOptions options)
+    private static void AddListeners(SerginDlmsServiceBuilder servers, ConnectorListenerOptions options, ConnectorListenerBuilder added)
     {
-        int receiveTimeout = (int)TimeSpan.FromSeconds(options.ReceiveTimeoutSeconds).TotalMilliseconds;
-
         servers.AddServer<ConnectivityPushIdentifierProvider>(
             new SerginDlmsServerConfiguration
             {
                 Name = "meters",
-                ListenAddress = AddressOf(options.ListenAddress),
+                ListenAddress = ConnectorListenerBuilder.AddressOf(options.ListenAddress),
                 Port = options.Port,
-                ReceiveTimeout = receiveTimeout,
+                ReceiveTimeout = added.ReceiveTimeoutMilliseconds,
                 IsUnsolicitedFrame = ConnectorFrames.IsPush,
             });
+
+        added.AddTo(servers);
 
         if (!options.Goldcard.Enabled)
         {
@@ -109,9 +112,9 @@ public static class ConnectorListenerExtensions
             new SerginDlmsServerConfiguration
             {
                 Name = "goldcard",
-                ListenAddress = AddressOf(options.Goldcard.ListenAddress),
+                ListenAddress = ConnectorListenerBuilder.AddressOf(options.Goldcard.ListenAddress),
                 Port = options.Goldcard.Port,
-                ReceiveTimeout = receiveTimeout,
+                ReceiveTimeout = added.ReceiveTimeoutMilliseconds,
                 IsUnsolicitedFrame = GoldcardFrames.IsUnsolicited,
 
                 // A DCU's login and heartbeat may declare fewer bytes than they carry.
@@ -120,9 +123,6 @@ public static class ConnectorListenerExtensions
                 // Its answers have no prefix, so without this the next request would take the late answer of the one before.
                 MatchAnswers = true,
             });
-
-        // A bad address never listens: ValidateOnStart stops start and names the key.
-        static IPAddress AddressOf(string configured) => IPAddress.TryParse(configured, out IPAddress? address) ? address : IPAddress.Loopback;
     }
 
     // Development only, and only with a Count above zero: ready profiles for the simulator's names (appsettings.Development.json).
