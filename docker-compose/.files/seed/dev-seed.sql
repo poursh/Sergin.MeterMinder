@@ -1,6 +1,6 @@
--- DEV ONLY mock data: 4 regions / 12 areas, 5 manufacturers, 12 models with firmware versions 1.0.0 and 1.1.0, N devices (default 1000), the device
+-- DEV ONLY mock data: 4 regions / 12 areas, 6 manufacturers, 14 models with firmware versions 1.0.0 and 1.1.0, N devices (default 1000), the device
 -- simulator's 100 meters as devices spread over the regions and areas, its gateway (DCU) with 5 meters registered under it,
--- and two Settings languages (fa published and fully translated, de as a draft).
+-- its Goldcard DCU with 3 meters registered under that, and two Settings languages (fa published and fully translated, de as a draft).
 -- Run after the app has applied migrations (Development startup):
 --   docker exec -i -e PGPASSWORD=<pwd> Sergin.Database psql -U postgres -d Sergin_DB -v ON_ERROR_STOP=1 -v device_count=100000 < docker-compose/.files/seed/dev-seed.sql
 -- Idempotent and top-up only: scopes, catalog and languages are created once, devices MTR-<n> are added up to device_count.
@@ -1539,7 +1539,45 @@ WHERE NOT EXISTS (SELECT 1 FROM dm.device d WHERE d.device_id = n.name AND d.del
 ON CONFLICT (id) DO NOTHING;
 COMMIT;
 
--- Firmware versions: 1.0.0 and 1.1.0 on every model, and 1.0.0 as the firmware each simulator device is expected to run (the
+-- The simulator's Goldcard DCU, GCED90000005 on the gateway model GC-DCU-100, and the 3 meters behind it, 175800006421 ..
+-- 175800006423 on GC-1P-100, all in Tabriz (else the first area there is). Ids and reruns as for the gateway above. The
+-- Connector's DevSeed gives the DCU's model its standard and password, and the meters their link and addresses.
+BEGIN;
+INSERT INTO dm.manufacturer(id,name,address,created_at_utc,created_by,row_version)
+SELECT substr(encode(sha256(convert_to('manufacturer:Goldcard', 'UTF8')), 'hex'), 1, 32)::uuid, 'Goldcard', 'Zhejiang, China',
+  now(), '01920000-0000-7000-8000-00000000000f', gen_random_uuid()
+WHERE NOT EXISTS (SELECT 1 FROM dm.manufacturer mf WHERE mf.name = 'Goldcard' AND mf.deleted_at_utc IS NULL)
+ON CONFLICT DO NOTHING;
+INSERT INTO dm.device_model(id,manufacturer_id,name,kind,created_at_utc,created_by)
+SELECT substr(encode(sha256(convert_to('device-model:' || v.name, 'UTF8')), 'hex'), 1, 32)::uuid, mf.id, v.name, v.kind,
+  now(), '01920000-0000-7000-8000-00000000000f'
+FROM (SELECT id FROM dm.manufacturer WHERE name = 'Goldcard' AND deleted_at_utc IS NULL ORDER BY created_at_utc LIMIT 1) mf
+CROSS JOIN (VALUES ('GC-DCU-100', 'gateway'), ('GC-1P-100', 'meter')) AS v(name, kind)
+ON CONFLICT DO NOTHING;
+WITH area AS (SELECT id, path FROM ua.scopes WHERE nlevel(path) = 3 AND deleted_at_utc IS NULL ORDER BY name <> 'Tabriz', name LIMIT 1),
+model AS (SELECT dm_.id FROM dm.device_model dm_ JOIN dm.manufacturer mf ON mf.id = dm_.manufacturer_id
+          WHERE mf.name = 'Goldcard' AND dm_.name = 'GC-DCU-100' AND dm_.kind = 'gateway' AND dm_.deleted_at_utc IS NULL LIMIT 1)
+INSERT INTO dm.device(id,device_id,device_model_id,created_at_utc,created_by,row_version,scope_id,scope_path)
+SELECT substr(encode(sha256(convert_to('GCED90000005', 'UTF8')), 'hex'), 1, 32)::uuid, 'GCED90000005', model.id,
+  now(), '01920000-0000-7000-8000-00000000000f', gen_random_uuid(), area.id, area.path
+FROM model CROSS JOIN area
+WHERE NOT EXISTS (SELECT 1 FROM dm.device d WHERE d.device_id = 'GCED90000005' AND d.deleted_at_utc IS NULL)
+ON CONFLICT (id) DO NOTHING;
+WITH area AS (SELECT id, path FROM ua.scopes WHERE nlevel(path) = 3 AND deleted_at_utc IS NULL ORDER BY name <> 'Tabriz', name LIMIT 1),
+model AS (SELECT dm_.id FROM dm.device_model dm_ JOIN dm.manufacturer mf ON mf.id = dm_.manufacturer_id
+          WHERE mf.name = 'Goldcard' AND dm_.name = 'GC-1P-100' AND dm_.kind = 'meter' AND dm_.deleted_at_utc IS NULL LIMIT 1),
+n AS (SELECT (175800006420 + g)::text AS name FROM generate_series(1, 3) g)
+INSERT INTO dm.device(id,device_id,device_model_id,created_at_utc,created_by,row_version,scope_id,scope_path,gateway_id)
+SELECT substr(encode(sha256(convert_to(n.name, 'UTF8')), 'hex'), 1, 32)::uuid, n.name, model.id,
+  now(), '01920000-0000-7000-8000-00000000000f', gen_random_uuid(), area.id, area.path,
+  (SELECT g.id FROM dm.device g JOIN dm.device_model gm ON gm.id = g.device_model_id
+   WHERE g.device_id = 'GCED90000005' AND g.deleted_at_utc IS NULL AND gm.kind = 'gateway')
+FROM n CROSS JOIN model CROSS JOIN area
+WHERE NOT EXISTS (SELECT 1 FROM dm.device d WHERE d.device_id = n.name AND d.deleted_at_utc IS NULL)
+ON CONFLICT (id) DO NOTHING;
+COMMIT;
+
+-- Firmware versions: 1.0.0 and 1.1.0 on every model, and 1.0.0 as the firmware each FID2 simulator device is expected to run (the
 -- simulator's meters answer 1.0.0 by default, so they match; set Simulator:MismatchShare to see a mismatch). Version ids are
 -- derived from the model and the version, so a rerun adds nothing. A device that already expects a firmware keeps it. Inserted
 -- directly, so no dm.firmware-version.added.v1 or dm.device.expected-firmware-set.v1 is published: the Connector's copy rows
@@ -1578,25 +1616,30 @@ WHERE d.device_id = p.logical_device_name AND d.deleted_at_utc IS NULL AND p.del
 \endif
 
 -- The Connector's copy of DeviceManagement's names for the simulator: the Iran Transfo manufacturer, its models and the
--- SRG00107... and SRG20007... devices, as the dm events (or Sync from Device Management) would have written them, so the Connector's DevSeed
--- finds the models it opens FID2 model profiles for, and each device's model, without a Sync. The model profiles and their
--- keys are the DevSeed's (SQL cannot write protected keys): run this script, then (re)start the Connector, or run Sync in
--- the UI. Rows already copied are left alone. Skipped until the cn migrations have run.
+-- SRG00107... and SRG20007... devices, and the Goldcard manufacturer, its models, its DCU and 3 meters, as the dm events (or
+-- Sync from Device Management) would have written them, so the Connector's DevSeed finds the models it opens model profiles for,
+-- and each device's model, without a Sync. The model profiles, their keys and their password are the DevSeed's (SQL cannot
+-- write protected values): run this script, then (re)start the Connector. Sync in the UI is enough for the 100 direct
+-- meters; both DCUs need the restart, since Sync opens their models as Generic with no keys or password. Rows already copied are
+-- left alone.
+-- Skipped until the cn migrations have run.
 SELECT to_regclass('cn.device') IS NOT NULL AS have_connector_copy \gset
 \if :have_connector_copy
 BEGIN;
 INSERT INTO cn.manufacturer(manufacturer_id,name,source_occurred_at_utc)
-SELECT mf.id, mf.name, now() FROM dm.manufacturer mf WHERE mf.name = 'Iran Transfo' AND mf.deleted_at_utc IS NULL
+SELECT mf.id, mf.name, now() FROM dm.manufacturer mf WHERE mf.name IN ('Iran Transfo', 'Goldcard') AND mf.deleted_at_utc IS NULL
 ON CONFLICT DO NOTHING;
 INSERT INTO cn.device_model(device_model_id,name,manufacturer_id,kind,source_occurred_at_utc)
 SELECT dm_.id, dm_.name, dm_.manufacturer_id, dm_.kind, now()
 FROM dm.device_model dm_ JOIN dm.manufacturer mf ON mf.id = dm_.manufacturer_id
-WHERE mf.name = 'Iran Transfo' AND mf.deleted_at_utc IS NULL AND dm_.deleted_at_utc IS NULL
+WHERE mf.name IN ('Iran Transfo', 'Goldcard') AND mf.deleted_at_utc IS NULL AND dm_.deleted_at_utc IS NULL
 ON CONFLICT DO NOTHING;
 INSERT INTO cn.device(device_id,device_id_text,device_model_id,source_occurred_at_utc)
 SELECT d.id, d.device_id, d.device_model_id, now()
 FROM dm.device d JOIN dm.device_model dm_ ON dm_.id = d.device_model_id JOIN dm.manufacturer mf ON mf.id = dm_.manufacturer_id
-WHERE mf.name = 'Iran Transfo' AND (d.device_id LIKE 'SRG00107%' OR d.device_id LIKE 'SRG20007%') AND d.deleted_at_utc IS NULL
+WHERE d.deleted_at_utc IS NULL
+  AND (mf.name = 'Iran Transfo' AND (d.device_id LIKE 'SRG00107%' OR d.device_id LIKE 'SRG20007%')
+    OR mf.name = 'Goldcard' AND d.device_id IN ('GCED90000005', '175800006421', '175800006422', '175800006423'))
 ON CONFLICT DO NOTHING;
 -- The firmware versions of the copied models, and the expected firmware of the profiles that exist (the Connector's DevSeed
 -- opens them when it starts, so on a first run rerun this script after it, or run Sync). A profile a Connector event or a Sync
@@ -1615,7 +1658,7 @@ WHERE p.device_id = d.id AND p.deleted_at_utc IS NULL AND d.deleted_at_utc IS NU
   AND p.expected_firmware_id IS NULL AND p.expected_firmware_source_at_utc IS NULL;
 COMMIT;
 
--- The object list of firmware 1.0.0 on every model that has a simulator device: the list the simulator's meters give, so those
+-- The object list of firmware 1.0.0 on every model that has a simulated FID2 meter: the list the simulator's meters give, so those
 -- meters Match, and with Simulator__ObjectListMismatchShare=0.1 the last tenth Differs. A Manual list, written only for a
 -- firmware that has none yet; a list an operator made or edited is left alone, and a rerun adds nothing. The rows between the
 -- markers must equal the simulator's (SeededFirmwareListTests). Skipped until the cn migration for firmware object lists ran.

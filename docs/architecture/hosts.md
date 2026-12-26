@@ -18,6 +18,7 @@ await app.UseSerginWebUiAsync<App>(modules);
 
 **`Sergin.MeterMinder.Hosts.Connector`** is a worker. It calls `AddSerginWorker([new ConnectorModule()], "connector")` and `AddConnectorListener()`.
 
+- It listens for meters on port 4056. A second listener for Goldcard DCUs, port 4059, is off unless `Sergin:Connector:Goldcard:Enabled` is `true`. Development turns it on.
 - No UI, no HTTP pipeline.
 - Every send and save runs as one system user. Its id is `SystemActor.Id`, the same as the outbox relay's.
 - It never migrates. `ConnectorSchemaCheck` stops start if `cn.device_profile` is missing. Run Hosts.All once to migrate.

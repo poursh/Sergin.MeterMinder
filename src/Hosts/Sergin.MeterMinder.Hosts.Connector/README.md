@@ -4,7 +4,7 @@ The Connector host: the listener that FAHAM FID2 meters dial into. It composes t
 `AddConnectorWorker()` (`AddSerginWorker([new ConnectorModule()], "connector")` without the task hosted services:
 `Hosts.All` runs the tasks), so everything it saves runs as the `connector` system identity
 (audit stamps carry `SystemActor.Id`, the same id the outbox relay stamps; the name `connector` is not stored), and adds
-the listener with `AddConnectorListener()`. For each meter that connects it:
+the listener with `AddConnectorListener()`. A second listener takes Goldcard DCUs (see "Goldcard DCUs"). For each FID2 meter that connects it:
 
 1. waits for the connectivity push and looks up the **Ready** device profile whose system title the push carries in
    clear; no such profile (unknown, Pending, retired, or keys this host's key ring cannot read) refuses the connection
@@ -52,10 +52,46 @@ policy applies.
 | `ReceiveTimeoutSeconds` | 30 | How long to wait for a meter's reply. An idle connection is never closed for inactivity. |
 | `GatewayMeterReadAgeHours` | 24 | A meter under a gateway is read when it was never read, or last read longer ago than this. At most 8760. |
 | `GatewayMeterCheckMinutes` | 15 | How often the meters of a connected gateway are checked for that. At most 1440. |
+| `Goldcard:Enabled`, `Goldcard:ListenAddress`, `Goldcard:Port` | false, 127.0.0.1, 4059 | The listener for Goldcard DCUs; see "Goldcard DCUs". |
 | `Cosem:UnclaimedSeconds` | 30 | How long an operator's request waits for a Connector before it expires. At least 10. Set it the same in `Hosts.All`. |
 
 A bad value stops start and names the key. Keys and the client system title are no longer configuration: they are a
 device profile's (or its model profile's) and its connection profile's.
+
+### Goldcard DCUs (`Sergin:Connector:Goldcard`)
+
+A Goldcard data concentrator (DCU) logs in with its number and signs in with a password, so it has a listener of its own.
+
+> **The login proves nothing.** Whoever reaches this port and knows a DCU number can take that DCU's place. The Connector then
+> sends the DCU's password to it, **in clear**. Open the port only on a private network or a VPN, never on the internet.
+
+| Key | Default | |
+|---|---|---|
+| `Enabled` | false, Development true | Turns the listener on. |
+| `ListenAddress` | 127.0.0.1 | As `ListenAddress` above. The container image sets `0.0.0.0`. |
+| `Port` | 4059 | Must differ from `Sergin:Connector:Port`. |
+
+The two timeouts above, `IdentificationTimeoutSeconds` and `ReceiveTimeoutSeconds`, apply here too. The sign-in waits at most
+`ReceiveTimeoutSeconds`, also when a connection profile allows a longer response.
+
+To connect a DCU:
+
+1. In Device Management, add a model of type Gateway/DCU, the DCU as a device, and its meters registered under it.
+2. On the model's Connection panel, choose the standard **Goldcard DCU**, a connection profile with client SAP 1, and a password.
+   A DCU with another password gets its own on the device's Connection panel.
+3. On the DCU's Connection panel, set the name to its number (such as `GCED90000005`), exactly as it logs in.
+4. On each meter's Connection panel, set the name, and the address to the meter number. A meter needs no keys: the DCU signs in to it.
+5. Set up the meter list on the DCU itself. The Connector does not send it.
+
+A DCU with an unknown number, or whose profile is not Ready, is refused (`connector.identification.unknown-dcu`). A corrected
+password works at the next request, without a reconnect. One request runs at a time per DCU, its meters included.
+
+What to know before a site uses this:
+
+- **No real DCU has been tested**, only the simulated one. Both sides were written from the vendor's document. Capture the traffic of a
+  real DCU first, and check the frame lengths, the sign-in, the meter requests, and that answers repeat the request's invoke id.
+- **Readings and events that the DCU pushes are not stored and not confirmed.** The DCU keeps sending them. The log says so once
+  per connection (`connector.goldcard.push-dropped`), without their content.
 
 ### Development seed (`Sergin:Connector:DevSeed`)
 
@@ -77,10 +113,17 @@ each meter under its gateway and gives it the address the simulated DCU knows it
 stays as it is, and so does a meter unregistered by hand once the Connector has opened its profile; one unregistered before that
 is put under its gateway again.
 
+With `Goldcard:Count` above 0 it also sets up the simulator's Goldcard DCUs, for models and devices the copy knows. The model
+`DcuModelName` gets the standard Goldcard DCU, the connection profile **Goldcard LLS** (created when there is none of that name:
+client SAP 1, not the default) and the password, once: a model profile that someone has set up or changed is left alone. The
+model `MeterModelName` stays Generic. The DCUs and their meters get profiles, and each meter the address the DCU knows it by: the
+ASCII bytes of its number, on network 0. As above, an address set by hand stays. `Count` at the top must be above 0 too.
+
 `docker-compose/.files/seed/dev-seed.sql` gives the simulator's 100 DeviceManagement devices the same id, spread over
-the 4 regions and 12 areas, adds the DCU `SRG2000700000001` with its 5 meters, and, once the `cn` migrations have run, writes the copy rows of the Iran Transfo
-manufacturer, its models and those devices. SQL cannot write protected keys, so the model profiles are this seed's: run
-`dev-seed.sql`, then (re)start the Connector (or run Sync from Device Management in the UI).
+the 4 regions and 12 areas, adds the DCU `SRG2000700000001` with its 5 meters and the Goldcard DCU `GCED90000005` with its 3, and, once the `cn` migrations have run, writes the copy rows of the Iran Transfo
+and Goldcard manufacturers, their models and those devices. SQL cannot write protected keys, so the model profiles are this seed's: run
+`dev-seed.sql`, then (re)start the Connector. Sync from Device Management in the UI is enough for the 100 direct meters. Both DCUs
+need the restart: Sync opens their models as Generic, with no keys or password.
 
 `appsettings.Development.json` matches the simulator's defaults and the FID2 interoperability test keys (Package 1
 §17.2):
@@ -93,6 +136,9 @@ manufacturer, its models and those devices. SQL cannot write protected keys, so 
 | `Gateways:Count` | 1 (default 0) |
 | `Gateways:NamePrefix` | `SRG20007` (device type 200, a gateway) |
 | `Gateways:FirstSerial`, `Gateways:MetersPerGateway`, `Gateways:FirstMeterSerial` | unset: 1, 5, 10001001; as in `Simulator:Gateways`. The meters' names start with `NamePrefix` above. |
+| `Goldcard:Count` | 1 (default 0) |
+| `Goldcard:FirstNumber`, `Goldcard:MetersPerGateway`, `Goldcard:FirstMeterNumber`, `Goldcard:Password` | unset: 90000005, 3, 175800006421, `12345678`; as in `Simulator:GoldcardGateways` |
+| `Goldcard:DcuModelName`, `Goldcard:MeterModelName` | unset: `GC-DCU-100`, `GC-1P-100` |
 | `ClientSystemTitle` | `SRGHES01` |
 | `EncryptionKeyHex`, `AuthenticationKeyHex`, `MasterKeyHex` | the test keys |
 | `ModelNames` | unset: `ITF-1P-100`, `ITF-3P-200`, `ITF-DCU-50` (an empty list opens no model profile) |
@@ -136,6 +182,24 @@ until its counter passes the stored one. Setting new keys on a profile resets it
 
 The gateway drops, without an answer, a request for an address it does not know or a network id other than 0.
 
+### Simulated Goldcard DCUs (`Simulator:GoldcardGateways`)
+
+| Key | Default | |
+|---|---|---|
+| `Count` | 0, Development 1 | DCUs, each with one socket. |
+| `ConnectorPort` | 4059 | The Goldcard listener, at `Simulator:ConnectorHost`. |
+| `FirstNumber` | 90000005 | The first DCU is `GCED90000005`. |
+| `MetersPerGateway` | 3 | Meters behind each DCU. |
+| `FirstMeterNumber` | 175800006421 | |
+| `Password` | `12345678` | The vendor document's example. A test value only. |
+| `HeartbeatSeconds` | 30 | |
+| `ShortLengths` | true | The login and the heartbeat declare fewer bytes than they carry, as in the vendor document. |
+| `HeartbeatDuringReads`, `PushDuringReads` | false | Sends one before each answer. |
+| `SilentMeters` | 0 | The first n meters of each DCU never answer. |
+| `ResponseDelayMilliseconds` | 0 | How long each answer takes, except to a sign-in or release. |
+
+The state of these DCUs and their meters is not kept across a restart.
+
 In Docker Compose both start with the rest of the stack (no profile, so Visual Studio's Compose launch finds them):
 
 ```bash
@@ -143,7 +207,7 @@ docker compose -f docker-compose/docker-compose.yml up --build
 ```
 
 The simulator keeps its state file on the `simulator-state` volume, so a recreated container carries on from its counters. `docker compose down -v`, or deleting that volume, restarts the counters from 0, and the stored counters must then be cleared too (re-seed after resetting the database, or set new keys on the profiles). The Connector container starts after the app container and restarts on failure until the app has migrated `cn`. It
-publishes port 4056 on `127.0.0.1` and sends telemetry to the Aspire dashboard at http://localhost:18888.
+publishes ports 4056 and 4059 on `127.0.0.1` and sends telemetry to the Aspire dashboard at http://localhost:18888.
 
 ## Trying a COSEM request with the simulator
 

@@ -1,8 +1,11 @@
 using System.Data.Common;
 using System.Security.Cryptography;
+using System.Text;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
@@ -17,7 +20,7 @@ namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 /// The Development seed the Connector host runs before the listener: FID2 model profiles holding the test keys as defaults
 /// for the simulator's models (found in the copy of DeviceManagement's names), Ready profiles for the simulator's range of
 /// names that inherit those keys (or, for a device the copy does not know, hold them), the live default connection profile
-/// (created as "FID2 development" when there is none), and nothing more on a second run.
+/// (created as "FID2 development" when there is none), and nothing more on a second run. Also a Goldcard DCU and its meters.
 /// </summary>
 [Collection(nameof(IntegrationTestCollection))]
 public sealed class ConnectorDevSeederTests(SerginWebApiFactory<Program> factory)
@@ -331,6 +334,319 @@ public sealed class ConnectorDevSeederTests(SerginWebApiFactory<Program> factory
 
         Assert.Single(await ProfilesNamedAsync(options.NamePrefix));
         Assert.Empty(await ProfilesNamedAsync(options.Gateways.NamePrefix));
+    }
+
+    // dev-seed.sql puts the Goldcard DCU and its meters in the copy; the seed gives the DCU's model its standard, sign-in and
+    // password, and the meters their link and address. The meters need nothing else: the DCU signs in for them.
+    [Fact]
+    public async Task Seeds_a_ready_goldcard_dcu_and_its_meters()
+    {
+        (ConnectorDevSeedOptions options, Guid dcuModel, Guid meterModel) = await ArrangeGoldcardAsync();
+
+        await Seeder(options).StartAsync(CancellationToken.None);
+
+        DeviceModelProfile dcus = (await ModelProfileAsync(dcuModel))!;
+        Assert.Equal(DeviceStandardCode.GoldcardDcu, dcus.Standard);
+        Assert.Equal("12345678", dcus.Password?.Value);
+        ConnectionProfile connection = await ConnectionProfileAsync(dcus.ConnectionProfileId!);
+        Assert.Equal(("Goldcard LLS", (ushort)1, false), (connection.Name.Value, connection.ClientSap.Value, connection.IsDefault));
+
+        DeviceModelProfile meters = (await ModelProfileAsync(meterModel))!;
+        Assert.Equal(DeviceStandardCode.Generic, meters.Standard);
+        Assert.Null(meters.ConnectionProfileId);
+        Assert.Null(meters.Password);
+
+        DeviceProfile dcu = (await ProfileNamedAsync(options.Goldcard.NameOf(0)))!;
+        Assert.Equal(options.Goldcard.NameOf(0), dcu.LogicalDeviceName?.Value);
+        Assert.Equal(DeviceProfileStatus.Ready, dcu.Status);
+        Assert.Null(dcu.Password);
+        Assert.Null(dcu.ConnectionProfileId);
+
+        string[] numbers = [.. options.Goldcard.MeterNumbersOf(0)];
+        Assert.Equal(3, numbers.Length);
+        foreach (string number in numbers)
+        {
+            DeviceProfile meter = (await ProfileNamedAsync(number))!;
+            Assert.Equal(dcu.DeviceId, meter.GatewayDeviceId);
+            Assert.Equal((byte)0, meter.GatewayNetworkId!.Value);
+            Assert.Equal(Encoding.ASCII.GetBytes(number), meter.GatewayPhysicalAddress!.Value);
+            Assert.Null(meter.EncryptionKey);
+            Assert.Equal(DeviceProfileStatus.Ready, meter.Status);
+        }
+
+        // The simulator's DCU and its first meter.
+        var defaults = new ConnectorDevSeedGoldcardOptions();
+        Assert.Equal(("GCED90000005", "175800006421"), (defaults.NameOf(0), defaults.MeterNumbersOf(0).First()));
+    }
+
+    [Fact]
+    public async Task Second_run_changes_nothing()
+    {
+        (ConnectorDevSeedOptions options, Guid dcuModel, Guid meterModel) = await ArrangeGoldcardAsync();
+        await Seeder(options).StartAsync(CancellationToken.None);
+        IReadOnlyList<string> first = await GoldcardRowVersionsAsync(options, dcuModel, meterModel);
+
+        await Seeder(options).StartAsync(CancellationToken.None);
+
+        // The connection profile, both model profiles, the DCU and its three meters.
+        Assert.Equal(1 + 2 + 1 + 3, first.Count);
+        Assert.Equal(first, await GoldcardRowVersionsAsync(options, dcuModel, meterModel));
+    }
+
+    [Fact]
+    public async Task Keeps_a_password_someone_changed()
+    {
+        (ConnectorDevSeedOptions options, Guid dcuModel, _) = await ArrangeGoldcardAsync();
+        await Seeder(options).StartAsync(CancellationToken.None);
+        await EditAsync(async (models, profiles) =>
+        {
+            (await models.GetByModelAsync(new DeviceModelReference(dcuModel)))!.SetDefaultPassword(new DevicePassword("of the model"));
+            (await profiles.GetByDeviceAsync(DeviceOf(options.Goldcard.NameOf(0))))!.SetPassword(new DevicePassword("of the DCU"));
+        });
+
+        await Seeder(options).StartAsync(CancellationToken.None);
+
+        Assert.Equal("of the model", (await ModelProfileAsync(dcuModel))!.Password?.Value);
+        Assert.Equal("of the DCU", (await ProfileNamedAsync(options.Goldcard.NameOf(0)))!.Password?.Value);
+    }
+
+    [Fact]
+    public async Task Keeps_a_goldcard_password_someone_cleared()
+    {
+        (ConnectorDevSeedOptions options, Guid dcuModel, _) = await ArrangeGoldcardAsync();
+        await Seeder(options).StartAsync(CancellationToken.None);
+        await EditAsync(async (models, _) => (await models.GetByModelAsync(new DeviceModelReference(dcuModel)))!.ClearDefaultPassword());
+
+        await Seeder(options).StartAsync(CancellationToken.None);
+
+        Assert.Null((await ModelProfileAsync(dcuModel))!.Password);
+    }
+
+    // Then it holds the same values as one that Sync opened, and only its modified time tells them apart.
+    [Fact]
+    public async Task Keeps_a_goldcard_model_profile_someone_reset_completely()
+    {
+        (ConnectorDevSeedOptions options, Guid dcuModel, Guid meterModel) = await ArrangeGoldcardAsync();
+        await Seeder(options).StartAsync(CancellationToken.None);
+        await EditAsync(async (models, _) =>
+        {
+            DeviceModelProfile dcus = (await models.GetByModelAsync(new DeviceModelReference(dcuModel)))!;
+            dcus.Update(DeviceStandardCode.Generic, connectionProfileId: null);
+            dcus.ClearDefaultPassword();
+        });
+        IReadOnlyList<string> reset = await GoldcardRowVersionsAsync(options, dcuModel, meterModel);
+
+        await Seeder(options).StartAsync(CancellationToken.None);
+
+        DeviceModelProfile profile = (await ModelProfileAsync(dcuModel))!;
+        Assert.Equal(DeviceStandardCode.Generic, profile.Standard);
+        Assert.Null(profile.ConnectionProfileId);
+        Assert.Null(profile.Password);
+        Assert.Equal(reset, await GoldcardRowVersionsAsync(options, dcuModel, meterModel));
+    }
+
+    [Fact]
+    public async Task Keeps_a_goldcard_standard_connection_profile_and_address_someone_changed()
+    {
+        (ConnectorDevSeedOptions options, Guid dcuModel, Guid meterModel) = await ArrangeGoldcardAsync();
+        await Seeder(options).StartAsync(CancellationToken.None);
+        string meter = options.Goldcard.MeterNumbersOf(0).First();
+        await EditAsync(async (models, profiles) =>
+        {
+            (await models.GetByModelAsync(new DeviceModelReference(dcuModel)))!.Update(DeviceStandardCode.Generic, connectionProfileId: null);
+            (await models.GetByModelAsync(new DeviceModelReference(meterModel)))!.Update(DeviceStandardCode.Fid2, connectionProfileId: null);
+            (await profiles.GetByDeviceAsync(DeviceOf(meter)))!.SetGatewayAddress(new GatewayNetworkId(0), new GatewayPhysicalAddress([0x0A, 0x01]));
+        });
+
+        await Seeder(options).StartAsync(CancellationToken.None);
+
+        DeviceModelProfile dcus = (await ModelProfileAsync(dcuModel))!;
+        Assert.Equal(DeviceStandardCode.Generic, dcus.Standard);
+        Assert.Null(dcus.ConnectionProfileId);
+        Assert.Equal(DeviceStandardCode.Fid2, (await ModelProfileAsync(meterModel))!.Standard);
+        Assert.Equal("0A01", (await ProfileNamedAsync(meter))!.GatewayPhysicalAddress?.ToString());
+    }
+
+    // Sync opens a model's profile Generic and empty, and a device's without a name, since neither standard here names one.
+    [Fact]
+    public async Task Sets_up_goldcard_profiles_that_sync_opened_first()
+    {
+        (ConnectorDevSeedOptions options, Guid dcuModel, Guid meterModel) = await ArrangeGoldcardAsync();
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            IDeviceModelProfileRepository models = scope.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>();
+            IDeviceProfileRepository profiles = scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>();
+            models.Insert(DeviceModelProfile.Open(new DeviceModelReference(dcuModel)));
+            profiles.Insert(DeviceProfile.Open(DeviceOf(options.Goldcard.NameOf(0)), new DeviceModelReference(dcuModel), name: null));
+            foreach (string number in options.Goldcard.MeterNumbersOf(0))
+            {
+                profiles.Insert(DeviceProfile.Open(DeviceOf(number), new DeviceModelReference(meterModel), name: null));
+            }
+
+            await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
+        }
+
+        await Seeder(options).StartAsync(CancellationToken.None);
+
+        foreach (string name in options.Goldcard.MeterNumbersOf(0).Prepend(options.Goldcard.NameOf(0)))
+        {
+            Assert.Equal((name, DeviceProfileStatus.Ready), await NameAndStatusAsync(name));
+        }
+    }
+
+    [Fact]
+    public async Task Leaves_goldcard_out_until_the_copy_knows_it()
+    {
+        ConnectorDevSeedOptions options = GoldcardOptions();
+
+        await Seeder(options).StartAsync(CancellationToken.None);
+
+        Assert.Null(await ProfileNamedAsync(options.Goldcard.NameOf(0)));
+        Assert.Null(await ProfileNamedAsync(options.Goldcard.MeterNumbersOf(0).First()));
+
+        await CopyGoldcardAsync(options);
+        await Seeder(options).StartAsync(CancellationToken.None);
+
+        Assert.Equal(DeviceProfileStatus.Ready, (await ProfileNamedAsync(options.Goldcard.NameOf(0)))!.Status);
+    }
+
+    [Fact]
+    public async Task Count_0_seeds_none()
+    {
+        (ConnectorDevSeedOptions options, Guid dcuModel, Guid meterModel) = await ArrangeGoldcardAsync();
+        options.Goldcard.Count = 0;
+
+        await Seeder(options).StartAsync(CancellationToken.None);
+
+        Assert.Single(await ProfilesNamedAsync(options.NamePrefix));
+        Assert.Null(await ModelProfileAsync(dcuModel));
+        Assert.Null(await ModelProfileAsync(meterModel));
+        Assert.Null(await ProfileNamedAsync(options.Goldcard.NameOf(0)));
+    }
+
+    [Theory]
+    [InlineData("Password", "")]
+    [InlineData("Password", "pass\nword")]
+    [InlineData("MetersPerGateway", "-1")]
+    [InlineData("FirstNumber", "100000000")]
+    [InlineData("FirstMeterNumber", "-1")]
+    [InlineData("FirstMeterNumber", "9999999999999999")]
+    [InlineData("DcuModelName", "")]
+    [InlineData("MeterModelName", "")]
+    public void Bad_goldcard_seed_value_is_refused_naming_the_key(string key, string value)
+    {
+        ConnectorDevSeedOptions options = GoldcardOptions();
+        new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [key] = value }).Build().Bind(options.Goldcard);
+
+        ValidateOptionsResult result = new ConnectorDevSeedOptionsValidator().Validate(null, options);
+
+        string failure = Assert.Single(result.Failures!);
+        Assert.StartsWith($"Sergin:Connector:DevSeed:Goldcard:{key}", failure, StringComparison.Ordinal);
+    }
+
+    /// <summary>A Goldcard DCU with three meters, beside one direct FID2 meter, all unknown to the copy.</summary>
+    private static ConnectorDevSeedOptions GoldcardOptions()
+    {
+        ConnectorDevSeedOptions options = Options(UniquePrefix(), count: 1);
+        options.Goldcard = new ConnectorDevSeedGoldcardOptions
+        {
+            Count = 1,
+            FirstNumber = (uint)RandomNumberGenerator.GetInt32(10_000_000, 90_000_000),
+            FirstMeterNumber = 100_000_000_000 + (long)RandomNumberGenerator.GetInt32(70_000_000) * 1000,
+            DcuModelName = $"{options.NamePrefix}-GC-DCU",
+            MeterModelName = $"{options.NamePrefix}-GC-1P",
+        };
+
+        return options;
+    }
+
+    private async Task<(ConnectorDevSeedOptions Options, Guid DcuModel, Guid MeterModel)> ArrangeGoldcardAsync()
+    {
+        ConnectorDevSeedOptions options = GoldcardOptions();
+        (Guid dcuModel, Guid meterModel) = await CopyGoldcardAsync(options);
+
+        return (options, dcuModel, meterModel);
+    }
+
+    /// <summary>The copy rows dev-seed.sql writes for the Goldcard DCU and its meters.</summary>
+    private async Task<(Guid DcuModel, Guid MeterModel)> CopyGoldcardAsync(ConnectorDevSeedOptions options)
+    {
+        var dcuModel = Guid.CreateVersion7();
+        var meterModel = Guid.CreateVersion7();
+        await ExecuteAsync(
+            """
+            INSERT INTO cn.manufacturer(manufacturer_id, name, source_occurred_at_utc) VALUES (@manufacturer, 'Seed test', now());
+            INSERT INTO cn.device_model(device_model_id, name, manufacturer_id, kind, source_occurred_at_utc)
+            VALUES (@dcu, @dcuName, @manufacturer, 'gateway', now()), (@meter, @meterName, @manufacturer, 'meter', now());
+            """,
+            ("manufacturer", Guid.CreateVersion7()),
+            ("dcu", dcuModel),
+            ("dcuName", options.Goldcard.DcuModelName),
+            ("meter", meterModel),
+            ("meterName", options.Goldcard.MeterModelName));
+        await CopyDeviceAsync(options.Goldcard.NameOf(0), dcuModel);
+        foreach (string number in options.Goldcard.MeterNumbersOf(0))
+        {
+            await CopyDeviceAsync(number, meterModel);
+        }
+
+        return (dcuModel, meterModel);
+    }
+
+    private static DeviceReference DeviceOf(string name) => new(ConnectorDevSeedOptions.DeviceIdOf(name));
+
+    private async Task EditAsync(Func<IDeviceModelProfileRepository, IDeviceProfileRepository, Task> edit)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        await edit(
+            scope.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>(),
+            scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>());
+        await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
+    }
+
+    private async Task<DeviceModelProfile?> ModelProfileAsync(Guid model)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+
+        return await scope.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>().GetByModelAsync(new DeviceModelReference(model));
+    }
+
+    private async Task<ConnectionProfile> ConnectionProfileAsync(ConnectionProfileId id)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+
+        return (await scope.ServiceProvider.GetRequiredService<IConnectionProfileRepository>().GetAsync(id))!;
+    }
+
+    private async Task<(string? Name, DeviceProfileStatus Status)> NameAndStatusAsync(string name)
+    {
+        DeviceProfile profile = (await ProfileNamedAsync(name))!;
+
+        return (profile.LogicalDeviceName?.Value, profile.Status);
+    }
+
+    /// <summary>The row version of everything the Goldcard seed writes: a write changes it.</summary>
+    private async Task<IReadOnlyList<string>> GoldcardRowVersionsAsync(ConnectorDevSeedOptions options, params Guid[] models)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+
+        return
+        [
+            .. await Dapper.SqlMapper.QueryAsync<string>(
+                connection,
+                """
+                SELECT 'connection ' || row_version FROM cn.connection_profile WHERE deleted_at_utc IS NULL AND name = 'Goldcard LLS'
+                UNION ALL
+                SELECT 'model ' || device_model_id || ' ' || row_version FROM cn.device_model_profile
+                WHERE deleted_at_utc IS NULL AND device_model_id = ANY(@Models)
+                UNION ALL
+                SELECT logical_device_name || ' ' || row_version FROM cn.device_profile
+                WHERE deleted_at_utc IS NULL AND logical_device_name = ANY(@Names)
+                ORDER BY 1;
+                """,
+                new { Models = models, Names = options.Goldcard.MeterNumbersOf(0).Prepend(options.Goldcard.NameOf(0)).ToArray() }),
+        ];
     }
 
     /// <summary>A gateway with <paramref name="meters"/> meters behind it, beside one direct meter, all unknown to the copy.</summary>

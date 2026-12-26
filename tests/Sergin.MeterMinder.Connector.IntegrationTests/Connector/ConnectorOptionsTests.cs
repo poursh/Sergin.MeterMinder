@@ -6,6 +6,7 @@ using Sergin.Dlms.Server.Hosting.DlmsService.DependencyInjection;
 using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.MeterMinder.Connector.IntegrationTests.Support;
+using Sergin.MeterMinder.DeviceSimulator;
 
 namespace Sergin.MeterMinder.Connector.IntegrationTests.Connector;
 
@@ -148,6 +149,18 @@ public class ConnectorOptionsTests
 
         // Reading the options validates them.
         Assert.Equal(enabled, host.Services.GetRequiredService<IOptions<ConnectorListenerOptions>>().Value.Goldcard.Enabled);
+    }
+
+    // The seeded DCU is the one the simulator plays, so neither side needs settings to meet the other.
+    [Fact]
+    public void Goldcard_seed_defaults_equal_the_simulators()
+    {
+        var seed = new ConnectorDevSeedGoldcardOptions();
+        var simulator = new SimulatorGoldcardOptions();
+
+        Assert.Equal(
+            (simulator.FirstNumber, simulator.MetersPerGateway, simulator.FirstMeterNumber, simulator.Password),
+            (seed.FirstNumber, seed.MetersPerGateway, seed.FirstMeterNumber, seed.Password));
     }
 
     // The schema check and the Development seed read cn; a listener given its own directory (these tests) has no database.

@@ -114,10 +114,13 @@ services:
       dockerfile: src/Hosts/Sergin.MeterMinder.Hosts.Connector/Dockerfile
     ports:
       - 127.0.0.1:4056:4056
+      # The Goldcard DCU listener. Keep it on this machine: a DCU's login proves nothing, and its password goes over in clear.
+      - 127.0.0.1:4059:4059
     restart: on-failure
     environment:
       # Development loads appsettings.Development.json, whose Sergin:Connector:DevSeed opens 100 Ready device profiles,
       # and those of one DCU and its meters, with the FID2 interoperability test keys (Package 1 §17.2), named as the simulator below dials in.
+      # It also turns the Goldcard listener on, and opens the profiles of one Goldcard DCU and its meters.
       DOTNET_ENVIRONMENT: Development
       Sergin__ConnectionStrings__Database: Host=sergin.database;Port=5432;Database=Sergin_DB;Username=postgres;Password=Ww4pC8bzn4
       OTEL_EXPORTER_OTLP_ENDPOINT: http://sergin.dashboard:18889
@@ -129,7 +132,8 @@ services:
       sergin.dashboard:
         condition: service_started
 
-  # 100 simulated FID2 meters dialling the Connector, and one gateway (DCU) with 5 more meters behind it. Development tool only.
+  # 100 simulated FID2 meters dialling the Connector, one gateway (DCU) with 5 more meters behind it, and one Goldcard DCU with 3.
+  # Development tool only.
   sergin.device-simulator:
     image: ${DOCKER_REGISTRY-}sergin.meter-minder.device-simulator
     container_name: Sergin.DeviceSimulator
@@ -143,6 +147,8 @@ services:
       # The DCU SRG2000700000001 and its meters SRG0010710001001 to 1005. The Connector refuses it until dev-seed.sql has run and
       # the Connector was restarted after it. 0 leaves it out.
       Simulator__Gateways__Count: "1"
+      # The Goldcard DCU GCED90000005 and its meters 175800006421 to 175800006423, on port 4059. Refused until then too.
+      Simulator__GoldcardGateways__Count: "1"
       # The frame counters live on the simulator-state volume, so a recreated container carries on from them: the
       # Connector's profiles keep each meter's highest push counter and refuse a push at or below it as a replay.
       # `down -v` (or removing the volume) restarts the counters from 0; clear the stored ones then too (reset the
