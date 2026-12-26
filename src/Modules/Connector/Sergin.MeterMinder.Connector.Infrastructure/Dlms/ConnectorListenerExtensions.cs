@@ -19,8 +19,9 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 public static class ConnectorListenerExtensions
 {
     /// <summary>
-    /// The listener meters dial into, with push identification against the device profiles in <c>cn</c>. Configured from
-    /// <c>Sergin:Connector</c>. The profiles are read through <see cref="IDeviceDirectory"/>; one registered before this call
+    /// The listener meters dial into, with push identification against the device profiles in <c>cn</c>, and when it is enabled a
+    /// second one for Goldcard DCUs, which log in with their number. Configured from <c>Sergin:Connector</c>.
+    /// The profiles are read through <see cref="IDeviceDirectory"/>; one registered before this call
     /// (an in-memory one in a test) is kept, otherwise the module's database is. The operator's COSEM requests are claimed and
     /// sent by <see cref="CosemRequestWorker"/>, from the <see cref="ICosemRequestQueue"/> registered before this call, else from
     /// <c>cn.cosem_request</c> over <c>Sergin:ConnectionStrings:Database</c>. <see cref="DevicePresenceWriter"/> writes which devices are
@@ -47,16 +48,7 @@ public static class ConnectorListenerExtensions
 
         builder.Services
             .AddSergin(builder.Configuration)
-            .AddDlmsService<ConnectorDeviceConfigurationProvider>(servers => servers.AddServer<ConnectivityPushIdentifierProvider>(
-                new SerginDlmsServerConfiguration
-                {
-                    Name = "meters",
-                    // A bad address never listens: ValidateOnStart stops start and names the key.
-                    ListenAddress = IPAddress.TryParse(options.ListenAddress, out IPAddress? address) ? address : IPAddress.Loopback,
-                    Port = options.Port,
-                    ReceiveTimeout = (int)TimeSpan.FromSeconds(options.ReceiveTimeoutSeconds).TotalMilliseconds,
-                    IsUnsolicitedFrame = ConnectorFrames.IsPush,
-                }));
+            .AddDlmsService<ConnectorDeviceConfigurationProvider>(servers => AddListeners(servers, options));
 
         builder.Services.TryAddSingleton<IDeviceDirectory, EfDeviceDirectory>();
         builder.Services.TryAddSingleton<IDateTimeProvider, DefaultDateTimeProvider>();
@@ -90,6 +82,42 @@ public static class ConnectorListenerExtensions
         builder.Services.AddHostedService<DevicePresenceWriter>();
 
         return builder;
+    }
+
+    private static void AddListeners(SerginDlmsServiceBuilder servers, ConnectorListenerOptions options)
+    {
+        int receiveTimeout = (int)TimeSpan.FromSeconds(options.ReceiveTimeoutSeconds).TotalMilliseconds;
+
+        servers.AddServer<ConnectivityPushIdentifierProvider>(
+            new SerginDlmsServerConfiguration
+            {
+                Name = "meters",
+                ListenAddress = AddressOf(options.ListenAddress),
+                Port = options.Port,
+                ReceiveTimeout = receiveTimeout,
+                IsUnsolicitedFrame = ConnectorFrames.IsPush,
+            });
+
+        if (!options.Goldcard.Enabled)
+        {
+            return;
+        }
+
+        servers.AddServer<GoldcardLoginIdentifierProvider>(
+            new SerginDlmsServerConfiguration
+            {
+                Name = "goldcard",
+                ListenAddress = AddressOf(options.Goldcard.ListenAddress),
+                Port = options.Goldcard.Port,
+                ReceiveTimeout = receiveTimeout,
+                IsUnsolicitedFrame = GoldcardFrames.IsUnsolicited,
+
+                // A DCU's login and heartbeat may declare fewer bytes than they carry.
+                SkipToNextFrame = true,
+            });
+
+        // A bad address never listens: ValidateOnStart stops start and names the key.
+        static IPAddress AddressOf(string configured) => IPAddress.TryParse(configured, out IPAddress? address) ? address : IPAddress.Loopback;
     }
 
     // Development only, and only with a Count above zero: ready profiles for the simulator's names (appsettings.Development.json).

@@ -81,6 +81,75 @@ public class ConnectorOptionsTests
         Assert.Equal(expected, server.Configuration.ListenAddress.ToString());
     }
 
+    [Fact]
+    public void Goldcard_is_off_by_default()
+    {
+        using IHost host = Build(new() { ["Sergin:Connector:Port"] = "0" });
+
+        GoldcardListenerOptions goldcard = host.Services.GetRequiredService<IOptions<ConnectorListenerOptions>>().Value.Goldcard;
+
+        Assert.Equal((false, "127.0.0.1", 4059), (goldcard.Enabled, goldcard.ListenAddress, goldcard.Port));
+        Assert.Equal("meters", Assert.Single(host.Services.GetRequiredService<IOptions<SerginServersConfiguration>>().Value.Servers).Configuration.Name);
+    }
+
+    [Fact]
+    public void Goldcard_when_on_listens_on_its_own_address_and_port()
+    {
+        using IHost host = Build(new()
+        {
+            ["Sergin:Connector:Port"] = "4056",
+            ["Sergin:Connector:ReceiveTimeoutSeconds"] = "7",
+            ["Sergin:Connector:Goldcard:Enabled"] = "true",
+            ["Sergin:Connector:Goldcard:ListenAddress"] = "0.0.0.0",
+        });
+
+        SerginServer[] servers = host.Services.GetRequiredService<IOptions<SerginServersConfiguration>>().Value.Servers;
+
+        Assert.Equal(["meters", "goldcard"], servers.Select(server => server.Configuration.Name));
+        Assert.Equal(("127.0.0.1", 4056, false), Listener(servers[0]));
+        Assert.Equal(("0.0.0.0", 4059, true), Listener(servers[1]));
+        Assert.Equal(7000, servers[1].Configuration.ReceiveTimeout);
+
+        static (string Address, int Port, bool Skips) Listener(SerginServer server)
+            => (server.Configuration.ListenAddress.ToString(), server.Configuration.Port, server.Configuration.SkipToNextFrame);
+    }
+
+    [Theory]
+    [InlineData("ListenAddress", "x")]
+    [InlineData("Port", "-1")]
+    [InlineData("Port", "65536")]
+    [InlineData("Port", "4056")]
+    public async Task Bad_goldcard_values_fail_start_naming_the_key(string key, string value)
+    {
+        using IHost host = Build(new()
+        {
+            ["Sergin:Connector:Port"] = "4056",
+            ["Sergin:Connector:Goldcard:Enabled"] = "true",
+            [$"Sergin:Connector:Goldcard:{key}"] = value,
+        });
+
+        OptionsValidationException error = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync());
+
+        Assert.Contains($"Sergin:Connector:Goldcard:{key}", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("0", "0", true)]
+    [InlineData("4056", "4056", false)]
+    [InlineData("4056", "-1", false)]
+    public void Equal_ports_are_allowed_when_one_is_0_or_goldcard_is_off(string port, string goldcardPort, bool enabled)
+    {
+        using IHost host = Build(new()
+        {
+            ["Sergin:Connector:Port"] = port,
+            ["Sergin:Connector:Goldcard:Enabled"] = enabled.ToString(),
+            ["Sergin:Connector:Goldcard:Port"] = goldcardPort,
+        });
+
+        // Reading the options validates them.
+        Assert.Equal(enabled, host.Services.GetRequiredService<IOptions<ConnectorListenerOptions>>().Value.Goldcard.Enabled);
+    }
+
     // The schema check and the Development seed read cn; a listener given its own directory (these tests) has no database.
     [Fact]
     public void Listener_WithItsOwnDirectory_RegistersNoDatabaseStartWork()

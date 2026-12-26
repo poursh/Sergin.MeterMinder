@@ -18,10 +18,11 @@ using Sergin.SharedKernel.Application.Times;
 namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
 /// <summary>
-/// The reading steps of a device, whoever asks for them: one HLS-GMAC association for the clock, device ID 1 and active energy
+/// The reading steps of a device, whoever asks for them: one association for the clock, device ID 1 and active energy
 /// import, then release, and records the read on the device's profile, which publishes <c>cn.device.read.v1</c>. Then a second
 /// association reads the firmware (its own step, <c>read-firmware</c>), so a meter that refuses or lacks that object still has
-/// its clock, serial and energy recorded, and a third one the object list when one is due. A step that fails is logged and
+/// its clock, serial and energy recorded, and a third one the object list when one is due, except for a DCU that signs in with a
+/// password: its vendor's document lists no such object. A step that fails is logged and
 /// recorded in <see cref="OnlineDevices"/>, and ends the read. The connection stays open either way.
 /// <para>
 /// Each request to a meter behind a gateway carries an invoke id of its own (<see cref="GatewayInvokeIds"/>). An answer with
@@ -113,7 +114,8 @@ internal sealed partial class MeterReader(
                 new DateTimeOffset(DateTime.SpecifyKind(clock.UtcNow, DateTimeKind.Utc)));
 
             recorded = await RecordAsync(endpoint, reading, cancellationToken);
-            if (recorded && await ReadFirmwareAsync(endpoint, device, cancellationToken))
+            bool hasObjectList = endpoint is { Password: null } or { Route: not null };
+            if (recorded && await ReadFirmwareAsync(endpoint, device, cancellationToken) && hasObjectList)
             {
                 await DiscoverObjectsAsync(endpoint, device, connectedAtUtc, cancellationToken);
             }

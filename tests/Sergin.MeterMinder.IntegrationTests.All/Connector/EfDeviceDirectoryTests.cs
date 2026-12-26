@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using ErrorOr;
 using Microsoft.EntityFrameworkCore;
@@ -442,6 +443,214 @@ public sealed class EfDeviceDirectoryTests(SerginWebApiFactory<Program> factory)
         Assert.Contains(profile.ToString(), message, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task Dcu_is_found_by_exact_name_with_its_password()
+    {
+        (DeviceProfile own, _) = await SaveGoldcardAsync(ownPassword: "own-secret");
+        (DeviceProfile inheriting, _) = await SaveGoldcardAsync();
+        (DeviceProfile retired, _) = await SaveGoldcardAsync();
+        await RetireAsync(retired.Id);
+        (DeviceProfile pending, _) = await SaveGoldcardAsync(modelPassword: null);
+        (DeviceProfile fid2, _) = await SaveProfileAsync(UniqueName(), NewKey(), NewKey(), NewKey());
+
+        DeviceEndpoint? endpoint = await FindByNameAsync(own.LogicalDeviceName!.Value);
+
+        Assert.NotNull(endpoint);
+        Assert.Equal((own.Id.Value, own.LogicalDeviceName.Value), (endpoint.ProfileId, endpoint.LogicalDeviceName));
+        Assert.Equal("own-secret", PasswordOf(endpoint));
+        Assert.Empty(endpoint.EncryptionKey);
+        Assert.Empty(endpoint.AuthenticationKey);
+        Assert.Equal((21, "0-0:96.1.9.255"), (endpoint.ClientSap, endpoint.FirmwareObis));
+        Assert.Null(endpoint.Route);
+        Assert.Equal(GoldcardModelPassword, PasswordOf(await FindByNameAsync(inheriting.LogicalDeviceName!.Value)));
+        Assert.Equal("own-secret", PasswordOf(await Directory().FindByProfileAsync(own.Id.Value, CancellationToken.None)));
+        Assert.Null(await FindByNameAsync(own.LogicalDeviceName.Value.ToLowerInvariant()));
+        Assert.Null(await FindByNameAsync(retired.LogicalDeviceName!.Value));
+        Assert.Null(await FindByNameAsync(pending.LogicalDeviceName!.Value));
+        Assert.Null(await FindByNameAsync(fid2.LogicalDeviceName!.Value));
+    }
+
+    // It would otherwise carry its own password with the route of another gateway.
+    [Fact]
+    public async Task Goldcard_dcu_under_a_gateway_has_no_endpoint()
+    {
+        DeviceProfile gateway = await SaveGatewayAsync(maxParallel: 1);
+        (DeviceProfile dcu, _) = await SaveGoldcardAsync(prepare: profile =>
+        {
+            profile.ApplyGateway(gateway.DeviceId, DateTime.UtcNow);
+            profile.SetGatewayAddress(new GatewayNetworkId(0), new GatewayPhysicalAddress([0x01]));
+        });
+
+        Assert.Null(await Directory().FindByProfileAsync(dcu.Id.Value, CancellationToken.None));
+        Assert.Null(await FindByNameAsync(dcu.LogicalDeviceName!.Value));
+    }
+
+    // The copy of the model has not arrived, and still the DCU is a gateway: no meter follows its standard.
+    [Fact]
+    public async Task Limit_is_1_whatever_the_profile_says()
+    {
+        (DeviceProfile dcu, _) = await SaveGoldcardAsync(maxParallel: 4);
+
+        DeviceEndpoint? endpoint = await FindByNameAsync(dcu.LogicalDeviceName!.Value);
+
+        Assert.NotNull(endpoint);
+        Assert.True(endpoint.IsGateway);
+        Assert.Equal(1, endpoint.MaxParallelAssociations);
+    }
+
+    [Fact]
+    public async Task Meter_endpoint_has_the_dcus_password_and_sap_and_its_own_timeout()
+    {
+        (DeviceProfile dcu, _) = await SaveGoldcardAsync(ownPassword: "own-secret");
+        DeviceProfile meter = await SaveMeterBehindGoldcardAsync(dcu.DeviceId, clientSap: 22, timeoutSeconds: 90);
+
+        DeviceEndpoint? endpoint = await Directory().FindByProfileAsync(meter.Id.Value, CancellationToken.None);
+
+        Assert.NotNull(endpoint);
+        Assert.Equal(meter.LogicalDeviceName!.Value, endpoint.LogicalDeviceName);
+        Assert.Equal("own-secret", PasswordOf(endpoint));
+        Assert.Equal(21, endpoint.ClientSap);
+        Assert.Equal(TimeSpan.FromSeconds(90), endpoint.ResponseTimeout);
+        Assert.Empty(endpoint.EncryptionKey);
+        Assert.Empty(endpoint.AuthenticationKey);
+        Assert.False(endpoint.IsGateway);
+        Assert.Equal("1-0:0.2.0.255", endpoint.FirmwareObis);
+        Assert.NotNull(endpoint.Route);
+        Assert.Equal((dcu.LogicalDeviceName!.Value, 0, "175800006421"),
+            (endpoint.Route.GatewayName, endpoint.Route.NetworkId, Encoding.ASCII.GetString(endpoint.Route.PhysicalAddress)));
+
+        // It is reached through its DCU only.
+        Assert.Null(await FindByNameAsync(meter.LogicalDeviceName.Value));
+    }
+
+    // The save that clears a DCU's password leaves its meters Ready: they lack nothing of their own.
+    [Fact]
+    public async Task Meter_is_not_usable_when_its_dcu_has_no_password()
+    {
+        (DeviceProfile dcu, DeviceModelReference model) = await SaveGoldcardAsync();
+        DeviceProfile meter = await SaveMeterBehindGoldcardAsync(dcu.DeviceId);
+        Assert.NotNull(await Directory().FindByProfileAsync(meter.Id.Value, CancellationToken.None));
+
+        using (IServiceScope scope = factory.Services.CreateScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>().GetByModelAsync(model))!.ClearDefaultPassword();
+            await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
+        }
+
+        Assert.Equal(DeviceProfileStatus.Ready, (await LoadAsync(meter.Id)).Status);
+        Assert.Null(await Directory().FindByProfileAsync(meter.Id.Value, CancellationToken.None));
+        Assert.Null(await FindByNameAsync(dcu.LogicalDeviceName!.Value));
+    }
+
+    // It has no keys of its own, but it is still told apart: the request then fails with the gateway as its reason.
+    [Fact]
+    public async Task Endpoint_of_a_meter_whose_goldcard_dcu_is_gone_names_no_gateway()
+    {
+        (DeviceProfile dcu, _) = await SaveGoldcardAsync();
+        DeviceProfile meter = await SaveMeterBehindGoldcardAsync(dcu.DeviceId);
+        await RetireAsync(dcu.Id);
+        Assert.Equal(DeviceProfileStatus.Ready, (await LoadAsync(meter.Id)).Status);
+
+        DeviceEndpoint? endpoint = await Directory().FindByProfileAsync(meter.Id.Value, CancellationToken.None);
+
+        Assert.NotNull(endpoint?.Route);
+        Assert.False(endpoint.Route.IsGatewayKnown);
+        Assert.Null(endpoint.Password);
+        Assert.Empty(endpoint.EncryptionKey);
+        Assert.Empty(endpoint.AuthenticationKey);
+    }
+
+    // Its model was switched to Goldcard; what it had under FID2 is kept, hidden. A push on the first listener must not revive it.
+    [Fact]
+    public async Task Goldcard_profile_with_an_old_title_is_not_found_by_title()
+    {
+        var name = new LogicalDeviceName(UniqueName());
+        SystemTitle title = Fid2Standard.Derive(name);
+        (DeviceProfile dcu, _) = await SaveGoldcardAsync(name: name, prepare: profile =>
+        {
+            profile.EnterSystemTitle(title);
+            profile.SetKeys(NewKey(), NewKey(), NewKey(), model: null);
+        });
+        Assert.Equal((DeviceProfileStatus.Ready, title), (dcu.Status, dcu.SystemTitle));
+
+        Assert.Null(await Directory().FindReadyAsync(title.Value, CancellationToken.None));
+        Assert.NotNull(await FindByNameAsync(name.Value));
+    }
+
+    // Also a meter under a DCU whose own row cannot be read: only the DCU's name was ever needed.
+    [Fact]
+    public async Task Fid2_endpoints_are_unchanged()
+    {
+        DeviceProfile gateway = await SaveGatewayAsync(maxParallel: 4);
+        DeviceProfile meter = await SaveMeterBehindAsync(gateway.DeviceId, [0x01]);
+        await OverwriteEncryptionKeyAsync(gateway.Id.Value, RandomNumberGenerator.GetBytes(64));
+
+        DeviceEndpoint? endpoint = await Directory().FindByProfileAsync(meter.Id.Value, CancellationToken.None);
+
+        Assert.NotNull(endpoint);
+        Assert.Null(endpoint.Password);
+        Assert.Equal((DeviceKey.Length, DeviceKey.Length), (endpoint.EncryptionKey.Length, endpoint.AuthenticationKey.Length));
+        Assert.Equal(gateway.LogicalDeviceName!.Value, endpoint.Route?.GatewayName);
+        Assert.Null(await FindByNameAsync(meter.LogicalDeviceName!.Value));
+    }
+
+    private const string GoldcardModelPassword = "model-secret";
+
+    private Task<DeviceEndpoint?> FindByNameAsync(string name) => Directory().FindReadyByNameAsync(name, CancellationToken.None);
+
+    private static string? PasswordOf(DeviceEndpoint? endpoint) => endpoint?.Password is { } password ? Encoding.ASCII.GetString(password) : null;
+
+    /// <summary>A Goldcard DCU as stored, with client SAP 21, on a model of its own whose copy has not arrived.</summary>
+    private async Task<(DeviceProfile Profile, DeviceModelReference Model)> SaveGoldcardAsync(
+        string? ownPassword = null, string? modelPassword = GoldcardModelPassword, int maxParallel = 1, LogicalDeviceName? name = null,
+        Action<DeviceProfile>? prepare = null)
+    {
+        Guid settings = await CreateSettingsAsync(21, isDefault: false, maxParallel);
+        var modelId = new DeviceModelReference(Guid.CreateVersion7());
+        var model = DeviceModelProfile.Open(modelId, DeviceStandardCode.GoldcardDcu);
+        if (modelPassword is not null)
+        {
+            model.SetDefaultPassword(new DevicePassword(modelPassword));
+        }
+
+        var profile = DeviceProfile.Open(
+            new DeviceReference(Guid.CreateVersion7()), modelId,
+            name ?? new LogicalDeviceName($"GCED{RandomNumberGenerator.GetInt32(10_000_000, 100_000_000)}"));
+        profile.UseConnectionProfile(new ConnectionProfileId(settings));
+        if (ownPassword is not null)
+        {
+            profile.SetPassword(new DevicePassword(ownPassword));
+        }
+
+        prepare?.Invoke(profile);
+
+        // The model first: the device is judged by it.
+        await InsertAsync(services => services.GetRequiredService<IDeviceModelProfileRepository>().Insert(model));
+        await InsertAsync(services => services.GetRequiredService<IDeviceProfileRepository>().Insert(profile));
+
+        return (await LoadAsync(profile.Id), modelId);
+    }
+
+    /// <summary>A meter without keys at address 175800006421 under a Goldcard DCU, with a connection profile of its own.</summary>
+    private async Task<DeviceProfile> SaveMeterBehindGoldcardAsync(DeviceReference gateway, ushort clientSap = 7, int timeoutSeconds = 45)
+    {
+        Guid settings = await CreateSettingsAsync(clientSap, isDefault: false, timeoutSeconds: timeoutSeconds);
+        var profile = DeviceProfile.Open(new DeviceReference(Guid.CreateVersion7()), deviceModelId: null, new LogicalDeviceName(UniqueName()));
+        profile.UseConnectionProfile(new ConnectionProfileId(settings));
+        profile.ApplyGateway(gateway, DateTime.UtcNow);
+        profile.SetGatewayAddress(new GatewayNetworkId(0), new GatewayPhysicalAddress(Encoding.ASCII.GetBytes("175800006421")));
+        await InsertAsync(services => services.GetRequiredService<IDeviceProfileRepository>().Insert(profile));
+
+        return await LoadAsync(profile.Id);
+    }
+
+    private async Task InsertAsync(Action<IServiceProvider> insert)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        insert(scope.ServiceProvider);
+        await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
+    }
+
     private async Task<(Guid Profile, byte[] Title, Guid Model)> OpenInheritingAsync(
         DeviceKey modelEncryption, DeviceKey modelAuthentication, DeviceKey? ownEncryption, Guid? modelConnectionProfile)
     {
@@ -481,13 +690,13 @@ public sealed class EfDeviceDirectoryTests(SerginWebApiFactory<Program> factory)
         }
     }
 
-    private async Task<Guid> CreateSettingsAsync(ushort clientSap, bool isDefault, int maxParallel = 1)
+    private async Task<Guid> CreateSettingsAsync(ushort clientSap, bool isDefault, int maxParallel = 1, int timeoutSeconds = 45)
     {
         using IServiceScope scope = factory.Services.CreateScope();
         ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
         ErrorOr<CreateConnectionProfileCommandResponse> settings = await dispatcher.SendAsync(new CreateConnectionProfileCommand(
             new ConnectionProfileName($"profile-{Guid.CreateVersion7()}"), new ClientSap(clientSap), new ClientSystemTitle("SRGHES01"),
-            new SecurityPolicy(3), new TimeoutSeconds(45), new MaxPduSize(1024), isDefault, maxParallel));
+            new SecurityPolicy(3), new TimeoutSeconds(timeoutSeconds), new MaxPduSize(1024), isDefault, maxParallel));
         Assert.False(settings.IsError, settings.IsError ? settings.FirstError.Description : string.Empty);
         return settings.Value.Id;
     }

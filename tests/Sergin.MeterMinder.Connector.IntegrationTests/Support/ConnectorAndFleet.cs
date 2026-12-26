@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -23,6 +24,7 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
     private readonly List<IHost> fleets = [];
     private readonly List<Dictionary<string, string?>> fleetSettings = [];
     private uint gateways;
+    private uint goldcardGateways;
     private readonly string stateDirectory = Directory.CreateTempSubdirectory("connector-").FullName;
     private IHost connector;
 
@@ -46,6 +48,9 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
 
     public int Port { get; private init; }
 
+    /// <summary>The port of the second listener, the one Goldcard DCUs dial.</summary>
+    public int GoldcardPort { get; private init; }
+
     public InMemoryDeviceDirectory Profiles { get; }
 
     public InMemoryCosemRequestQueue Requests { get; }
@@ -68,12 +73,14 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
     public static async Task<ConnectorAndFleet> StartConnectorAsync(
         Dictionary<string, string?>? overrides = null, Action<IServiceCollection>? configure = null)
     {
-        int port = FreePort();
+        (int port, int goldcardPort) = FreePorts();
         var settings = new Dictionary<string, string?>
         {
             ["Sergin:Connector:Port"] = port.ToString(CultureInfo.InvariantCulture),
             ["Sergin:Connector:IdentificationTimeoutSeconds"] = "5",
             ["Sergin:Connector:ReceiveTimeoutSeconds"] = "5",
+            ["Sergin:Connector:Goldcard:Enabled"] = "true",
+            ["Sergin:Connector:Goldcard:Port"] = goldcardPort.ToString(CultureInfo.InvariantCulture),
         };
         foreach ((string key, string? value) in overrides ?? [])
         {
@@ -87,7 +94,7 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         IHost connector = BuildConnector(settings, directory, requests, objectLists, presence, configure);
         await connector.StartAsync();
 
-        return new ConnectorAndFleet(settings, connector, directory, requests, objectLists, presence, configure) { Port = port };
+        return new ConnectorAndFleet(settings, connector, directory, requests, objectLists, presence, configure) { Port = port, GoldcardPort = goldcardPort };
     }
 
     /// <summary>The logical device name the simulator gives the meter with <paramref name="serial"/>.</summary>
@@ -138,6 +145,48 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         }
 
         await AddFleetAsync(0, stateName: $"gateway-{serial}", registerReady: false, simulator: settings);
+    }
+
+    /// <summary>The number, and so the logical device name, of the first Goldcard DCU <see cref="AddGoldcardAsync"/> starts.</summary>
+    public const string FirstGoldcard = "GCED90000005";
+
+    /// <summary>The number, and so the logical device name, of the first meter behind the first Goldcard DCU.</summary>
+    public const string FirstGoldcardMeter = "175800006421";
+
+    /// <summary>
+    /// Starts one Goldcard DCU with <paramref name="meters"/> meters behind it and no direct meter, each with its profile: the
+    /// first DCU is <see cref="FirstGoldcard"/> with meters from <see cref="FirstGoldcardMeter"/>, the next one has the next number
+    /// and meters 100 further. The meters count as just read. <paramref name="password"/> is the profile's; the DCU takes
+    /// 12345678 unless <paramref name="simulator"/> (<c>GoldcardGateways:Password</c>) says otherwise.
+    /// </summary>
+    public async Task AddGoldcardAsync(int meters, Dictionary<string, string?>? simulator = null, string password = "12345678")
+    {
+        uint number = 90_000_005 + goldcardGateways;
+        long firstMeter = 175_800_006_421 + goldcardGateways * 100;
+        goldcardGateways++;
+        string name = $"GCED{number}";
+        Profiles.AddGoldcardGateway(name, password);
+        for (long meter = firstMeter; meter < firstMeter + meters; meter++)
+        {
+            string meterName = meter.ToString(CultureInfo.InvariantCulture);
+            Profiles.AddBehindGoldcard(meterName, name, Encoding.ASCII.GetBytes(meterName));
+            Profiles.SetLastRead(meterName, TimeSpan.Zero);
+        }
+
+        var settings = new Dictionary<string, string?>
+        {
+            ["GoldcardGateways:Count"] = "1",
+            ["GoldcardGateways:ConnectorPort"] = GoldcardPort.ToString(CultureInfo.InvariantCulture),
+            ["GoldcardGateways:FirstNumber"] = number.ToString(CultureInfo.InvariantCulture),
+            ["GoldcardGateways:MetersPerGateway"] = meters.ToString(CultureInfo.InvariantCulture),
+            ["GoldcardGateways:FirstMeterNumber"] = firstMeter.ToString(CultureInfo.InvariantCulture),
+        };
+        foreach ((string key, string? value) in simulator ?? [])
+        {
+            settings[key] = value;
+        }
+
+        await AddFleetAsync(0, stateName: $"goldcard-{number}", registerReady: false, simulator: settings);
     }
 
     /// <summary>Starts a fleet; unless <paramref name="registerReady"/> is false, each of its meters first gets a Ready profile with the test keys. <paramref name="simulator"/> sets more <c>Simulator:</c> keys (the firmware version, say); <paramref name="maxPduSize"/> is the PDU size the profiles ask for.</summary>
@@ -213,6 +262,9 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
     /// <summary>The associations the meters behind the gateways of one fleet held.</summary>
     public GatewayAssociations AssociationsOf(int fleet) => fleets[fleet].Services.GetRequiredService<GatewayAssociations>();
 
+    /// <summary>What happened at the Goldcard DCUs of one fleet.</summary>
+    public GoldcardRecord GoldcardOf(int fleet) => fleets[fleet].Services.GetRequiredService<GoldcardRecord>();
+
     /// <summary>Stops one fleet, so its meters hang up while the others stay connected.</summary>
     public Task StopFleetAsync(int index) => fleets[index].StopAsync();
 
@@ -255,11 +307,14 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         return builder.Build();
     }
 
-    private static int FreePort()
+    // Both held at once, so that they differ.
+    private static (int First, int Second) FreePorts()
     {
-        using var probe = new TcpListener(IPAddress.Loopback, 0);
-        probe.Start();
-        return ((IPEndPoint)probe.LocalEndpoint).Port;
+        using var first = new TcpListener(IPAddress.Loopback, 0);
+        using var second = new TcpListener(IPAddress.Loopback, 0);
+        first.Start();
+        second.Start();
+        return (((IPEndPoint)first.LocalEndpoint).Port, ((IPEndPoint)second.LocalEndpoint).Port);
     }
 
     public async ValueTask DisposeAsync()

@@ -45,6 +45,23 @@ public sealed class ConnectorListenerOptions
 
     /// <summary>How often a connected gateway's meters are looked through for ones to read.</summary>
     public double GatewayMeterCheckMinutes { get; set; } = 15;
+
+    /// <summary>The second listener, for Goldcard DCUs. It shares the two timeouts above.</summary>
+    public GoldcardListenerOptions Goldcard { get; set; } = new();
+}
+
+/// <summary>
+/// The listener Goldcard DCUs dial into. Whoever reaches it and knows a DCU's number is sent that DCU's password in clear, so it
+/// is off by default, and belongs on a private network or VPN only.
+/// </summary>
+public sealed class GoldcardListenerOptions
+{
+    public bool Enabled { get; set; }
+
+    /// <summary>As <see cref="ConnectorListenerOptions.ListenAddress"/>.</summary>
+    public string ListenAddress { get; set; } = "127.0.0.1";
+
+    public int Port { get; set; } = 4059;
 }
 
 /// <summary>Names the offending key, so a bad setting fails start with a message that says what to fix.</summary>
@@ -92,6 +109,32 @@ internal sealed class ConnectorListenerOptionsValidator : IValidateOptions<Conne
                 $"{ConnectorListenerOptions.SectionName}:GatewayMeterCheckMinutes must be above zero and at most {ConnectorListenerOptions.MaxGatewayMeterCheckMinutes}.");
         }
 
+        if (options.Goldcard.Enabled)
+        {
+            CheckGoldcard(options, failures);
+        }
+
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
+    }
+
+    private static void CheckGoldcard(ConnectorListenerOptions options, List<string> failures)
+    {
+        const string section = $"{ConnectorListenerOptions.SectionName}:{nameof(ConnectorListenerOptions.Goldcard)}";
+
+        if (!IPAddress.TryParse(options.Goldcard.ListenAddress, out _))
+        {
+            failures.Add($"{section}:ListenAddress must be an IP address, such as 127.0.0.1 or 0.0.0.0.");
+        }
+
+        if (options.Goldcard.Port is < 0 or > 65535)
+        {
+            failures.Add($"{section}:Port must be between 0 and 65535.");
+        }
+
+        // 0 takes any free port, so two of them never meet.
+        if (options.Goldcard.Port != 0 && options.Goldcard.Port == options.Port)
+        {
+            failures.Add($"{section}:Port must differ from {ConnectorListenerOptions.SectionName}:Port.");
+        }
     }
 }
