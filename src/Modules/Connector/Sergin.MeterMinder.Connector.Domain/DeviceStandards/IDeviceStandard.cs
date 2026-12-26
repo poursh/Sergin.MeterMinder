@@ -4,8 +4,9 @@ using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 namespace Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 
 /// <summary>
-/// How one device standard names its meters and settles their system titles. Its name for people is not here: the domain
-/// cannot see <c>TextDefinition</c>, so <see cref="NameKey"/> says which text it is.
+/// How one device standard names its meters and settles their system titles. Its texts for people are not here: the domain
+/// cannot see <c>TextDefinition</c>, so <see cref="NameKey"/>, <see cref="DescriptionKey"/> and
+/// <see cref="LogicalNameHintKey"/> say which texts they are.
 /// </summary>
 public interface IDeviceStandard
 {
@@ -13,6 +14,12 @@ public interface IDeviceStandard
 
     /// <summary>The key of the text that names the standard to a person.</summary>
     string NameKey { get; }
+
+    /// <summary>The key of the text that says what choosing the standard means for a model's devices; null when it has none.</summary>
+    string? DescriptionKey { get; }
+
+    /// <summary>The key of the text that says what a logical device name looks like under the standard; null when it has none.</summary>
+    string? LogicalNameHintKey { get; }
 
     /// <summary>The COSEM requests this standard offers; empty when it offers none.</summary>
     CosemCatalog Catalog { get; }

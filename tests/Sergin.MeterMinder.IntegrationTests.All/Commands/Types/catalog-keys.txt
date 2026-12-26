@@ -514,7 +514,6 @@ connector.device-model-profiles.fields.manufacturer-name.label
 connector.device-model-profiles.fields.master-key-set.label
 connector.device-model-profiles.fields.model-name.label
 connector.device-model-profiles.fields.password-set.label
-connector.device-model-profiles.fields.standard.hint
 connector.device-model-profiles.fields.standard.label
 connector.device-model-profiles.firmware-connection-cleared
 connector.device-model-profiles.firmware-connection-profile
@@ -837,7 +836,6 @@ connector.device-profiles.fields.expected-firmware-id.label
 connector.device-profiles.fields.highest-push-counter.label
 connector.device-profiles.fields.index.label
 connector.device-profiles.fields.last-read-at-utc.label
-connector.device-profiles.fields.logical-device-name.hint
 connector.device-profiles.fields.logical-device-name.label
 connector.device-profiles.fields.manufacturer-name.label
 connector.device-profiles.fields.master-key-hex.label
@@ -940,8 +938,14 @@ connector.device-profiles.values.value-source.not-set
 connector.device-profiles.values.value-source.own
 connector.device-standards.errors.for-gateways-only
 connector.device-standards.fid2
+connector.device-standards.fid2-description
+connector.device-standards.fid2-logical-name-hint
 connector.device-standards.generic
+connector.device-standards.generic-description
+connector.device-standards.generic-logical-name-hint
 connector.device-standards.goldcard-dcu
+connector.device-standards.goldcard-dcu-description
+connector.device-standards.goldcard-dcu-logical-name-hint
 connector.firmware-object-lists.add-object
 connector.firmware-object-lists.add-title
 connector.firmware-object-lists.change-version

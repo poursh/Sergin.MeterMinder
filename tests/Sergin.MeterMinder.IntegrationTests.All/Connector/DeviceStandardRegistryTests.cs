@@ -79,6 +79,10 @@ public class DeviceStandardRegistryTests
 
         public string NameKey => DeviceStandardRegistry.Generic.NameKey;
 
+        public string? DescriptionKey => null;
+
+        public string? LogicalNameHintKey => null;
+
         public CosemCatalog Catalog => CosemCatalog.Empty;
 
         public CosemObjectList Objects => CosemObjectList.Empty;

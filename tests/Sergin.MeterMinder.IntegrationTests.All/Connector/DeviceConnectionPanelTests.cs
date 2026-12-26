@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -376,6 +377,38 @@ public sealed class DeviceConnectionPanelTests(SerginWebApiFactory<Program> fact
 
         DeviceProfile stored = await commands.LoadAsync(profile);
         Assert.Equal(newName, stored.LogicalDeviceName?.Value);
+    }
+
+    // The name's help text is the one of the device's own standard, never another's.
+    [Theory]
+    [InlineData("generic", "1 to 16 printable ASCII characters.", "Three letters, then 13 digits")]
+    [InlineData("fid2", "Three letters, then 13 digits, such as SRG0010712345678.", "1 to 16 printable ASCII characters.")]
+    public async Task Edit_dialog_describes_the_name_of_the_devices_standard(string standard, string shown, string absent)
+    {
+        (Guid profile, _) = await OpenOnModelAsync(DeviceProfileCommandTests.UniqueFid2Name(), new DeviceStandardCode(standard));
+
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        ErrorOr<Versioned<DeviceProfileQueryResponse>> loaded = await scope.ServiceProvider.GetRequiredService<ISerginDispatcher>()
+            .SendVersionedAsync(new GetDeviceProfileByIdQueryCommand(new DeviceProfileId(profile)));
+        Assert.False(loaded.IsError);
+        ((IHostEnvironmentNavigationManager)scope.ServiceProvider.GetRequiredService<NavigationManager>())
+            .Initialize("http://localhost/", "http://localhost/");
+        await using var renderer = new HtmlRenderer(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
+
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            HtmlRootComponent root = await renderer.RenderComponentAsync<DialogProviderHost>(ParameterView.Empty);
+            await scope.ServiceProvider.GetRequiredService<IDialogService>().ShowAsync<EditDeviceConnectionDialog>(
+                "Edit connection",
+                new DialogParameters<EditDeviceConnectionDialog>
+                {
+                    { dialog => dialog.Record, loaded.Value.Value },
+                    { dialog => dialog.Version, loaded.Value.Version },
+                });
+
+            Assert.Contains(shown, root.ToHtmlString(), StringComparison.Ordinal);
+            Assert.DoesNotContain(absent, root.ToHtmlString(), StringComparison.Ordinal);
+        });
     }
 
     // The caller's right was on the device's scope when the panel loaded and is not any more: Save is refused and the dialog says

@@ -4,7 +4,7 @@ using Sergin.MeterMinder.Connector.Domain.Devices;
 namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles;
 
 /// <summary>
-/// Names the unnamed profiles of a batch whose model's standard derives the system title (FID2), from the device id text in
+/// Names the unnamed profiles of a batch whose model's standard derives the system title, from the device id text in
 /// the copy of DeviceManagement's names, as a device opened on such a model is named: only when the standard reads a name
 /// from the text and no live profile (nor another of the batch) holds it. A set name is never rewritten. The names taken
 /// are asked for once per batch. Raises nothing, so it may run inside a save; the caller judges the batch next.

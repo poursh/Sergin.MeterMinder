@@ -355,7 +355,8 @@ public sealed class GoldcardPanelTests(SerginWebApiFactory<Program> factory)
             var dialog = (EditDeviceConnectionDialog)circuit.Opened!.Dialog!;
             Assert.DoesNotContain("System title", circuit.Html(), StringComparison.Ordinal);
             Assert.DoesNotContain("The system title follows from the name", circuit.Html(), StringComparison.Ordinal);
-            Assert.DoesNotContain("FID2: three letters", circuit.Html(), StringComparison.Ordinal);
+            Assert.Contains("The DCU number: 1 to 16", circuit.Html(), StringComparison.Ordinal);
+            Assert.DoesNotContain("Three letters, then 13 digits", circuit.Html(), StringComparison.Ordinal);
 
             typeof(EditDeviceConnectionDialog).GetField("name", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(dialog, number);
             await EventCallback.Factory.Create(dialog, dialog.SaveAsync).InvokeAsync();

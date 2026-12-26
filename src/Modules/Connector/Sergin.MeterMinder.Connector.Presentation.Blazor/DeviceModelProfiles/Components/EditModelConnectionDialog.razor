@@ -11,7 +11,7 @@
                 <MudAlert Severity="Severity.Warning" Dense="true">@Localizer.Text(DeviceProfileUiTexts.KeysChanged)</MudAlert>
             }
             <MudSelect T="DeviceStandardCode" @bind-Value="standard" Variant="Variant.Outlined"
-                       Label="@Localizer.Text(DeviceModelProfileTexts.Standard.Label)" HelperText="@Localizer.Text(DeviceModelProfileTexts.Standard.Hint!)"
+                       Label="@Localizer.Text(DeviceModelProfileTexts.Standard.Label)" HelperText="@StandardDescription"
                        Error="@(ErrorOf(nameof(UpdateDeviceModelProfileCommand.Standard)) is not null)" ErrorText="@ErrorOf(nameof(UpdateDeviceModelProfileCommand.Standard))">
                 @foreach (IDeviceStandard item in Standards.All)
                 {
