@@ -10,6 +10,8 @@ using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.MeterMinder.Connector.Integrations.Fid2;
+using Sergin.MeterMinder.Connector.Integrations.Goldcard;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.SharedKernel.Infrastracture.Data;
 using Sergin.SharedKernel.IntegrationTests;
@@ -126,7 +128,7 @@ public sealed class ConnectorDevSeederTests(SerginWebApiFactory<Program> factory
         {
             DeviceModelProfile? modelProfile = await modelProfiles.GetByModelAsync(new DeviceModelReference(model));
             Assert.NotNull(modelProfile);
-            Assert.Equal(DeviceStandardCode.Fid2, modelProfile.Standard);
+            Assert.Equal(Fid2Standard.StandardCode, modelProfile.Standard);
             Assert.Equal(Convert.FromHexString(EncryptionKeyHex), modelProfile.EncryptionKey!.Value);
             Assert.Equal(Convert.FromHexString(AuthenticationKeyHex), modelProfile.AuthenticationKey!.Value);
             Assert.Equal(Convert.FromHexString(MasterKeyHex), modelProfile.MasterKey!.Value);
@@ -346,7 +348,7 @@ public sealed class ConnectorDevSeederTests(SerginWebApiFactory<Program> factory
         await Seeder(options).StartAsync(CancellationToken.None);
 
         DeviceModelProfile dcus = (await ModelProfileAsync(dcuModel))!;
-        Assert.Equal(DeviceStandardCode.GoldcardDcu, dcus.Standard);
+        Assert.Equal(GoldcardDcuStandard.StandardCode, dcus.Standard);
         Assert.Equal("12345678", dcus.Password?.Value);
         ConnectionProfile connection = await ConnectionProfileAsync(dcus.ConnectionProfileId!);
         Assert.Equal(("Goldcard LLS", (ushort)1, false), (connection.Name.Value, connection.ClientSap.Value, connection.IsDefault));
@@ -454,7 +456,7 @@ public sealed class ConnectorDevSeederTests(SerginWebApiFactory<Program> factory
         await EditAsync(async (models, profiles) =>
         {
             (await models.GetByModelAsync(new DeviceModelReference(dcuModel)))!.Update(DeviceStandardCode.Generic, connectionProfileId: null);
-            (await models.GetByModelAsync(new DeviceModelReference(meterModel)))!.Update(DeviceStandardCode.Fid2, connectionProfileId: null);
+            (await models.GetByModelAsync(new DeviceModelReference(meterModel)))!.Update(Fid2Standard.StandardCode, connectionProfileId: null);
             (await profiles.GetByDeviceAsync(DeviceOf(meter)))!.SetGatewayAddress(new GatewayNetworkId(0), new GatewayPhysicalAddress([0x0A, 0x01]));
         });
 
@@ -463,7 +465,7 @@ public sealed class ConnectorDevSeederTests(SerginWebApiFactory<Program> factory
         DeviceModelProfile dcus = (await ModelProfileAsync(dcuModel))!;
         Assert.Equal(DeviceStandardCode.Generic, dcus.Standard);
         Assert.Null(dcus.ConnectionProfileId);
-        Assert.Equal(DeviceStandardCode.Fid2, (await ModelProfileAsync(meterModel))!.Standard);
+        Assert.Equal(Fid2Standard.StandardCode, (await ModelProfileAsync(meterModel))!.Standard);
         Assert.Equal("0A01", (await ProfileNamedAsync(meter))!.GatewayPhysicalAddress?.ToString());
     }
 
@@ -538,10 +540,23 @@ public sealed class ConnectorDevSeederTests(SerginWebApiFactory<Program> factory
         ConnectorDevSeedOptions options = GoldcardOptions();
         new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [key] = value }).Build().Bind(options.Goldcard);
 
-        ValidateOptionsResult result = new ConnectorDevSeedOptionsValidator().Validate(null, options);
+        ValidateOptionsResult result = new ConnectorDevSeedOptionsValidator(TestStandards.Registry).Validate(null, options);
 
         string failure = Assert.Single(result.Failures!);
         Assert.StartsWith($"Sergin:Connector:DevSeed:Goldcard:{key}", failure, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Seed_names_a_standard_that_is_not_loaded()
+    {
+        ValidateOptionsResult result = new ConnectorDevSeedOptionsValidator(new DeviceStandardRegistry([])).Validate(null, GoldcardOptions());
+
+        Assert.Equal(
+            [
+                "Sergin:Connector:DevSeed needs the device standard 'fid2', which is not loaded.",
+                "Sergin:Connector:DevSeed needs the device standard 'goldcard-dcu', which is not loaded.",
+            ],
+            result.Failures);
     }
 
     /// <summary>A Goldcard DCU with three meters, beside one direct FID2 meter, all unknown to the copy.</summary>
@@ -719,6 +734,7 @@ public sealed class ConnectorDevSeederTests(SerginWebApiFactory<Program> factory
 
     private ConnectorDevSeeder Seeder(ConnectorDevSeedOptions options) => new(
         factory.Services.GetRequiredService<IServiceScopeFactory>(),
+        TestStandards.Registry,
         Microsoft.Extensions.Options.Options.Create(options),
         NullLogger<ConnectorDevSeeder>.Instance);
 

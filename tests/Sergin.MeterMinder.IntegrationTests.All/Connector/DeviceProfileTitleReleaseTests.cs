@@ -11,6 +11,7 @@ using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.Devices;
+using Sergin.MeterMinder.Connector.Integrations.Fid2;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Events;
 using Sergin.SharedKernel.Application.Concurrency;
 using Sergin.SharedKernel.IntegrationTests;
@@ -54,7 +55,7 @@ public sealed class DeviceProfileTitleReleaseTests(SerginWebApiFactory<Program> 
         DeviceModelProfileId modelProfile = await ModelProfileIdAsync(holderModel);
 
         ErrorOr<Versioned<UpdateDeviceModelProfileCommandResponse>> sent = await SendModelUpdateAsync(
-            factory, new UpdateDeviceModelProfileCommand(modelProfile, DeviceStandardCode.Fid2, null));
+            factory, new UpdateDeviceModelProfileCommand(modelProfile, Fid2Standard.StandardCode, null));
 
         Assert.False(sent.IsError, sent.IsError ? sent.FirstError.Description : string.Empty);
         Assert.Null((await devices.LoadAsync(holder)).SystemTitle);
@@ -82,7 +83,7 @@ public sealed class DeviceProfileTitleReleaseTests(SerginWebApiFactory<Program> 
     public async Task HolderRetired_AWaitingProfileOlderThanTheHolder_BecomesReady()
     {
         var name = new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name());
-        (_, Guid fid2) = await models.OpenModelAsync(DeviceStandardCode.Fid2, NewKey(), NewKey(), NewKey());
+        (_, Guid fid2) = await models.OpenModelAsync(Fid2Standard.StandardCode, NewKey(), NewKey(), NewKey());
         Guid waiting = await OpenDeviceAsync(fid2, name: null, title: null);
         (_, Guid generic) = await models.OpenModelAsync(DeviceStandardCode.Generic, NewKey(), NewKey(), NewKey());
         Guid holder = await OpenDeviceAsync(generic, new LogicalDeviceName($"gen-{RandomNumberGenerator.GetHexString(8)}"), Fid2Standard.Derive(name));
@@ -101,7 +102,7 @@ public sealed class DeviceProfileTitleReleaseTests(SerginWebApiFactory<Program> 
     public async Task HolderEntersAnotherTitle_AWaitingProfileOlderThanTheHolder_BecomesReady()
     {
         var name = new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name());
-        (_, Guid fid2) = await models.OpenModelAsync(DeviceStandardCode.Fid2, NewKey(), NewKey(), NewKey());
+        (_, Guid fid2) = await models.OpenModelAsync(Fid2Standard.StandardCode, NewKey(), NewKey(), NewKey());
         Guid waiting = await OpenDeviceAsync(fid2, name: null, title: null);
         (_, Guid generic) = await models.OpenModelAsync(DeviceStandardCode.Generic, NewKey(), NewKey(), NewKey());
         Guid holder = await OpenDeviceAsync(generic, new LogicalDeviceName($"gen-{RandomNumberGenerator.GetHexString(8)}"), Fid2Standard.Derive(name));
@@ -133,7 +134,7 @@ public sealed class DeviceProfileTitleReleaseTests(SerginWebApiFactory<Program> 
         }));
 
         ErrorOr<Versioned<UpdateDeviceModelProfileCommandResponse>> sent = await SendModelUpdateAsync(
-            host, new UpdateDeviceModelProfileCommand(new DeviceModelProfileId(profile), DeviceStandardCode.Fid2, null));
+            host, new UpdateDeviceModelProfileCommand(new DeviceModelProfileId(profile), Fid2Standard.StandardCode, null));
 
         Assert.False(sent.IsError, sent.IsError ? sent.FirstError.Description : string.Empty);
         Assert.Equal(0, counter.Single);
@@ -163,7 +164,7 @@ public sealed class DeviceProfileTitleReleaseTests(SerginWebApiFactory<Program> 
         Assert.Null((await devices.LoadAsync(fillable)).LogicalDeviceName);
 
         ErrorOr<Versioned<UpdateDeviceModelProfileCommandResponse>> sent = await SendModelUpdateAsync(
-            factory, new UpdateDeviceModelProfileCommand(new DeviceModelProfileId(profile), DeviceStandardCode.Fid2, null));
+            factory, new UpdateDeviceModelProfileCommand(new DeviceModelProfileId(profile), Fid2Standard.StandardCode, null));
 
         Assert.False(sent.IsError, sent.IsError ? sent.FirstError.Description : string.Empty);
         DeviceProfile filled = await devices.LoadAsync(fillable);
@@ -182,7 +183,7 @@ public sealed class DeviceProfileTitleReleaseTests(SerginWebApiFactory<Program> 
     [Fact]
     public async Task Sync_FillsAnUnnamedProfileOnAFid2Model()
     {
-        (_, Guid model) = await models.OpenModelAsync(DeviceStandardCode.Fid2, NewKey(), NewKey(), NewKey());
+        (_, Guid model) = await models.OpenModelAsync(Fid2Standard.StandardCode, NewKey(), NewKey(), NewKey());
         string text = DeviceProfileCommandTests.UniqueFid2Name();
         Guid profile = await OpenDeviceAsync(model, name: null, title: null);
         await WriteCopyAsync((await devices.LoadAsync(profile)).DeviceId, text, model);
@@ -205,7 +206,7 @@ public sealed class DeviceProfileTitleReleaseTests(SerginWebApiFactory<Program> 
         var name = new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name());
         (_, Guid generic) = await models.OpenModelAsync(DeviceStandardCode.Generic, NewKey(), NewKey(), NewKey());
         Guid holder = await OpenDeviceAsync(generic, new LogicalDeviceName($"gen-{RandomNumberGenerator.GetHexString(8)}"), Fid2Standard.Derive(name));
-        (_, Guid fid2) = await models.OpenModelAsync(DeviceStandardCode.Fid2, NewKey(), NewKey(), NewKey());
+        (_, Guid fid2) = await models.OpenModelAsync(Fid2Standard.StandardCode, NewKey(), NewKey(), NewKey());
         Guid waiting = await OpenDeviceAsync(fid2, name, title: null);
 
         DeviceProfile pending = await devices.LoadAsync(waiting);

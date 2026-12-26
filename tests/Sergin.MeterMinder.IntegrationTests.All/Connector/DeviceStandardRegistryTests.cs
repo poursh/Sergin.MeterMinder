@@ -16,8 +16,8 @@ public class DeviceStandardRegistryTests
         => Assert.Equal(["generic"], CodesOf(DeviceStandardRegistry.FromTypes([typeof(FakeStandard), typeof(IDeviceStandard), typeof(string)])));
 
     [Fact]
-    public void The_products_own_assembly_holds_generic_once()
-        => Assert.Equal(["generic", "fid2", "goldcard-dcu"], CodesOf(TestStandards.Registry));
+    public void The_domain_assembly_brings_generic_once()
+        => Assert.Equal(["generic"], CodesOf(DeviceStandardRegistry.FromAssemblies([typeof(IDeviceStandard).Assembly])));
 
     [Fact]
     public void Duplicate_code_is_refused_naming_code_and_both_types()

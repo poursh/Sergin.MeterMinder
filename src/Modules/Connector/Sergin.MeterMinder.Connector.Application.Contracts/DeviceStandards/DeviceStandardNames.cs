@@ -1,7 +1,7 @@
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.SharedKernel.Application.Localizations;
 
-namespace Sergin.MeterMinder.Connector.Application.Configurations.DeviceStandards;
+namespace Sergin.MeterMinder.Connector.Application.Contracts.DeviceStandards;
 
 public static class DeviceStandardNames
 {

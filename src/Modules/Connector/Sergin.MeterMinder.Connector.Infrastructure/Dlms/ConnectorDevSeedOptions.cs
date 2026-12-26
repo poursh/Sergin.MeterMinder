@@ -144,7 +144,7 @@ public sealed class ConnectorDevSeedGoldcardOptions
 }
 
 /// <summary>Names the offending key, as the listener's own options do.</summary>
-internal sealed class ConnectorDevSeedOptionsValidator : IValidateOptions<ConnectorDevSeedOptions>
+internal sealed class ConnectorDevSeedOptionsValidator(DeviceStandardRegistry standards) : IValidateOptions<ConnectorDevSeedOptions>
 {
     private const uint MaxSerial = 99_999_999;
 
@@ -160,17 +160,22 @@ internal sealed class ConnectorDevSeedOptionsValidator : IValidateOptions<Connec
 
         var failures = new List<string>();
         const string section = ConnectorDevSeedOptions.SectionName;
+        IDeviceStandard? fid2 = LoadedOrFailure(failures, ConnectorDevSeedStandards.Fid2);
+        if (options.Goldcard.Count > 0)
+        {
+            LoadedOrFailure(failures, ConnectorDevSeedStandards.GoldcardDcu);
+        }
 
         if ((ulong)options.FirstSerial + (ulong)options.Count - 1 > MaxSerial)
         {
             failures.Add($"{section}:FirstSerial + Count - 1 must be at most {MaxSerial}.");
         }
-        else if (options.NamePrefix is not { Length: 8 } || !Fid2Standard.IsFid2Name(options.NameOf(0)))
+        else if (options.NamePrefix is not { Length: 8 } || fid2?.ValidateName(options.NameOf(0)).IsError == true)
         {
             failures.Add($"{section}:NamePrefix must be eight characters that start an FID2 logical device name, e.g. SRG00107.");
         }
 
-        AddGatewayFailures(failures, options.Gateways);
+        AddGatewayFailures(failures, options.Gateways, fid2);
         AddGoldcardFailures(failures, options.Goldcard);
 
         if (!new ClientSystemTitle(options.ClientSystemTitle ?? string.Empty).IsEightAscii)
@@ -185,7 +190,19 @@ internal sealed class ConnectorDevSeedOptionsValidator : IValidateOptions<Connec
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }
 
-    private static void AddGatewayFailures(List<string> failures, ConnectorDevSeedGatewayOptions gateways)
+    private IDeviceStandard? LoadedOrFailure(List<string> failures, DeviceStandardCode code)
+    {
+        if (standards.TryGet(code, out IDeviceStandard? standard))
+        {
+            return standard;
+        }
+
+        failures.Add($"{ConnectorDevSeedOptions.SectionName} needs the device standard '{code}', which is not loaded.");
+
+        return null;
+    }
+
+    private static void AddGatewayFailures(List<string> failures, ConnectorDevSeedGatewayOptions gateways, IDeviceStandard? fid2)
     {
         if (gateways.Count <= 0)
         {
@@ -207,7 +224,7 @@ internal sealed class ConnectorDevSeedOptionsValidator : IValidateOptions<Connec
         {
             failures.Add($"{section}:FirstSerial + Count - 1 must be at most {MaxSerial}.");
         }
-        else if (gateways.NamePrefix is not { Length: 8 } || !Fid2Standard.IsFid2Name(gateways.NameOf(0)))
+        else if (gateways.NamePrefix is not { Length: 8 } || fid2?.ValidateName(gateways.NameOf(0)).IsError == true)
         {
             failures.Add($"{section}:NamePrefix must be eight characters that start an FID2 logical device name, e.g. SRG20007.");
         }

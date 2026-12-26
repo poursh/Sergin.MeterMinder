@@ -23,6 +23,7 @@ using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.Connector.Application;
+using Sergin.MeterMinder.Connector.Integrations.Fid2;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.GetOne;

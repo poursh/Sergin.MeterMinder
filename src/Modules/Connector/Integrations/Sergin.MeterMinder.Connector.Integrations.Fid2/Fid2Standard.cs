@@ -1,10 +1,11 @@
 using System.Globalization;
 using System.Text;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.SharedKernel.Domain.Localizations;
 
-namespace Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+namespace Sergin.MeterMinder.Connector.Integrations.Fid2;
 
 /// <summary>
 /// FAHAM FID2: the name is three upper-case letters (the manufacturer flag), the device type (three digits, up to 255),
@@ -16,9 +17,11 @@ public sealed class Fid2Standard : IDeviceStandard
 {
     private const int NameLength = 16;
 
-    public DeviceStandardCode Code => DeviceStandardCode.Fid2;
+    public static DeviceStandardCode StandardCode { get; } = new("fid2");
 
-    public string NameKey => "connector.device-standards.fid2";
+    public DeviceStandardCode Code => StandardCode;
+
+    public string NameKey => Fid2Texts.Name.Key.Value;
 
     public CosemCatalog Catalog => Fid2CosemCatalog.Instance;
 

@@ -1,5 +1,5 @@
 using Microsoft.AspNetCore.Components;
-using Sergin.MeterMinder.Connector.Application.Configurations.DeviceStandards;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.SharedKernel.Presentation.Blazor.Aggregates;
 

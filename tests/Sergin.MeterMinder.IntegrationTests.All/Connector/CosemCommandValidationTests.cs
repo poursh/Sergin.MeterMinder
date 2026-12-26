@@ -17,6 +17,7 @@ using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.MeterMinder.Connector.Integrations.Fid2;
 using Sergin.MeterMinder.IntegrationTests.All.Authorization;
 using Sergin.SharedKernel.Application.Commands.Types;
 using Sergin.SharedKernel.Application.Securities.Authorization;
@@ -607,7 +608,7 @@ public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> fac
                 ?? throw new InvalidOperationException("The profile is gone.");
             DeviceModelProfile model = await WaitForModelProfileAsync(opened.DeviceModelId!);
             DeviceModelProfile tracked = (await scope.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>().GetAsync(model.Id))!;
-            tracked.Update(standard ?? DeviceStandardCode.Fid2, tracked.ConnectionProfileId);
+            tracked.Update(standard ?? Fid2Standard.StandardCode, tracked.ConnectionProfileId);
             tracked.SetDefaultKeys(NewKey(), NewKey(), NewKey());
             await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
         }

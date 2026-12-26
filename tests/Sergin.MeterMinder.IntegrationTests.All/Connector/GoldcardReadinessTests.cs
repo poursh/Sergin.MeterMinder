@@ -6,6 +6,8 @@ using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.MeterMinder.Connector.Integrations.Fid2;
+using Sergin.MeterMinder.Connector.Integrations.Goldcard;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Events;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.DeviceModels.Events;
 using Sergin.SharedKernel.Infrastracture.Data;
@@ -30,7 +32,7 @@ public sealed class GoldcardReadinessTests(SerginWebApiFactory<Program> factory)
     [Fact]
     public async Task Own_password_wins_over_the_models()
     {
-        DeviceModelReference model = await OpenModelAsync(DeviceStandardCode.GoldcardDcu, ModelPassword);
+        DeviceModelReference model = await OpenModelAsync(GoldcardDcuStandard.StandardCode, ModelPassword);
         DeviceProfile dcu = await OpenDcuAsync(model);
         Assert.Equal(DeviceProfileStatus.Ready, dcu.Status);
         Assert.Equal(new DevicePassword(ModelPassword), await EffectivePasswordAsync(dcu.Id));
@@ -46,7 +48,7 @@ public sealed class GoldcardReadinessTests(SerginWebApiFactory<Program> factory)
     [Fact]
     public async Task Clearing_the_model_default_makes_an_inheriting_dcu_pending()
     {
-        DeviceModelReference model = await OpenModelAsync(DeviceStandardCode.GoldcardDcu, ModelPassword);
+        DeviceModelReference model = await OpenModelAsync(GoldcardDcuStandard.StandardCode, ModelPassword);
         DeviceProfile inheriting = await OpenDcuAsync(model);
         DeviceProfile holding = await OpenDcuAsync(model, new DevicePassword(OwnPassword));
 
@@ -61,18 +63,18 @@ public sealed class GoldcardReadinessTests(SerginWebApiFactory<Program> factory)
     [Fact]
     public async Task Changing_the_dcu_models_standard_rejudges_its_meters_in_the_same_save()
     {
-        DeviceModelReference model = await OpenModelAsync(DeviceStandardCode.Fid2);
+        DeviceModelReference model = await OpenModelAsync(Fid2Standard.StandardCode);
         DeviceProfile dcu = await OpenDcuAsync(model);
         DeviceProfile meter = await OpenMeterAsync(dcu.DeviceId);
         AssertKeyMissing(meter);
 
-        await ChangeModelAsync(model, m => m.Update(DeviceStandardCode.GoldcardDcu, m.ConnectionProfileId));
+        await ChangeModelAsync(model, m => m.Update(GoldcardDcuStandard.StandardCode, m.ConnectionProfileId));
 
         DeviceProfile ready = await commands.LoadAsync(meter.Id.Value);
         Assert.Equal(DeviceProfileStatus.Ready, ready.Status);
         Assert.Equal(Fid2Standard.Derive(ready.LogicalDeviceName!), ready.SystemTitle);
 
-        await ChangeModelAsync(model, m => m.Update(DeviceStandardCode.Fid2, m.ConnectionProfileId));
+        await ChangeModelAsync(model, m => m.Update(Fid2Standard.StandardCode, m.ConnectionProfileId));
 
         AssertKeyMissing(await commands.LoadAsync(meter.Id.Value));
     }
@@ -81,7 +83,7 @@ public sealed class GoldcardReadinessTests(SerginWebApiFactory<Program> factory)
     public async Task Moving_the_dcu_to_another_model_rejudges_its_meters()
     {
         DeviceModelReference keys = await OpenModelAsync(DeviceStandardCode.Generic);
-        DeviceModelReference password = await OpenModelAsync(DeviceStandardCode.GoldcardDcu);
+        DeviceModelReference password = await OpenModelAsync(GoldcardDcuStandard.StandardCode);
         DeviceProfile dcu = await OpenDcuAsync(keys);
         DeviceProfile meter = await OpenMeterAsync(dcu.DeviceId);
         DateTime at = DateTime.UtcNow;
@@ -100,7 +102,7 @@ public sealed class GoldcardReadinessTests(SerginWebApiFactory<Program> factory)
         DeviceProfile meter = await OpenMeterAsync(dcuDevice);
         AssertKeyMissing(meter);
 
-        await OpenDcuAsync(await OpenModelAsync(DeviceStandardCode.GoldcardDcu), device: dcuDevice);
+        await OpenDcuAsync(await OpenModelAsync(GoldcardDcuStandard.StandardCode), device: dcuDevice);
 
         Assert.Equal(DeviceProfileStatus.Ready, (await commands.LoadAsync(meter.Id.Value)).Status);
     }
@@ -108,7 +110,7 @@ public sealed class GoldcardReadinessTests(SerginWebApiFactory<Program> factory)
     [Fact]
     public async Task Sync_judges_a_dcu_and_its_meter_in_one_batch()
     {
-        DeviceProfile dcu = await OpenDcuAsync(await OpenModelAsync(DeviceStandardCode.GoldcardDcu, ModelPassword));
+        DeviceProfile dcu = await OpenDcuAsync(await OpenModelAsync(GoldcardDcuStandard.StandardCode, ModelPassword));
         DeviceProfile meter = await OpenMeterAsync(dcu.DeviceId);
 
         // As an older rule would have left both.
@@ -130,7 +132,7 @@ public sealed class GoldcardReadinessTests(SerginWebApiFactory<Program> factory)
     [Fact]
     public async Task Removing_the_dcus_model_profile_makes_its_meters_pending_KeyMissing()
     {
-        DeviceModelReference model = await OpenModelAsync(DeviceStandardCode.GoldcardDcu, ModelPassword);
+        DeviceModelReference model = await OpenModelAsync(GoldcardDcuStandard.StandardCode, ModelPassword);
         DeviceProfile dcu = await OpenDcuAsync(model);
         DeviceProfile meter = await OpenMeterAsync(dcu.DeviceId);
         Assert.Equal(DeviceProfileStatus.Ready, meter.Status);
@@ -146,7 +148,7 @@ public sealed class GoldcardReadinessTests(SerginWebApiFactory<Program> factory)
     [Fact]
     public async Task Meter_whose_title_is_in_use_is_ready_without_one_until_its_dcu_stops_signing_in()
     {
-        DeviceModelReference dcuModel = await OpenModelAsync(DeviceStandardCode.GoldcardDcu);
+        DeviceModelReference dcuModel = await OpenModelAsync(GoldcardDcuStandard.StandardCode);
         DeviceProfile dcu = await OpenDcuAsync(dcuModel);
         var name = new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name());
         await OpenAsync(new DeviceReference(Guid.CreateVersion7()), await OpenModelAsync(DeviceStandardCode.Generic), name: null,
@@ -163,7 +165,7 @@ public sealed class GoldcardReadinessTests(SerginWebApiFactory<Program> factory)
     [Fact]
     public async Task Gateway_lookups_answer_as_the_unit_of_work_holds_the_rows()
     {
-        DeviceModelReference model = await OpenModelAsync(DeviceStandardCode.GoldcardDcu);
+        DeviceModelReference model = await OpenModelAsync(GoldcardDcuStandard.StandardCode);
         DeviceProfile dcu = await OpenDcuAsync(model);
         DeviceProfile stays = await OpenMeterAsync(dcu.DeviceId);
         DeviceProfile leaves = await OpenMeterAsync(dcu.DeviceId);
@@ -194,7 +196,7 @@ public sealed class GoldcardReadinessTests(SerginWebApiFactory<Program> factory)
     [Fact]
     public async Task Password_is_stored_protected()
     {
-        DeviceModelReference model = await OpenModelAsync(DeviceStandardCode.GoldcardDcu, ModelPassword);
+        DeviceModelReference model = await OpenModelAsync(GoldcardDcuStandard.StandardCode, ModelPassword);
         DeviceProfile dcu = await OpenDcuAsync(model, new DevicePassword(OwnPassword));
 
         AssertProtected(await StoredPasswordAsync("SELECT password FROM cn.device_profile WHERE id = @id;", dcu.Id.Value), OwnPassword);
@@ -246,7 +248,7 @@ public sealed class GoldcardReadinessTests(SerginWebApiFactory<Program> factory)
     private async Task<DeviceProfile> OpenMeterAsync(DeviceReference gateway, LogicalDeviceName? name = null)
         => await OpenAsync(
             new DeviceReference(Guid.CreateVersion7()),
-            await OpenModelAsync(DeviceStandardCode.Fid2),
+            await OpenModelAsync(Fid2Standard.StandardCode),
             name ?? new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name()),
             profile =>
             {

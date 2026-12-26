@@ -3,6 +3,8 @@ using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.MeterMinder.Connector.Integrations.Fid2;
+using Sergin.MeterMinder.Connector.Integrations.Goldcard;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 
@@ -142,7 +144,7 @@ public class DeviceProfileReadinessTests
         DeviceModelProfile model = Fid2Model();
         var modelsProfile = new ConnectionProfileId(Guid.CreateVersion7());
         var own = new ConnectionProfileId(Guid.CreateVersion7());
-        model.Update(DeviceStandardCode.Fid2, modelsProfile);
+        model.Update(Fid2Standard.StandardCode, modelsProfile);
 
         Assert.Equal(modelsProfile, profile.EffectiveConnectionProfileId(model, expectedFirmware: null));
         Assert.Null(profile.EffectiveConnectionProfileId(model: null, expectedFirmware: null));
@@ -343,7 +345,7 @@ public class DeviceProfileReadinessTests
         => DeviceProfileReadiness.Evaluate(profile, model, TestStandards.GoldcardDcu, derivedTitleHeldByOther: false);
 
     private static DeviceModelProfile DcuModel()
-        => DeviceModelProfile.Open(new DeviceModelReference(Guid.CreateVersion7()), DeviceStandardCode.GoldcardDcu);
+        => DeviceModelProfile.Open(new DeviceModelReference(Guid.CreateVersion7()), GoldcardDcuStandard.StandardCode);
 
     private static DeviceProfile MeterBehind(string name, bool withAddress = true)
     {
@@ -371,7 +373,7 @@ public class DeviceProfileReadinessTests
 
     private static DeviceModelProfile Fid2Model(bool withKeys = false)
     {
-        var model = DeviceModelProfile.Open(new DeviceModelReference(Guid.CreateVersion7()), DeviceStandardCode.Fid2);
+        var model = DeviceModelProfile.Open(new DeviceModelReference(Guid.CreateVersion7()), Fid2Standard.StandardCode);
 
         if (withKeys)
         {

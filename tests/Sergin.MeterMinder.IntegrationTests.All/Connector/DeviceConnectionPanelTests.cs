@@ -27,6 +27,7 @@ using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
+using Sergin.MeterMinder.Connector.Integrations.Fid2;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Components;
 using Sergin.MeterMinder.IntegrationTests.All.Authorization;
 using Sergin.SharedKernel.Application.Concurrency;
@@ -56,7 +57,7 @@ public sealed class DeviceConnectionPanelTests(SerginWebApiFactory<Program> fact
     public async Task Device_page_shows_connection_panel_with_effective_values()
     {
         string name = DeviceProfileCommandTests.UniqueFid2Name();
-        (_, Guid device) = await OpenOnModelAsync(name, DeviceStandardCode.Fid2, encryptionDefault: ModelKeyA);
+        (_, Guid device) = await OpenOnModelAsync(name, Fid2Standard.StandardCode, encryptionDefault: ModelKeyA);
 
         string html = await GetDeviceAsync(device);
 
@@ -142,7 +143,7 @@ public sealed class DeviceConnectionPanelTests(SerginWebApiFactory<Program> fact
     public async Task No_key_hex_in_markup()
     {
         (Guid profile, Guid device) = await OpenOnModelAsync(
-            DeviceProfileCommandTests.UniqueFid2Name(), DeviceStandardCode.Fid2, ModelKeyA, ModelKeyB, ModelKeyC);
+            DeviceProfileCommandTests.UniqueFid2Name(), Fid2Standard.StandardCode, ModelKeyA, ModelKeyB, ModelKeyC);
         await new DeviceProfileCommandTests(factory).SetKeysAsync(profile, OwnKey, null, null);
 
         string html = await GetDeviceAsync(device);
@@ -160,7 +161,7 @@ public sealed class DeviceConnectionPanelTests(SerginWebApiFactory<Program> fact
         var model = Guid.CreateVersion7();
         var firmware = Guid.CreateVersion7();
         (Guid profile, Guid device) = await OpenOnModelAsync(
-            DeviceProfileCommandTests.UniqueFid2Name(), DeviceStandardCode.Fid2, onModel: model, expectedFirmware: firmware);
+            DeviceProfileCommandTests.UniqueFid2Name(), Fid2Standard.StandardCode, onModel: model, expectedFirmware: firmware);
         await DeliverFirmwareAsync(model, firmware, "1.2.0");
         string connection = await SetFirmwareConnectionAsync(model, firmware);
 
@@ -177,7 +178,7 @@ public sealed class DeviceConnectionPanelTests(SerginWebApiFactory<Program> fact
     public async Task Expected_firmware_without_a_copy_says_not_copied_yet()
     {
         (_, Guid device) = await OpenOnModelAsync(
-            DeviceProfileCommandTests.UniqueFid2Name(), DeviceStandardCode.Fid2, expectedFirmware: Guid.CreateVersion7());
+            DeviceProfileCommandTests.UniqueFid2Name(), Fid2Standard.StandardCode, expectedFirmware: Guid.CreateVersion7());
 
         string html = await GetDeviceAsync(device);
 
@@ -189,8 +190,8 @@ public sealed class DeviceConnectionPanelTests(SerginWebApiFactory<Program> fact
     public async Task Firmware_strip_shows_the_reported_text_or_not_read_yet()
     {
         (_, Guid read) = await OpenOnModelAsync(
-            DeviceProfileCommandTests.UniqueFid2Name(), DeviceStandardCode.Fid2, reported: "FW-9.9.9");
-        (_, Guid unread) = await OpenOnModelAsync(DeviceProfileCommandTests.UniqueFid2Name(), DeviceStandardCode.Fid2);
+            DeviceProfileCommandTests.UniqueFid2Name(), Fid2Standard.StandardCode, reported: "FW-9.9.9");
+        (_, Guid unread) = await OpenOnModelAsync(DeviceProfileCommandTests.UniqueFid2Name(), Fid2Standard.StandardCode);
 
         string readHtml = await GetDeviceAsync(read);
         string unreadHtml = await GetDeviceAsync(unread);
@@ -283,7 +284,7 @@ public sealed class DeviceConnectionPanelTests(SerginWebApiFactory<Program> fact
     [Fact]
     public async Task Set_keys_from_panel_passes_loaded_version()
     {
-        (Guid profile, Guid device) = await OpenOnModelAsync(DeviceProfileCommandTests.UniqueFid2Name(), DeviceStandardCode.Fid2);
+        (Guid profile, Guid device) = await OpenOnModelAsync(DeviceProfileCommandTests.UniqueFid2Name(), Fid2Standard.StandardCode);
         var commands = new DeviceProfileCommandTests(factory);
         await commands.SetKeysAsync(profile, DeviceProfileCommandTests.KeyA, null, null);
 
@@ -333,7 +334,7 @@ public sealed class DeviceConnectionPanelTests(SerginWebApiFactory<Program> fact
     [Fact]
     public async Task Edit_dialog_keeps_input_on_stale_version_then_saves()
     {
-        (Guid profile, Guid device) = await OpenOnModelAsync(DeviceProfileCommandTests.UniqueFid2Name(), DeviceStandardCode.Fid2);
+        (Guid profile, Guid device) = await OpenOnModelAsync(DeviceProfileCommandTests.UniqueFid2Name(), Fid2Standard.StandardCode);
         string newName = DeviceProfileCommandTests.UniqueFid2Name();
         var commands = new DeviceProfileCommandTests(factory);
 
@@ -497,7 +498,7 @@ public sealed class DeviceConnectionPanelTests(SerginWebApiFactory<Program> fact
         var model = Guid.CreateVersion7();
         var firmware = Guid.CreateVersion7();
         (Guid profile, Guid device) = await OpenOnModelAsync(
-            DeviceProfileCommandTests.UniqueFid2Name(), DeviceStandardCode.Fid2, onModel: model, expectedFirmware: firmware);
+            DeviceProfileCommandTests.UniqueFid2Name(), Fid2Standard.StandardCode, onModel: model, expectedFirmware: firmware);
         await DeliverFirmwareAsync(model, firmware, "1.2.0");
         CosemObjectRow clock = new(8, "0-0:1.0.0.255", 0);
 

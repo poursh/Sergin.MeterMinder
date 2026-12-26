@@ -1,4 +1,4 @@
-using Sergin.MeterMinder.Connector.Application.Configurations.DeviceStandards;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceStandards;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
 using MudBlazor;

@@ -3,6 +3,7 @@ using ErrorOr;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.MeterMinder.Connector.Integrations.Goldcard;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 
@@ -78,8 +79,8 @@ public class DeviceStandardTests
     [Fact]
     public void Goldcard_code_round_trips_as_text()
     {
-        Assert.Equal("goldcard-dcu", DeviceStandardCode.GoldcardDcu.Value);
-        Assert.Equal(DeviceStandardCode.GoldcardDcu, TestStandards.GoldcardDcu.Code);
+        Assert.Equal("goldcard-dcu", GoldcardDcuStandard.StandardCode.Value);
+        Assert.Equal(GoldcardDcuStandard.StandardCode, TestStandards.GoldcardDcu.Code);
     }
 
     [Fact]

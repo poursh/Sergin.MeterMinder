@@ -1,6 +1,7 @@
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.IntegrationTests.Support;
+using Sergin.MeterMinder.Connector.Integrations.Fid2;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
 namespace Sergin.MeterMinder.Connector.IntegrationTests.EndToEnd;
@@ -62,9 +63,9 @@ public class FirmwareReadTests
     [Fact]
     public void Each_standard_names_the_firmware_object()
     {
-        var standards = DeviceStandardRegistry.FromAssemblies([typeof(IDeviceStandard).Assembly]);
+        var standards = new DeviceStandardRegistry([new Fid2Standard()]);
 
-        Assert.Equal("1-0:0.2.0.255", standards.Get(DeviceStandardCode.Fid2).FirmwareObis);
+        Assert.Equal("1-0:0.2.0.255", standards.Get(Fid2Standard.StandardCode).FirmwareObis);
         Assert.Equal("1-0:0.2.0.255", standards.Get(DeviceStandardCode.Generic).FirmwareObis);
     }
 

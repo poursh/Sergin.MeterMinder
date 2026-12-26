@@ -50,6 +50,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 /// </remarks>
 internal sealed partial class ConnectorDevSeeder(
     IServiceScopeFactory scopes,
+    DeviceStandardRegistry standards,
     IOptions<ConnectorDevSeedOptions> options,
     ILogger<ConnectorDevSeeder> logger) : IHostedService
 {
@@ -160,13 +161,13 @@ internal sealed partial class ConnectorDevSeeder(
             bool touched = false;
             if (profile is null)
             {
-                profile = DeviceModelProfile.Open(modelId, DeviceStandardCode.Fid2);
+                profile = DeviceModelProfile.Open(modelId, ConnectorDevSeedStandards.Fid2);
                 modelProfiles.Insert(profile);
                 touched = true;
             }
             else if (profile.Standard == DeviceStandardCode.Generic)
             {
-                profile.Update(DeviceStandardCode.Fid2, profile.ConnectionProfileId);
+                profile.Update(ConnectorDevSeedStandards.Fid2, profile.ConnectionProfileId);
                 touched = true;
             }
 
@@ -193,7 +194,7 @@ internal sealed partial class ConnectorDevSeeder(
     /// Opens the profile of each name that has none, and moves an earlier seeded one onto its model's keys. A device the copy does
     /// not know gets a profile only with <paramref name="openUnknown"/>. Returns how many it opened.
     /// </summary>
-    private static async Task<int> EnsureDeviceProfilesAsync(
+    private async Task<int> EnsureDeviceProfilesAsync(
         IServiceScope scope,
         IReadOnlyCollection<string> names,
         bool openUnknown,
@@ -251,7 +252,7 @@ internal sealed partial class ConnectorDevSeeder(
                 // No FID2 model profile with the test keys: the device holds them and the connection profile itself, and its
                 // title is entered (under Generic it is not derived).
                 profile.UseConnectionProfile(settings.Id);
-                profile.EnterSystemTitle(Fid2Standard.Derive(name));
+                profile.EnterSystemTitle(standards.Get(ConnectorDevSeedStandards.Fid2).SystemTitleFor(name, entered: null).Value);
                 profile.SetKeys(keys.Encryption, keys.Authentication, keys.Master, model);
             }
 
@@ -361,7 +362,7 @@ internal sealed partial class ConnectorDevSeeder(
             if (untouched && model.Kind == DeviceKind.Gateway)
             {
                 ConnectionProfile connection = await EnsureGoldcardConnectionProfileAsync(scope, seed, cancellationToken);
-                profile.Update(DeviceStandardCode.GoldcardDcu, connection.Id);
+                profile.Update(ConnectorDevSeedStandards.GoldcardDcu, connection.Id);
                 profile.SetDefaultPassword(new DevicePassword(seed.Goldcard.Password));
             }
         }

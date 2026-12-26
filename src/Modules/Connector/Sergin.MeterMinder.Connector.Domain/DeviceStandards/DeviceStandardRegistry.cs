@@ -8,7 +8,6 @@ namespace Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 /// <summary>The device standards this process loaded, by code. Generic is always one of them.</summary>
 public sealed class DeviceStandardRegistry
 {
-    internal const ushort ClockClassId = 8;
     private const ushort AssociationClassId = 15;
 
     private readonly Dictionary<DeviceStandardCode, IDeviceStandard> byCode = [];
@@ -72,13 +71,13 @@ public sealed class DeviceStandardRegistry
     /// </summary>
     public CosemCatalog CatalogOf(DeviceStandardCode code, DeviceKind kind)
         => kind == DeviceKind.Gateway
-            ? new CosemCatalog(Get(code).Catalog.Entries.Where(entry => entry.ClassId == ClockClassId))
+            ? new CosemCatalog(Get(code).Catalog.Entries.Where(entry => entry.ClassId == ClockCosem.ClassId))
             : Get(code).Catalog;
 
     /// <summary>The objects the standard lists for a device of <paramref name="kind"/>: for a gateway its association and its clock.</summary>
     public CosemObjectList ObjectsOf(DeviceStandardCode code, DeviceKind kind)
         => kind == DeviceKind.Gateway
-            ? new CosemObjectList(Get(code).Objects.Objects.Where(item => item.ClassId is ClockClassId or AssociationClassId))
+            ? new CosemObjectList(Get(code).Objects.Objects.Where(item => item.ClassId is ClockCosem.ClassId or AssociationClassId))
             : Get(code).Objects;
 
     /// <summary>The codes of the standards that sign in with <paramref name="signIn"/>, for SQL that reads a stored standard.</summary>

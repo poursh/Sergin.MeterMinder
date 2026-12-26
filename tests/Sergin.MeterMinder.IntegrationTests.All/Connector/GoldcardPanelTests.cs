@@ -16,6 +16,8 @@ using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.MeterMinder.Connector.Integrations.Fid2;
+using Sergin.MeterMinder.Connector.Integrations.Goldcard;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceModelProfiles.Components;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Components;
 using Sergin.MeterMinder.DeviceManagement.Application.Configurations.Manufacturers;
@@ -123,7 +125,7 @@ public sealed class GoldcardPanelTests(SerginWebApiFactory<Program> factory)
     public async Task Fid2_panel_is_unchanged()
     {
         World world = await gateways.WorldAsync();
-        await FollowAsync(world.GatewayModel, DeviceStandardCode.Fid2);
+        await FollowAsync(world.GatewayModel, Fid2Standard.StandardCode);
         Device gateway = await gateways.DeviceAsync(world, "gateway", world.GatewayModel);
         Device meter = await gateways.MeterAsync(world, "meter", gateway);
         await commands.SetKeysAsync(gateway.Profile, DeviceProfileCommandTests.KeyA, null, null);
@@ -529,7 +531,7 @@ public sealed class GoldcardPanelTests(SerginWebApiFactory<Program> factory)
     private async Task<(World World, Device Dcu)> DcuAsync(Guid? scopeId = null)
     {
         World world = await gateways.WorldAsync();
-        await FollowAsync(world.GatewayModel, DeviceStandardCode.GoldcardDcu);
+        await FollowAsync(world.GatewayModel, GoldcardDcuStandard.StandardCode);
 
         return (world, await gateways.DeviceAsync(world, "dcu", world.GatewayModel, scopeId));
     }

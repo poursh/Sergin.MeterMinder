@@ -86,6 +86,10 @@
     <Project Path="src/Modules/Connector/Sergin.MeterMinder.Connector.Infrastructure/Sergin.MeterMinder.Connector.Infrastructure.csproj" />
     <Project Path="src/Modules/Connector/Sergin.MeterMinder.Connector/Sergin.MeterMinder.Connector.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Connector/Integrations/">
+    <Project Path="src/Modules/Connector/Integrations/Sergin.MeterMinder.Connector.Integrations.Fid2/Sergin.MeterMinder.Connector.Integrations.Fid2.csproj" />
+    <Project Path="src/Modules/Connector/Integrations/Sergin.MeterMinder.Connector.Integrations.Goldcard/Sergin.MeterMinder.Connector.Integrations.Goldcard.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Connector/Presentation/">
     <Project Path="src/Modules/Connector/Sergin.MeterMinder.Connector.Presentation.WebApi/Sergin.MeterMinder.Connector.Presentation.WebApi.csproj" />
     <Project Path="src/Modules/Connector/Sergin.MeterMinder.Connector.Presentation.Blazor/Sergin.MeterMinder.Connector.Presentation.Blazor.csproj" />

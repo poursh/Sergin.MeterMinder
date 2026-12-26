@@ -1,4 +1,6 @@
-namespace Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+
+namespace Sergin.MeterMinder.Connector.Integrations.Fid2;
 
 /// <summary>The COSEM objects an FID2 meter lists, with the interface class version of each.</summary>
 public static class Fid2CosemObjects
@@ -14,7 +16,7 @@ public static class Fid2CosemObjects
         new("register.voltage-l1", 3, 0, "1-0:32.7.0.255"),
         new("profile.load-profile-1", 7, 1, "1-0:99.1.0.255"),
         new("profile.standard-event-log", 7, 1, "0-0:99.98.0.255"),
-        new("clock", 8, 0, "0-0:1.0.0.255"),
+        ClockCosem.Clock,
         new("disconnector", 70, 1, "0-0:96.3.10.255"),
     ]);
 }

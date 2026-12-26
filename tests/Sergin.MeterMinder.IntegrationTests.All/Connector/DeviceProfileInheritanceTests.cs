@@ -14,6 +14,7 @@ using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.MeterMinder.Connector.Integrations.Fid2;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Events;
 using Sergin.SharedKernel.Application.Commands;
@@ -49,7 +50,7 @@ public sealed class DeviceProfileInheritanceTests(SerginWebApiFactory<Program> f
         await WaitForModelProfileAsync(model);
         await ChangeModelAsync(model, m =>
         {
-            m.Update(DeviceStandardCode.Fid2, null);
+            m.Update(Fid2Standard.StandardCode, null);
             m.SetDefaultKeys(NewKey(), NewKey(), NewKey());
         });
         const string deviceIdText = "SRG0010710000042";
@@ -106,7 +107,7 @@ public sealed class DeviceProfileInheritanceTests(SerginWebApiFactory<Program> f
     {
         var name = new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name());
 
-        Guid profile = await OpenOnNewModelAsync(name, DeviceStandardCode.Fid2, NewKey(), NewKey(), NewKey());
+        Guid profile = await OpenOnNewModelAsync(name, Fid2Standard.StandardCode, NewKey(), NewKey(), NewKey());
 
         DeviceProfile stored = await commands.LoadAsync(profile);
         Assert.Equal(DeviceProfileStatus.Ready, stored.Status);
@@ -118,7 +119,7 @@ public sealed class DeviceProfileInheritanceTests(SerginWebApiFactory<Program> f
     public async Task Update_EnteredTitleUnderFid2_Refused()
     {
         Guid profile = await OpenOnNewModelAsync(
-            new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name()), DeviceStandardCode.Fid2, NewKey(), NewKey(), NewKey());
+            new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name()), Fid2Standard.StandardCode, NewKey(), NewKey(), NewKey());
         DeviceProfile before = await commands.LoadAsync(profile);
 
         Assert.NotEqual(new SystemTitle(Convert.FromHexString("0102030405060708")), before.SystemTitle);
@@ -148,7 +149,7 @@ public sealed class DeviceProfileInheritanceTests(SerginWebApiFactory<Program> f
     public async Task Update_Fid2AsTheEditFormSendsIt_IsAccepted()
     {
         Guid profile = await OpenOnNewModelAsync(
-            new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name()), DeviceStandardCode.Fid2, NewKey(), NewKey(), NewKey());
+            new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name()), Fid2Standard.StandardCode, NewKey(), NewKey(), NewKey());
         DeviceProfile before = await commands.LoadAsync(profile);
         Assert.NotNull(before.SystemTitle);
         using IServiceScope scope = factory.Services.CreateScope();
@@ -224,7 +225,7 @@ public sealed class DeviceProfileInheritanceTests(SerginWebApiFactory<Program> f
     public async Task ClearKey_FallsBackToModelDefault()
     {
         Guid profile = await OpenOnNewModelAsync(
-            new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name()), DeviceStandardCode.Fid2, NewKey(), NewKey(), NewKey());
+            new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name()), Fid2Standard.StandardCode, NewKey(), NewKey(), NewKey());
         await commands.SetKeysAsync(profile, KeyD, null, null);
         await AcceptCounterAsync(profile, 5);
 
@@ -262,7 +263,7 @@ public sealed class DeviceProfileInheritanceTests(SerginWebApiFactory<Program> f
     {
         DeviceKey encryption = NewKey();
         Guid profile = await OpenOnNewModelAsync(
-            new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name()), DeviceStandardCode.Fid2, encryption, NewKey(), NewKey());
+            new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name()), Fid2Standard.StandardCode, encryption, NewKey(), NewKey());
         await AcceptCounterAsync(profile, 5);
 
         await commands.SetKeysAsync(profile, Convert.ToHexString(encryption.Value), null, null);
@@ -274,7 +275,7 @@ public sealed class DeviceProfileInheritanceTests(SerginWebApiFactory<Program> f
     public async Task SetKeys_DifferentFromEffective_ForgetsCounter()
     {
         Guid profile = await OpenOnNewModelAsync(
-            new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name()), DeviceStandardCode.Fid2, NewKey(), NewKey(), NewKey());
+            new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name()), Fid2Standard.StandardCode, NewKey(), NewKey(), NewKey());
         await AcceptCounterAsync(profile, 5);
 
         await commands.SetKeysAsync(profile, null, KeyD, null);
@@ -286,7 +287,7 @@ public sealed class DeviceProfileInheritanceTests(SerginWebApiFactory<Program> f
     public async Task ClearKey_DifferentFromModel_ForgetsCounter()
     {
         Guid profile = await OpenOnNewModelAsync(
-            new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name()), DeviceStandardCode.Fid2, NewKey(), NewKey(), NewKey());
+            new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name()), Fid2Standard.StandardCode, NewKey(), NewKey(), NewKey());
         await commands.SetKeysAsync(profile, null, KeyD, null);
         await AcceptCounterAsync(profile, 5);
 
@@ -300,7 +301,7 @@ public sealed class DeviceProfileInheritanceTests(SerginWebApiFactory<Program> f
     {
         DeviceKey authentication = NewKey();
         Guid profile = await OpenOnNewModelAsync(
-            new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name()), DeviceStandardCode.Fid2, NewKey(), authentication, NewKey());
+            new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name()), Fid2Standard.StandardCode, NewKey(), authentication, NewKey());
         await commands.SetKeysAsync(profile, null, Convert.ToHexString(authentication.Value), null);
         await AcceptCounterAsync(profile, 5);
 
@@ -315,8 +316,8 @@ public sealed class DeviceProfileInheritanceTests(SerginWebApiFactory<Program> f
     public async Task MoveToModel_InheritingDifferentDefaults_ForgetsCounter()
     {
         Guid profile = await OpenOnNewModelAsync(
-            new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name()), DeviceStandardCode.Fid2, NewKey(), NewKey(), NewKey());
-        Guid other = await OpenModelProfileAsync(DeviceStandardCode.Fid2, NewKey(), NewKey(), NewKey());
+            new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name()), Fid2Standard.StandardCode, NewKey(), NewKey(), NewKey());
+        Guid other = await OpenModelProfileAsync(Fid2Standard.StandardCode, NewKey(), NewKey(), NewKey());
         await AcceptCounterAsync(profile, 5);
 
         await MoveAsync(profile, other);
@@ -330,9 +331,9 @@ public sealed class DeviceProfileInheritanceTests(SerginWebApiFactory<Program> f
     public async Task MoveToModel_OwnKeys_KeepsCounter()
     {
         Guid profile = await OpenOnNewModelAsync(
-            new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name()), DeviceStandardCode.Fid2, NewKey(), NewKey(), NewKey());
+            new LogicalDeviceName(DeviceProfileCommandTests.UniqueFid2Name()), Fid2Standard.StandardCode, NewKey(), NewKey(), NewKey());
         await commands.SetKeysAsync(profile, KeyD, DeviceProfileCommandTests.KeyA, null);
-        Guid other = await OpenModelProfileAsync(DeviceStandardCode.Fid2, NewKey(), NewKey(), NewKey());
+        Guid other = await OpenModelProfileAsync(Fid2Standard.StandardCode, NewKey(), NewKey(), NewKey());
         await AcceptCounterAsync(profile, 5);
 
         await MoveAsync(profile, other);
@@ -346,8 +347,8 @@ public sealed class DeviceProfileInheritanceTests(SerginWebApiFactory<Program> f
     [Fact]
     public async Task DeviceUpdated_ModelMove_RepointsAndAppliesCounterRule()
     {
-        Guid first = await OpenModelProfileAsync(DeviceStandardCode.Fid2, NewKey(), NewKey(), NewKey());
-        Guid second = await OpenModelProfileAsync(DeviceStandardCode.Fid2, NewKey(), NewKey(), NewKey());
+        Guid first = await OpenModelProfileAsync(Fid2Standard.StandardCode, NewKey(), NewKey(), NewKey());
+        Guid second = await OpenModelProfileAsync(Fid2Standard.StandardCode, NewKey(), NewKey(), NewKey());
         var device = Guid.CreateVersion7();
         string name = DeviceProfileCommandTests.UniqueFid2Name();
         DateTime at = DateTime.UtcNow;

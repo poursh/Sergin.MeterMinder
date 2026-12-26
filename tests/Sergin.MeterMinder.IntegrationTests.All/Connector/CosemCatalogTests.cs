@@ -1,6 +1,7 @@
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Domain.Devices;
+using Sergin.MeterMinder.Connector.Integrations.Fid2;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 
@@ -40,11 +41,11 @@ public class CosemCatalogTests
     {
         Assert.Equal(
             ["clock.time.get", "clock.time.set-now", "clock.time.set", "clock.time-zone.set"],
-            TestStandards.Registry.CatalogOf(DeviceStandardCode.Fid2, DeviceKind.Gateway).Entries.Select(e => e.Key));
-        Assert.Equal(["association.current", "clock"], TestStandards.Registry.ObjectsOf(DeviceStandardCode.Fid2, DeviceKind.Gateway).Objects.Select(o => o.Key));
+            TestStandards.Registry.CatalogOf(Fid2Standard.StandardCode, DeviceKind.Gateway).Entries.Select(e => e.Key));
+        Assert.Equal(["association.current", "clock"], TestStandards.Registry.ObjectsOf(Fid2Standard.StandardCode, DeviceKind.Gateway).Objects.Select(o => o.Key));
         Assert.Empty(TestStandards.Registry.CatalogOf(DeviceStandardCode.Generic, DeviceKind.Gateway).Entries);
-        Assert.Same(TestStandards.Fid2.Catalog, TestStandards.Registry.CatalogOf(DeviceStandardCode.Fid2, DeviceKind.Meter));
-        Assert.Same(TestStandards.Fid2.Objects, TestStandards.Registry.ObjectsOf(DeviceStandardCode.Fid2, DeviceKind.Meter));
+        Assert.Same(TestStandards.Fid2.Catalog, TestStandards.Registry.CatalogOf(Fid2Standard.StandardCode, DeviceKind.Meter));
+        Assert.Same(TestStandards.Fid2.Objects, TestStandards.Registry.ObjectsOf(Fid2Standard.StandardCode, DeviceKind.Meter));
     }
 
     [Fact]
@@ -103,5 +104,14 @@ public class CosemCatalogTests
         var entry = new CosemCatalogEntry("a", 8, "0-0:1.0.0.255", CosemOperation.Get, 2, CosemValueKind.None, false);
 
         Assert.Throws<ArgumentException>(() => new CosemCatalog([entry, entry]));
+    }
+
+    [Fact]
+    public void Goldcard_offers_the_clock_only()
+    {
+        Assert.Equal(
+            ["clock.time.get", "clock.time.set-now", "clock.time.set", "clock.time-zone.set"],
+            TestStandards.GoldcardDcu.Catalog.Entries.Select(entry => entry.Key));
+        Assert.Equal(["clock"], TestStandards.GoldcardDcu.Objects.Objects.Select(item => item.Key));
     }
 }

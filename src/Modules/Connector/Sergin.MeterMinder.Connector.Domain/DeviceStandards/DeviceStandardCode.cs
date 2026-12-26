@@ -28,10 +28,6 @@ public sealed partial record DeviceStandardCode : IValueObject<string>
     /// <summary>The standard of a model that chose none.</summary>
     public static DeviceStandardCode Generic { get; } = new("generic");
 
-    public static DeviceStandardCode Fid2 { get; } = new("fid2");
-
-    public static DeviceStandardCode GoldcardDcu { get; } = new("goldcard-dcu");
-
     public string Value { get; }
 
     public override string ToString() => Value;
