@@ -24,7 +24,8 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles;
 /// meters are not judged again by it.
 /// </para>
 /// </summary>
-internal sealed class DeviceProfileReassessor(IDeviceProfileRepository profiles, IDeviceModelProfileRepository modelProfiles)
+internal sealed class DeviceProfileReassessor(
+    IDeviceProfileRepository profiles, IDeviceModelProfileRepository modelProfiles, DeviceStandardRegistry standards)
 {
     /// <summary>Judges one profile, and then the profiles waiting for a title it let go of.</summary>
     public Task ReassessAsync(DeviceProfile profile, DeviceModelProfile? model, CancellationToken cancellationToken)
@@ -202,7 +203,7 @@ internal sealed class DeviceProfileReassessor(IDeviceProfileRepository profiles,
         return released;
     }
 
-    private static IDeviceStandard StandardOf(DeviceModelProfile? model) => DeviceStandards.Get(model?.Standard ?? DeviceStandardCode.Generic);
+    private IDeviceStandard StandardOf(DeviceModelProfile? model) => standards.GetOrGeneric(model?.Standard);
 
     private static SystemTitle? DerivedTitle(DeviceProfile profile, IDeviceStandard standard)
         => standard.DerivesSystemTitle

@@ -1,5 +1,6 @@
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
+using Sergin.MeterMinder.Connector.Integrations.Fid2;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;

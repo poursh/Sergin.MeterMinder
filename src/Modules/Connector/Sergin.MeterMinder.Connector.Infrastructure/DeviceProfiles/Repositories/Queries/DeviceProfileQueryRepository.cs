@@ -1,3 +1,4 @@
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using System.Data.Common;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetFirmwareOptions;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetList;
@@ -26,7 +27,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.DeviceProfiles.Repositorie
 // where each value comes from. Status and pending reason are the stored columns DeviceProfileReadiness wrote: no rule here. The device, model and manufacturer come from
 // the copy of DeviceManagement's names by LEFT JOINs: a profile whose device or model the copy lacks is still read, with
 // DM's id as the device text and no model; a removed model keeps its row, so its name still shows.
-internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connectionFactory) : IDeviceProfileAllQueryRepository
+internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connectionFactory, DeviceStandardRegistry standards) : IDeviceProfileAllQueryRepository
 {
     /// <summary>The stored <see cref="DeviceProfile.Status"/>, which <c>DeviceProfileReadiness</c> sets in C#.</summary>
     private const string StatusSql = "p.status";
@@ -126,11 +127,10 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
 
     // The detail shows where each value comes from: the device's own, its live model profile's, or (for the connection
     // profile only) the record marked default. Display only: readiness is DeviceProfileReadiness's, stored in status.
-    // Dapper reads the standard into the enum by name, which has no dash, so the stored code goes out without its own.
     private const string DetailSelect =
         $"""
         SELECT p.id, p.device_id AS deviceId, {DeviceIdTextSql} AS deviceIdText, m.name AS modelName,
-               f.name AS manufacturerName, replace(coalesce(mp.standard, 'generic'), '-', '') AS standard,
+               f.name AS manufacturerName, coalesce(mp.standard, 'generic') AS standard,
                p.logical_device_name AS logicalDeviceName, upper(encode(p.system_title, 'hex')) AS systemTitleHex,
                p.connection_profile_id AS connectionProfileId, s.id AS effectiveConnectionProfileId,
                s.name AS connectionProfileName, {ConnectionProfileSourceSql} AS connectionProfileSource,
@@ -187,7 +187,7 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
                         GatewaySignsIn = gateway.GatewaySignsIn,
                     },
                     RowVersion.Create(rowVersion)),
-                new { Id = id, PasswordStandards = PasswordStandards.Codes },
+                new { Id = id, PasswordStandards = standards.CodesSigningInWith(DeviceSignIn.Password).ToArray() },
                 splitOn: "kind,rowVersion");
 
         return rows.SingleOrDefault();

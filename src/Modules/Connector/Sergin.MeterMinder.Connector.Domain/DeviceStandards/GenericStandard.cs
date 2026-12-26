@@ -9,6 +9,8 @@ internal sealed class GenericStandard : IDeviceStandard
 {
     public DeviceStandardCode Code => DeviceStandardCode.Generic;
 
+    public string NameKey => "connector.device-standards.generic";
+
     public CosemCatalog Catalog => CosemCatalog.Empty;
 
     public CosemObjectList Objects => CosemObjectList.Empty;

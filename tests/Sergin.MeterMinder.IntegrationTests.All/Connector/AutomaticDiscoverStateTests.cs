@@ -14,8 +14,8 @@ using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Comm
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetList;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
-using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
+using Sergin.MeterMinder.Connector.Integrations.Fid2;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.MeterMinder.DeviceSimulator;
 using Sergin.SharedKernel.Application;
@@ -255,6 +255,7 @@ public sealed partial class AutomaticDiscoverStateTests(SerginWebApiFactory<Prog
             });
             builder.Services.AddSingleton<IDeviceDirectory>(_ => new EfDeviceDirectory(
                 test.Services.GetRequiredService<IServiceScopeFactory>(),
+                TestStandards.Registry,
                 Options.Create(new ConnectorListenerOptions()),
                 NullLogger<EfDeviceDirectory>.Instance));
             builder.AddConnectorListener();

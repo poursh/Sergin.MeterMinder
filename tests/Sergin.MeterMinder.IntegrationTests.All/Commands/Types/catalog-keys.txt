@@ -504,7 +504,6 @@ connector.device-model-profiles.default-connection-profile-option
 connector.device-model-profiles.edit-connection
 connector.device-model-profiles.edit-title
 connector.device-model-profiles.errors.firmware-not-of-model
-connector.device-model-profiles.errors.goldcard-for-gateways-only
 connector.device-model-profiles.fields.authentication-key-set.label
 connector.device-model-profiles.fields.connection-profile-id.hint
 connector.device-model-profiles.fields.connection-profile-id.label
@@ -540,9 +539,6 @@ connector.device-model-profiles.set-firmware-connection-title
 connector.device-model-profiles.set-keys
 connector.device-model-profiles.singular
 connector.device-model-profiles.title
-connector.device-model-profiles.values.device-standard-code.fid2
-connector.device-model-profiles.values.device-standard-code.generic
-connector.device-model-profiles.values.device-standard-code.goldcard-dcu
 connector.device-profiles.address-intro
 connector.device-profiles.address-intro-hidden
 connector.device-profiles.address-saved
@@ -933,9 +929,6 @@ connector.device-profiles.values.device-profile-pending-reason.no-name
 connector.device-profiles.values.device-profile-pending-reason.no-system-title
 connector.device-profiles.values.device-profile-pending-reason.password-missing
 connector.device-profiles.values.device-profile-pending-reason.system-title-in-use
-connector.device-profiles.values.device-standard-code.fid2
-connector.device-profiles.values.device-standard-code.generic
-connector.device-profiles.values.device-standard-code.goldcard-dcu
 connector.device-profiles.values.object-list-state.differs
 connector.device-profiles.values.object-list-state.matches
 connector.device-profiles.values.object-list-state.no-firmware-list
@@ -945,6 +938,10 @@ connector.device-profiles.values.value-source.from-firmware
 connector.device-profiles.values.value-source.from-model
 connector.device-profiles.values.value-source.not-set
 connector.device-profiles.values.value-source.own
+connector.device-standards.errors.for-gateways-only
+connector.device-standards.fid2
+connector.device-standards.generic
+connector.device-standards.goldcard-dcu
 connector.firmware-object-lists.add-object
 connector.firmware-object-lists.add-title
 connector.firmware-object-lists.change-version

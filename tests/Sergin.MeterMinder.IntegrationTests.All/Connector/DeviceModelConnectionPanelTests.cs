@@ -25,6 +25,7 @@ using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
 using Sergin.MeterMinder.Connector.Application.Configurations.FirmwareObjectLists;
+using Sergin.MeterMinder.Connector.Integrations.Fid2;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceModelProfiles.Components;
 using Sergin.MeterMinder.DeviceManagement.Application.Configurations.Manufacturers;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
@@ -54,7 +55,7 @@ public sealed class DeviceModelConnectionPanelTests(SerginWebApiFactory<Program>
     public async Task Model_page_shows_connection_panel()
     {
         (Guid manufacturer, Guid model) = await CatalogModelAsync();
-        await OpenModelProfileAsync(model, DeviceStandardCode.Fid2, KeyA, KeyB);
+        await OpenModelProfileAsync(model, Fid2Standard.StandardCode, KeyA, KeyB);
         await OpenDeviceProfileAsync(model, ownKeys: 0);
         await OpenDeviceProfileAsync(model, ownKeys: 1);
         await OpenDeviceProfileAsync(model, ownKeys: 3);
@@ -242,7 +243,7 @@ public sealed class DeviceModelConnectionPanelTests(SerginWebApiFactory<Program>
                 });
             var dialog = (EditModelConnectionDialog)reference.Dialog!;
             typeof(EditModelConnectionDialog).GetField("standard", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .SetValue(dialog, DeviceStandardCode.Fid2);
+                .SetValue(dialog, Fid2Standard.StandardCode);
 
             await dialog.SaveAsync();
 
@@ -257,7 +258,7 @@ public sealed class DeviceModelConnectionPanelTests(SerginWebApiFactory<Program>
         using IServiceScope check = factory.Services.CreateScope();
         DeviceModelProfile stored = await check.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>()
             .GetByModelAsync(new DeviceModelReference(model)) ?? throw new InvalidOperationException("no profile");
-        Assert.Equal(DeviceStandardCode.Fid2, stored.Standard);
+        Assert.Equal(Fid2Standard.StandardCode, stored.Standard);
     }
 
     [Fact]

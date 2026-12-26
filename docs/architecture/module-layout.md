@@ -19,6 +19,10 @@ Arrows show references. Dependencies point inward.
 | `.Presentation.Blazor` | Razor Class Library: pages, views, components, `<Aggregate>UiTexts` | Contracts, Configurations |
 | `Sergin.<Module>` (no suffix) | Composition root: the `<Module>Module` class | all of the above |
 
+The Connector has one more kind: `Integrations/Sergin.MeterMinder.Connector.Integrations.<Name>`, one per manufacturer or national standard.
+It holds that integration's device standards and texts, and references `.Domain` and `.Application.Configurations`.
+Only the composition root, a host or a test references an integration. No integration references another. `ConnectorIntegrationsTests` checks this.
+
 Rules:
 
 - Presentation projects reference `.Application.Contracts`, never `.Application` or `.Infrastructure`.

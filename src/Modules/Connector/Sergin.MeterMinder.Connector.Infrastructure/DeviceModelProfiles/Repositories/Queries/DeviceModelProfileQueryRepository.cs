@@ -1,3 +1,4 @@
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using System.Data.Common;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetByModel;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetList;
@@ -19,9 +20,8 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.DeviceModelProfiles.Reposi
 // read filters deleted_at_utc IS NULL on cn.device_model_profile (raw SQL is not reached by EF's soft-delete filter); the
 // model and manufacturer come from the copy of DeviceManagement's names, and the connection profile is read whether or not
 // it is deleted, all by LEFT JOINs: a model profile whose model the copy lacks, or that names no connection profile, is still
-// read, with no name. The standard is the stored code (generic, fid2, goldcard-dcu), selected without its dash: Dapper reads it into
-// DeviceStandardCode by name. The list filter compares the stored code itself.
-internal sealed class DeviceModelProfileQueryRepository(IDbConnectionFactory connectionFactory) : IDeviceModelProfileAllQueryRepository
+// read, with no name. The standard is the stored code, which DeviceStandardCodeHandler reads; the list filter compares it.
+internal sealed class DeviceModelProfileQueryRepository(IDbConnectionFactory connectionFactory, DeviceStandardRegistry standards) : IDeviceModelProfileAllQueryRepository
 {
     private const string Joins =
         """
@@ -32,7 +32,7 @@ internal sealed class DeviceModelProfileQueryRepository(IDbConnectionFactory con
 
     private const string Columns =
         """
-        p.id, p.device_model_id AS deviceModelId, m.name AS modelName, f.name AS manufacturerName, replace(p.standard, '-', '') AS standard,
+        p.id, p.device_model_id AS deviceModelId, m.name AS modelName, f.name AS manufacturerName, p.standard,
         p.connection_profile_id AS connectionProfileId, c.name AS connectionProfileName,
         p.encryption_key IS NOT NULL AS encryptionKeySet, p.authentication_key IS NOT NULL AS authenticationKeySet,
         p.master_key IS NOT NULL AS masterKeySet
@@ -108,7 +108,7 @@ internal sealed class DeviceModelProfileQueryRepository(IDbConnectionFactory con
         IEnumerable<ProfileRow> rows = await connection.QueryAsync<DeviceModelProfileQueryResponse, int, Guid, ProfileRow>(
             query,
             (profile, inheriting, rowVersion) => new ProfileRow(profile, inheriting, rowVersion),
-            new { ModelId = dmDeviceModelId, PasswordStandards = PasswordStandards.Codes },
+            new { ModelId = dmDeviceModelId, PasswordStandards = standards.CodesSigningInWith(DeviceSignIn.Password).ToArray() },
             splitOn: "inheritingDeviceCount,rowVersion");
 
         ProfileRow? one = rows.SingleOrDefault();

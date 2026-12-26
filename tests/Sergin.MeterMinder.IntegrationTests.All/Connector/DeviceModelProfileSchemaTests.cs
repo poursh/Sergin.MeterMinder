@@ -7,6 +7,7 @@ using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
 using Sergin.SharedKernel.Infrastracture.Data;
 using Sergin.SharedKernel.IntegrationTests;
@@ -53,7 +54,7 @@ public sealed class DeviceModelProfileSchemaTests(SerginWebApiFactory<Program> f
     }
 
     [Fact]
-    public async Task StoredUnknownStandard_FailsLoadNamingIt()
+    public async Task StoredUnknownStandard_LoadsAndFailsNamingItWhenUsed()
     {
         var modelId = new DeviceModelReference(Guid.CreateVersion7());
         Guid id;
@@ -65,32 +66,32 @@ public sealed class DeviceModelProfileSchemaTests(SerginWebApiFactory<Program> f
             id = profile.Id.Value;
         }
 
-        await ExecuteAsync(id);
+        await ExecuteAsync("UPDATE cn.device_model_profile SET standard = 'foo' WHERE id = @id;", id);
 
-        using IServiceScope fresh = factory.Services.CreateScope();
-        Exception failure = await Assert.ThrowsAnyAsync<Exception>(
-            () => fresh.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>().GetByModelAsync(modelId));
-
-        Assert.Contains("'foo'", MessagesOf(failure), StringComparison.Ordinal);
-    }
-
-    private static string MessagesOf(Exception exception)
-    {
-        var messages = new List<string>();
-        for (Exception? current = exception; current is not null; current = current.InnerException)
+        try
         {
-            messages.Add(current.Message);
-        }
+            using IServiceScope fresh = factory.Services.CreateScope();
+            DeviceModelProfile? loaded = await fresh.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>().GetByModelAsync(modelId);
 
-        return string.Join(" | ", messages);
+            Assert.NotNull(loaded);
+            InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => TestStandards.Registry.Get(loaded.Standard));
+            Assert.Contains("'foo'", failure.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            // The database is shared, and a host refuses to start on a live profile with a standard it does not load.
+            await ExecuteAsync("DELETE FROM cn.device_model_profile WHERE id = @id;", id);
+        }
     }
 
-    private async Task ExecuteAsync(Guid id)
+    private async Task ExecuteAsync(string sql, Guid id)
     {
         using IServiceScope scope = factory.Services.CreateScope();
         using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
         await using DbCommand command = connection.CreateCommand();
-        command.CommandText = "UPDATE cn.device_model_profile SET standard = 'foo' WHERE id = @id;";
+#pragma warning disable CA2100 // Constant statements of this class.
+        command.CommandText = sql;
+#pragma warning restore CA2100
         DbParameter parameter = command.CreateParameter();
         parameter.ParameterName = "id";
         parameter.Value = id;

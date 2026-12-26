@@ -9,7 +9,7 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles;
 /// from the text and no live profile (nor another of the batch) holds it. A set name is never rewritten. The names taken
 /// are asked for once per batch. Raises nothing, so it may run inside a save; the caller judges the batch next.
 /// </summary>
-internal sealed class DeviceProfileNameFiller(IDeviceProfileRepository profiles, IDeviceRepository copy)
+internal sealed class DeviceProfileNameFiller(IDeviceProfileRepository profiles, IDeviceRepository copy, DeviceStandardRegistry standards)
 {
     /// <param name="listed">Device id texts known besides the copy (Sync's listing, for a row the run has not saved yet).</param>
     public async Task FillAsync(
@@ -23,7 +23,7 @@ internal sealed class DeviceProfileNameFiller(IDeviceProfileRepository profiles,
         [
             .. batch
                 .Where(item => item.Profile.LogicalDeviceName is null)
-                .Select(item => (item.Profile, Standard: DeviceStandards.Get(item.Model?.Standard ?? DeviceStandardCode.Generic)))
+                .Select(item => (item.Profile, Standard: standards.GetOrGeneric(item.Model?.Standard)))
                 .Where(entry => entry.Standard.DerivesSystemTitle),
         ];
 

@@ -1,6 +1,5 @@
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
-using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.SharedKernel.Application.Localizations;
 using Sergin.SharedKernel.Application.Localizations.Common;
@@ -51,12 +50,6 @@ public static class DeviceProfileTexts
         (DeviceProfilePendingReason.PasswordMissing, "The password is missing", null));
 
     public static readonly FieldText Standard = Category.Field("Standard", "Device standard");
-
-    /// <summary>The standard's names on the device profile pages; the same words as the model profile's.</summary>
-    public static readonly EnumTexts<DeviceStandardCode> StandardValues = Category.Values(
-        (DeviceStandardCode.Generic, "Generic", null),
-        (DeviceStandardCode.Fid2, "FID2", null),
-        (DeviceStandardCode.GoldcardDcu, "Goldcard DCU", null));
 
     public static readonly FieldText ConnectionProfileSource = Category.Field("ConnectionProfileSource", "Connection profile from");
 

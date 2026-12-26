@@ -1,3 +1,4 @@
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceStandards;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
 using MudBlazor;
@@ -154,6 +155,12 @@ public sealed partial class CosemPage : IAsyncDisposable
     private IStringLocalizer Localizer { get; set; } = default!;
 
     [Inject]
+    private DeviceStandardRegistry Standards { get; set; } = default!;
+
+    [Inject]
+    private TextCatalog Texts { get; set; } = default!;
+
+    [Inject]
     private ILogger<CosemPage> Logger { get; set; } = default!;
 
     [Inject]
@@ -181,7 +188,7 @@ public sealed partial class CosemPage : IAsyncDisposable
     // The tree's content: the meter's stored object list, else the standard's (none for Generic).
     private IReadOnlyList<CosemObjectDefinition> Objects => source.Objects;
 
-    private CosemCatalog? Catalog => header is { Standard: { } standard } shown ? DeviceStandards.CatalogOf(standard, shown.Kind) : null;
+    private CosemCatalog? Catalog => header is { Standard: { } standard } shown ? Standards.CatalogOf(standard, shown.Kind) : null;
 
     // A gateway's own requests take one of its slots too, so they wait for it as its meters' do.
     private bool ThroughGateway => header is { BehindGateway: true } or { Kind: DeviceKind.Gateway };
@@ -268,7 +275,7 @@ public sealed partial class CosemPage : IAsyncDisposable
     private string UnderOtherText(string? read) =>
         read is null ? Localizer.Text(CosemUiTexts.PromoteUnderUnknown) : Localizer.Text(CosemUiTexts.PromoteUnderOther, new { Read = read });
 
-    private string? StandardText => header?.Standard is { } standard ? Localizer.Text(DeviceProfileTexts.StandardValues.For(standard)) : null;
+    private string? StandardText => header?.Standard is { } standard ? Localizer.Text(Texts.NameOf(Standards.Get(standard))) : null;
 
     private string? StatusText => header?.Status switch
     {
@@ -813,7 +820,7 @@ public sealed partial class CosemPage : IAsyncDisposable
 
         problem = null;
         header = loaded.Value;
-        source = CosemTreeSource.Standard(header.Standard is { } standard ? DeviceStandards.ObjectsOf(standard, header.Kind) : CosemObjectList.Empty);
+        source = CosemTreeSource.Standard(header.Standard is { } standard ? Standards.ObjectsOf(standard, header.Kind) : CosemObjectList.Empty);
 
         // On the current scope, where the page's query checked the read right: one rule for every right the page shows.
         canWrite = await Authorization.CurrentUserHasAsync(DeviceProfilePermissions.CosemWrite);
@@ -848,7 +855,7 @@ public sealed partial class CosemPage : IAsyncDisposable
             return true;
         }
 
-        source = CosemTreeSource.From(stored.Value, DeviceStandards.ObjectsOf(standard, header.Kind));
+        source = CosemTreeSource.From(stored.Value, Standards.ObjectsOf(standard, header.Kind));
         firmware = stored.Value.Firmware;
         discoveredCount = stored.Value.Objects.Count;
         return true;

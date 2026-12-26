@@ -18,6 +18,8 @@ using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.Devices;
+using Sergin.MeterMinder.Connector.Integrations.Fid2;
+using Sergin.MeterMinder.Connector.Integrations.Goldcard;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.SharedKernel.Application.Securities.Users;
@@ -172,6 +174,7 @@ public sealed class EfDeviceDirectoryTests(SerginWebApiFactory<Program> factory)
         using IHost worker = builder.Build();
         var directory = new EfDeviceDirectory(
             worker.Services.GetRequiredService<IServiceScopeFactory>(),
+            TestStandards.Registry,
             Options.Create(new ConnectorListenerOptions()),
             NullLogger<EfDeviceDirectory>.Instance);
         DateTimeOffset readAt = DateTimeOffset.UtcNow;
@@ -607,7 +610,7 @@ public sealed class EfDeviceDirectoryTests(SerginWebApiFactory<Program> factory)
     {
         Guid settings = await CreateSettingsAsync(21, isDefault: false, maxParallel);
         var modelId = new DeviceModelReference(Guid.CreateVersion7());
-        var model = DeviceModelProfile.Open(modelId, DeviceStandardCode.GoldcardDcu);
+        var model = DeviceModelProfile.Open(modelId, GoldcardDcuStandard.StandardCode);
         if (modelPassword is not null)
         {
             model.SetDefaultPassword(new DevicePassword(modelPassword));
@@ -735,6 +738,7 @@ public sealed class EfDeviceDirectoryTests(SerginWebApiFactory<Program> factory)
 
     private EfDeviceDirectory Directory(ILogger<EfDeviceDirectory>? logger = null) => new(
         factory.Services.GetRequiredService<IServiceScopeFactory>(),
+        TestStandards.Registry,
         Options.Create(new ConnectorListenerOptions()),
         logger ?? NullLogger<EfDeviceDirectory>.Instance);
 

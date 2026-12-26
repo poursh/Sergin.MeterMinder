@@ -22,6 +22,7 @@ await app.UseSerginWebUiAsync<App>(modules);
 - No UI, no HTTP pipeline.
 - Every send and save runs as one system user. Its id is `SystemActor.Id`, the same as the outbox relay's.
 - It never migrates. `ConnectorSchemaCheck` stops start if `cn.device_profile` or its `password` column is missing. Run Hosts.All once to migrate.
+- Both hosts load the same Connector integrations (`ConnectorIntegrations.Assemblies`). `DeviceStandardsCheck` stops either one if a device model uses a device standard that is not loaded.
 - Usage: `src/Hosts/Sergin.MeterMinder.Hosts.Connector/README.md`. Module details: `src/Modules/Connector/CLAUDE.md`.
 
 ## Adding a module to the UI host

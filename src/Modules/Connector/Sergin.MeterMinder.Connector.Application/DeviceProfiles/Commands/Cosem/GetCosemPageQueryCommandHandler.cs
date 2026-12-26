@@ -12,7 +12,7 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem
 /// A gateway is named only as DeviceManagement names it to this caller. A device without a live profile is still answered, with no
 /// profile, so the page can say so.
 /// </summary>
-internal sealed class GetCosemPageQueryCommandHandler(ISender sender, ICosemRequestQueryRepository repository)
+internal sealed class GetCosemPageQueryCommandHandler(ISender sender, ICosemRequestQueryRepository repository, DeviceStandardRegistry standards)
     : IQueryHandler<GetCosemPageQueryCommand, CosemPageResponse>
 {
     public async Task<ErrorOr<CosemPageResponse>> Handle(GetCosemPageQueryCommand request, CancellationToken cancellationToken)
@@ -44,7 +44,7 @@ internal sealed class GetCosemPageQueryCommandHandler(ISender sender, ICosemRequ
             profile.Status,
             profile.PendingReason,
             profile.LastReadAtUtc,
-            [.. DeviceStandards.CatalogOf(profile.Standard, profile.Kind).Entries.Select(entry => entry.Key)],
+            [.. standards.CatalogOf(profile.Standard, profile.Kind).Entries.Select(entry => entry.Key)],
             profile.Kind,
             profile.GatewayDeviceId is not null,
             gatewayText is null ? null : profile.GatewayDeviceId,

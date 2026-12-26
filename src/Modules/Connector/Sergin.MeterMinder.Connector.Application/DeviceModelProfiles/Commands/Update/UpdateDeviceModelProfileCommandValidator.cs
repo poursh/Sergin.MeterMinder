@@ -1,8 +1,12 @@
 using FluentValidation;
+using Microsoft.Extensions.Localization;
 using Sergin.MeterMinder.Connector.Application.Configurations.ConnectionProfiles;
-using Sergin.MeterMinder.Connector.Application.Configurations.DeviceModelProfiles;
+using Sergin.MeterMinder.Connector.Application.Configurations.DeviceStandards;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.SharedKernel.Application.Localizations;
+using Sergin.SharedKernel.Application.Localizations.Common;
 using Sergin.SharedKernel.Application.Localizations.Validation;
 using Sergin.SharedKernel.Application.Validations;
 
@@ -15,18 +19,26 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceModelProfiles.Commands.
 internal sealed class UpdateDeviceModelProfileCommandValidator : AbstractValidator<UpdateDeviceModelProfileCommand>
 {
     public UpdateDeviceModelProfileCommandValidator(
-        IConnectionProfileRepository connectionProfiles, IDeviceModelProfileRepository modelProfiles, IDeviceRepository copy)
+        IConnectionProfileRepository connectionProfiles, IDeviceModelProfileRepository modelProfiles, IDeviceRepository copy,
+        DeviceStandardRegistry standards, TextCatalog texts, IStringLocalizer localizer)
     {
         RuleFor(x => x.Id.Value).NotEmpty().OverridePropertyName(nameof(UpdateDeviceModelProfileCommand.Id));
 
         RuleFor(x => x.Standard)
             .Cascade(CascadeMode.Stop)
-            .IsInEnum()
-            .MustAsync(async (command, standard, cancellationToken) =>
-                !DeviceStandards.Get(standard).ForGatewaysOnly
-                || await modelProfiles.GetAsync(command.Id, cancellationToken) is not { } profile
-                || await copy.GetModelAsync(profile.DeviceModelId, cancellationToken) is { Kind: DeviceKind.Gateway })
-            .WithMessage(_ => ValidationTexts.Template(DeviceModelProfileTexts.GoldcardForGatewaysOnly));
+            .NotNull()
+            .Must(standard => standards.TryGet(standard, out _))
+            .WithMessage(_ => ValidationTexts.Template(CommonValidationTexts.EnumValidator))
+            .MustAsync(async (command, standard, context, cancellationToken) =>
+            {
+                IDeviceStandard chosen = standards.Get(standard);
+                context.MessageFormatter.AppendArgument("Standard", localizer.Text(texts.NameOf(chosen)));
+
+                return !chosen.ForGatewaysOnly
+                    || await modelProfiles.GetAsync(command.Id, cancellationToken) is not { } profile
+                    || await copy.GetModelAsync(profile.DeviceModelId, cancellationToken) is { Kind: DeviceKind.Gateway };
+            })
+            .WithMessage(_ => ValidationTexts.Template(DeviceStandardTexts.ForGatewaysOnly));
 
         RuleFor(x => x.ConnectionProfileId!)
             .MustExistIn(connectionProfiles, ConnectionProfileTexts.Singular)

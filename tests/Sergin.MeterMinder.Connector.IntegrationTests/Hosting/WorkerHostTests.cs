@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Sergin.MeterMinder.Hosts.Connector;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Events;
+using Sergin.MeterMinder.Connector.Infrastructure.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Events;
 using Sergin.SharedKernel.Application.Events.Integration;
@@ -73,6 +74,26 @@ public sealed class WorkerHostTests
         Assert.Equal(
             [typeof(ConnectorSchemaCheck), typeof(CosemRequestWorker), typeof(DevicePresenceWriter)],
             HostedOf(builder).Where(type => type.Namespace == typeof(DevicePresenceWriter).Namespace));
+    }
+
+    // The module's own check would run before the schema check, which may wait for the migrations.
+    [Fact]
+    public void Standards_check_runs_once_after_the_schema_check()
+    {
+        HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Sergin:ConnectionStrings:Database"] = "Host=localhost",
+            ["Sergin:ApplicationName"] = "test",
+        });
+        builder.AddConnectorWorker();
+        Assert.DoesNotContain(typeof(DeviceStandardsCheck), HostedOf(builder));
+
+        builder.AddConnectorListener();
+
+        List<Type> hosted = [.. HostedOf(builder)];
+        Assert.Single(hosted, typeof(DeviceStandardsCheck));
+        Assert.Equal(hosted.IndexOf(typeof(ConnectorSchemaCheck)) + 1, hosted.IndexOf(typeof(DeviceStandardsCheck)));
     }
 
     private static IEnumerable<Type> HostedOf(HostApplicationBuilder builder) =>

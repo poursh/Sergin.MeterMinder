@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Sergin.Dlms.Server.Hosting.DlmsService.DependencyInjection;
 using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
+using Sergin.MeterMinder.Connector.Infrastructure.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.MeterMinder.Connector.IntegrationTests.Support;
 using Sergin.MeterMinder.DeviceSimulator;
@@ -171,6 +172,6 @@ public class ConnectorOptionsTests
 
         IEnumerable<IHostedService> hosted = host.Services.GetServices<IHostedService>();
 
-        Assert.DoesNotContain(hosted, service => service is ConnectorSchemaCheck or ConnectorDevSeeder);
+        Assert.DoesNotContain(hosted, service => service is ConnectorSchemaCheck or DeviceStandardsCheck or ConnectorDevSeeder);
     }
 }

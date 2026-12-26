@@ -11,10 +11,11 @@ internal static class CosemCatalogs
     /// a profile) has for the model's kind (Meter while the model's copy has not arrived).
     /// </summary>
     public static async Task<CosemCatalog> CatalogForAsync(
-        this IDeviceRepository copies, DeviceModelReference? modelId, DeviceModelProfile? model, CancellationToken cancellationToken)
+        this IDeviceRepository copies, DeviceStandardRegistry standards, DeviceModelReference? modelId, DeviceModelProfile? model,
+        CancellationToken cancellationToken)
     {
         DeviceModel? copy = modelId is null ? null : await copies.GetModelAsync(modelId, cancellationToken);
 
-        return DeviceStandards.CatalogOf(model?.Standard ?? DeviceStandardCode.Generic, copy?.Kind ?? DeviceKind.Meter);
+        return standards.CatalogOf(model?.Standard ?? DeviceStandardCode.Generic, copy?.Kind ?? DeviceKind.Meter);
     }
 }

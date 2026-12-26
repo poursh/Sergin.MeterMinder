@@ -46,6 +46,7 @@ internal sealed partial class SyncFromDeviceManagementCommandHandler(
     IDeviceProfileRepository profiles,
     IDeviceRepository copy,
     IDeviceModelProfileRepository modelProfiles,
+    DeviceStandardRegistry standards,
     DeviceProfileReassessor reassessor,
     DeviceProfileNameFiller names,
     ITaskProgress progress,
@@ -378,7 +379,7 @@ internal sealed partial class SyncFromDeviceManagementCommandHandler(
     private async Task<LogicalDeviceName?> NameFromAsync(
         DeviceModelProfile? model, string deviceIdText, HashSet<string> namesTaken, CancellationToken cancellationToken)
     {
-        LogicalDeviceName? name = DeviceStandards.Get(model?.Standard ?? DeviceStandardCode.Generic).NameFromDeviceId(deviceIdText);
+        LogicalDeviceName? name = standards.GetOrGeneric(model?.Standard).NameFromDeviceId(deviceIdText);
 
         if (name is null || namesTaken.Contains(name.Value) || await profiles.IsTakenAsync(name, cancellationToken))
         {

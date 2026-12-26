@@ -12,7 +12,7 @@ using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
-using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.MeterMinder.Connector.Integrations.Fid2;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Events;
 using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
@@ -295,7 +295,7 @@ public sealed class DeviceProfileLifecycleTests(SerginWebApiFactory<Program> fac
         using IServiceScope unit = factory.Services.CreateScope();
         DeviceModelProfile loaded = (await unit.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>()
             .GetByModelAsync(new DeviceModelReference(model)))!;
-        loaded.Update(DeviceStandardCode.Fid2, null);
+        loaded.Update(Fid2Standard.StandardCode, null);
         await unit.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
     }
 

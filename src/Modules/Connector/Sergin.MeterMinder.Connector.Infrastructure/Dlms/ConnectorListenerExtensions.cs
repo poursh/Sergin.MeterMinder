@@ -11,6 +11,7 @@ using Sergin.Dlms.Server.Hosting.DlmsService.DependencyInjection;
 using Sergin.Dlms.Server.Hosting.DlmsService.Interfaces;
 using Sergin.MeterMinder.Connector.Application.CosemRequests;
 using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
+using Sergin.MeterMinder.Connector.Infrastructure.DeviceModelProfiles;
 using Sergin.SharedKernel.Application.Times;
 using Sergin.SharedKernel.Infrastructure.Times;
 
@@ -40,6 +41,7 @@ public static class ConnectorListenerExtensions
         if (!builder.Services.Any(service => service.ServiceType == typeof(IDeviceDirectory)))
         {
             builder.Services.AddHostedService<ConnectorSchemaCheck>();
+            builder.Services.AddHostedService<DeviceStandardsCheck>();
             AddDevelopmentSeed(builder);
         }
 

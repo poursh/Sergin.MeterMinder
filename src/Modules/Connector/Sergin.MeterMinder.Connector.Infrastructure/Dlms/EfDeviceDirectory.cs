@@ -22,6 +22,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 /// </summary>
 internal sealed partial class EfDeviceDirectory(
     IServiceScopeFactory scopes,
+    DeviceStandardRegistry standards,
     IOptions<ConnectorListenerOptions> options,
     ILogger<EfDeviceDirectory> logger) : IDeviceDirectory
 {
@@ -124,7 +125,7 @@ internal sealed partial class EfDeviceDirectory(
             return null;
         }
 
-        IDeviceStandard standard = DeviceStandards.Get(model?.Standard ?? DeviceStandardCode.Generic);
+        IDeviceStandard standard = standards.GetOrGeneric(model?.Standard);
         // Readiness asks for the address too. Without one the meter cannot be reached, and must not look like a direct one. A DCU
         // that signs in with a password is reached on its own connection only.
         if (profile.GatewayDeviceId is not null && (profile.GatewayPhysicalAddress is null || standard.SignIn == DeviceSignIn.Password))
@@ -188,7 +189,7 @@ internal sealed partial class EfDeviceDirectory(
     /// The gateway this meter is under, when that signs in with a password and so for the meter too; else null. Its standard is
     /// asked for first, without the key columns: any other gateway's keys are not needed, so unreadable ones must not refuse the meter.
     /// </summary>
-    private static async Task<SigningGateway?> FindSigningGatewayAsync(IConnectorDbContext context, DeviceProfile profile, CancellationToken cancellationToken)
+    private async Task<SigningGateway?> FindSigningGatewayAsync(IConnectorDbContext context, DeviceProfile profile, CancellationToken cancellationToken)
     {
         if (profile.GatewayDeviceId is not { } gatewayId)
         {
@@ -199,7 +200,7 @@ internal sealed partial class EfDeviceDirectory(
             .Where(p => p.DeviceId == gatewayId)
             .Join(context.Set<DeviceModelProfile>(), p => p.DeviceModelId, m => m.DeviceModelId, (_, m) => (DeviceStandardCode?)m.Standard)
             .SingleOrDefaultAsync(cancellationToken);
-        if (standard is not { } code || DeviceStandards.Get(code).SignIn != DeviceSignIn.Password)
+        if (standard is not { } code || standards.Get(code).SignIn != DeviceSignIn.Password)
         {
             return null;
         }

@@ -81,6 +81,12 @@ public sealed partial class DeviceModelConnectionPanel
     [Inject]
     private IStringLocalizer Localizer { get; set; } = default!;
 
+    [Inject]
+    private DeviceStandardRegistry Standards { get; set; } = default!;
+
+    [Inject]
+    private TextCatalog Texts { get; set; } = default!;
+
     /// <summary>The version of the model profile as last read: what a write sent from here is checked against.</summary>
     internal RowVersion? LoadedVersion { get; private set; }
 
@@ -403,8 +409,8 @@ public sealed partial class DeviceModelConnectionPanel
     private string KeyText(bool set) =>
         Localizer.Text(set ? DeviceProfileUiTexts.KeySet : DeviceProfileUiTexts.KeyNotSet);
 
-    private static bool SignsInWithPassword(DeviceModelProfileQueryResponse profile) =>
-        DeviceStandards.Get(profile.Standard).SignIn == DeviceSignIn.Password;
+    private bool SignsInWithPassword(DeviceModelProfileQueryResponse profile) =>
+        Standards.Get(profile.Standard).SignIn == DeviceSignIn.Password;
 
     private string InheritText(DeviceModelProfileQueryResponse profile) =>
         Localizer.Text(

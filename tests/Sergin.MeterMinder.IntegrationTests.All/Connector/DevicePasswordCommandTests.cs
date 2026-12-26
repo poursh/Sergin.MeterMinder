@@ -18,7 +18,8 @@ using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.SetPassword;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
-using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.MeterMinder.Connector.Integrations.Fid2;
+using Sergin.MeterMinder.Connector.Integrations.Goldcard;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.DeviceModels.Commands.Add;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels;
@@ -177,7 +178,7 @@ public sealed class DevicePasswordCommandTests(SerginWebApiFactory<Program> fact
         Assert.True((await ReadAsync(meter)).GatewaySignsIn);
         Assert.False((await ReadAsync(dcu.Profile)).GatewaySignsIn);
 
-        AssertSucceeded(await SendAsync(dcu.ModelProfile, new UpdateDeviceModelProfileCommand(dcu.ModelProfile, DeviceStandardCode.Fid2, null)));
+        AssertSucceeded(await SendAsync(dcu.ModelProfile, new UpdateDeviceModelProfileCommand(dcu.ModelProfile, Fid2Standard.StandardCode, null)));
 
         Assert.False((await ReadAsync(meter)).GatewaySignsIn);
     }
@@ -204,7 +205,7 @@ public sealed class DevicePasswordCommandTests(SerginWebApiFactory<Program> fact
             dcu.ModelProfile, new SetDefaultKeysCommand(dcu.ModelProfile, DeviceProfileCommandTests.KeyA, null, null)));
         Assert.Equal(0, await InheritingAsync(dcu.Model));
 
-        AssertSucceeded(await SendAsync(dcu.ModelProfile, new UpdateDeviceModelProfileCommand(dcu.ModelProfile, DeviceStandardCode.Fid2, null)));
+        AssertSucceeded(await SendAsync(dcu.ModelProfile, new UpdateDeviceModelProfileCommand(dcu.ModelProfile, Fid2Standard.StandardCode, null)));
         Assert.Equal(1, await InheritingAsync(dcu.Model));
 
         AssertSucceeded(await SendAsync(dcu.ModelProfile, new ClearDefaultKeyCommand(dcu.ModelProfile, DeviceKeyKind.Encryption)));
@@ -246,7 +247,7 @@ public sealed class DevicePasswordCommandTests(SerginWebApiFactory<Program> fact
             manufacturer.Value, new AddDeviceModelCommand(manufacturer, new DeviceModelName($"dcu-{marker}"), DeviceKind.Gateway));
         AssertSucceeded(model);
         var modelProfile = new DeviceModelProfileId(await DeviceModelProfileCommandTests.WaitForModelProfileAsync(factory, model.Value.Id));
-        AssertSucceeded(await SendAsync(modelProfile, new UpdateDeviceModelProfileCommand(modelProfile, DeviceStandardCode.GoldcardDcu, null)));
+        AssertSucceeded(await SendAsync(modelProfile, new UpdateDeviceModelProfileCommand(modelProfile, GoldcardDcuStandard.StandardCode, null)));
 
         Guid device = await CatalogSeed.DeviceAsync(dispatcher, $"{marker}-dcu", new DeviceModelInternalId(model.Value.Id));
         DeviceProfileId profile = (await commands.WaitForLiveProfileAsync(device)).Id;

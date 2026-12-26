@@ -23,6 +23,7 @@ using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.Connector.Application;
+using Sergin.MeterMinder.Connector.Integrations.Fid2;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.GetOne;
@@ -462,7 +463,7 @@ public sealed class FirmwareConnectionTests(SerginWebApiFactory<Program> factory
         GetDeviceProfileListItem item = Assert.Single(listed.Data);
 
         var directory = new EfDeviceDirectory(
-            services.GetRequiredService<IServiceScopeFactory>(), Options.Create(new ConnectorListenerOptions()), NullLogger<EfDeviceDirectory>.Instance);
+            services.GetRequiredService<IServiceScopeFactory>(), TestStandards.Registry, Options.Create(new ConnectorListenerOptions()), NullLogger<EfDeviceDirectory>.Instance);
         DeviceEndpoint? endpoint = await directory.FindReadyAsync(profile.SystemTitle!.Value, CancellationToken.None);
 
         return new ResolvedConnection(rule, detail.Value, item, endpoint?.ClientSap);

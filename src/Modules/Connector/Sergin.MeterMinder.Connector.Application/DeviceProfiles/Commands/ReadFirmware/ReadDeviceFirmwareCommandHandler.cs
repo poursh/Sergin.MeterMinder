@@ -27,6 +27,7 @@ internal sealed class ReadDeviceFirmwareCommandHandler(
     IRunItemContext runItem,
     IDeviceProfileRepository profiles,
     IDeviceModelProfileRepository modelProfiles,
+    DeviceStandardRegistry standards,
     IConnectorUnitOfWork unitOfWork,
     IDateTimeProvider clock) : ICommandHandler<ReadDeviceFirmwareCommand>
 {
@@ -46,7 +47,7 @@ internal sealed class ReadDeviceFirmwareCommandHandler(
         DeviceModelProfile? model = profile.DeviceModelId is { } modelId
             ? await modelProfiles.GetByModelAsync(modelId, cancellationToken)
             : null;
-        string obis = DeviceStandards.Get(model?.Standard ?? DeviceStandardCode.Generic).FirmwareObis;
+        string obis = standards.GetOrGeneric(model?.Standard).FirmwareObis;
 
         ErrorOr<Success> ran = await runner.RunAsync(
             request.Id,

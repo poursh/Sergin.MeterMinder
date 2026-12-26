@@ -1,6 +1,7 @@
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Domain.Devices;
+using Sergin.MeterMinder.Connector.Integrations.Fid2;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 
@@ -10,7 +11,7 @@ public class CosemCatalogTests
     [Fact]
     public void Fid2_catalog_has_the_nine_entries()
     {
-        CosemCatalog catalog = DeviceStandards.Fid2.Catalog;
+        CosemCatalog catalog = TestStandards.Fid2.Catalog;
 
         Assert.Equal(
             [
@@ -40,17 +41,17 @@ public class CosemCatalogTests
     {
         Assert.Equal(
             ["clock.time.get", "clock.time.set-now", "clock.time.set", "clock.time-zone.set"],
-            DeviceStandards.CatalogOf(DeviceStandardCode.Fid2, DeviceKind.Gateway).Entries.Select(e => e.Key));
-        Assert.Equal(["association.current", "clock"], DeviceStandards.ObjectsOf(DeviceStandardCode.Fid2, DeviceKind.Gateway).Objects.Select(o => o.Key));
-        Assert.Empty(DeviceStandards.CatalogOf(DeviceStandardCode.Generic, DeviceKind.Gateway).Entries);
-        Assert.Same(DeviceStandards.Fid2.Catalog, DeviceStandards.CatalogOf(DeviceStandardCode.Fid2, DeviceKind.Meter));
-        Assert.Same(DeviceStandards.Fid2.Objects, DeviceStandards.ObjectsOf(DeviceStandardCode.Fid2, DeviceKind.Meter));
+            TestStandards.Registry.CatalogOf(Fid2Standard.StandardCode, DeviceKind.Gateway).Entries.Select(e => e.Key));
+        Assert.Equal(["association.current", "clock"], TestStandards.Registry.ObjectsOf(Fid2Standard.StandardCode, DeviceKind.Gateway).Objects.Select(o => o.Key));
+        Assert.Empty(TestStandards.Registry.CatalogOf(DeviceStandardCode.Generic, DeviceKind.Gateway).Entries);
+        Assert.Same(TestStandards.Fid2.Catalog, TestStandards.Registry.CatalogOf(Fid2Standard.StandardCode, DeviceKind.Meter));
+        Assert.Same(TestStandards.Fid2.Objects, TestStandards.Registry.ObjectsOf(Fid2Standard.StandardCode, DeviceKind.Meter));
     }
 
     [Fact]
     public void Fid2_lists_eleven_objects()
     {
-        CosemObjectList objects = DeviceStandards.Fid2.Objects;
+        CosemObjectList objects = TestStandards.Fid2.Objects;
 
         Assert.Equal(11, objects.Objects.Count);
         Assert.Equal(3, objects.Find("0-0:40.0.0.255")!.Version);
@@ -60,9 +61,9 @@ public class CosemCatalogTests
     [Fact]
     public void Every_fid2_catalog_entry_targets_a_listed_object()
     {
-        foreach (CosemCatalogEntry entry in DeviceStandards.Fid2.Catalog.Entries)
+        foreach (CosemCatalogEntry entry in TestStandards.Fid2.Catalog.Entries)
         {
-            CosemObjectDefinition? definition = DeviceStandards.Fid2.Objects.Find(entry.Obis);
+            CosemObjectDefinition? definition = TestStandards.Fid2.Objects.Find(entry.Obis);
 
             Assert.True(definition is not null, entry.Key);
             Assert.Equal(entry.ClassId, definition.ClassId);
@@ -71,7 +72,7 @@ public class CosemCatalogTests
 
     [Fact]
     public void Find_accepts_dotted_obis()
-        => Assert.Equal("register.voltage-l1", DeviceStandards.Fid2.Objects.Find("1.0.32.7.0.255")?.Key);
+        => Assert.Equal("register.voltage-l1", TestStandards.Fid2.Objects.Find("1.0.32.7.0.255")?.Key);
 
     [Fact]
     public void Duplicate_obis_throws()
@@ -83,19 +84,19 @@ public class CosemCatalogTests
 
     [Fact]
     public void Generic_has_no_objects()
-        => Assert.Empty(DeviceStandards.Generic.Objects.Objects);
+        => Assert.Empty(TestStandards.Generic.Objects.Objects);
 
     [Fact]
     public void Time_zone_set_is_typed_value()
-        => Assert.Equal(CosemValueKind.TypedValue, DeviceStandards.Fid2.Catalog.Find("clock.time-zone.set")?.ValueKind);
+        => Assert.Equal(CosemValueKind.TypedValue, TestStandards.Fid2.Catalog.Find("clock.time-zone.set")?.ValueKind);
 
     [Fact]
     public void Generic_catalog_is_empty()
-        => Assert.Empty(DeviceStandards.Generic.Catalog.Entries);
+        => Assert.Empty(TestStandards.Generic.Catalog.Entries);
 
     [Fact]
     public void Find_unknown_key_returns_null()
-        => Assert.Null(DeviceStandards.Fid2.Catalog.Find("nope"));
+        => Assert.Null(TestStandards.Fid2.Catalog.Find("nope"));
 
     [Fact]
     public void Duplicate_key_is_refused()
@@ -103,5 +104,14 @@ public class CosemCatalogTests
         var entry = new CosemCatalogEntry("a", 8, "0-0:1.0.0.255", CosemOperation.Get, 2, CosemValueKind.None, false);
 
         Assert.Throws<ArgumentException>(() => new CosemCatalog([entry, entry]));
+    }
+
+    [Fact]
+    public void Goldcard_offers_the_clock_only()
+    {
+        Assert.Equal(
+            ["clock.time.get", "clock.time.set-now", "clock.time.set", "clock.time-zone.set"],
+            TestStandards.GoldcardDcu.Catalog.Entries.Select(entry => entry.Key));
+        Assert.Equal(["clock"], TestStandards.GoldcardDcu.Objects.Objects.Select(item => item.Key));
     }
 }

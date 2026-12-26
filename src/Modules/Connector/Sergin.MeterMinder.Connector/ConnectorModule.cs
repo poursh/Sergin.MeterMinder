@@ -7,10 +7,14 @@ using Sergin.MeterMinder.Connector.Application.Configurations;
 using Sergin.MeterMinder.Connector.Application.Contracts;
 using Sergin.MeterMinder.Connector.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.DeviceModelProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.MeterMinder.Connector.Infrastructure;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
+using Sergin.MeterMinder.Connector.Infrastructure.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.DeviceProfiles;
 using Sergin.MeterMinder.Connector.FirmwareObjectLists;
 using Sergin.MeterMinder.Connector.Presentation.Blazor;
+using Sergin.SharedKernel.Application.Localizations;
 using Sergin.SharedKernel.Infrastructure.Data.EFCore;
 using Sergin.SharedKernel.Modules;
 
@@ -36,6 +40,14 @@ public sealed class ConnectorModule : ISerginWebApiModule, ISerginWebUiModule
 
     public void AddServices(IServiceCollection services, IConfigurationSection configuration)
     {
+        DeviceStandardCodeHandler.Register();
+        services.AddSingleton(DeviceStandardRegistry.FromAssemblies(ConnectorIntegrations.Assemblies));
+        foreach (Assembly integration in ConnectorIntegrations.Assemblies)
+        {
+            services.AddSingleton(TextSource.FromAssembly(integration, Name, TextOrigin.Application));
+        }
+
+        services.AddHostedService<DeviceStandardsCheck>();
         services.AddModuleDbContext<ConnectorDbContext, IConnectorDbContext, IConnectorUnitOfWork>(configuration, ConnectorDbContext.Schema);
 
         services.AddConnectionProfileDependencies();

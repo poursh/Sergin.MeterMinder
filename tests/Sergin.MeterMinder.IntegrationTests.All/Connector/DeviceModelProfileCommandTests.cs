@@ -24,6 +24,8 @@ using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.MeterMinder.Connector.Integrations.Fid2;
+using Sergin.MeterMinder.Connector.Integrations.Goldcard;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.DeviceModels.Commands.Add;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
@@ -62,7 +64,7 @@ public sealed class DeviceModelProfileCommandTests(SerginWebApiFactory<Program> 
         Assert.Equal(DeviceProfileStatus.Ready, (await devices.LoadAsync(device)).Status);
 
         ErrorOr<Versioned<UpdateDeviceModelProfileCommandResponse>> sent =
-            await SendAsync(new UpdateDeviceModelProfileCommand(await ProfileIdOfAsync(model), DeviceStandardCode.Fid2, null));
+            await SendAsync(new UpdateDeviceModelProfileCommand(await ProfileIdOfAsync(model), Fid2Standard.StandardCode, null));
 
         Assert.False(sent.IsError, sent.IsError ? sent.FirstError.Description : string.Empty);
         DeviceProfile stored = await devices.LoadAsync(device);
@@ -79,7 +81,7 @@ public sealed class DeviceModelProfileCommandTests(SerginWebApiFactory<Program> 
         Guid device = await OpenDeviceAsync(model, name.Value, RandomTitle());
 
         ErrorOr<Versioned<UpdateDeviceModelProfileCommandResponse>> sent =
-            await SendAsync(new UpdateDeviceModelProfileCommand(await ProfileIdOfAsync(model), DeviceStandardCode.Fid2, null));
+            await SendAsync(new UpdateDeviceModelProfileCommand(await ProfileIdOfAsync(model), Fid2Standard.StandardCode, null));
 
         Assert.False(sent.IsError, sent.IsError ? sent.FirstError.Description : string.Empty);
         DeviceProfile stored = await devices.LoadAsync(device);
@@ -100,14 +102,14 @@ public sealed class DeviceModelProfileCommandTests(SerginWebApiFactory<Program> 
         Guid device = await OpenDeviceAsync(model, name.Value, RandomTitle());
 
         ErrorOr<Versioned<UpdateDeviceModelProfileCommandResponse>> sent =
-            await SendAsync(new UpdateDeviceModelProfileCommand(await ProfileIdOfAsync(model), DeviceStandardCode.Fid2, null));
+            await SendAsync(new UpdateDeviceModelProfileCommand(await ProfileIdOfAsync(model), Fid2Standard.StandardCode, null));
 
         Assert.False(sent.IsError, sent.IsError ? sent.FirstError.Description : string.Empty);
         DeviceProfile stored = await devices.LoadAsync(device);
         Assert.Equal(DeviceProfileStatus.Pending, stored.Status);
         Assert.Equal(DeviceProfilePendingReason.SystemTitleInUse, stored.PendingReason);
         Assert.Null(stored.SystemTitle);
-        Assert.Equal(DeviceStandardCode.Fid2, (await LoadModelAsync(model)).Standard);
+        Assert.Equal(Fid2Standard.StandardCode, (await LoadModelAsync(model)).Standard);
     }
 
     [Fact]
@@ -223,7 +225,7 @@ public sealed class DeviceModelProfileCommandTests(SerginWebApiFactory<Program> 
         var id = new DeviceModelProfileId(profile);
 
         ErrorOr<UpdateDeviceModelProfileCommandResponse> update =
-            await tree.TrySendAsync(new UpdateDeviceModelProfileCommand(id, DeviceStandardCode.Fid2, null), reader);
+            await tree.TrySendAsync(new UpdateDeviceModelProfileCommand(id, Fid2Standard.StandardCode, null), reader);
         ErrorOr<SetDefaultKeysCommandResponse> setKeys =
             await tree.TrySendAsync(new SetDefaultKeysCommand(id, RandomKeyHex(), null, null), reader);
         ErrorOr<ClearDefaultKeyCommandResponse> clearKey =
@@ -258,6 +260,24 @@ public sealed class DeviceModelProfileCommandTests(SerginWebApiFactory<Program> 
         await AssertGoldcardRefusedAsync(model);
     }
 
+    [Theory]
+    [InlineData("nope")]
+    [InlineData(null)]
+    public async Task Unknown_or_missing_standard_is_a_validation_error(string? standard)
+    {
+        (_, Guid model) = await OpenModelAsync(DeviceStandardCode.Generic, null, null, null);
+
+        ErrorOr<Versioned<UpdateDeviceModelProfileCommandResponse>> sent = await SendAsync(new UpdateDeviceModelProfileCommand(
+            await ProfileIdOfAsync(model), standard is null ? null! : new DeviceStandardCode(standard), null));
+
+        Assert.True(sent.IsError);
+        Error error = Assert.Single(sent.Errors);
+        Assert.Equal(ErrorType.Validation, error.Type);
+        Assert.Equal(nameof(UpdateDeviceModelProfileCommand.Standard), error.Code);
+        Assert.NotEmpty(error.Description);
+        Assert.Equal(DeviceStandardCode.Generic, (await LoadModelAsync(model)).Standard);
+    }
+
     [Fact]
     public async Task Goldcard_standard_reads_back_in_list_detail_and_cosem_page()
     {
@@ -265,7 +285,7 @@ public sealed class DeviceModelProfileCommandTests(SerginWebApiFactory<Program> 
         Guid model = await AddModelAsync(manufacturer, DeviceKind.Gateway);
         DeviceModelProfileId profile = await ProfileIdOfAsync(model);
         ErrorOr<Versioned<UpdateDeviceModelProfileCommandResponse>> sent =
-            await SendAsync(new UpdateDeviceModelProfileCommand(profile, DeviceStandardCode.GoldcardDcu, null));
+            await SendAsync(new UpdateDeviceModelProfileCommand(profile, GoldcardDcuStandard.StandardCode, null));
         Assert.False(sent.IsError, sent.IsError ? sent.FirstError.Description : string.Empty);
         using IServiceScope scope = factory.Services.CreateScope();
         ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
@@ -278,10 +298,10 @@ public sealed class DeviceModelProfileCommandTests(SerginWebApiFactory<Program> 
         ErrorOr<CosemPageResponse> page = await dispatcher.SendAsync(new GetCosemPageQueryCommand(device));
 
         Assert.Equal(model, item.DeviceModelId);
-        Assert.Equal(DeviceStandardCode.GoldcardDcu, item.Standard);
-        Assert.Equal(DeviceStandardCode.GoldcardDcu, detail.Value.Standard);
-        Assert.Equal(DeviceStandardCode.GoldcardDcu, deviceDetail.Value.Standard);
-        Assert.Equal(DeviceStandardCode.GoldcardDcu, page.Value.Standard);
+        Assert.Equal(GoldcardDcuStandard.StandardCode, item.Standard);
+        Assert.Equal(GoldcardDcuStandard.StandardCode, detail.Value.Standard);
+        Assert.Equal(GoldcardDcuStandard.StandardCode, deviceDetail.Value.Standard);
+        Assert.Equal(GoldcardDcuStandard.StandardCode, page.Value.Standard);
     }
 
     [Fact]
@@ -309,14 +329,14 @@ public sealed class DeviceModelProfileCommandTests(SerginWebApiFactory<Program> 
     public async Task List_FiltersByStandard()
     {
         (Guid manufacturer, string manufacturerName, Guid fid2Model, _) = await ModelFromDeviceManagementAsync();
-        await SendAsync(new UpdateDeviceModelProfileCommand(await ProfileIdOfAsync(fid2Model), DeviceStandardCode.Fid2, null));
+        await SendAsync(new UpdateDeviceModelProfileCommand(await ProfileIdOfAsync(fid2Model), Fid2Standard.StandardCode, null));
         Guid genericModel = await AddModelAsync(manufacturer);
 
         ListQueryResponse<GetDeviceModelProfileListItem> fid2 = await ListAsync(new Term(manufacturerName), "fid2");
         ListQueryResponse<GetDeviceModelProfileListItem> generic = await ListAsync(new Term(manufacturerName), "generic");
 
         Assert.Equal(fid2Model, Assert.Single(fid2.Data).DeviceModelId);
-        Assert.Equal(DeviceStandardCode.Fid2, fid2.Data.Single().Standard);
+        Assert.Equal(Fid2Standard.StandardCode, fid2.Data.Single().Standard);
         Assert.Equal(genericModel, Assert.Single(generic.Data).DeviceModelId);
     }
 
@@ -343,7 +363,7 @@ public sealed class DeviceModelProfileCommandTests(SerginWebApiFactory<Program> 
     /// </summary>
     private async Task<(Guid Profile, Guid Model, Guid Inheriting, Guid Own)> ModelWithTwoCountedDevicesAsync()
     {
-        (Guid profile, Guid model) = await OpenModelAsync(DeviceStandardCode.Fid2, NewKey(), NewKey(), NewKey());
+        (Guid profile, Guid model) = await OpenModelAsync(Fid2Standard.StandardCode, NewKey(), NewKey(), NewKey());
         Guid inheriting = await OpenDeviceAsync(model, DeviceProfileCommandTests.UniqueFid2Name(), title: null);
         Guid own = await OpenDeviceAsync(model, DeviceProfileCommandTests.UniqueFid2Name(), title: null, ownEncryption: NewKey());
         Assert.Equal(DeviceProfileStatus.Ready, (await devices.LoadAsync(inheriting)).Status);
@@ -442,7 +462,7 @@ public sealed class DeviceModelProfileCommandTests(SerginWebApiFactory<Program> 
     private async Task AssertGoldcardRefusedAsync(Guid model)
     {
         ErrorOr<Versioned<UpdateDeviceModelProfileCommandResponse>> sent =
-            await SendAsync(new UpdateDeviceModelProfileCommand(await ProfileIdOfAsync(model), DeviceStandardCode.GoldcardDcu, null));
+            await SendAsync(new UpdateDeviceModelProfileCommand(await ProfileIdOfAsync(model), GoldcardDcuStandard.StandardCode, null));
 
         Assert.True(sent.IsError);
         Error error = Assert.Single(sent.Errors);
@@ -500,6 +520,7 @@ public sealed class DeviceModelProfileCommandTests(SerginWebApiFactory<Program> 
     {
         var directory = new EfDeviceDirectory(
             factory.Services.GetRequiredService<IServiceScopeFactory>(),
+            TestStandards.Registry,
             Options.Create(new ConnectorListenerOptions()),
             NullLogger<EfDeviceDirectory>.Instance);
 
