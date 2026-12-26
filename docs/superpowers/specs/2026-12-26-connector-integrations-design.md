@@ -1,6 +1,6 @@
 # One assembly per manufacturer in the Connector: design
 
-Date: 2026-12-26. Status: waiting for approval.
+Date: 2026-12-26. Status: approved 2026-12-26.
 Modules: Connector (`cn`). Also `Hosts.All`, `Hosts.Connector` and both test projects.
 Builds on `2026-12-25-goldcard-dcu-listener-design.md`.
 
@@ -80,7 +80,8 @@ src/Modules/Connector/Integrations/
 
 Each host reads the distinct standards of live model profiles and stops when no loaded standard has one, naming the codes.
 Hosts.All checks after its migrations. The Connector host checks after `ConnectorSchemaCheck`, and only when it uses the
-database. So taking an integration out of the list while models still use it is noticed at start, not at the first device.
+database. A database that cannot be read then is logged as a warning and does not stop the host, as today. So taking an
+integration out of the list while models still use it is noticed at start, not at the first device.
 
 ### Texts
 
