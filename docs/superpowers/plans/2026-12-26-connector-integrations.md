@@ -26,7 +26,7 @@
 
 **Commands:** *Build* = `dotnet build Sergin.MeterMinder.slnx`. *TA tests* = `dotnet test TA --filter "FullyQualifiedName~<name>"` (needs Docker running). *TC tests* = `dotnet test TC` (no Docker).
 
-**Before Task 1:** run `git submodule update --init --recursive` in the worktree, then *Build*, and expect 0 errors. The submodules could not be fetched while this plan was written, because GitHub was not reachable.
+**Before Task 1:** in a new worktree run `git submodule update --init --recursive`. Then *Build*, and expect 0 errors.
 
 ## Review Focus
 
@@ -292,7 +292,7 @@ public sealed class ConnectorListenerBuilder
     public int ReceiveTimeoutMilliseconds { get; }                // from ConnectorListenerOptions.ReceiveTimeoutSeconds
     public static IPAddress AddressOf(string configured);         // loopback when it is no address, as today
     public ConnectorListenerBuilder AddListener<TIdentifier>(SerginDlmsServerConfiguration configuration)
-        where TIdentifier : class, IDeviceIdentifierProvider;     // use AddServer's own constraint if it differs
+        where TIdentifier : class, IDeviceIdentifierProvider;     // AddServer's own constraint
 }
 public static IHostApplicationBuilder AddConnectorListener(
     this IHostApplicationBuilder builder, Action<ConnectorListenerBuilder>? listeners = null);
