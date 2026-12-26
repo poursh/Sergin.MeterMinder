@@ -28,4 +28,4 @@ Settings in `appsettings.json`:
 See its `README.md` and `src/Modules/Connector/CLAUDE.md`.
 
 - Never migrates. `ConnectorSchemaCheck` stops start when `cn.device_profile` or its `password` column is missing.
-- In Development, `Sergin:Connector:DevSeed` creates FID2 model profiles with the test keys and 100 Ready device profiles `SRG0010710000001`..`100`.
+- In Development, `Sergin:Connector:DevSeed` creates FID2 model profiles with the test keys and the Ready device profiles of the simulated fleet: 200 direct meters and 20 DCUs with 40 meters each.

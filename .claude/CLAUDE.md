@@ -22,7 +22,7 @@ Each module has its own CLAUDE.md. Read it before you change that module.
 
 - `src/Hosts/Sergin.MeterMinder.Hosts.All`: the Blazor Server UI. It composes all five modules. It is the only UI host.
 - `src/Hosts/Sergin.MeterMinder.Hosts.Connector`: a worker. It composes the Connector module only and listens for meters on port 4056 and, when it is turned on, for Goldcard DCUs on port 4059. It never migrates the database.
-- `tools/Sergin.MeterMinder.DeviceSimulator`: a console tool that plays up to 100 FID2 meters, a gateway (DCU) and a Goldcard DCU, each with meters behind it, for the Connector.
+- `tools/Sergin.MeterMinder.DeviceSimulator`: a console tool that plays the development fleet for the Connector: FID2 meters, gateways (DCUs) and Goldcard DCUs, each DCU with meters behind it.
 
 There is no Web API host. The modules still ship WebApi endpoints and DeviceManagement ships gRPC projects.
 That code compiles but no host runs it. Keep it working. Do not delete it as unused.

@@ -18,30 +18,53 @@ The browser reaches Keycloak at `http://localhost:8080`. The app container reach
 
 Login over plain HTTP works only on `localhost`: browsers exempt it from the `Secure` cookie rule. Another hostname needs real HTTPS on both the app and Keycloak. `curl` gets no exemption and fails with "Restart login cookie not found".
 
-## Dev seed data
+## Test data
 
-Development only. Never run against a real environment. Run after the app has migrated the database.
+Development only. One command deletes the whole database `Sergin_DB` and fills a new one. It asks first; `-Force` skips the question.
 
-```bash
-docker exec -i -e PGPASSWORD=<pwd> Sergin.Database psql -U postgres -d Sergin_DB -v ON_ERROR_STOP=1 -v device_count=1000 < docker-compose/.files/seed/dev-seed.sql
-docker exec -i -e PGPASSWORD=<pwd> Sergin.Database psql -U postgres -d Sergin_DB -v ON_ERROR_STOP=1 < docker-compose/.files/seed/dev-seed-users.sql
+```powershell
+docker compose -f docker-compose/docker-compose.yml up -d --build   # first, after any change of the code, the settings or the seed
+docker-compose/reset-dev-data.ps1
 ```
 
-Both scripts are idempotent. Run `dev-seed.sql` first.
+Everything added by hand is lost, users, roles and translations included. Keycloak keeps its logins, which link to the new users by name. The simulator's frame counters may stay: new profiles have no stored counter. The script starts the hosts in the order they need (the app migrates, SQL seeds, the Connector opens the profiles, SQL adds their expected firmware, the simulator dials in) and stops with a message when a step fails. It takes about a minute.
 
-`dev-seed.sql` adds:
+### Devices: 1000 meters and 20 DCUs
 
-- A scope tree: 4 regions, 12 areas.
-- 6 manufacturers, 14 models, `device_count` devices `MTR-<n>` (default 1000).
-- The simulator's 100 meters `SRG0010710000001`..`100` on the Iran Transfo models, with the ids the Connector's dev seed uses.
-- The simulator's gateway (DCU) `SRG2000700000001` on the model `ITF-DCU-50` (kind gateway), and its 5 meters `SRG0010710001001`..`1005` on `ITF-1P-100`, registered under it, all in Tabriz. A rerun keeps what you changed: a meter you unregistered or moved, a device or model you deleted. The Connector's dev seed sets the meters' addresses, and keeps one you set. It also registers a meter under its DCU again when you unregistered it before the Connector had opened its profile; one you unregister later stays so.
-- The simulator's Goldcard DCU `GCED90000005` on the model `GC-DCU-100` (kind gateway) of the manufacturer Goldcard, and its 3 meters `175800006421`..`423` on `GC-1P-100`, registered under it, all in Tabriz. A rerun keeps what you changed, as above. The Connector's dev seed sets the DCU's standard, connection profile and password on its model, and the meters' addresses. They expect no firmware.
-- Firmware versions `1.0.0` and `1.1.0` on every model, and `1.0.0` as the expected firmware of the simulator's FID2 devices, the DCU included (a device that already expects one keeps it). The simulator's meters answer `1.0.0` by default, so they match; start it with `Simulator__MismatchShare=0.5` (and `Simulator__MismatchVersion`, default `0.9.0`) to show a mismatch, or `Simulator__FirmwareVersion=` (empty) to leave the firmware object out.
-- A `Manual` object list for firmware `1.0.0` of every model that has a simulated FID2 meter, so not the DCU or Goldcard models (inside the Connector-copy block, only when `cn.firmware_object_list` exists, and only for a firmware with no list yet, so a list you edited is kept and a rerun adds nothing). Its 28 rows are the object list the simulator's meters give; the rows between `-- firmware-objects:begin` and `-- firmware-objects:end` are checked against the simulator by `SeededFirmwareListTests`, so paste the rows its failure prints when the simulator's objects change. The meters then show `Matches`; start the simulator with `Simulator__ObjectListMismatchShare=0.1` and the last tenth (by serial, so they do not overlap `MismatchShare`) leave out `1/0-0:96.1.5.255` and list `1/0-0:96.1.4.255` in version 1, which shows `Differs`. The Connector reads each meter's list after its firmware, so give it a minute after the simulator starts.
-- The Connector's copy rows, if the `cn` schema exists (models with their kind, devices, firmware versions, and the expected firmware of existing profiles). SQL cannot write protected keys, so start the Connector after this script (in Compose, where it already runs: `docker restart Sergin.Connector`), or run Sync, which is enough for the 100 direct meters. Both DCUs need the restart: Sync opens their models as Generic, with no keys or password. Then run the script again once to copy the expected firmware to the profiles the Connector opened.
-- Languages: `fa` published (every key of `catalog-keys.txt`), `de` as a draft. A text declared later needs a new `fa` row in the script.
+| Group | Names | Offline on purpose |
+|---|---|---|
+| 200 direct meters | `SRG0010710000001` to `0200` | 20: `SRG0010710000181` to `0200` |
+| 16 Goldcard DCUs | `GCED90000005` to `0020` | 4: `GCED90000017` to `0020` |
+| 640 meters behind them, 40 each | `175800006421` to `7060` | the 160 of those DCUs: `175800006901` to `7060` |
+| 4 FID2 DCUs | `SRG2000700000001` to `0004` | 1: `SRG2000700000004` |
+| 160 meters behind them, 40 each | `SRG0010710001001` to `1160` | the 40 of that DCU: `SRG0010710001121` to `1160` |
 
-Before the first run of the script, and until the Connector was restarted after it, the Connector refuses the simulated DCU (`unknown-title`) and the Goldcard DCU (`unknown-dcu`). Both dial again. Simulator options for a DCU, as `Simulator__Gateways__<Name>`: `Count`, `MetersPerGateway`, `ResponseDelayMilliseconds`, `SilentMeters`, `PushMetersFirst`, `PushMetersDuringReads` (see the Connector host's README). For a Goldcard DCU: `Simulator__GoldcardGateways__<Name>`, same README.
+| Other fault | Devices |
+|---|---|
+| Reports firmware `0.9.0`, expected `1.0.0` | direct meters `SRG0010710000001` to `0010` |
+| Its object list differs from the firmware's | direct meters `SRG0010710000171` to `0180` |
+| Never answers, its DCU is online | the first 2 meters of each online DCU, such as `175800006421` and `SRG0010710001001` |
+
+- **Scopes**: 4 regions with 3 areas each. The direct meters are spread over all 16. A DCU and its meters share one area, and each area has an online DCU. Tabriz, Shiraz, Mashhad, Kermanshah and Hamadan have an offline one too.
+- **Catalog**: Iran Transfo (`ITF-1P-100`, `ITF-1P-150`, `ITF-DCU-50`), Hexing (`HXE110`, `HXE-DCU-50`), Landis+Gyr (`E350`), Kamstrup (`OMNIPOWER 1P`) and Goldcard (`GC-1P-100`, `GC-DCU-100`). Every FID2 name starts with the test flag `SRG`, whatever the manufacturer.
+- **Firmware**: `1.0.0` and `1.1.0` on every model. The FID2 devices expect `1.0.0`; the Goldcard ones expect none.
+- **Object lists**: a `Manual` list for firmware `1.0.0` of every FID2 meter model. Its rows, between `-- firmware-objects:begin` and `-- firmware-objects:end`, are checked against the simulator by `SeededFirmwareListTests`: paste the rows its failure prints.
+- **Languages**: `fa` published, `de` a draft with 4 texts. `SeededTranslationTests` fails when an `fa` row is missing, dead or made from an older English text.
+
+The ranges are in three places: `dev-seed.sql`, `Sergin:Connector:DevSeed` and `Simulator`, the last two in `appsettings.Development.json`. `DevelopmentSettingsTests` compares the two settings files, and the reset script stops when the devices and the profiles differ. Compose must not set the fleet's size.
+
+### Running the seed by hand
+
+Copy a script into the container: a PowerShell pipe damages the Persian texts.
+
+```bash
+docker cp docker-compose/.files/seed/dev-seed.sql Sergin.Database:/tmp/dev-seed.sql
+docker exec Sergin.Database psql -U postgres -d Sergin_DB -v ON_ERROR_STOP=1 -f /tmp/dev-seed.sql
+```
+
+Run `dev-seed.sql` first, then `dev-seed-users.sql`. A rerun adds what is missing and keeps what you changed: a deleted device stays deleted, an unregistered meter stays so. `dev-seed.sql` refuses a database with the older `MTR-<n>` devices. It also writes the Connector's copy rows. SQL cannot write protected keys, so start the Connector after it, then run it once more for the expected firmware of the profiles.
+
+### Users
 
 `dev-seed-users.sql` adds:
 
@@ -54,12 +77,7 @@ The realm's original `dev`/`dev` user still exists.
 
 ## Reset the dev database
 
-Postgres data is a bind mount, so `down -v` keeps it.
-
-```bash
-docker compose -f docker-compose/docker-compose.yml down
-# then delete docker-compose/.containers/database
-```
+For the Compose stack, run `reset-dev-data.ps1` (see "Test data"). Postgres data is a bind mount, so `down -v` keeps it.
 
 For a `dotnet run` database:
 

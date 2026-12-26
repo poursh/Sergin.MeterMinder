@@ -132,29 +132,29 @@ client SAP 1, not the default) and the password, once: a model profile that some
 model `MeterModelName` stays Generic. The DCUs and their meters get profiles, and each meter the address the DCU knows it by: the
 ASCII bytes of its number, on network 0. As above, an address set by hand stays. `Count` at the top must be above 0 too.
 
-`docker-compose/.files/seed/dev-seed.sql` gives the simulator's 100 DeviceManagement devices the same id, spread over
-the 4 regions and 12 areas, adds the DCU `SRG2000700000001` with its 5 meters and the Goldcard DCU `GCED90000005` with its 3, and, once the `cn` migrations have run, writes the copy rows of the Iran Transfo
-and Goldcard manufacturers, their models and those devices. SQL cannot write protected keys, so the model profiles are this seed's: run
-`dev-seed.sql`, then (re)start the Connector. Sync from Device Management in the UI is enough for the 100 direct meters. Both DCUs
-need the restart: Sync opens their models as Generic, with no keys or password.
+`docker-compose/.files/seed/dev-seed.sql` gives the DeviceManagement devices of the simulated fleet the same ids and, once the `cn`
+migrations have run, writes the Connector's copy rows. SQL cannot write protected keys, so the model profiles are this seed's: run
+`dev-seed.sql`, then (re)start the Connector. `docker-compose/reset-dev-data.ps1` does all of it on a new database.
+`docker-compose/CLAUDE.md` lists the devices, and which are offline or faulty on purpose.
 
-`appsettings.Development.json` matches the simulator's defaults and the FID2 interoperability test keys (Package 1
+`appsettings.Development.json` names the fleet of the simulator's own Development file, offline devices included
+(`DevelopmentSettingsTests` compares the two), and the FID2 interoperability test keys (Package 1
 §17.2):
 
 | Key | Value |
 |---|---|
-| `Count` | 100 |
+| `Count` | 200 (default 0) |
 | `NamePrefix` | `SRG00107` (manufacturer `SRG`, device type 001 single phase, function type 07) |
 | `FirstSerial` | 10000001 |
-| `Gateways:Count` | 1 (default 0) |
+| `Gateways:Count` | 4 (default 0) |
 | `Gateways:NamePrefix` | `SRG20007` (device type 200, a gateway) |
-| `Gateways:FirstSerial`, `Gateways:MetersPerGateway`, `Gateways:FirstMeterSerial` | unset: 1, 5, 10001001; as in `Simulator:Gateways`. The meters' names start with `NamePrefix` above. |
-| `Goldcard:Count` | 1 (default 0) |
-| `Goldcard:FirstNumber`, `Goldcard:MetersPerGateway`, `Goldcard:FirstMeterNumber`, `Goldcard:Password` | unset: 90000005, 3, 175800006421, `12345678`; as in `Simulator:GoldcardGateways` |
+| `Gateways:FirstSerial`, `Gateways:MetersPerGateway`, `Gateways:FirstMeterSerial` | 1, 40 (default 5), 10001001; as in `Simulator:Gateways`. The meters' names start with `NamePrefix` above. |
+| `Goldcard:Count` | 16 (default 0) |
+| `Goldcard:FirstNumber`, `Goldcard:MetersPerGateway`, `Goldcard:FirstMeterNumber`, `Goldcard:Password` | 90000005, 40 (default 3), 175800006421, unset: `12345678`; as in `Simulator:GoldcardGateways` |
 | `Goldcard:DcuModelName`, `Goldcard:MeterModelName` | unset: `GC-DCU-100`, `GC-1P-100` |
 | `ClientSystemTitle` | `SRGHES01` |
 | `EncryptionKeyHex`, `AuthenticationKeyHex`, `MasterKeyHex` | the test keys |
-| `ModelNames` | unset: `ITF-1P-100`, `ITF-3P-200`, `ITF-DCU-50` (an empty list opens no model profile) |
+| `ModelNames` | the 7 seeded FID2 models (default `ITF-1P-100`, `ITF-3P-200`, `ITF-DCU-50`; an empty list opens no model profile) |
 
 A malformed value stops start and names the key. Never point a seeded host at a real environment.
 
@@ -168,10 +168,10 @@ docker compose -f docker-compose/docker-compose.yml up -d sergin.database
 export Sergin__ConnectionStrings__Database="Host=localhost;Port=5432;Database=Sergin_DB;Username=postgres;Password=<pwd>"
 dotnet run --project src/Hosts/Sergin.MeterMinder.Hosts.All
 
-# Terminal 1: the Connector (seeds FID2 model profiles and 100 Ready profiles)
+# Terminal 1: the Connector (seeds the FID2 model profiles and the fleet's Ready profiles)
 dotnet run --project src/Hosts/Sergin.MeterMinder.Hosts.Connector
 
-# Terminal 2: 100 simulated meters (tools/Sergin.MeterMinder.DeviceSimulator, section "Simulator")
+# Terminal 2: the simulated fleet (tools/Sergin.MeterMinder.DeviceSimulator, section "Simulator")
 dotnet run --project tools/Sergin.MeterMinder.DeviceSimulator
 ```
 
@@ -184,12 +184,12 @@ until its counter passes the stored one. Setting new keys on a profile resets it
 
 | Key | Default | |
 |---|---|---|
-| `Count` | 0, Development 1 | Gateways, each with one socket and its own identity, clock, serial number and firmware. |
+| `Count` | 0, Development 3 | Gateways, each with one socket and its own identity, clock, serial number and firmware. |
 | `FirstSerial` | 1 | The first gateway is `SRG2000700000001`. |
-| `MetersPerGateway` | 5 | Extra meters behind each gateway. The `Meters` still dial in themselves; with a gateway `Meters:Count` may be 0. |
+| `MetersPerGateway` | 5, Development 40 | Extra meters behind each gateway. The `Meters` still dial in themselves; with a gateway `Meters:Count` may be 0. |
 | `FirstMeterSerial` | 10001001 | |
 | `ResponseDelayMilliseconds` | 0 | How long each frame to a meter behind a gateway takes. |
-| `SilentMeters` | 0 | The first n meters of each gateway never answer. |
+| `SilentMeters` | 0, Development 2 | The first n meters of each gateway never answer. |
 | `PushMetersFirst` | false | On each connection the gateway forwards a push of its first meter before its own. |
 | `PushMetersDuringReads` | false | It forwards one before each answer about itself. |
 
@@ -199,16 +199,16 @@ The gateway drops, without an answer, a request for an address it does not know 
 
 | Key | Default | |
 |---|---|---|
-| `Count` | 0, Development 1 | DCUs, each with one socket. |
+| `Count` | 0, Development 12 | DCUs, each with one socket. |
 | `ConnectorPort` | 4059 | The Goldcard listener, at `Simulator:ConnectorHost`. |
 | `FirstNumber` | 90000005 | The first DCU is `GCED90000005`. |
-| `MetersPerGateway` | 3 | Meters behind each DCU. |
+| `MetersPerGateway` | 3, Development 40 | Meters behind each DCU. |
 | `FirstMeterNumber` | 175800006421 | |
 | `Password` | `12345678` | The vendor document's example. A test value only. |
 | `HeartbeatSeconds` | 30 | |
 | `ShortLengths` | true | The login and the heartbeat declare fewer bytes than they carry, as in the vendor document. |
 | `HeartbeatDuringReads`, `PushDuringReads` | false | Sends one before each answer. |
-| `SilentMeters` | 0 | The first n meters of each DCU never answer. |
+| `SilentMeters` | 0, Development 2 | The first n meters of each DCU never answer. |
 | `ResponseDelayMilliseconds` | 0 | How long each answer takes, except to a sign-in or release. |
 
 The state of these DCUs and their meters is not kept across a restart.
