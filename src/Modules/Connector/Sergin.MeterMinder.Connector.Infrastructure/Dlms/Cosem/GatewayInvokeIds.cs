@@ -9,10 +9,14 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 /// The invoke ids of what is sent to the meters behind a gateway, the operator's requests and the Connector's own reads alike.
 /// The gateway's connection stays open when a meter times out, so its answer may still come during the meter's next request.
 /// Each request therefore carries another id than the ones before it, and <see cref="Answers"/> tells a late answer apart.
+/// The operator's requests to a DCU that signs in with a password carry them too.
 /// </summary>
 internal sealed class GatewayInvokeIds
 {
-    /// <summary>What every request to a device on its own connection carries. Its answers are not checked.</summary>
+    /// <summary>
+    /// What any other request to a device on its own connection carries, and the first read of a DCU that signs in with a password.
+    /// Its answers are not checked. <see cref="Next"/> never gives it, so a late one is told apart from those that are.
+    /// </summary>
     public const string Direct = "C1";
 
     // Of the 16 invoke ids, the library takes 0 (association) and 1 (frame counter).
@@ -21,7 +25,7 @@ internal sealed class GatewayInvokeIds
 
     private readonly ConcurrentDictionary<Guid, int> last = new();
 
-    /// <summary>The invoke id and priority of the next request to this meter: C2 to CF, then C2 again.</summary>
+    /// <summary>The invoke id and priority of the next request to this device: C2 to CF, then C2 again.</summary>
     public string Next(Guid profileId)
     {
         int count = last.AddOrUpdate(profileId, 0, static (_, previous) => (previous + 1) % Count);

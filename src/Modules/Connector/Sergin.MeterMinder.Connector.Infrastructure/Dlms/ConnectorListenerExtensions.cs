@@ -114,6 +114,9 @@ public static class ConnectorListenerExtensions
 
                 // A DCU's login and heartbeat may declare fewer bytes than they carry.
                 SkipToNextFrame = true,
+
+                // Its answers have no prefix, so without this the next request would take the late answer of the one before.
+                MatchAnswers = true,
             });
 
         // A bad address never listens: ValidateOnStart stops start and names the key.

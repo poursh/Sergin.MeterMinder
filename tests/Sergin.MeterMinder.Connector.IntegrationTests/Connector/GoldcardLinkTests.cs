@@ -126,12 +126,25 @@ public sealed class GoldcardLinkTests : IDisposable
         Assert.DoesNotContain("0C010C", warning, StringComparison.OrdinalIgnoreCase);
     }
 
-    // An answer to a request that no longer waits is nothing to warn of.
-    [Fact]
-    public void Late_answer_is_dropped_without_a_warning()
+    // An answer to a request that no longer waits is nothing to answer or to warn of: to a sign-in, a release, a Get, a Set, an
+    // Action, and the two errors.
+    [Theory]
+    [InlineData("6103A10101")]
+    [InlineData("6303800100")]
+    [InlineData("C4014F00090C07E70311050A2A06008000FF")]
+    [InlineData("C5014F00")]
+    [InlineData("C7014F0000")]
+    [InlineData("D80101")]
+    [InlineData("0E010600")]
+    public async Task Late_answer_is_dropped_without_an_answer_or_a_warning(string apdu)
     {
-        link.Handle(Convert.FromHexString("0001000100010012C4014F00090C07E70311050A2A06008000FF"));
+        await link.AnswerLoginAsync(stop.Token);
+        Assert.Equal(LoginAnswer, await ReadFrameAsync());
 
+        link.Handle(Convert.FromHexString($"000100010001{apdu.Length / 2:X4}{apdu}"));
+        await connection.SendAsync(marker, stop.Token);
+
+        Assert.Equal(Convert.ToHexString(marker), await ReadFrameAsync());
         Assert.Empty(warnings.Lines);
         Assert.True(connection.IsConnected);
     }

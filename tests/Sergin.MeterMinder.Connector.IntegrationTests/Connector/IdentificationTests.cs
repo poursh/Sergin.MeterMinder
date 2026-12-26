@@ -135,7 +135,7 @@ public sealed class IdentificationTests : IDisposable
         var identified = new IdentifiedDevices();
         directory.AddReady("SRG0010710000001");
         identified.Remember((await directory.FindReadyAsync(identity.SystemTitle, CancellationToken.None))!);
-        var provider = new ConnectorDeviceConfigurationProvider(identified);
+        var provider = new ConnectorDeviceConfigurationProvider(identified, directory);
 
         DeviceConfiguration configuration = await provider.GetConfig("SRG0010710000001");
 
