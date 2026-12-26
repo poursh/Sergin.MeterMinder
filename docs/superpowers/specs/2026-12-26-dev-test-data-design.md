@@ -1,6 +1,6 @@
 # Fresh development data for testing: design
 
-Date: 2026-12-26. Status: waiting for approval.
+Date: 2026-12-26. Status: approved 2026-12-26, with the current test users.
 Touches: `docker-compose/` (seed scripts, Compose file, a new reset script), the development settings of `Hosts.Connector` and
 the device simulator, and tests. No production code and no migration.
 
