@@ -90,8 +90,9 @@ if ($endpoint -notmatch '^(npipe|unix)://') {
     Stop-Reset "Docker points at $endpoint. This script only works on this machine's Docker."
 }
 
-$projects = foreach ($container in $databaseContainer, $appContainer, $connectorContainer, $simulatorContainer) {
-    Invoke-Docker "the container $container does not exist. Start the whole stack first: docker compose -f docker-compose/docker-compose.yml up -d --build" `
+$projects = @()
+foreach ($container in $databaseContainer, $appContainer, $connectorContainer, $simulatorContainer) {
+    $projects += Invoke-Docker "the container $container does not exist. Start the whole stack first: docker compose -f docker-compose/docker-compose.yml up -d --build" `
         @('inspect', '--type', 'container', '--format', '{{index .Config.Labels "com.docker.compose.project"}}', $container)
 }
 
