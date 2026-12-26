@@ -103,6 +103,9 @@ public sealed partial class DeviceConnectionPanel : IDisposable
     private IStringLocalizer Localizer { get; set; } = default!;
 
     [Inject]
+    private DeviceStandardRegistry Standards { get; set; } = default!;
+
+    [Inject]
     private TextCatalog Texts { get; set; } = default!;
 
     [Inject]
@@ -528,11 +531,11 @@ public sealed partial class DeviceConnectionPanel : IDisposable
 
     private static bool IsGateway(DeviceProfileQueryResponse profile) => profile.Kind == DeviceKindNames.Gateway;
 
-    private static bool SignsInWithPassword(DeviceProfileQueryResponse profile) =>
-        DeviceStandards.Get(profile.Standard).SignIn == DeviceSignIn.Password;
+    private bool SignsInWithPassword(DeviceProfileQueryResponse profile) =>
+        Standards.Get(profile.Standard).SignIn == DeviceSignIn.Password;
 
     // A meter whose gateway signs in for it needs none, whatever its own standard.
-    private static bool UsesKeys(DeviceProfileQueryResponse profile) => !SignsInWithPassword(profile) && !profile.GatewaySignsIn;
+    private bool UsesKeys(DeviceProfileQueryResponse profile) => !SignsInWithPassword(profile) && !profile.GatewaySignsIn;
 
     private string AddressSource(DeviceProfileQueryResponse profile) =>
         profile.GatewayPhysicalAddress is null ? string.Empty : SourceText(ValueSource.Own);
@@ -564,7 +567,7 @@ public sealed partial class DeviceConnectionPanel : IDisposable
         Localizer.Text(source == ValueSource.NotSet ? DeviceProfileUiTexts.KeyNotSet : DeviceProfileUiTexts.KeySet);
 
     private string SystemTitleSource(DeviceProfileQueryResponse profile) =>
-        (profile.SystemTitleHex, DeviceStandards.Get(profile.Standard).DerivesSystemTitle) switch
+        (profile.SystemTitleHex, Standards.Get(profile.Standard).DerivesSystemTitle) switch
         {
             (null, _) => SourceText(ValueSource.NotSet),
             (_, true) => Localizer.Text(DeviceProfileUiTexts.Derived),

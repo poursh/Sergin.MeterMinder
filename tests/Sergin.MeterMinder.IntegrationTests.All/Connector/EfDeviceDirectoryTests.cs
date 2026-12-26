@@ -172,6 +172,7 @@ public sealed class EfDeviceDirectoryTests(SerginWebApiFactory<Program> factory)
         using IHost worker = builder.Build();
         var directory = new EfDeviceDirectory(
             worker.Services.GetRequiredService<IServiceScopeFactory>(),
+            TestStandards.Registry,
             Options.Create(new ConnectorListenerOptions()),
             NullLogger<EfDeviceDirectory>.Instance);
         DateTimeOffset readAt = DateTimeOffset.UtcNow;
@@ -735,6 +736,7 @@ public sealed class EfDeviceDirectoryTests(SerginWebApiFactory<Program> factory)
 
     private EfDeviceDirectory Directory(ILogger<EfDeviceDirectory>? logger = null) => new(
         factory.Services.GetRequiredService<IServiceScopeFactory>(),
+        TestStandards.Registry,
         Options.Create(new ConnectorListenerOptions()),
         logger ?? NullLogger<EfDeviceDirectory>.Instance);
 

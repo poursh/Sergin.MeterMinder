@@ -22,7 +22,7 @@ public class DeviceProfileReadinessTests
     {
         DeviceProfile profile = Open(name: null);
 
-        DeviceProfileReadinessResult result = DeviceProfileReadiness.Evaluate(profile, null, DeviceStandards.Generic, derivedTitleHeldByOther: false);
+        DeviceProfileReadinessResult result = DeviceProfileReadiness.Evaluate(profile, null, TestStandards.Generic, derivedTitleHeldByOther: false);
 
         Assert.Equal(new DeviceProfileReadinessResult(DeviceProfileStatus.Pending, DeviceProfilePendingReason.NoName, null), result);
     }
@@ -33,7 +33,7 @@ public class DeviceProfileReadinessTests
         DeviceProfile profile = Open(name: null);
         profile.EnterSystemTitle(enteredTitle);
 
-        DeviceProfileReadinessResult result = DeviceProfileReadiness.Evaluate(profile, Fid2Model(), DeviceStandards.Fid2, derivedTitleHeldByOther: false);
+        DeviceProfileReadinessResult result = DeviceProfileReadiness.Evaluate(profile, Fid2Model(), TestStandards.Fid2, derivedTitleHeldByOther: false);
 
         Assert.Equal(new DeviceProfileReadinessResult(DeviceProfileStatus.Pending, DeviceProfilePendingReason.NoName, null), result);
     }
@@ -44,7 +44,7 @@ public class DeviceProfileReadinessTests
         DeviceProfile profile = Open(new LogicalDeviceName("meter-7"));
         profile.SetKeys(NewKey(), NewKey(), NewKey(), model: null);
 
-        DeviceProfileReadinessResult result = DeviceProfileReadiness.Evaluate(profile, null, DeviceStandards.Generic, derivedTitleHeldByOther: false);
+        DeviceProfileReadinessResult result = DeviceProfileReadiness.Evaluate(profile, null, TestStandards.Generic, derivedTitleHeldByOther: false);
 
         Assert.Equal(new DeviceProfileReadinessResult(DeviceProfileStatus.Pending, DeviceProfilePendingReason.NoSystemTitle, null), result);
     }
@@ -55,7 +55,7 @@ public class DeviceProfileReadinessTests
         DeviceProfile profile = Open(new LogicalDeviceName("Zähler"));
         profile.EnterSystemTitle(enteredTitle);
 
-        DeviceProfileReadinessResult result = DeviceProfileReadiness.Evaluate(profile, null, DeviceStandards.Generic, derivedTitleHeldByOther: false);
+        DeviceProfileReadinessResult result = DeviceProfileReadiness.Evaluate(profile, null, TestStandards.Generic, derivedTitleHeldByOther: false);
 
         Assert.Equal(
             new DeviceProfileReadinessResult(DeviceProfileStatus.Pending, DeviceProfilePendingReason.NameInvalidForStandard, enteredTitle), result);
@@ -68,7 +68,7 @@ public class DeviceProfileReadinessTests
         profile.EnterSystemTitle(enteredTitle);
         DeviceModelProfile model = Fid2Model(withKeys: true);
 
-        DeviceProfileReadinessResult result = DeviceProfileReadiness.Evaluate(profile, model, DeviceStandards.Fid2, derivedTitleHeldByOther: false);
+        DeviceProfileReadinessResult result = DeviceProfileReadiness.Evaluate(profile, model, TestStandards.Fid2, derivedTitleHeldByOther: false);
 
         Assert.Equal(
             new DeviceProfileReadinessResult(DeviceProfileStatus.Pending, DeviceProfilePendingReason.NameInvalidForStandard, null), result);
@@ -80,7 +80,7 @@ public class DeviceProfileReadinessTests
         DeviceProfile profile = Open(new LogicalDeviceName(Fid2Name));
         DeviceModelProfile model = Fid2Model(withKeys: true);
 
-        DeviceProfileReadinessResult result = DeviceProfileReadiness.Evaluate(profile, model, DeviceStandards.Fid2, derivedTitleHeldByOther: true);
+        DeviceProfileReadinessResult result = DeviceProfileReadiness.Evaluate(profile, model, TestStandards.Fid2, derivedTitleHeldByOther: true);
 
         Assert.Equal(new DeviceProfileReadinessResult(DeviceProfileStatus.Pending, DeviceProfilePendingReason.SystemTitleInUse, null), result);
     }
@@ -91,7 +91,7 @@ public class DeviceProfileReadinessTests
         var name = new LogicalDeviceName(Fid2Name);
         DeviceProfile profile = Open(name);
 
-        DeviceProfileReadinessResult result = DeviceProfileReadiness.Evaluate(profile, Fid2Model(), DeviceStandards.Fid2, derivedTitleHeldByOther: false);
+        DeviceProfileReadinessResult result = DeviceProfileReadiness.Evaluate(profile, Fid2Model(), TestStandards.Fid2, derivedTitleHeldByOther: false);
 
         Assert.Equal(
             new DeviceProfileReadinessResult(DeviceProfileStatus.Pending, DeviceProfilePendingReason.KeyMissing, Fid2Standard.Derive(name)), result);
@@ -104,7 +104,7 @@ public class DeviceProfileReadinessTests
         profile.EnterSystemTitle(enteredTitle);
         profile.SetKeys(NewKey(), NewKey(), master: null, model: null);
 
-        DeviceProfileReadinessResult result = DeviceProfileReadiness.Evaluate(profile, null, DeviceStandards.Generic, derivedTitleHeldByOther: false);
+        DeviceProfileReadinessResult result = DeviceProfileReadiness.Evaluate(profile, null, TestStandards.Generic, derivedTitleHeldByOther: false);
 
         Assert.Equal(new DeviceProfileReadinessResult(DeviceProfileStatus.Pending, DeviceProfilePendingReason.KeyMissing, enteredTitle), result);
     }
@@ -116,7 +116,7 @@ public class DeviceProfileReadinessTests
         DeviceProfile profile = Open(name);
         DeviceModelProfile model = Fid2Model(withKeys: true);
 
-        DeviceProfileReadinessResult result = DeviceProfileReadiness.Evaluate(profile, model, DeviceStandards.Fid2, derivedTitleHeldByOther: false);
+        DeviceProfileReadinessResult result = DeviceProfileReadiness.Evaluate(profile, model, TestStandards.Fid2, derivedTitleHeldByOther: false);
 
         Assert.Equal(new DeviceProfileReadinessResult(DeviceProfileStatus.Ready, null, Fid2Standard.Derive(name)), result);
     }
@@ -158,7 +158,7 @@ public class DeviceProfileReadinessTests
         profile.EnterSystemTitle(enteredTitle);
         profile.SetKeys(NewKey(), NewKey(), NewKey(), model: null);
 
-        DeviceProfileReadinessResult result = DeviceProfileReadiness.Evaluate(profile, null, DeviceStandards.Generic, derivedTitleHeldByOther: false);
+        DeviceProfileReadinessResult result = DeviceProfileReadiness.Evaluate(profile, null, TestStandards.Generic, derivedTitleHeldByOther: false);
 
         Assert.Equal(new DeviceProfileReadinessResult(DeviceProfileStatus.Ready, null, enteredTitle), result);
     }
@@ -170,7 +170,7 @@ public class DeviceProfileReadinessTests
         DeviceProfile profile = Open(name);
         profile.SetKeys(NewKey(), NewKey(), NewKey(), model: null);
 
-        DeviceProfileReadinessResult result = DeviceProfileReadiness.Evaluate(profile, Fid2Model(), DeviceStandards.Fid2, derivedTitleHeldByOther: false);
+        DeviceProfileReadinessResult result = DeviceProfileReadiness.Evaluate(profile, Fid2Model(), TestStandards.Fid2, derivedTitleHeldByOther: false);
 
         Assert.Equal(new DeviceProfileReadinessResult(DeviceProfileStatus.Ready, null, Fid2Standard.Derive(name)), result);
     }
@@ -263,7 +263,7 @@ public class DeviceProfileReadinessTests
         DeviceProfile profile = Open(new LogicalDeviceName(DcuName));
         profile.EnterSystemTitle(enteredTitle);
         profile.SetPassword(new DevicePassword("12345678"));
-        IDeviceStandard standard = DeviceStandards.Get(DeviceStandardCode.GoldcardDcu);
+        IDeviceStandard standard = TestStandards.GoldcardDcu;
 
         profile.ApplyReadiness(EvaluateDcu(profile, DcuModel()), standard.DerivesSystemTitle);
 
@@ -279,15 +279,15 @@ public class DeviceProfileReadinessTests
 
         Assert.Equal(
             new DeviceProfileReadinessResult(DeviceProfileStatus.Ready, null, null),
-            DeviceProfileReadiness.Evaluate(generic, null, DeviceStandards.Generic, derivedTitleHeldByOther: false, gatewaySignsIn: true));
+            DeviceProfileReadiness.Evaluate(generic, null, TestStandards.Generic, derivedTitleHeldByOther: false, gatewaySignsIn: true));
         Assert.Equal(
             new DeviceProfileReadinessResult(DeviceProfileStatus.Ready, null, Fid2Standard.Derive(new LogicalDeviceName(Fid2Name))),
-            DeviceProfileReadiness.Evaluate(fid2, Fid2Model(), DeviceStandards.Fid2, derivedTitleHeldByOther: false, gatewaySignsIn: true));
+            DeviceProfileReadiness.Evaluate(fid2, Fid2Model(), TestStandards.Fid2, derivedTitleHeldByOther: false, gatewaySignsIn: true));
 
         // Behind a gateway that does not sign in for it, the same meter needs its keys.
         Assert.Equal(
             DeviceProfilePendingReason.KeyMissing,
-            DeviceProfileReadiness.Evaluate(fid2, Fid2Model(), DeviceStandards.Fid2, derivedTitleHeldByOther: false).Reason);
+            DeviceProfileReadiness.Evaluate(fid2, Fid2Model(), TestStandards.Fid2, derivedTitleHeldByOther: false).Reason);
     }
 
     [Fact]
@@ -297,7 +297,7 @@ public class DeviceProfileReadinessTests
 
         Assert.Equal(
             new DeviceProfileReadinessResult(DeviceProfileStatus.Pending, DeviceProfilePendingReason.NoGatewayAddress, null),
-            DeviceProfileReadiness.Evaluate(profile, null, DeviceStandards.Generic, derivedTitleHeldByOther: false, gatewaySignsIn: true));
+            DeviceProfileReadiness.Evaluate(profile, null, TestStandards.Generic, derivedTitleHeldByOther: false, gatewaySignsIn: true));
     }
 
     [Fact]
@@ -307,7 +307,7 @@ public class DeviceProfileReadinessTests
 
         Assert.Equal(
             new DeviceProfileReadinessResult(DeviceProfileStatus.Pending, DeviceProfilePendingReason.NameInvalidForStandard, null),
-            DeviceProfileReadiness.Evaluate(profile, Fid2Model(), DeviceStandards.Fid2, derivedTitleHeldByOther: false, gatewaySignsIn: true));
+            DeviceProfileReadiness.Evaluate(profile, Fid2Model(), TestStandards.Fid2, derivedTitleHeldByOther: false, gatewaySignsIn: true));
     }
 
     [Fact]
@@ -317,7 +317,7 @@ public class DeviceProfileReadinessTests
 
         Assert.Equal(
             new DeviceProfileReadinessResult(DeviceProfileStatus.Ready, null, null),
-            DeviceProfileReadiness.Evaluate(profile, Fid2Model(), DeviceStandards.Fid2, derivedTitleHeldByOther: true, gatewaySignsIn: true));
+            DeviceProfileReadiness.Evaluate(profile, Fid2Model(), TestStandards.Fid2, derivedTitleHeldByOther: true, gatewaySignsIn: true));
     }
 
     [Fact]
@@ -340,7 +340,7 @@ public class DeviceProfileReadinessTests
     }
 
     private static DeviceProfileReadinessResult EvaluateDcu(DeviceProfile profile, DeviceModelProfile model)
-        => DeviceProfileReadiness.Evaluate(profile, model, DeviceStandards.Get(DeviceStandardCode.GoldcardDcu), derivedTitleHeldByOther: false);
+        => DeviceProfileReadiness.Evaluate(profile, model, TestStandards.GoldcardDcu, derivedTitleHeldByOther: false);
 
     private static DeviceModelProfile DcuModel()
         => DeviceModelProfile.Open(new DeviceModelReference(Guid.CreateVersion7()), DeviceStandardCode.GoldcardDcu);

@@ -255,6 +255,7 @@ public sealed partial class AutomaticDiscoverStateTests(SerginWebApiFactory<Prog
             });
             builder.Services.AddSingleton<IDeviceDirectory>(_ => new EfDeviceDirectory(
                 test.Services.GetRequiredService<IServiceScopeFactory>(),
+                TestStandards.Registry,
                 Options.Create(new ConnectorListenerOptions()),
                 NullLogger<EfDeviceDirectory>.Instance));
             builder.AddConnectorListener();

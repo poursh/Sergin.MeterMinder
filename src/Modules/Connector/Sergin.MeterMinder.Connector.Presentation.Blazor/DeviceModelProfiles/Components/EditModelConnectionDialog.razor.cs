@@ -56,6 +56,9 @@ public sealed partial class EditModelConnectionDialog
     private IStringLocalizer Localizer { get; set; } = default!;
 
     [Inject]
+    private DeviceStandardRegistry Standards { get; set; } = default!;
+
+    [Inject]
     private TextCatalog Texts { get; set; } = default!;
 
     // The version the next save is sent at: the one the panel read, replaced after a stale answer.

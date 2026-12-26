@@ -1,3 +1,4 @@
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Microsoft.Extensions.Options;
 using Sergin.MeterMinder.Connector.Application.Contracts.CosemRequests;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
@@ -52,6 +53,7 @@ internal sealed class CosemRequestRunner(
     IDeviceProfileRepository profiles,
     IDeviceModelProfileRepository modelProfiles,
     IDeviceRepository copies,
+    DeviceStandardRegistry standards,
     CosemLimitsReader limitsReader,
     IOptions<CosemOptions> options)
 {
@@ -116,7 +118,7 @@ internal sealed class CosemRequestRunner(
             ? await modelProfiles.GetByModelAsync(modelId, cancellationToken)
             : null;
 
-        ErrorOr<CosemTarget> target = pick(await copies.CatalogForAsync(profile.DeviceModelId, model, cancellationToken));
+        ErrorOr<CosemTarget> target = pick(await copies.CatalogForAsync(standards, profile.DeviceModelId, model, cancellationToken));
         if (target.IsError)
         {
             return target.Errors;

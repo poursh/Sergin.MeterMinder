@@ -1,3 +1,4 @@
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using FluentValidation;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
@@ -34,6 +35,7 @@ internal sealed class CosemRequestCheck(
     IDeviceProfileRepository profiles,
     IDeviceModelProfileRepository modelProfiles,
     IDeviceRepository copies,
+    DeviceStandardRegistry standards,
     ICosemRequestStore requests,
     CosemLimitsReader limits,
     DeviceProfileScopeCheck scope,
@@ -103,7 +105,7 @@ internal sealed class CosemRequestCheck(
             ? await modelProfiles.GetByModelAsync(modelId, cancellationToken)
             : null;
 
-        return (await copies.CatalogForAsync(profile.DeviceModelId, model, cancellationToken)).Find(key);
+        return (await copies.CatalogForAsync(standards, profile.DeviceModelId, model, cancellationToken)).Find(key);
     }
 
     private async Task<bool> IsRetryAsync(CancellationToken cancellationToken)

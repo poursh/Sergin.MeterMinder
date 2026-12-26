@@ -65,10 +65,13 @@ public sealed partial class EditDeviceConnectionDialog
     [Inject]
     private IStringLocalizer Localizer { get; set; } = default!;
 
+    [Inject]
+    private DeviceStandardRegistry Standards { get; set; } = default!;
+
     // The version the next save is sent at: the one the panel read, replaced after a stale answer.
     internal RowVersion HeldVersion { get; private set; } = default!;
 
-    private IDeviceStandard Standard => DeviceStandards.Get(Record.Standard);
+    private IDeviceStandard Standard => Standards.Get(Record.Standard);
 
     private bool AsksSystemTitle => !Standard.DerivesSystemTitle && Standard.SignIn == DeviceSignIn.Keys;
 

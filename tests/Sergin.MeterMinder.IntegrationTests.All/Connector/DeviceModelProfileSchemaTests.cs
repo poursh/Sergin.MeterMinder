@@ -72,7 +72,7 @@ public sealed class DeviceModelProfileSchemaTests(SerginWebApiFactory<Program> f
         DeviceModelProfile? loaded = await fresh.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>().GetByModelAsync(modelId);
 
         Assert.NotNull(loaded);
-        InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => DeviceStandards.Get(loaded.Standard));
+        InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => TestStandards.Registry.Get(loaded.Standard));
         Assert.Contains("'foo'", failure.Message, StringComparison.Ordinal);
     }
 

@@ -1,0 +1,113 @@
+using ErrorOr;
+using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+
+namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
+
+public class DeviceStandardRegistryTests
+{
+    [Fact]
+    public void All_is_generic_then_by_code()
+        => Assert.Equal(["generic", "alpha", "zeta"], CodesOf(DeviceStandardRegistry.FromTypes([typeof(Zeta), typeof(Alpha)])));
+
+    [Fact]
+    public void Abstract_and_unrelated_types_are_skipped()
+        => Assert.Equal(["generic"], CodesOf(DeviceStandardRegistry.FromTypes([typeof(FakeStandard), typeof(IDeviceStandard), typeof(string)])));
+
+    [Fact]
+    public void The_products_own_assembly_holds_generic_once()
+        => Assert.Equal(["generic", "fid2", "goldcard-dcu"], CodesOf(TestStandards.Registry));
+
+    [Fact]
+    public void Duplicate_code_is_refused_naming_code_and_both_types()
+    {
+        InvalidOperationException failure = Assert.Throws<InvalidOperationException>(
+            () => DeviceStandardRegistry.FromTypes([typeof(Alpha), typeof(OtherAlpha)]));
+
+        Assert.Contains("'alpha'", failure.Message, StringComparison.Ordinal);
+        Assert.Contains(typeof(Alpha).FullName!, failure.Message, StringComparison.Ordinal);
+        Assert.Contains(typeof(OtherAlpha).FullName!, failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Duplicate_of_generic_is_refused()
+    {
+        InvalidOperationException failure = Assert.Throws<InvalidOperationException>(
+            () => DeviceStandardRegistry.FromTypes([typeof(SecondGeneric)]));
+
+        Assert.Contains("'generic'", failure.Message, StringComparison.Ordinal);
+        Assert.Contains(typeof(SecondGeneric).FullName!, failure.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(typeof(NeedsAnArgument))]
+    [InlineData(typeof(BadlyFormedCode))]
+    public void Standard_that_cannot_be_created_is_refused_naming_it(Type type)
+    {
+        InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => DeviceStandardRegistry.FromTypes([type]));
+
+        Assert.Contains(type.FullName!, failure.Message, StringComparison.Ordinal);
+        Assert.NotNull(failure.InnerException);
+    }
+
+    [Fact]
+    public void Unknown_code_throws_naming_it_and_is_never_generic()
+    {
+        var unknown = new DeviceStandardCode("nope");
+        DeviceStandardRegistry standards = TestStandards.Registry;
+
+        Assert.Contains("'nope'", Assert.Throws<InvalidOperationException>(() => standards.Get(unknown)).Message, StringComparison.Ordinal);
+        Assert.Contains("'nope'", Assert.Throws<InvalidOperationException>(() => standards.GetOrGeneric(unknown)).Message, StringComparison.Ordinal);
+        Assert.False(standards.TryGet(unknown, out IDeviceStandard? found));
+        Assert.Null(found);
+    }
+
+    [Fact]
+    public void No_code_is_generic()
+        => Assert.Same(DeviceStandardRegistry.Generic, TestStandards.Registry.GetOrGeneric(null));
+
+    [Fact]
+    public void Only_goldcard_signs_in_with_a_password()
+        => Assert.Equal(["goldcard-dcu"], TestStandards.Registry.CodesSigningInWith(DeviceSignIn.Password));
+
+    private static IEnumerable<string> CodesOf(DeviceStandardRegistry standards) => standards.All.Select(standard => standard.Code.Value);
+
+    private abstract class FakeStandard(string code) : IDeviceStandard
+    {
+        public DeviceStandardCode Code { get; } = new(code);
+
+        public string NameKey => DeviceStandardRegistry.Generic.NameKey;
+
+        public CosemCatalog Catalog => CosemCatalog.Empty;
+
+        public CosemObjectList Objects => CosemObjectList.Empty;
+
+        public string FirmwareObis => DeviceStandardRegistry.Generic.FirmwareObis;
+
+        public DeviceSignIn SignIn => DeviceSignIn.Keys;
+
+        public bool ForGatewaysOnly => false;
+
+        public bool DerivesSystemTitle => false;
+
+        public ErrorOr<LogicalDeviceName> ValidateName(string value) => DeviceStandardRegistry.Generic.ValidateName(value);
+
+        public ErrorOr<SystemTitle> SystemTitleFor(LogicalDeviceName name, SystemTitle? entered)
+            => DeviceStandardRegistry.Generic.SystemTitleFor(name, entered);
+
+        public LogicalDeviceName? NameFromDeviceId(string deviceIdText) => null;
+    }
+
+    private sealed class Alpha() : FakeStandard("alpha");
+
+    private sealed class OtherAlpha() : FakeStandard("alpha");
+
+    private sealed class Zeta() : FakeStandard("zeta");
+
+    private sealed class SecondGeneric() : FakeStandard("generic");
+
+    private sealed class BadlyFormedCode() : FakeStandard("Not A Code");
+
+    private sealed class NeedsAnArgument(string code) : FakeStandard(code);
+}

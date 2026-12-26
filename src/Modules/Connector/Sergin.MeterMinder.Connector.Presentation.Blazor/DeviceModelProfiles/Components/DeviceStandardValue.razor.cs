@@ -19,7 +19,10 @@ public sealed partial class DeviceStandardValue
     private IStringLocalizer Localizer { get; set; } = default!;
 
     [Inject]
+    private DeviceStandardRegistry Standards { get; set; } = default!;
+
+    [Inject]
     private TextCatalog Texts { get; set; } = default!;
 
-    private string Text => Value is string code ? Localizer.Text(Texts.NameOf(DeviceStandards.Get(new DeviceStandardCode(code)))) : string.Empty;
+    private string Text => Value is string code ? Localizer.Text(Texts.NameOf(Standards.Get(new DeviceStandardCode(code)))) : string.Empty;
 }

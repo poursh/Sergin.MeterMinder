@@ -13,7 +13,7 @@ public class DeviceStandardTests
 
     [Fact]
     public void Generic_AcceptsNonFid2Name()
-        => Assert.False(DeviceStandards.Generic.ValidateName("meter-7").IsError);
+        => Assert.False(TestStandards.Generic.ValidateName("meter-7").IsError);
 
     [Theory]
     [InlineData("")]
@@ -21,7 +21,7 @@ public class DeviceStandardTests
     [InlineData("Zähler")]
     public void Generic_RefusesEmptyTooLongOrNonAscii(string name)
     {
-        ErrorOr<LogicalDeviceName> result = DeviceStandards.Generic.ValidateName(name);
+        ErrorOr<LogicalDeviceName> result = TestStandards.Generic.ValidateName(name);
 
         Assert.True(result.IsError);
         Assert.Equal(ErrorType.Validation, result.FirstError.Type);
@@ -30,7 +30,7 @@ public class DeviceStandardTests
 
     [Fact]
     public void Generic_NeverPrefills()
-        => Assert.Null(DeviceStandards.Generic.NameFromDeviceId(Fid2Name));
+        => Assert.Null(TestStandards.Generic.NameFromDeviceId(Fid2Name));
 
     [Fact]
     public void Generic_TitleIsTheEnteredOne_AndRequired()
@@ -38,8 +38,8 @@ public class DeviceStandardTests
         var entered = new SystemTitle([1, 2, 3, 4, 5, 6, 7, 8]);
         var name = new LogicalDeviceName("meter-7");
 
-        ErrorOr<SystemTitle> kept = DeviceStandards.Generic.SystemTitleFor(name, entered);
-        ErrorOr<SystemTitle> missing = DeviceStandards.Generic.SystemTitleFor(name, null);
+        ErrorOr<SystemTitle> kept = TestStandards.Generic.SystemTitleFor(name, entered);
+        ErrorOr<SystemTitle> missing = TestStandards.Generic.SystemTitleFor(name, null);
 
         Assert.Equal(entered, kept.Value);
         Assert.True(missing.IsError);
@@ -51,7 +51,7 @@ public class DeviceStandardTests
     [InlineData("srg0010710000001")]
     public void Fid2_RefusesNonFid2Name(string name)
     {
-        ErrorOr<LogicalDeviceName> result = DeviceStandards.Fid2.ValidateName(name);
+        ErrorOr<LogicalDeviceName> result = TestStandards.Fid2.ValidateName(name);
 
         Assert.True(result.IsError);
         Assert.Equal("LogicalDeviceName", result.FirstError.Code);
@@ -62,7 +62,7 @@ public class DeviceStandardTests
     {
         var expected = new SystemTitle([0x53, 0x52, 0x47, 0x01, 0x70, 0x98, 0x96, 0x81]);
 
-        ErrorOr<SystemTitle> title = DeviceStandards.Fid2.SystemTitleFor(
+        ErrorOr<SystemTitle> title = TestStandards.Fid2.SystemTitleFor(
             new LogicalDeviceName(Fid2Name), new SystemTitle([9, 9, 9, 9, 9, 9, 9, 9]));
 
         Assert.Equal(expected, title.Value);
@@ -71,21 +71,21 @@ public class DeviceStandardTests
     [Fact]
     public void Fid2_PrefillsValidName_Only()
     {
-        Assert.Equal(new LogicalDeviceName(Fid2Name), DeviceStandards.Fid2.NameFromDeviceId(Fid2Name));
-        Assert.Null(DeviceStandards.Fid2.NameFromDeviceId("MTR-1"));
+        Assert.Equal(new LogicalDeviceName(Fid2Name), TestStandards.Fid2.NameFromDeviceId(Fid2Name));
+        Assert.Null(TestStandards.Fid2.NameFromDeviceId("MTR-1"));
     }
 
     [Fact]
     public void Goldcard_code_round_trips_as_text()
     {
         Assert.Equal("goldcard-dcu", DeviceStandardCode.GoldcardDcu.Value);
-        Assert.Equal(DeviceStandardCode.GoldcardDcu, DeviceStandards.Get(DeviceStandardCode.GoldcardDcu).Code);
+        Assert.Equal(DeviceStandardCode.GoldcardDcu, TestStandards.GoldcardDcu.Code);
     }
 
     [Fact]
     public void Goldcard_catalog_is_the_clock_only()
     {
-        IDeviceStandard goldcard = DeviceStandards.Get(DeviceStandardCode.GoldcardDcu);
+        IDeviceStandard goldcard = TestStandards.GoldcardDcu;
 
         Assert.Equal(
             ["clock.time.get", "clock.time.set-now", "clock.time.set", "clock.time-zone.set"],
@@ -97,7 +97,7 @@ public class DeviceStandardTests
     [Fact]
     public void Goldcard_signs_in_by_password_for_gateways_only_and_reads_its_own_firmware_code()
     {
-        IDeviceStandard goldcard = DeviceStandards.Get(DeviceStandardCode.GoldcardDcu);
+        IDeviceStandard goldcard = TestStandards.GoldcardDcu;
 
         Assert.Equal(DeviceSignIn.Password, goldcard.SignIn);
         Assert.True(goldcard.ForGatewaysOnly);
@@ -105,7 +105,7 @@ public class DeviceStandardTests
         Assert.False(goldcard.DerivesSystemTitle);
         Assert.Null(goldcard.NameFromDeviceId(Fid2Name));
 
-        Assert.All([DeviceStandards.Generic, DeviceStandards.Fid2], standard =>
+        Assert.All([TestStandards.Generic, TestStandards.Fid2], standard =>
         {
             Assert.Equal(DeviceSignIn.Keys, standard.SignIn);
             Assert.False(standard.ForGatewaysOnly);
@@ -119,7 +119,7 @@ public class DeviceStandardTests
     [InlineData("aaaaaaaaaaaaaaaaa", false)]
     [InlineData("Zähler", false)]
     public void Goldcard_names_are_1_to_16_printable_ascii(string name, bool valid)
-        => Assert.Equal(!valid, DeviceStandards.Get(DeviceStandardCode.GoldcardDcu).ValidateName(name).IsError);
+        => Assert.Equal(!valid, TestStandards.GoldcardDcu.ValidateName(name).IsError);
 
     [Theory]
     [InlineData("fid2")]

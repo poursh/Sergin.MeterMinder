@@ -518,6 +518,7 @@ public sealed class DeviceModelProfileCommandTests(SerginWebApiFactory<Program> 
     {
         var directory = new EfDeviceDirectory(
             factory.Services.GetRequiredService<IServiceScopeFactory>(),
+            TestStandards.Registry,
             Options.Create(new ConnectorListenerOptions()),
             NullLogger<EfDeviceDirectory>.Instance);
 

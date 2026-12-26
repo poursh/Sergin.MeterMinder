@@ -19,18 +19,18 @@ internal sealed class UpdateDeviceModelProfileCommandValidator : AbstractValidat
 {
     public UpdateDeviceModelProfileCommandValidator(
         IConnectionProfileRepository connectionProfiles, IDeviceModelProfileRepository modelProfiles, IDeviceRepository copy,
-        TextCatalog texts, IStringLocalizer localizer)
+        DeviceStandardRegistry standards, TextCatalog texts, IStringLocalizer localizer)
     {
         RuleFor(x => x.Id.Value).NotEmpty().OverridePropertyName(nameof(UpdateDeviceModelProfileCommand.Id));
 
         RuleFor(x => x.Standard)
             .Cascade(CascadeMode.Stop)
             .NotNull()
-            .Must(standard => DeviceStandards.TryGet(standard, out _))
+            .Must(standard => standards.TryGet(standard, out _))
             .WithMessage(_ => ValidationTexts.Template(CommonValidationTexts.EnumValidator))
             .MustAsync(async (command, standard, context, cancellationToken) =>
             {
-                IDeviceStandard chosen = DeviceStandards.Get(standard);
+                IDeviceStandard chosen = standards.Get(standard);
                 context.MessageFormatter.AppendArgument("Standard", localizer.Text(texts.NameOf(chosen)));
 
                 return !chosen.ForGatewaysOnly

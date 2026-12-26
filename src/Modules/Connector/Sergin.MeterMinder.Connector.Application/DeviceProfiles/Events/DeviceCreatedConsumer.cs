@@ -18,7 +18,8 @@ internal sealed class DeviceCreatedConsumer(
     IConnectorUnitOfWork unitOfWork,
     IDeviceProfileRepository profiles,
     IDeviceModelProfileRepository modelProfiles,
-    IDeviceRepository copy)
+    IDeviceRepository copy,
+    DeviceStandardRegistry standards)
     : InboxIntegrationEventHandler<DeviceCreatedIntegrationEvent, IConnectorUnitOfWork>(inbox, unitOfWork)
 {
     public override async Task Handle(DeviceCreatedIntegrationEvent integrationEvent, CancellationToken cancellationToken)
@@ -60,7 +61,7 @@ internal sealed class DeviceCreatedConsumer(
     // name can be entered once the other profile lets it go.
     private async Task<LogicalDeviceName?> NameFromAsync(DeviceModelProfile? model, string deviceIdText, CancellationToken cancellationToken)
     {
-        LogicalDeviceName? name = DeviceStandards.Get(model?.Standard ?? DeviceStandardCode.Generic).NameFromDeviceId(deviceIdText);
+        LogicalDeviceName? name = standards.GetOrGeneric(model?.Standard).NameFromDeviceId(deviceIdText);
 
         return name is not null && !await profiles.IsTakenAsync(name, cancellationToken) ? name : null;
     }

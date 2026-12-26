@@ -13,7 +13,7 @@
             <MudSelect T="DeviceStandardCode" @bind-Value="standard" Variant="Variant.Outlined"
                        Label="@Localizer.Text(DeviceModelProfileTexts.Standard.Label)" HelperText="@Localizer.Text(DeviceModelProfileTexts.Standard.Hint!)"
                        Error="@(ErrorOf(nameof(UpdateDeviceModelProfileCommand.Standard)) is not null)" ErrorText="@ErrorOf(nameof(UpdateDeviceModelProfileCommand.Standard))">
-                @foreach (IDeviceStandard item in DeviceStandards.All)
+                @foreach (IDeviceStandard item in Standards.All)
                 {
                     <MudSelectItem T="DeviceStandardCode" Value="@item.Code">@Localizer.Text(Texts.NameOf(item))</MudSelectItem>
                 }

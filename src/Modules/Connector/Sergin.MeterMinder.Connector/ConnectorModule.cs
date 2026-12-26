@@ -1,3 +1,4 @@
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using System.Reflection;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -38,6 +39,7 @@ public sealed class ConnectorModule : ISerginWebApiModule, ISerginWebUiModule
     public void AddServices(IServiceCollection services, IConfigurationSection configuration)
     {
         DeviceStandardCodeHandler.Register();
+        services.AddSingleton(DeviceStandardRegistry.FromAssemblies([typeof(IDeviceStandard).Assembly]));
         services.AddModuleDbContext<ConnectorDbContext, IConnectorDbContext, IConnectorUnitOfWork>(configuration, ConnectorDbContext.Schema);
 
         services.AddConnectionProfileDependencies();

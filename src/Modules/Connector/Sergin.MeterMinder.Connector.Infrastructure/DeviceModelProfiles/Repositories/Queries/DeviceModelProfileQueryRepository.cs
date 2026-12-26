@@ -1,3 +1,4 @@
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using System.Data.Common;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetByModel;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetList;
@@ -20,7 +21,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.DeviceModelProfiles.Reposi
 // model and manufacturer come from the copy of DeviceManagement's names, and the connection profile is read whether or not
 // it is deleted, all by LEFT JOINs: a model profile whose model the copy lacks, or that names no connection profile, is still
 // read, with no name. The standard is the stored code, which DeviceStandardCodeHandler reads; the list filter compares it.
-internal sealed class DeviceModelProfileQueryRepository(IDbConnectionFactory connectionFactory) : IDeviceModelProfileAllQueryRepository
+internal sealed class DeviceModelProfileQueryRepository(IDbConnectionFactory connectionFactory, DeviceStandardRegistry standards) : IDeviceModelProfileAllQueryRepository
 {
     private const string Joins =
         """
@@ -107,7 +108,7 @@ internal sealed class DeviceModelProfileQueryRepository(IDbConnectionFactory con
         IEnumerable<ProfileRow> rows = await connection.QueryAsync<DeviceModelProfileQueryResponse, int, Guid, ProfileRow>(
             query,
             (profile, inheriting, rowVersion) => new ProfileRow(profile, inheriting, rowVersion),
-            new { ModelId = dmDeviceModelId, PasswordStandards = PasswordStandards.Codes },
+            new { ModelId = dmDeviceModelId, PasswordStandards = standards.CodesSigningInWith(DeviceSignIn.Password).ToArray() },
             splitOn: "inheritingDeviceCount,rowVersion");
 
         ProfileRow? one = rows.SingleOrDefault();

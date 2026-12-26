@@ -14,10 +14,10 @@ internal sealed class GoldcardDcuStandard : IDeviceStandard
     public string NameKey => "connector.device-standards.goldcard-dcu";
 
     public CosemCatalog Catalog { get; } =
-        new(Fid2CosemCatalog.Instance.Entries.Where(entry => entry.ClassId == DeviceStandards.ClockClassId));
+        new(Fid2CosemCatalog.Instance.Entries.Where(entry => entry.ClassId == DeviceStandardRegistry.ClockClassId));
 
     public CosemObjectList Objects { get; } =
-        new(Fid2CosemObjects.Instance.Objects.Where(item => item.ClassId == DeviceStandards.ClockClassId));
+        new(Fid2CosemObjects.Instance.Objects.Where(item => item.ClassId == DeviceStandardRegistry.ClockClassId));
 
     public string FirmwareObis => "0-0:96.1.9.255";
 
@@ -27,11 +27,11 @@ internal sealed class GoldcardDcuStandard : IDeviceStandard
 
     public bool DerivesSystemTitle => false;
 
-    public ErrorOr<LogicalDeviceName> ValidateName(string value) => DeviceStandards.Generic.ValidateName(value);
+    public ErrorOr<LogicalDeviceName> ValidateName(string value) => DeviceStandardRegistry.Generic.ValidateName(value);
 
     // Readiness never asks this standard for a title; one entered by hand is kept, as under Generic.
     public ErrorOr<SystemTitle> SystemTitleFor(LogicalDeviceName name, SystemTitle? entered)
-        => DeviceStandards.Generic.SystemTitleFor(name, entered);
+        => DeviceStandardRegistry.Generic.SystemTitleFor(name, entered);
 
     public LogicalDeviceName? NameFromDeviceId(string deviceIdText) => null;
 }

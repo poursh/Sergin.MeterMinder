@@ -1,3 +1,4 @@
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using System.Data.Common;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetFirmwareOptions;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetList;
@@ -26,7 +27,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.DeviceProfiles.Repositorie
 // where each value comes from. Status and pending reason are the stored columns DeviceProfileReadiness wrote: no rule here. The device, model and manufacturer come from
 // the copy of DeviceManagement's names by LEFT JOINs: a profile whose device or model the copy lacks is still read, with
 // DM's id as the device text and no model; a removed model keeps its row, so its name still shows.
-internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connectionFactory) : IDeviceProfileAllQueryRepository
+internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connectionFactory, DeviceStandardRegistry standards) : IDeviceProfileAllQueryRepository
 {
     /// <summary>The stored <see cref="DeviceProfile.Status"/>, which <c>DeviceProfileReadiness</c> sets in C#.</summary>
     private const string StatusSql = "p.status";
@@ -186,7 +187,7 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
                         GatewaySignsIn = gateway.GatewaySignsIn,
                     },
                     RowVersion.Create(rowVersion)),
-                new { Id = id, PasswordStandards = PasswordStandards.Codes },
+                new { Id = id, PasswordStandards = standards.CodesSigningInWith(DeviceSignIn.Password).ToArray() },
                 splitOn: "kind,rowVersion");
 
         return rows.SingleOrDefault();

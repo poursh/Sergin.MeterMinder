@@ -14,7 +14,7 @@ public sealed class CosemTreeSourceTests
 
     private static readonly DateTime readAt = new(2026, 12, 20, 10, 30, 0, DateTimeKind.Utc);
 
-    private static readonly CosemObjectList standard = DeviceStandards.Fid2.Objects;
+    private static readonly CosemObjectList standard = TestStandards.Fid2.Objects;
 
     private static readonly CosemObjectRow[] firmwareRows = [ObjectListCases.Clock, ObjectListCases.Energy, new(3333, Unknown, 0)];
 

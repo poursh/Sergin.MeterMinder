@@ -449,6 +449,7 @@ public sealed class DeviceProfileInheritanceTests(SerginWebApiFactory<Program> f
     {
         var directory = new EfDeviceDirectory(
             factory.Services.GetRequiredService<IServiceScopeFactory>(),
+            TestStandards.Registry,
             Options.Create(new ConnectorListenerOptions()),
             NullLogger<EfDeviceDirectory>.Instance);
 

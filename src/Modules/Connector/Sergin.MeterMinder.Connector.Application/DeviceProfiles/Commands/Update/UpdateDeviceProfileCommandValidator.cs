@@ -18,15 +18,18 @@ internal sealed class UpdateDeviceProfileCommandValidator : AbstractValidator<Up
 {
     private readonly IDeviceProfileRepository profiles;
     private readonly IDeviceModelProfileRepository modelProfiles;
+    private readonly DeviceStandardRegistry standards;
 
     public UpdateDeviceProfileCommandValidator(
         IDeviceProfileRepository profiles,
         IDeviceModelProfileRepository modelProfiles,
         IConnectionProfileRepository connectionProfiles,
-        DeviceProfileScopeCheck scope)
+        DeviceProfileScopeCheck scope,
+        DeviceStandardRegistry standards)
     {
         this.profiles = profiles;
         this.modelProfiles = modelProfiles;
+        this.standards = standards;
 
         RuleFor(x => x.Id.Value).NotEmpty().OverridePropertyName(nameof(UpdateDeviceProfileCommand.Id));
 
@@ -89,6 +92,6 @@ internal sealed class UpdateDeviceProfileCommandValidator : AbstractValidator<Up
     {
         DeviceModelProfile? model = profile?.DeviceModelId is { } modelId ? await modelProfiles.GetByModelAsync(modelId, cancellationToken) : null;
 
-        return DeviceStandards.Get(model?.Standard ?? DeviceStandardCode.Generic);
+        return standards.GetOrGeneric(model?.Standard);
     }
 }
