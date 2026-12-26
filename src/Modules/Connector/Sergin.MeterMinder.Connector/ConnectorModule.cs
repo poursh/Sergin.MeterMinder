@@ -10,6 +10,7 @@ using Sergin.MeterMinder.Connector.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Infrastructure;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
+using Sergin.MeterMinder.Connector.Infrastructure.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.DeviceProfiles;
 using Sergin.MeterMinder.Connector.FirmwareObjectLists;
 using Sergin.MeterMinder.Connector.Presentation.Blazor;
@@ -46,6 +47,7 @@ public sealed class ConnectorModule : ISerginWebApiModule, ISerginWebUiModule
             services.AddSingleton(TextSource.FromAssembly(integration, Name, TextOrigin.Application));
         }
 
+        services.AddHostedService<DeviceStandardsCheck>();
         services.AddModuleDbContext<ConnectorDbContext, IConnectorDbContext, IConnectorUnitOfWork>(configuration, ConnectorDbContext.Schema);
 
         services.AddConnectionProfileDependencies();

@@ -1,4 +1,5 @@
 using Sergin.MeterMinder.Connector;
+using Sergin.MeterMinder.Connector.Infrastructure.DeviceModelProfiles;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Events;
 using Sergin.SharedKernel.Application.Events.Integration;
 using Sergin.SharedKernel.Infrastructure.Events.Integration;
@@ -13,9 +14,11 @@ public static class ConnectorWorkerExtensions
     // context holds the cn task tables, but it runs no task (Hosts.All runs them: they call DeviceManagement in process, and it has
     // the engine). The outbox relay: the worker has no consumer (DeviceManagement's firmware report is Hosts.All's), and a relay
     // with no handler marks its rows processed. The worker still writes outbox rows in the saves that raise events; Hosts.All
-    // relays the cn outbox from the same database.
+    // relays the cn outbox from the same database. The standards check: AddConnectorListener adds it after its schema check, which
+    // may wait for the migrations.
     private static readonly Type[] unwantedServices =
-        [typeof(TaskTriggerRebuildService), typeof(TaskPurgeService), typeof(TaskRunItemRecoveryService), typeof(OutboxRelayService)];
+        [typeof(TaskTriggerRebuildService), typeof(TaskPurgeService), typeof(TaskRunItemRecoveryService), typeof(OutboxRelayService),
+            typeof(DeviceStandardsCheck)];
 
     /// <summary>
     /// The Connector module run as the <c>connector</c> system identity: its device profiles, outbox and Data Protection key
