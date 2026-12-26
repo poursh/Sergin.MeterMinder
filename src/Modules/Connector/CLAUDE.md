@@ -18,7 +18,7 @@ All three aggregates are `Audited().SoftDeletable().Versioned()` and unscoped.
 `ConnectionProfiles/`, routes `/cn/connection-profiles`.
 
 - Holds: name, client SAP, client system title (8 ASCII), security policy, response timeout, max PDU size, `IsDefault`, `MaxParallelAssociations`.
-- `MaxParallelAssociations` (1 to 16; a create that omits it gets 1, an update that omits it keeps the stored one) is how many meters behind a gateway may have an association open at once. A device that is no gateway ignores it.
+- `MaxParallelAssociations` (1 to 16; a create that omits it gets 1, an update that omits it keeps the stored one) is how many meters behind a gateway may have an association open at once. A device that is no gateway ignores it, and so does a Goldcard DCU, which takes one request at a time.
 - Delete is refused while a live device profile or model profile uses it, as its own or as a firmware version's override.
 - The **default** profile is also used implicitly by every device that names none on a model that names none. While any device inherits it, deleting it or clearing `IsDefault` is refused (`ConnectionProfileTexts.DefaultInherited`). To move the default, make another profile the default.
 - The identification timeout is a listener option (`Sergin:Connector:IdentificationTimeoutSeconds`), not a profile field. Before the push names the meter there is no profile.
@@ -28,7 +28,7 @@ All three aggregates are `Audited().SoftDeletable().Versioned()` and unscoped.
 `DeviceModelProfiles/`, table `cn.device_model_profile`, pages `/cn/device-model-profiles`.
 
 - One live record per DeviceManagement device model.
-- Holds: the device standard (`generic` or `fid2`), the connection profile, default keys its devices inherit, and firmware overrides (`FirmwareConnections`: one connection profile per firmware version, an owned child table `cn.device_model_profile_firmware_connection`).
+- Holds: the device standard (`generic`, `fid2` or `goldcard-dcu`), the connection profile, default keys and a default password its devices inherit, and firmware overrides (`FirmwareConnections`: one connection profile per firmware version, an owned child table `cn.device_model_profile_firmware_connection`).
 - `SetFirmwareConnectionCommand` and `ClearFirmwareConnectionCommand` are transitions on the profile (update right, row version). Set refuses a version that is not a live version of this very model (by the copy). A change raises `DeviceModelProfileChanged`.
 - `dm.firmware-version.removed.v1` drops the version's override in the same save.
 - Opened as Generic by `dm.device-model.added.v1` (or by Sync). Removed by `dm.device-model.removed.v1`.
@@ -38,7 +38,7 @@ All three aggregates are `Audited().SoftDeletable().Versioned()` and unscoped.
 
 `DeviceProfiles/`, routes `/cn/device-profiles`, permissions `permission.cn.devices.*`.
 
-- Holds: DM device id, FID2 logical device name, system title (the lookup key, unique among live rows), `DeviceModelId`, own connection profile and own keys (optional), `ExpectedFirmwareId` (DM's expected firmware, with its own source time), `ReportedFirmware` and `ReportedFirmwareAtUtc` (what the meter answered, see "Reported firmware"), `HighestPushCounter`, `LastReadAtUtc`.
+- Holds: DM device id, FID2 logical device name, system title (the lookup key, unique among live rows), `DeviceModelId`, own connection profile, own keys and own password (optional), `ExpectedFirmwareId` (DM's expected firmware, with its own source time), `ReportedFirmware` and `ReportedFirmwareAtUtc` (what the meter answered, see "Reported firmware"), `HighestPushCounter`, `LastReadAtUtc`.
 - Under a gateway (DCU): `GatewayDeviceId` (DM's id of the gateway, copied, with its own source time), and the meter's address there, `GatewayNetworkId` (one byte) and `GatewayPhysicalAddress` (1 to 32 bytes, hex to people), which the Connector owns.
   - `SetGatewayAddressCommand` sets both: a transition with the update right, checked again on the device's scope. Refused for a device under no gateway.
   - The address is unique per gateway and network id among live profiles (`ix_device_profile_gateway_address`). The handler turns that index's refusal into the validator's own error, which names the address.
@@ -63,7 +63,7 @@ A profile is shown and edited where its device or model lives. `ConnectorPanels`
 - **Device panel, Firmware strip**: a `MudPaper` section with the **expected** firmware (its text, "None expected", or a "Not copied yet" chip while its copy has not arrived), the **reported** text with its read time ("Not read yet" before any read) and **Read now**. The connection profile's source reads "From firmware {version}" (`DeviceProfileUiTexts.FromFirmware`, a placeholder text; the version is `ConnectionProfileFirmwareVersion`). The reported text is display only; it never picks a connection profile.
 - **Read now** shows only with `DeviceProfilePermissions.CosemRead` on the device's scope (`permission.cn.devices.cosem-read`). The panel starts `ReadDeviceFirmwareCommand` through `StartTaskAsync` (the id travels in the target), polls the run's item (`GetTaskRunItemsQuery`, 1 second, at most 75 seconds) until it is final, says why in a snackbar when it did not succeed (`Cosem.NotConnected` for a meter that is not connected), and reads the profile again. An unchanged text still moves the read time here but publishes nothing, so DeviceManagement keeps the time of the last change.
 - After the first Connector start, run `dev-seed.sql` again (or Sync): profiles opened before the copies existed have no expected firmware until one of them runs.
-- **The device profile scope check**: device profiles are unscoped, so the pipeline passes any scope. `Update`, `SetKeys`, `ClearKey`, `ClearConnectionProfile` and `SetGatewayAddress` validators, and the by-id, by-device and audit read handlers, check the right again on the **device's scope** (reached through DM) and refuse with `DeviceProfiles.NotPermittedOnScope`.
+- **The device profile scope check**: device profiles are unscoped, so the pipeline passes any scope. `Update`, `SetKeys`, `ClearKey`, `SetPassword`, `ClearPassword`, `ClearConnectionProfile` and `SetGatewayAddress` validators, and the by-id, by-device and audit read handlers, check the right again on the **device's scope** (reached through DM) and refuse with `DeviceProfiles.NotPermittedOnScope`.
 - **List links**: `/cn/device-profiles?firmware={guid}` opens the list filtered to the profiles expecting that firmware version, and `&differs=true` keeps those whose object list differs (`DeviceProfileListLink`, which builds the link and the filters; `DeviceProfileListPage` hands them to the generated list as `InitialFilters`). `firmware` is read as text: one that is not a Guid is ignored and the whole list shows; a Guid with no live version is sent, with the id as its chip, so no rows show. The firmware filter's options come from `GetFirmwareVersionOptionsQueryCommand` (read right, live copies by model then version). Blazor keeps `DeviceProfileListPage` for a navigation to the same route (the menu entry, a link to another firmware), so it works the filters out again when `firmware` or `differs` change and rebuilds the list with them (`@key` on a generation counter); a render with the same values leaves the list, and any filter the person removed, alone.
 - **The firmware object list page** (`FirmwareObjectLists/`): `/cn/firmware-versions/{id}/objects`, the id being DeviceManagement's id of the version (the list's id). Header (model, version, source, last change), the counts as links built by `DeviceProfileListLink`, then a `MudTable` of the objects (class id and name, OBIS, version; a filter box; the list is already sorted by class then OBIS). The reader needs `permission.cn.device-model-profiles.read`; Add object, Change version, Remove, Clear list, Delete list and Create list need `permission.cn.firmware-object-lists.update` on any scope. One dialog (`FirmwareObjectDialog`) serves Add and Change version and keeps what was typed on a refusal, as `SetFirmwareConnectionDialog` does; an empty Class or Version is refused under its field and nothing is sent. Every edit is sent at the version the page read, then the page reads again however it ended. The model page's firmware table has an Object list column (`FirmwareConnectionItem.ObjectCount` and `ObjectListSource`; Open, or Create for a holder of the update right, both linking here) and the device panel's firmware strip an Object list chip (`Color.Success` Matches, `Color.Warning` Differs, neutral otherwise) that links to the COSEM page only with `permission.cn.devices.cosem-read`.
 - **Redirects**: `DeviceProfileDetailPage` serves `/cn/device-profiles/{id}` and `/edit`; `DeviceModelProfileDetailPage` the model equivalents. They redirect (`replace: true`, a 302 on prerender) to `/dm/devices/{DeviceId}` or `/dm/manufacturers/{ManufacturerId}/models/{DeviceModelId}`. A profile not found shows the problem panel, no redirect. A model profile whose `cn.device_model` row is missing (no manufacturer id) goes to `/cn/device-model-profiles?model-unknown=true`; the list shows `ModelUnknown` as an alert (a snackbar would not survive).
@@ -71,18 +71,21 @@ A profile is shown and edited where its device or model lives. `ConnectorPanels`
 
 ## Standards, inheritance, readiness
 
-- **A standard is an `IDeviceStandard`** in `Domain/DeviceStandards/`. Stored codes: exactly `generic` and `fid2`. An unknown stored code fails; it never falls back to Generic.
+- **A standard is an `IDeviceStandard`** in `Domain/DeviceStandards/`. Stored codes: exactly `generic`, `fid2` and `goldcard-dcu`. An unknown stored code fails; it never falls back to Generic.
   - `Fid2Standard`: the name must have the FID2 shape; the system title is **derived** from the name.
   - `GenericStandard`: name of 1-16 printable ASCII characters; the title is entered (8 bytes, hex).
+  - `GoldcardDcuStandard`: the name is the DCU number, 1-16 printable ASCII characters. It signs in with a password and has no use for keys or a title. Only a gateway model can take it.
 - **Effective values**:
   - Connection profile: own, else the model's override for the device's expected firmware, else the model profile's, else the default. One C# rule, `DeviceProfile.ResolveConnection(model, expectedFirmwareCopy)`, used by the listener (`EfDeviceDirectory`) and `CosemLimitsReader`; the SQL of `DeviceProfileQueryRepository` (`EffectiveJoins`) mirrors it, and `FirmwareConnectionTests` asserts the three agree. An expected firmware with no live copy (not arrived, or removed) counts as none, so the device falls through to the model. The firmware a meter reports is never read here.
-  - Each key: own, else the model profile's.
+  - Each key, and the password: own, else the model profile's.
   - Clear key and Clear connection profile return a device to inheriting.
 - **Readiness is one rule**: `DeviceProfileReadiness.Evaluate`. C# only, never repeated in SQL.
   - Generic is Ready with a name, an entered title and three effective keys.
   - FID2 is Ready with a valid name, a derived title no other live profile holds, and three effective keys.
-  - Otherwise Pending with a reason: `NoName`, `NameInvalidForStandard`, `NoSystemTitle`, `SystemTitleInUse`, `KeyMissing`, `NoGatewayAddress`.
-  - `NoGatewayAddress` is the last check, for both standards: a meter under a gateway with no address there.
+  - A Goldcard DCU is Ready with a valid name and an effective password.
+  - A meter under a Goldcard DCU is Ready with a valid name and its address there. The DCU signs in for it, so it needs no keys and no title.
+  - Otherwise Pending with a reason: `NoName`, `NameInvalidForStandard`, `NoSystemTitle`, `SystemTitleInUse`, `KeyMissing`, `PasswordMissing`, `NoGatewayAddress`.
+  - `NoGatewayAddress` is the last check, for FID2 and Generic: a meter under a gateway with no address there.
   - Every change raises `DeviceProfileChanged`. `ReassessOnDeviceProfileChanged` re-runs the rule in the same save. Reassessment raises nothing, so it cannot loop.
 - **A released title frees the waiting profile in the same save.** When a profile gives up a title (change or retirement), profiles Pending `SystemTitleInUse` for that title are judged again (`DeviceProfileReassessor.ReleaseAsync`).
   - A retired profile's title is cleared as it retires (`ReleaseSystemTitle`). Without this, the save fails with 23505 when the waiting row is older.
@@ -132,9 +135,9 @@ The Connector shows device id text, model and manufacturer without reading `dm`.
 
 ## The listener (`Connector.Infrastructure/Dlms/`)
 
-`AddConnectorListener()` binds `Sergin:Connector` (`Port`, `ReceiveTimeoutSeconds`, `IdentificationTimeoutSeconds`, `GatewayMeterReadAgeHours`, `GatewayMeterCheckMinutes`). Start order:
+`AddConnectorListener()` binds `Sergin:Connector` (`Port`, `ReceiveTimeoutSeconds`, `IdentificationTimeoutSeconds`, `GatewayMeterReadAgeHours`, `GatewayMeterCheckMinutes`, and `Goldcard` for the second listener, below). Start order:
 
-1. `ConnectorSchemaCheck`: stops start when `cn.device_profile` is missing.
+1. `ConnectorSchemaCheck`: stops start when `cn.device_profile` or its `password` column is missing.
 2. `ConnectorDevSeeder`: Development only, when `DevSeed:Count` > 0.
 3. The `Sergin.Dlms.Server` service.
 
@@ -147,6 +150,22 @@ Steps 1 and 2 are skipped when an `IDeviceDirectory` was registered earlier (the
 - `MeterReader` holds the reading steps and takes the device's `MeterSessions` lock itself. For a meter with a route, pass it the **gateway's** connection: it opens the meter's view (`OpenGatewayView`). `FirstContactReader` only registers the connection and calls it.
 - A read is saved through the repository, stamped with `SystemActor.Id`, and published as `cn.device.read.v1`. Nothing consumes it yet. Its energy is null for a gateway (by the kind of its model's copy), never zero. A `Hosts.All` older than that cannot relay such a row, so update it before the Connector.
 - `RecordFirmwareAsync(profileId, raw, readAtUtc)` records the firmware text (see "Reported firmware"); `DeviceEndpoint.FirmwareObis` is the standard's code, resolved with the keys.
+
+### The Goldcard listener
+
+A Goldcard DCU dials a listener of its own: `Sergin:Connector:Goldcard` (`Enabled` false, `ListenAddress`, `Port` 4059). It is a second `AddServer` in the same process, so what comes after identification is shared. Usage and security: the host's README. Design: `docs/superpowers/specs/2026-12-25-goldcard-dcu-listener-design.md`.
+
+- **Identifier**: `GoldcardLoginIdentifierProvider`. The first frame must be a login, and its DCU number the name of a Ready profile that signs in with a password (`FindReadyByNameAsync`). Anything else is refused without an answer. A login proves nothing.
+- **Link**: `GoldcardLink` handles the frames nobody asked for, until the connection closes. It answers heartbeats and repeated logins, also while a request runs. Another DCU number closes the connection.
+- **Pushes are dropped and not confirmed**, because nothing here stores them. The first one of a connection is logged (`connector.goldcard.push-dropped`), never its content.
+- **One sign-in for the DCU and its meters** (LLS, not encrypted), so one request at a time per DCU: its limit is always 1. A request to a meter signs in at the DCU, with the DCU's password and client SAP, and only the request itself has the meter's prefix. The sign-in is released after a failed request too (`ReleaseAfterFailure`, set for every endpoint with a password).
+- **Client SAP 1 is assumed.** `SkipToNextFrame` looks for frames from source 1 to destination 1, so another SAP on the DCU's connection profile does not work.
+- **Late answers**: the DCU's answers have no prefix. So the operator's requests to the DCU carry changing invoke ids too (`GatewayInvokeIds`; the DCU's first read uses `C1`, which those never use), and the library's `MatchAnswers` gives a request only a frame that can be its answer. A DCU must echo the invoke id. One that does not lets its requests time out.
+- **Short lengths**: a login or heartbeat may declare fewer bytes than it carries. The library's `SkipToNextFrame` drops the rest.
+- `MatchAnswers` and `SkipToNextFrame` are on for this listener only. Leave them off for `meters`.
+- **The endpoint is read again for each request** (`ConnectorDeviceConfigurationProvider`), so a corrected password works without a reconnect.
+- **The sign-in and the release wait at most `ReceiveTimeoutSeconds`**, also for a meter whose connection profile allows a longer response timeout.
+- After the first read the DCU's object list is not read: the vendor's document names no such object.
 
 ### Who is connected
 
@@ -162,7 +181,7 @@ Steps 1 and 2 are skipped when an `IDeviceDirectory` was registered earlier (the
 
 ### Reported firmware
 
-- **Which object**: class 1, attribute 2, `IDeviceStandard.FirmwareObis` (`1-0:0.2.0.255` for both FID2 and Generic).
+- **Which object**: class 1, attribute 2, `IDeviceStandard.FirmwareObis` (`1-0:0.2.0.255` for FID2 and Generic, `0-0:96.1.9.255` for a Goldcard DCU).
 - **On every accepted connection** `MeterReader` reads it in a **second association, after** clock, serial and energy are read and recorded. Its own step `read-firmware`: a meter that refuses or lacks the object, or an answer that is not an octet or visible string, is logged and shown in `OnlineDevices.Failures` at that step, and the first read stands. Nothing about firmware is stored then.
 - **`DeviceProfile.ReportFirmware(raw, readAtUtc)`** trims spaces and NULs from both ends, cuts at 200 characters, and always moves `ReportedFirmwareAtUtc`. It raises `DeviceFirmwareReportedDomainEvent` only when the text is new or differs, so a meter that connects every few minutes publishes once. The translator maps it to DM's `DeviceFirmwareReportedIntegrationEvent` (`cn.device.firmware-reported.v1`; `DeviceId` is DM's id). A text with nothing in it is no answer and changes nothing.
 - **Read now** is `ReadDeviceFirmwareCommand` (`cn.device-profile.read-device-firmware`, `cosem-read`, one unfinished run per profile, not schedulable; the shared `CosemRequestCheck` rules). It queues the Get through the COSEM request path, waits, parses the stored `result_xml`, and calls `ReportFirmware` in one save. An unconnected meter fails with `Cosem.NotConnected`. An unchanged text moves the read time on the profile and **publishes nothing**, so DM's read time is the time of the last change (the spec's "published only when the text changes").
@@ -178,10 +197,11 @@ Steps 1 and 2 are skipped when an `IDeviceDirectory` was registered earlier (the
 4. On older profiles, clear own keys **only where they equal the test keys**. Hand-set keys and push counters survive.
 5. Open the profiles of `DevSeed:Gateways` (the DCU and the meters behind it), only for devices the copy knows. Save.
 6. Put each of these meters under its DCU, unless DeviceManagement already said something about its gateway, and give it its address (the serial, 4 bytes, network 0) when it has none and no other meter holds it. An address set by hand stays. A meter unregistered by hand stays so only once the Connector has opened its profile: a profile that the seed itself opens knows nothing of its gateway yet, so the seed links it again. Save.
+7. With `DevSeed:Goldcard`: set up the model profile of `GC-DCU-100` (standard, the connection profile "Goldcard LLS", the password), only while it is missing or still as Sync opens it (never modified, `modified_at_utc` null). What someone changes or clears there stays. The meter model `GC-1P-100` stays Generic. Then open the profiles of the DCU and its meters as in steps 5 and 6; a meter's address is the ASCII bytes of its number.
 
 The first two saves are two on purpose. One save would make the fan-out see cleared keys as a change and forget the counter.
-It writes no firmware data (DM's tables are not its to write): `dev-seed.sql` adds versions `1.0.0` and `1.1.0` to the models, expects `1.0.0` on the simulator's devices, and writes their `cn` copies. A profile the DevSeed opens after the script has no expected firmware yet: run the script again after the first Connector start, or run Sync.
-`dev-seed.sql` writes the copy rows first. It cannot write protected keys, so run it, then start the Connector. Until then the simulator's DCU is refused as unknown and dials again.
+It writes no firmware data (DM's tables are not its to write): `dev-seed.sql` adds versions `1.0.0` and `1.1.0` to the models, expects `1.0.0` on the simulator's FID2 devices, and writes their `cn` copies. A profile the DevSeed opens after the script has no expected firmware yet: run the script again after the first Connector start, or run Sync.
+`dev-seed.sql` writes the copy rows first. It cannot write protected keys, so run it, then start the Connector. Until then the simulator's two DCUs are refused as unknown and dial again.
 
 ## COSEM requests
 
@@ -361,7 +381,7 @@ per-method access modes) for the page.
 - **Automatic read**: after `read-firmware`, `MeterReader` asks `IObjectListStore.FindDueAsync`; when a read is due it Gets `15/0-0:40.0.0.255/2` in an association of its own, under the same meter lock, and stores the answer (step `discover-objects`). Due: the meter reported a firmware on this connection and either no list was read under it, or the last failure under it is 24 hours old or more. A failure is recorded beside the last good read and never undoes the first read of the connection. A firmware change reads again at once; a reconnect under the same firmware does not.
 - **Counts and the `differs` filter are not limited by scope**: device profiles are unscoped and `cn` holds no scope for a device, so the counts on the firmware page and the list filter see exactly the rows `/cn/device-profiles` lists.
 - **Rights**: a holder of `permission.cn.devices.cosem-read` sees the expected firmware's list and the comparison on the COSEM page, without `permission.cn.device-model-profiles.read` (which the firmware page and Promote need). The tree and the Differences panel sort by class id, then OBIS, ordinal, and keep one tree object per OBIS.
-- **Deploy order**: migrate with `Hosts.All` before a Connector of this version starts. The migration adds the three tables and backfills a read record for every profile that already has `cn.cosem_object` rows (firmware NULL); `ConnectorSchemaCheck` looks only for `cn.device_profile`, so it does not catch a Connector started first: it would meet a missing table at its first object list read.
+- **Deploy order**: migrate with `Hosts.All` before a Connector of this version starts. The migration adds the three tables and backfills a read record for every profile that already has `cn.cosem_object` rows (firmware NULL); `ConnectorSchemaCheck` stops a Connector started first, because the column it looks for came with a later migration.
 - Dev: `dev-seed.sql` seeds a `Manual` list for firmware `1.0.0` of every model with an `SRG00107%` device (see `docker-compose/CLAUDE.md`). The simulator's `Simulator:ObjectListMismatchShare` makes the last share of its meters differ from it by one object and one version.
 
 ### The page

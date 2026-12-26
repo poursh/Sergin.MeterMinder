@@ -1,6 +1,7 @@
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.ClearConnectionProfile;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.ClearKey;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.ClearPassword;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetList;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
@@ -8,6 +9,7 @@ using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Sync;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.SetGatewayAddress;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.SetKeys;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.SetPassword;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Update;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Components;
@@ -22,8 +24,8 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles;
 /// list's header action, which starts a run in the current scope, with Schedule… and Schedules beside it. The list shows what
 /// the device uses: the effective connection profile and where it comes from, and each key as Own, From model or Not set. A
 /// profile is shown and edited in the Connection panel on its device's page (<c>DeviceConnectionPanel</c>), so the detail and
-/// edit routes are redirects (<c>DeviceProfileDetailPage</c>); Set keys and Clear key are hidden from the generated actions
-/// because the panel sends them, and Set gateway address with them. The three COSEM request tasks are hidden too: the COSEM commands page sends them.
+/// edit routes are redirects (<c>DeviceProfileDetailPage</c>); Set keys, Clear key and their password counterparts are hidden from the
+/// generated actions because the panel sends them, and Set gateway address with them. The three COSEM request tasks are hidden too: the COSEM commands page sends them.
 /// </summary>
 internal sealed class DeviceProfileViewConfiguration : IAggregateViewConfiguration<DeviceProfile>
 {
@@ -41,6 +43,8 @@ internal sealed class DeviceProfileViewConfiguration : IAggregateViewConfigurati
         view.Command<SyncFromDeviceManagementCommand>().Label(DeviceProfileUiTexts.Sync).Icon(MudBlazor.Icons.Material.Filled.Sync);
         view.Command<SetDeviceKeysCommand>().Hidden();
         view.Command<ClearDeviceKeyCommand>().Hidden();
+        view.Command<SetDevicePasswordCommand>().Hidden();
+        view.Command<ClearDevicePasswordCommand>().Hidden();
         view.Command<SetGatewayAddressCommand>().Hidden();
         view.Command<ReadCosemObjectCommand>().Hidden().Label(CosemUiTexts.ReadTask);
         view.Command<ReadCosemAttributeCommand>().Hidden().Label(CosemUiTexts.ReadAttributeTask);

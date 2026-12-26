@@ -19,7 +19,7 @@ using Sergin.SharedKernel.Infrastructure.Data.EFCore.Queries;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.DeviceProfiles.Repositories.Queries;
 
-// The key columns are never selected: each read says only where a key comes from (own, the model's default, or nowhere).
+// The key and password columns are never selected: each read says only where one comes from (own, the model's default, or nowhere).
 // Every read filters deleted_at_utc IS NULL (raw SQL is not reached by EF's soft-delete filter); the connection profile is a
 // LEFT JOIN that reads the record's name whether or not it is deleted, since a profile may still point at one. The list and
 // the detail both read the effective connection profile (own, else the live model profile's, else the default record) and
@@ -67,6 +67,14 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
 
     private const string MasterKeySourceSql =
         "CASE WHEN p.master_key IS NOT NULL THEN 'Own' WHEN mp.master_key IS NOT NULL THEN 'FromModel' ELSE 'NotSet' END";
+
+    private const string PasswordSourceSql =
+        "CASE WHEN p.password IS NOT NULL THEN 'Own' WHEN mp.password IS NOT NULL THEN 'FromModel' ELSE 'NotSet' END";
+
+    // The gateway (gp, of PresenceJoins) signs in for its meters when its live model profile's standard signs in with a password, the rule
+    // DeviceProfileReassessor judges the meters by.
+    private const string GatewaySignInJoin =
+        "LEFT JOIN cn.device_model_profile gmp ON gmp.device_model_id = gp.device_model_id AND gmp.deleted_at_utc IS NULL";
 
     private const string CopyJoins =
         """
@@ -118,10 +126,11 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
 
     // The detail shows where each value comes from: the device's own, its live model profile's, or (for the connection
     // profile only) the record marked default. Display only: readiness is DeviceProfileReadiness's, stored in status.
+    // Dapper reads the standard into the enum by name, which has no dash, so the stored code goes out without its own.
     private const string DetailSelect =
         $"""
         SELECT p.id, p.device_id AS deviceId, {DeviceIdTextSql} AS deviceIdText, m.name AS modelName,
-               f.name AS manufacturerName, coalesce(mp.standard, 'generic') AS standard,
+               f.name AS manufacturerName, replace(coalesce(mp.standard, 'generic'), '-', '') AS standard,
                p.logical_device_name AS logicalDeviceName, upper(encode(p.system_title, 'hex')) AS systemTitleHex,
                p.connection_profile_id AS connectionProfileId, s.id AS effectiveConnectionProfileId,
                s.name AS connectionProfileName, {ConnectionProfileSourceSql} AS connectionProfileSource,
@@ -141,12 +150,14 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
                coalesce(m.kind, '{DeviceKindNames.Meter}') AS kind, p.gateway_device_id AS gatewayDeviceId,
                p.gateway_network_id AS gatewayNetworkId, upper(encode(p.gateway_physical_address, 'hex')) AS gatewayPhysicalAddress,
                s.max_parallel_associations AS maxParallelAssociations, {PresenceColumns},
+               {PasswordSourceSql} AS passwordSource, coalesce(gmp.standard = ANY(@PasswordStandards), false) AS gatewaySignsIn,
                p.row_version AS rowVersion
         FROM cn.device_profile p
         {EffectiveJoins}
         {ObjectListStateSql.Joins}
         {CopyJoins}
         {PresenceJoins}
+        {GatewaySignInJoin}
         """;
 
     public async Task<Versioned<DeviceProfileQueryResponse>?> GetDeviceProfileById(DeviceProfileId id, CancellationToken cancellationToken = default)
@@ -172,9 +183,11 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
                         MaxParallelAssociations = gateway.MaxParallelAssociations,
                         ConnectedSinceUtc = gateway.ConnectedSinceUtc,
                         GatewayConnected = gateway.GatewayConnected,
+                        PasswordSource = gateway.PasswordSource,
+                        GatewaySignsIn = gateway.GatewaySignsIn,
                     },
                     RowVersion.Create(rowVersion)),
-                new { Id = id },
+                new { Id = id, PasswordStandards = PasswordStandards.Codes },
                 splitOn: "kind,rowVersion");
 
         return rows.SingleOrDefault();
@@ -299,5 +312,5 @@ internal sealed class DeviceProfileQueryRepository(IDbConnectionFactory connecti
     // exact type.
     private sealed record GatewayColumns(
         string Kind, Guid? GatewayDeviceId, short? GatewayNetworkId, string? GatewayPhysicalAddress, int? MaxParallelAssociations,
-        DateTime? ConnectedSinceUtc, bool? GatewayConnected);
+        DateTime? ConnectedSinceUtc, bool? GatewayConnected, ValueSource PasswordSource, bool GatewaySignsIn);
 }

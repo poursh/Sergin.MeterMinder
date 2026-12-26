@@ -66,11 +66,14 @@
                             <td><span style="font-family: monospace;">@profile.LogicalDeviceName</span></td>
                             <td>@SourceText(profile.LogicalDeviceName is null ? ValueSource.NotSet : ValueSource.Own)</td>
                         </tr>
-                        <tr>
-                            <td>@Localizer.Text(DeviceProfileTexts.SystemTitleHex.Label)</td>
-                            <td><span style="font-family: monospace;">@profile.SystemTitleHex</span></td>
-                            <td>@SystemTitleSource(profile)</td>
-                        </tr>
+                        @if (!SignsInWithPassword(profile))
+                        {
+                            <tr>
+                                <td>@Localizer.Text(DeviceProfileTexts.SystemTitleHex.Label)</td>
+                                <td><span style="font-family: monospace;">@profile.SystemTitleHex</span></td>
+                                <td>@SystemTitleSource(profile)</td>
+                            </tr>
+                        }
                         @if (profile.GatewayDeviceId is { } gateway)
                         {
                             <tr>
@@ -93,8 +96,8 @@
                                 <td>@AddressSource(profile)</td>
                             </tr>
                             <tr>
-                                <td>@Localizer.Text(DeviceProfileTexts.PhysicalAddressHex.Label)</td>
-                                <td><span class="@(profile.GatewayPhysicalAddress is null ? null : "sergin-code")">@(profile.GatewayPhysicalAddress ?? SourceText(ValueSource.NotSet))</span></td>
+                                <td>@Localizer.Text(profile.GatewaySignsIn ? DeviceProfileUiTexts.MeterNumber : DeviceProfileTexts.PhysicalAddressHex.Label)</td>
+                                <td><GatewayAddressValue Address="@profile.GatewayPhysicalAddress" AddressIsText="profile.GatewaySignsIn" /></td>
                                 <td>@AddressSource(profile)</td>
                             </tr>
                         }
@@ -108,7 +111,20 @@
                             </td>
                             <td>@ConnectionSourceText(profile)</td>
                         </tr>
-                        @if (IsGateway(profile))
+                        @if (SignsInWithPassword(profile))
+                        {
+                            <tr>
+                                <td>@Localizer.Text(DeviceProfileTexts.Password.Label)</td>
+                                <td>@KeyText(profile.PasswordSource)</td>
+                                <td>@SourceText(profile.PasswordSource)</td>
+                            </tr>
+                            <tr>
+                                <td>@Localizer.Text(DeviceProfileUiTexts.MetersServedAtOnce)</td>
+                                <td>@Localizer.Text(DeviceProfileUiTexts.ServedOneOnly)</td>
+                                <td></td>
+                            </tr>
+                        }
+                        else if (IsGateway(profile))
                         {
                             <tr>
                                 <td>@Localizer.Text(DeviceProfileUiTexts.MetersServedAtOnce)</td>
@@ -116,26 +132,32 @@
                                 <td>@ConnectionSourceText(profile)</td>
                             </tr>
                         }
-                        <tr>
-                            <td>@Localizer.Text(DeviceProfileTexts.EncryptionKeySet.Label)</td>
-                            <td>@KeyText(profile.EncryptionKeySource)</td>
-                            <td>@SourceText(profile.EncryptionKeySource)</td>
-                        </tr>
-                        <tr>
-                            <td>@Localizer.Text(DeviceProfileTexts.AuthenticationKeySet.Label)</td>
-                            <td>@KeyText(profile.AuthenticationKeySource)</td>
-                            <td>@SourceText(profile.AuthenticationKeySource)</td>
-                        </tr>
-                        <tr>
-                            <td>@Localizer.Text(DeviceProfileTexts.MasterKeySet.Label)</td>
-                            <td>@KeyText(profile.MasterKeySource)</td>
-                            <td>@SourceText(profile.MasterKeySource)</td>
-                        </tr>
-                        <tr>
-                            <td>@Localizer.Text(DeviceProfileUiTexts.LastPushCounter)</td>
-                            <td>@PushCounterText(profile)</td>
-                            <td></td>
-                        </tr>
+                        @if (UsesKeys(profile))
+                        {
+                            <tr>
+                                <td>@Localizer.Text(DeviceProfileTexts.EncryptionKeySet.Label)</td>
+                                <td>@KeyText(profile.EncryptionKeySource)</td>
+                                <td>@SourceText(profile.EncryptionKeySource)</td>
+                            </tr>
+                            <tr>
+                                <td>@Localizer.Text(DeviceProfileTexts.AuthenticationKeySet.Label)</td>
+                                <td>@KeyText(profile.AuthenticationKeySource)</td>
+                                <td>@SourceText(profile.AuthenticationKeySource)</td>
+                            </tr>
+                            <tr>
+                                <td>@Localizer.Text(DeviceProfileTexts.MasterKeySet.Label)</td>
+                                <td>@KeyText(profile.MasterKeySource)</td>
+                                <td>@SourceText(profile.MasterKeySource)</td>
+                            </tr>
+                        }
+                        @if (!SignsInWithPassword(profile))
+                        {
+                            <tr>
+                                <td>@Localizer.Text(DeviceProfileUiTexts.LastPushCounter)</td>
+                                <td>@PushCounterText(profile)</td>
+                                <td></td>
+                            </tr>
+                        }
                         <tr>
                             <td>@Localizer.Text(DeviceProfileTexts.LastReadAtUtc.Label)</td>
                             <td>@LastReadText(profile)</td>
@@ -144,9 +166,15 @@
                     </tbody>
                 </MudSimpleTable>
 
+                @if (profile.GatewaySignsIn)
+                {
+                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true" Class="mb-3">@Localizer.Text(DeviceProfileUiTexts.NoKeysNeeded)</MudAlert>
+                }
+
                 @if (IsGateway(profile))
                 {
-                    <GatewayAddressList GatewayDeviceId="profile.DeviceId" GatewayDeviceIdText="@profile.DeviceIdText" CanUpdate="canUpdate" Generation="reads" />
+                    <GatewayAddressList GatewayDeviceId="profile.DeviceId" GatewayDeviceIdText="@profile.DeviceIdText" CanUpdate="canUpdate" Generation="reads"
+                                        AddressIsText="SignsInWithPassword(profile)" />
                 }
 
                 <MudPaper Outlined="true" Elevation="0" Class="pa-3 mb-3 cn-firmware-strip" role="region" aria-label="@Localizer.Text(DeviceProfileUiTexts.FirmwareTitle)">
@@ -235,7 +263,17 @@
                         <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="busy" StartIcon="@Icons.Material.Outlined.Router" data-command="set-address"
                                    OnClick="SetAddressAsync">@Localizer.Text(profile.GatewayPhysicalAddress is null ? DeviceProfileUiTexts.SetAddress : DeviceProfileUiTexts.ChangeAddress)</MudButton>
                     }
-                    @if (canKeys)
+                    @if (canKeys && SignsInWithPassword(profile))
+                    {
+                        <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="busy" StartIcon="@Icons.Material.Outlined.Key"
+                                   OnClick="SetPasswordAsync">@Localizer.Text(DeviceProfileUiTexts.SetPassword)</MudButton>
+                        @if (profile.PasswordSource == ValueSource.Own)
+                        {
+                            <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="busy" StartIcon="@Icons.Material.Outlined.KeyOff"
+                                       OnClick="ClearPasswordAsync">@Localizer.Text(DeviceProfileUiTexts.ClearPassword)</MudButton>
+                        }
+                    }
+                    @if (canKeys && UsesKeys(profile))
                     {
                         <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="busy" StartIcon="@Icons.Material.Outlined.Key"
                                    OnClick="SetKeysAsync">@Localizer.Text(DeviceProfileUiTexts.SetKeys)</MudButton>

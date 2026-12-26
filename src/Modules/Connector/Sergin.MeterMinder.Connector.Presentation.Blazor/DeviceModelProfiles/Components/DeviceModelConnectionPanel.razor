@@ -1,5 +1,5 @@
 @* The Connection panel on DeviceManagement's device model page: the model's Connector settings (standard, connection profile
-   and whether each default key is set, never a key), how many of its devices inherit them, and the actions the reader holds
+   and whether each default key, or the default password, is set, never its value), how many of its devices inherit them, and the actions the reader holds
    the right for. Model profiles are global, so a right counts on any scope. Nothing at all without the read right. *@
 @using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetByModel
 @using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles
@@ -42,18 +42,28 @@
                                 }
                             </td>
                         </tr>
-                        <tr>
-                            <td>@Localizer.Text(DeviceModelProfileTexts.EncryptionKeySet.Label)</td>
-                            <td>@KeyText(profile.EncryptionKeySet)</td>
-                        </tr>
-                        <tr>
-                            <td>@Localizer.Text(DeviceModelProfileTexts.AuthenticationKeySet.Label)</td>
-                            <td>@KeyText(profile.AuthenticationKeySet)</td>
-                        </tr>
-                        <tr>
-                            <td>@Localizer.Text(DeviceModelProfileTexts.MasterKeySet.Label)</td>
-                            <td>@KeyText(profile.MasterKeySet)</td>
-                        </tr>
+                        @if (SignsInWithPassword(profile))
+                        {
+                            <tr>
+                                <td>@Localizer.Text(DeviceModelProfileTexts.PasswordSet.Label)</td>
+                                <td>@KeyText(profile.PasswordSet)</td>
+                            </tr>
+                        }
+                        else
+                        {
+                            <tr>
+                                <td>@Localizer.Text(DeviceModelProfileTexts.EncryptionKeySet.Label)</td>
+                                <td>@KeyText(profile.EncryptionKeySet)</td>
+                            </tr>
+                            <tr>
+                                <td>@Localizer.Text(DeviceModelProfileTexts.AuthenticationKeySet.Label)</td>
+                                <td>@KeyText(profile.AuthenticationKeySet)</td>
+                            </tr>
+                            <tr>
+                                <td>@Localizer.Text(DeviceModelProfileTexts.MasterKeySet.Label)</td>
+                                <td>@KeyText(profile.MasterKeySet)</td>
+                            </tr>
+                        }
                     </tbody>
                 </MudSimpleTable>
 
@@ -142,7 +152,17 @@
                         <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="busy" StartIcon="@Icons.Material.Outlined.Edit"
                                    OnClick="EditAsync">@Localizer.Text(DeviceModelProfileUiTexts.EditConnection)</MudButton>
                     }
-                    @if (canKeys)
+                    @if (canKeys && SignsInWithPassword(profile))
+                    {
+                        <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="busy" StartIcon="@Icons.Material.Outlined.Key"
+                                   OnClick="SetPasswordAsync">@Localizer.Text(DeviceProfileUiTexts.SetPassword)</MudButton>
+                        @if (profile.PasswordSet)
+                        {
+                            <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="busy" StartIcon="@Icons.Material.Outlined.KeyOff"
+                                       OnClick="ClearPasswordAsync">@Localizer.Text(DeviceProfileUiTexts.ClearPassword)</MudButton>
+                        }
+                    }
+                    @if (canKeys && !SignsInWithPassword(profile))
                     {
                         <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="busy" StartIcon="@Icons.Material.Outlined.Key"
                                    OnClick="SetKeysAsync">@Localizer.Text(DeviceModelProfileUiTexts.SetKeys)</MudButton>

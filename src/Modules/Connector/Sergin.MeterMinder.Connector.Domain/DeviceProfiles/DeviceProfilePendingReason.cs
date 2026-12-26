@@ -9,4 +9,5 @@ public enum DeviceProfilePendingReason
     SystemTitleInUse,
     KeyMissing,
     NoGatewayAddress,
+    PasswordMissing,
 }

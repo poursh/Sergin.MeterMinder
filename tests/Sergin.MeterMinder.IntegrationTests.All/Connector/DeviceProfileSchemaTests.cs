@@ -33,6 +33,7 @@ public sealed class DeviceProfileSchemaTests(SerginWebApiFactory<Program> factor
                 "ix_device_profile_device_model_id",
                 "ix_device_profile_expected_firmware_id",
                 "ix_device_profile_gateway_address",
+                "ix_device_profile_gateway_device_id",
                 "ix_device_profile_logical_device_name",
                 "ix_device_profile_system_title",
                 "pk_device_profile",

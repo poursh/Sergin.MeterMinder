@@ -5,6 +5,7 @@ using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.ClearConnectionProfile;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.ClearKey;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.ClearPassword;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetAudit;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetByDevice;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
@@ -33,7 +34,8 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Compon
 /// <summary>
 /// The Connection panel on DeviceManagement's device page (panel key <c>dm.device</c>): the device's Connector profile read by
 /// DeviceManagement's id, each setting's effective value and where it comes from, and the actions its reader holds the right for
-/// on the current scope. A key is shown only as Set or Not set, never its bytes. The profile and its version are read again when
+/// on the current scope. A key is shown only as Set or Not set, never its bytes, and so is the password of a device that signs
+/// in with one, which has no keys here; nor has a meter whose gateway signs in for it. The profile and its version are read again when
 /// the page's generation moves and after every write, so the next write is sent at the version just read.
 /// Whether the device is connected is read alone, every 15 seconds while the panel is open.
 /// </summary>
@@ -253,6 +255,36 @@ public sealed partial class DeviceConnectionPanel : IDisposable
     }
 
     // The busy flag holds from the click to the reload, so a double click opens one dialog.
+    private async Task SetPasswordAsync()
+    {
+        if (busy || Record is null || LoadedVersion is null)
+        {
+            return;
+        }
+
+        busy = true;
+
+        try
+        {
+            IDialogReference dialog = await DialogService.ShowAsync<SetPasswordDialog>(
+                Localizer.Text(DeviceProfileUiTexts.SetPassword),
+                new DialogParameters<SetPasswordDialog>
+                {
+                    { password => password.Id, Record.Id },
+                    { password => password.Version, LoadedVersion },
+                },
+                new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true });
+
+            await dialog.Result;
+            await LoadAsync();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    // The busy flag holds from the click to the reload, so a double click opens one dialog.
     private async Task SetAddressAsync()
     {
         if (busy || LoadedVersion is null || Record is not { GatewayDeviceId: { } gateway } profile)
@@ -268,7 +300,7 @@ public sealed partial class DeviceConnectionPanel : IDisposable
                 Localizer,
                 new GatewayMeterAddress(
                     profile.Id, LoadedVersion, profile.DeviceIdText, gateway, profile.GatewayDeviceIdText,
-                    profile.GatewayNetworkId, profile.GatewayPhysicalAddress));
+                    profile.GatewayNetworkId, profile.GatewayPhysicalAddress, profile.GatewaySignsIn));
             await LoadAsync();
         }
         finally
@@ -287,6 +319,25 @@ public sealed partial class DeviceConnectionPanel : IDisposable
         {
             await SendAsync(
                 new ClearDeviceKeyCommand(new DeviceProfileId(Record!.Id), key), DeviceProfileUiTexts.KeyCleared);
+        }
+    }
+
+    private async Task ClearPasswordAsync()
+    {
+        if (busy || Record is null)
+        {
+            return;
+        }
+
+        var id = new DeviceProfileId(Record.Id);
+
+        if (await DialogService.ConfirmDeleteAsync(
+            Localizer,
+            DeviceProfileUiTexts.ClearPassword,
+            DeviceProfileUiTexts.ClearPasswordConfirm,
+            confirmText: DeviceProfileUiTexts.Clear))
+        {
+            await SendAsync(new ClearDevicePasswordCommand(id), DeviceProfileUiTexts.PasswordCleared);
         }
     }
 
@@ -473,6 +524,12 @@ public sealed partial class DeviceConnectionPanel : IDisposable
             : SourceText(profile.ConnectionProfileSource);
 
     private static bool IsGateway(DeviceProfileQueryResponse profile) => profile.Kind == DeviceKindNames.Gateway;
+
+    private static bool SignsInWithPassword(DeviceProfileQueryResponse profile) =>
+        DeviceStandards.Get(profile.Standard).SignIn == DeviceSignIn.Password;
+
+    // A meter whose gateway signs in for it needs none, whatever its own standard.
+    private static bool UsesKeys(DeviceProfileQueryResponse profile) => !SignsInWithPassword(profile) && !profile.GatewaySignsIn;
 
     private string AddressSource(DeviceProfileQueryResponse profile) =>
         profile.GatewayPhysicalAddress is null ? string.Empty : SourceText(ValueSource.Own);

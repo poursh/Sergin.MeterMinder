@@ -1,9 +1,11 @@
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.ClearFirmwareConnection;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.ClearKey;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.ClearPassword;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetList;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.SetFirmwareConnection;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.SetKeys;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.SetPassword;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.Update;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles;
@@ -16,8 +18,8 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceModelProfiles;
 /// by Sync from Device Management), never created by hand, and it has no creation command, so it declares no create route
 /// (the view registry refuses one with nothing to send). The keys show as Set or Not set. A model profile is shown and edited
 /// in the Connection panel on its model's page (<c>DeviceModelConnectionPanel</c>), so the detail and edit routes are redirects
-/// (<c>DeviceModelProfileDetailPage</c>); Set default keys and Clear are hidden from the generated actions because the panel
-/// sends them.
+/// (<c>DeviceModelProfileDetailPage</c>); Set default keys, Clear and their password counterparts are hidden from the
+/// generated actions because the panel sends them.
 /// </summary>
 internal sealed class DeviceModelProfileViewConfiguration : IAggregateViewConfiguration<DeviceModelProfile>
 {
@@ -34,6 +36,8 @@ internal sealed class DeviceModelProfileViewConfiguration : IAggregateViewConfig
 
         view.Command<SetDefaultKeysCommand>().Hidden();
         view.Command<ClearDefaultKeyCommand>().Hidden();
+        view.Command<SetDefaultPasswordCommand>().Hidden();
+        view.Command<ClearDefaultPasswordCommand>().Hidden();
         view.Command<SetFirmwareConnectionCommand>().Hidden();
         view.Command<ClearFirmwareConnectionCommand>().Hidden();
 

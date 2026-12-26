@@ -16,7 +16,7 @@
                     <tr>
                         <th>@Localizer.Text(DeviceProfileTexts.DeviceIdText.Label)</th>
                         <th>@Localizer.Text(DeviceProfileTexts.NetworkId.Label)</th>
-                        <th>@Localizer.Text(DeviceProfileTexts.PhysicalAddressHex.Label)</th>
+                        <th>@Localizer.Text(AddressIsText ? DeviceProfileUiTexts.MeterNumber : DeviceProfileTexts.PhysicalAddressHex.Label)</th>
                         <th>@Localizer.Text(DeviceProfileTexts.Status.Label)</th>
                         @if (CanUpdate)
                         {
@@ -30,7 +30,7 @@
                         <tr @key="meter.ProfileId">
                             <td><MudLink Href="@($"/dm/devices/{meter.DeviceId}")" Class="sergin-code">@meter.DeviceIdText</MudLink></td>
                             <td>@(meter.NetworkId?.ToString(CultureInfo.InvariantCulture) ?? NotSet)</td>
-                            <td><span class="@(meter.PhysicalAddress is null ? null : "sergin-code")">@(meter.PhysicalAddress ?? NotSet)</span></td>
+                            <td><GatewayAddressValue Address="@meter.PhysicalAddress" AddressIsText="AddressIsText" /></td>
                             <td><MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@(IsReady(meter) ? Color.Success : Color.Warning)">@Localizer.Text(IsReady(meter) ? DeviceProfileTexts.Ready : DeviceProfileTexts.Pending)</MudChip></td>
                             @if (CanUpdate)
                             {

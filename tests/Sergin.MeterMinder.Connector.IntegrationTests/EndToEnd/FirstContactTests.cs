@@ -27,6 +27,21 @@ public class FirstContactTests
         Assert.Equal(5, system.Profiles.Reads.Select(r => r.ProfileId).Distinct().Count());
     }
 
+    // The production default. Every other loopback test runs with the Goldcard listener on.
+    [Fact]
+    public async Task Meter_is_read_with_the_goldcard_listener_off()
+    {
+        await using ConnectorAndFleet system = await ConnectorAndFleet.StartConnectorAsync(new() { ["Sergin:Connector:Goldcard:Enabled"] = null });
+        await system.AddFleetAsync(1);
+
+        await system.WaitForAsync(_ => system.Profiles.Firmwares.Count == 1, wait);
+
+        Assert.Equal(ConnectorAndFleet.NameOf(10_000_001), Assert.Single(system.OnlineDevices.LastReadings).LogicalDeviceName);
+        Assert.Empty(system.OnlineDevices.Failures);
+        using var dcu = new TcpClient();
+        await Assert.ThrowsAnyAsync<SocketException>(() => dcu.ConnectAsync(IPAddress.Loopback, system.GoldcardPort));
+    }
+
     // The push is authenticated, so a meter with the wrong authentication key is refused at identification.
     [Fact]
     public async Task MeterWithWrongAuthenticationKey_IsRefusedAtIdentification_AndOthersAreRead()

@@ -314,6 +314,10 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("modified_by");
 
+                    b.Property<byte[]>("Password")
+                        .HasColumnType("bytea")
+                        .HasColumnName("password");
+
                     b.Property<Guid>("RowVersion")
                         .IsConcurrencyToken()
                         .HasColumnType("uuid")
@@ -439,6 +443,10 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("modified_by");
 
+                    b.Property<byte[]>("Password")
+                        .HasColumnType("bytea")
+                        .HasColumnName("password");
+
                     b.Property<string>("PendingReason")
                         .HasColumnType("text")
                         .HasColumnName("pending_reason");
@@ -482,6 +490,9 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
 
                     b.HasIndex("ExpectedFirmwareId")
                         .HasDatabaseName("ix_device_profile_expected_firmware_id");
+
+                    b.HasIndex("GatewayDeviceId")
+                        .HasDatabaseName("ix_device_profile_gateway_device_id");
 
                     b.HasIndex("LogicalDeviceName")
                         .IsUnique()

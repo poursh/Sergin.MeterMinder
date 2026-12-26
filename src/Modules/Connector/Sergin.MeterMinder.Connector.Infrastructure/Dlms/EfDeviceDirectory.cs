@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Security.Cryptography;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -44,7 +45,23 @@ internal sealed partial class EfDeviceDirectory(
             .Select(p => p.Id)
             .SingleOrDefaultAsync(cancellationToken);
 
-        return id is null ? null : await LoadReadyAsync(context, id, cancellationToken);
+        // A title that a device kept from before it signed in with a password does not identify it.
+        return id is not null && await LoadReadyAsync(context, id, cancellationToken) is { Password: null } endpoint ? endpoint : null;
+    }
+
+    public async Task<DeviceEndpoint?> FindReadyByNameAsync(string logicalDeviceName, CancellationToken cancellationToken)
+    {
+        var name = new LogicalDeviceName(logicalDeviceName);
+
+        using IServiceScope scope = scopes.CreateScope();
+        IConnectorDbContext context = scope.ServiceProvider.GetRequiredService<IConnectorDbContext>();
+
+        DeviceProfileId? id = await context.Set<DeviceProfile>()
+            .Where(p => p.LogicalDeviceName == name && p.GatewayDeviceId == null)
+            .Select(p => p.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return id is not null && await LoadReadyAsync(context, id, cancellationToken) is { Password: not null, Route: null } endpoint ? endpoint : null;
     }
 
     public async Task<DeviceEndpoint?> FindByProfileAsync(Guid profileId, CancellationToken cancellationToken)
@@ -85,7 +102,8 @@ internal sealed partial class EfDeviceDirectory(
     private async Task<DeviceEndpoint?> LoadReadyAsync(IConnectorDbContext context, DeviceProfileId id, CancellationToken cancellationToken)
     {
         DeviceProfile? profile;
-        DeviceModelProfile? model = null;
+        DeviceModelProfile? model;
+        SigningGateway? gateway;
         try
         {
             profile = await context.Set<DeviceProfile>().AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, cancellationToken);
@@ -94,29 +112,35 @@ internal sealed partial class EfDeviceDirectory(
                 return null;
             }
 
-            if (profile.DeviceModelId is not null)
-            {
-                model = await context.Set<DeviceModelProfile>().AsNoTracking()
-                    .SingleOrDefaultAsync(m => m.DeviceModelId == profile.DeviceModelId, cancellationToken);
-            }
+            model = await FindModelAsync(context, profile, cancellationToken);
+            gateway = await FindSigningGatewayAsync(context, profile, cancellationToken);
         }
         catch (Exception ex) when (ex is CryptographicException || ex.InnerException is CryptographicException)
         {
             // The key converter unprotects while a row materializes. The model's default keys are part of the device's effective
-            // keys, so a key ring that cannot read either row refuses this device, and only this one.
+            // keys, and the password of a gateway that signs in is what its meters are reached with, so a key ring that cannot
+            // read one of these rows refuses this device, and only this one.
             LogKeysUnreadable(logger, id.Value);
             return null;
         }
 
-        DeviceKey? encryptionKey = profile.EffectiveKey(DeviceKeyKind.Encryption, model);
-        DeviceKey? authenticationKey = profile.EffectiveKey(DeviceKeyKind.Authentication, model);
-        if (encryptionKey is null || authenticationKey is null)
+        IDeviceStandard standard = DeviceStandards.Get(model?.Standard ?? DeviceStandardCode.Generic);
+        // Readiness asks for the address too. Without one the meter cannot be reached, and must not look like a direct one. A DCU
+        // that signs in with a password is reached on its own connection only.
+        if (profile.GatewayDeviceId is not null && (profile.GatewayPhysicalAddress is null || standard.SignIn == DeviceSignIn.Password))
         {
             return null;
         }
 
-        // Readiness asks for the address too. Without one the meter cannot be reached, and must not look like a direct one.
-        if (profile.GatewayDeviceId is not null && profile.GatewayPhysicalAddress is null)
+        GatewayRoute? route = await FindRouteAsync(context, profile, cancellationToken);
+        Credentials? credentials = CredentialsOf(profile, model, standard, gateway);
+        if (credentials is null && gateway is null && route is { IsGatewayKnown: false })
+        {
+            // It needed no keys while its gateway signed in for it. Nothing is sent without the gateway, so it is still told apart.
+            credentials = new Credentials([], [], null);
+        }
+
+        if (credentials is null)
         {
             return null;
         }
@@ -128,21 +152,91 @@ internal sealed partial class EfDeviceDirectory(
             return null;
         }
 
+        // The gateway signs in for its meter, so as its own client.
+        ConnectionProfile? signInSettings = gateway is null ? settings : await FindSettingsAsync(context, gateway.Profile, gateway.Model, cancellationToken);
+        if (signInSettings is null)
+        {
+            LogConnectionProfileMissing(logger, gateway!.Profile.Id.Value);
+            return null;
+        }
+
         return new DeviceEndpoint(
             profile.Id.Value,
             profile.LogicalDeviceName!.Value,
-            encryptionKey.Value,
-            authenticationKey.Value,
-            settings.ClientSap.Value,
+            credentials.EncryptionKey,
+            credentials.AuthenticationKey,
+            signInSettings.ClientSap.Value,
             settings.ClientSystemTitle.Value,
             settings.SecurityPolicy.Value,
             TimeSpan.FromSeconds(options.Value.IdentificationTimeoutSeconds),
             TimeSpan.FromSeconds(settings.ResponseTimeout.Value),
             settings.MaxPduSize.Value,
-            DeviceStandards.Get(model?.Standard ?? DeviceStandardCode.Generic).FirmwareObis,
-            await IsGatewayAsync(context, profile, cancellationToken),
-            settings.MaxParallelAssociations.Value,
-            await FindRouteAsync(context, profile, cancellationToken));
+            standard.FirmwareObis,
+            standard.ForGatewaysOnly || await IsGatewayAsync(context, profile, cancellationToken),
+            // A DCU that signs in for its meters has one sign-in for them all, so one request at a time.
+            credentials.Password is null ? settings.MaxParallelAssociations.Value : 1,
+            route,
+            credentials.Password);
+    }
+
+    private static async Task<DeviceModelProfile?> FindModelAsync(IConnectorDbContext context, DeviceProfile profile, CancellationToken cancellationToken)
+        => profile.DeviceModelId is { } modelId
+            ? await context.Set<DeviceModelProfile>().AsNoTracking().SingleOrDefaultAsync(m => m.DeviceModelId == modelId, cancellationToken)
+            : null;
+
+    /// <summary>
+    /// The gateway this meter is under, when that signs in with a password and so for the meter too; else null. Its standard is
+    /// asked for first, without the key columns: any other gateway's keys are not needed, so unreadable ones must not refuse the meter.
+    /// </summary>
+    private static async Task<SigningGateway?> FindSigningGatewayAsync(IConnectorDbContext context, DeviceProfile profile, CancellationToken cancellationToken)
+    {
+        if (profile.GatewayDeviceId is not { } gatewayId)
+        {
+            return null;
+        }
+
+        DeviceStandardCode? standard = await context.Set<DeviceProfile>()
+            .Where(p => p.DeviceId == gatewayId)
+            .Join(context.Set<DeviceModelProfile>(), p => p.DeviceModelId, m => m.DeviceModelId, (_, m) => (DeviceStandardCode?)m.Standard)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (standard is not { } code || DeviceStandards.Get(code).SignIn != DeviceSignIn.Password)
+        {
+            return null;
+        }
+
+        DeviceProfile? gateway = await context.Set<DeviceProfile>().AsNoTracking().SingleOrDefaultAsync(p => p.DeviceId == gatewayId, cancellationToken);
+
+        return gateway is null ? null : new SigningGateway(gateway, await FindModelAsync(context, gateway, cancellationToken));
+    }
+
+    /// <summary>What the device is signed in to with; null when any of it is missing.</summary>
+    private static Credentials? CredentialsOf(DeviceProfile profile, DeviceModelProfile? model, IDeviceStandard standard, SigningGateway? gateway)
+    {
+        if (gateway is not null || standard.SignIn == DeviceSignIn.Password)
+        {
+            DevicePassword? password = gateway is null ? profile.EffectivePassword(model) : gateway.Profile.EffectivePassword(gateway.Model);
+
+            return password is null ? null : new Credentials([], [], Encoding.ASCII.GetBytes(password.Value));
+        }
+
+        return profile.EffectiveKey(DeviceKeyKind.Encryption, model) is { } encryption
+            && profile.EffectiveKey(DeviceKeyKind.Authentication, model) is { } authentication
+                ? new Credentials(encryption.Value, authentication.Value, null)
+                : null;
+    }
+
+    private sealed class SigningGateway(DeviceProfile profile, DeviceModelProfile? model)
+    {
+        public DeviceProfile Profile => profile;
+        public DeviceModelProfile? Model => model;
+    }
+
+    // A class, not a record: nothing may print it.
+    private sealed class Credentials(byte[] encryptionKey, byte[] authenticationKey, byte[]? password)
+    {
+        public byte[] EncryptionKey => encryptionKey;
+        public byte[] AuthenticationKey => authenticationKey;
+        public byte[]? Password => password;
     }
 
     /// <summary>

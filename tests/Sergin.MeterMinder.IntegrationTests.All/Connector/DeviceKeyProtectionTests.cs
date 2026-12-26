@@ -80,6 +80,35 @@ public sealed class DeviceKeyProtectionTests(SerginWebApiFactory<Program> factor
         Assert.DoesNotContain("Byte", printed, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Password_accepts_1_and_32_and_refuses_0_33_and_non_ascii()
+    {
+        string longest = new('~', DevicePassword.MaxLength);
+
+        Assert.Equal(32, DevicePassword.MaxLength);
+        Assert.Equal(" ", new DevicePassword(" ").Value);
+        Assert.Equal(longest, new DevicePassword(longest).Value);
+        Assert.Equal(new DevicePassword("12345678"), new DevicePassword("12345678"));
+        Assert.NotEqual(new DevicePassword("secret"), new DevicePassword("Secret"));
+        Assert.False(DevicePassword.IsValid(null));
+
+        foreach (string refused in new[] { string.Empty, longest + "~", "pässword", "pass\tword", "pass\u007Fword" })
+        {
+            Assert.False(DevicePassword.IsValid(refused));
+            ArgumentException error = Assert.Throws<ArgumentException>(() => new DevicePassword(refused));
+            Assert.True(refused.Length == 0 || !error.ToString().Contains(refused, StringComparison.Ordinal), "The error carries the password.");
+        }
+    }
+
+    [Fact]
+    public void Password_never_prints()
+    {
+        var password = new DevicePassword("s3cret-Pa55");
+
+        Assert.Equal("DevicePassword { Value = [hidden] }", password.ToString());
+        Assert.DoesNotContain("s3cret", $"{password}", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static DeviceKey NewKey() => new(RandomNumberGenerator.GetBytes(DeviceKey.Length));
 
     private async Task<DeviceProfileId> SaveProfileAsync(DeviceKey encryption, DeviceKey authentication, DeviceKey master)

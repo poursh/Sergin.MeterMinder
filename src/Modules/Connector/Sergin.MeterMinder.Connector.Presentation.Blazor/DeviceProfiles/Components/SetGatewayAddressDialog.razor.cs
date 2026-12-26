@@ -14,7 +14,8 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Compon
 /// Sets a meter's address on its gateway's network. Save sends <see cref="SetGatewayAddressCommand"/> at the version the panel
 /// read; a refusal shows under its field or as a notification and keeps the dialog open with what was typed, a stale version
 /// after reading it again. A meter that is no longer under the gateway the dialog names closes it: the address was typed for that
-/// gateway, and under another it could reach a different meter. The dialog cannot be dismissed while it sends; when a navigation
+/// gateway, and under another it could reach a different meter. So does a gateway that now takes the address in the other form, hex
+/// or a meter number: the same digits may be both. The dialog cannot be dismissed while it sends; when a navigation
 /// closes it then, the refusal is notified.
 /// </summary>
 public sealed partial class SetGatewayAddressDialog : IDisposable
@@ -56,8 +57,16 @@ public sealed partial class SetGatewayAddressDialog : IDisposable
     /// <summary>The network id as typed: text, so that a refused one stays as it was.</summary>
     internal string? NetworkId { get; set; }
 
-    /// <summary>The physical address as typed.</summary>
+    /// <summary>The physical address as typed: hex, or the meter number when the gateway knows its meters by number.</summary>
     internal string? PhysicalAddress { get; set; }
+
+    // Beside a meter number only: the bytes of what is typed, or of the stored address while nothing is.
+    private string? BytesSent => (Meter.AddressIsText, string.IsNullOrWhiteSpace(PhysicalAddress)) switch
+    {
+        (false, _) => null,
+        (true, true) => Meter.PhysicalAddress,
+        _ => MeterNumberText.ToHex(PhysicalAddress),
+    };
 
     private string Intro => Meter.GatewayDeviceIdText is { } gateway
         ? Localizer.Text(DeviceProfileUiTexts.AddressIntro, new { Gateway = gateway })
@@ -69,7 +78,7 @@ public sealed partial class SetGatewayAddressDialog : IDisposable
     {
         version = Meter.Version;
         NetworkId = (Meter.NetworkId ?? 0).ToString(CultureInfo.InvariantCulture);
-        PhysicalAddress = Meter.PhysicalAddress;
+        PhysicalAddress = Meter.AddressIsText ? MeterNumberText.FromHex(Meter.PhysicalAddress) : Meter.PhysicalAddress;
     }
 
     // Disabling Save while it sends drops the keyboard to the page, where Escape no longer reaches the dialog. The render after a
@@ -111,6 +120,13 @@ public sealed partial class SetGatewayAddressDialog : IDisposable
             return;
         }
 
+        if ((Meter.AddressIsText ? MeterNumberText.ToHex(PhysicalAddress) : PhysicalAddress ?? string.Empty) is not { } hex)
+        {
+            errors = [Error.Validation(nameof(SetGatewayAddressCommand.PhysicalAddressHex), Localizer.Text(DeviceProfileUiTexts.MeterNumberFormat))];
+            focusRefused = true;
+            return;
+        }
+
         busy = true;
 
         try
@@ -118,7 +134,7 @@ public sealed partial class SetGatewayAddressDialog : IDisposable
             await MudDialog.HoldOpenAsync();
 
             ErrorOr<Versioned<SetGatewayAddressCommandResponse>> result = await Dispatcher.SendVersionedAsync(
-                new SetGatewayAddressCommand(new DeviceProfileId(Meter.ProfileId), network, PhysicalAddress ?? string.Empty), version);
+                new SetGatewayAddressCommand(new DeviceProfileId(Meter.ProfileId), network, hex), version);
 
             if (result.IsError)
             {
@@ -149,7 +165,7 @@ public sealed partial class SetGatewayAddressDialog : IDisposable
         if (refusal.Exists(error => error.Type != ErrorType.Validation || !FieldCodes.Contains(error.Code))
             && await ReadAgainAsync() is { } current)
         {
-            if (current.Value.GatewayDeviceId != Meter.GatewayDeviceId)
+            if (current.Value.GatewayDeviceId != Meter.GatewayDeviceId || current.Value.GatewaySignsIn != Meter.AddressIsText)
             {
                 Snackbar.Add(Localizer.Text(DeviceProfileUiTexts.GatewayChanged), Severity.Warning);
                 MudDialog.Cancel();

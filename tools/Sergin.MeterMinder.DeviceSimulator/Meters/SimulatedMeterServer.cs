@@ -11,6 +11,8 @@ namespace Sergin.MeterMinder.DeviceSimulator.Meters;
 /// One FID2 meter's DLMS server: the first-version object model (spec, "The simulator"), a management association
 /// (client SAP 1, HLS-GMAC, ciphered) and a public association (client SAP 16, no security, two objects only).
 /// A gateway (<see cref="MeterType.Gateway"/>) has no active energy, so no load profile, and no disconnect control.
+/// In its second mode, a Goldcard DCU or a meter behind one, the management association takes a password (LLS) instead, nothing
+/// is ciphered, and there is no public association.
 /// Not thread-safe: its meter drives it from one loop.
 /// </summary>
 internal sealed class SimulatedMeterServer : GXDLMSSecureServer
@@ -36,6 +38,9 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
     private readonly MeterState state;
     private readonly TimeProvider time;
     private readonly BlockTransferGuard blocks;
+
+    // Set in the password mode only.
+    private readonly byte[]? password;
     private readonly GXDLMSAssociationLogicalName management;
     private readonly GXDLMSAssociationLogicalName publicAssociation;
     private readonly GXDLMSClock clock = new("0.0.1.0.0.255");
@@ -50,31 +55,52 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
     /// <param name="objectListDiffers">Lists <c>0.0.96.1.4.255</c> in version 1 and leaves out <c>0.0.96.1.5.255</c>, so the object list differs from every other meter's by one object and one version.</param>
     /// <param name="firmwareVersion">The text the meter answers for its active firmware identifier (class 1, <c>1-0:0.2.0.255</c>); null leaves the object out, so the meter refuses a Get of it.</param>
     public SimulatedMeterServer(MeterIdentity identity, MeterState state, MeterSecurity security, TimeProvider time, string? firmwareVersion = DefaultFirmwareVersion, bool objectListDiffers = false)
+        : this(
+            new GivenNames(identity.LogicalDeviceName, identity.SerialNumber, identity.UtilityDeviceId), identity.Type == MeterType.Gateway,
+            state, new Ciphers(identity.SystemTitle, security), password: null, time, firmwareVersion, objectListDiffers)
+    {
+    }
+
+    /// <summary>A Goldcard DCU or a meter behind one: signs in by password, unciphered. Its number is its name and its serial number.</summary>
+    /// <param name="firmwareVersion">As for a FID2 meter, but a DCU answers it for <c>0-0:96.1.9.255</c>.</param>
+    public SimulatedMeterServer(string number, bool isGateway, MeterState state, string password, TimeProvider time, string? firmwareVersion = DefaultFirmwareVersion)
+        : this(
+            new GivenNames(number, number, number), isGateway, state, ciphers: null, Encoding.ASCII.GetBytes(password), time, firmwareVersion, objectListDiffers: false)
+    {
+    }
+
+    private SimulatedMeterServer(
+        GivenNames names, bool isGateway, MeterState state, Ciphers? ciphers, byte[]? password, TimeProvider time, string? firmwareVersion, bool objectListDiffers)
         : base(true, InterfaceType.WRAPPER)
     {
         this.state = state;
         this.time = time;
-        blocks = new BlockTransferGuard(security);
+        this.password = password;
+        blocks = new BlockTransferGuard(ciphers?.Keys);
 
-        Ciphering.SystemTitle = identity.SystemTitle;
-        Ciphering.BlockCipherKey = security.EncryptionKey;
-        Ciphering.AuthenticationKey = security.AuthenticationKey;
-        Ciphering.Security = Security.AuthenticationEncryption;
-        Kek = security.MasterKey;
+        if (ciphers is not null)
+        {
+            Ciphering.SystemTitle = ciphers.SystemTitle;
+            Ciphering.BlockCipherKey = ciphers.Keys.EncryptionKey;
+            Ciphering.AuthenticationKey = ciphers.Keys.AuthenticationKey;
+            Ciphering.Security = Security.AuthenticationEncryption;
+            Kek = ciphers.Keys.MasterKey;
+        }
+
         PushClientAddress = PreEstablishedClient;
         Conformance = Services;
         MaxReceivePDUSize = MaxPduSize;
 
-        var logicalDeviceName = new GXDLMSData("0.0.42.0.0.255") { Value = Encoding.ASCII.GetBytes(identity.LogicalDeviceName) };
+        var logicalDeviceName = new GXDLMSData("0.0.42.0.0.255") { Value = Encoding.ASCII.GetBytes(names.LogicalDeviceName) };
         var ipv4 = new GXDLMSIp4Setup("0.0.25.1.0.255");
-        var securitySetup = new GXDLMSSecuritySetup("0.0.43.0.0.255")
+        GXDLMSSecuritySetup? securitySetup = ciphers is null ? null : new("0.0.43.0.0.255")
         {
             SecurityPolicy = SecurityPolicy.AuthenticatedRequest | SecurityPolicy.EncryptedRequest | SecurityPolicy.AuthenticatedResponse | SecurityPolicy.EncryptedResponse,
             SecuritySuite = SecuritySuite.Suite0,
-            ServerSystemTitle = identity.SystemTitle,
-            Guek = security.EncryptionKey,
-            Gbek = security.EncryptionKey,
-            Gak = security.AuthenticationKey,
+            ServerSystemTitle = ciphers.SystemTitle,
+            Guek = ciphers.Keys.EncryptionKey,
+            Gbek = ciphers.Keys.EncryptionKey,
+            Gak = ciphers.Keys.AuthenticationKey,
         };
 
         // Gurux's Scaler is the multiplier: 1 is a scaler of 0 on the wire, 0.1 is -1.
@@ -98,13 +124,17 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
         {
             ClientSAP = ManagementClient,
             ServerSAP = ManagementLogicalDevice,
-            SecuritySetupReference = securitySetup.LogicalName,
         };
-        management.AuthenticationMechanismName.MechanismId = Authentication.HighGMAC;
+        if (securitySetup is not null)
+        {
+            management.SecuritySetupReference = securitySetup.LogicalName;
+        }
+
+        management.AuthenticationMechanismName.MechanismId = securitySetup is null ? Authentication.Low : Authentication.HighGMAC;
         management.XDLMSContextInfo.Conformance = Services;
         management.XDLMSContextInfo.MaxReceivePduSize = MaxPduSize;
         management.XDLMSContextInfo.MaxSendPduSize = MaxPduSize;
-        management.ApplicationContextName.ContextId = ApplicationContextName.LogicalNameWithCiphering;
+        management.ApplicationContextName.ContextId = securitySetup is null ? ApplicationContextName.LogicalName : ApplicationContextName.LogicalNameWithCiphering;
 
         // Its own logical name only so Items can hold both; a client always addresses the association it is in
         // as 0.0.40.0.0.255, which FindObject maps to whichever association the request came on.
@@ -118,20 +148,18 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
         publicAssociation.XDLMSContextInfo.MaxReceivePduSize = MaxPduSize;
         publicAssociation.XDLMSContextInfo.MaxSendPduSize = MaxPduSize;
 
-        bool isGateway = identity.Type == MeterType.Gateway;
         List<GXDLMSObject> everything =
         [
-            new GXDLMSSapAssignment("0.0.41.0.0.255") { SapAssignmentList = { new(ManagementLogicalDevice, identity.LogicalDeviceName) } },
-            securitySetup,
-            receiveFrameCounter,
+            new GXDLMSSapAssignment("0.0.41.0.0.255") { SapAssignmentList = { new(ManagementLogicalDevice, names.LogicalDeviceName) } },
+            .. securitySetup is null ? (GXDLMSObject[])[] : [securitySetup, receiveFrameCounter],
             logicalDeviceName,
-            new GXDLMSData("0.0.96.1.0.255") { Value = Encoding.ASCII.GetBytes(identity.SerialNumber) },
+            new GXDLMSData("0.0.96.1.0.255") { Value = Encoding.ASCII.GetBytes(names.SerialNumber) },
             new GXDLMSData("0.0.96.1.1.255") { Value = Array.Empty<byte>() },
             new GXDLMSData("0.0.96.1.2.255") { Value = Array.Empty<byte>() },
             new GXDLMSData("0.0.96.1.3.255") { Value = Array.Empty<byte>() },
             new GXDLMSData("0.0.96.1.4.255") { Value = Array.Empty<byte>(), Version = objectListDiffers ? 1 : 0 },
             .. objectListDiffers ? (GXDLMSObject[])[] : [new GXDLMSData("0.0.96.1.5.255") { Value = Array.Empty<byte>() }],
-            new GXDLMSData("1.0.0.0.0.255") { Value = Encoding.ASCII.GetBytes(identity.UtilityDeviceId) },
+            new GXDLMSData("1.0.0.0.0.255") { Value = Encoding.ASCII.GetBytes(names.UtilityDeviceId) },
             new GXDLMSData("1.0.0.8.0.255") { Value = (ushort)900 },
             new GXDLMSData("1.0.0.8.4.255") { Value = (ushort)900 },
             clock,
@@ -143,18 +171,22 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
             eventLog,
             new GXDLMSTcpUdpSetup("0.0.25.0.0.255"),
             ipv4,
-            connectivityPush,
-            installationPush,
+            .. securitySetup is null ? (GXDLMSObject[])[] : [connectivityPush, installationPush],
         ];
 
-        // The active firmware identifier, an octet string like the serial (FID2 has no object for it; the user chose this code).
+        // The active firmware identifier, an octet string like the serial (FID2 has no object for it; the user chose this code). A Goldcard DCU has its own code.
         if (firmwareVersion is not null)
         {
-            everything.Add(new GXDLMSData("1.0.0.2.0.255") { Value = Encoding.ASCII.GetBytes(firmwareVersion) });
+            string code = isGateway && securitySetup is null ? "0.0.96.1.9.255" : "1.0.0.2.0.255";
+            everything.Add(new GXDLMSData(code) { Value = Encoding.ASCII.GetBytes(firmwareVersion) });
         }
 
         Items.Add(management);
-        Items.Add(publicAssociation);
+        if (securitySetup is not null)
+        {
+            Items.Add(publicAssociation);
+        }
+
         Items.AddRange(everything);
         management.ObjectList.AddRange(everything);
         management.ObjectList.Add(management);
@@ -162,6 +194,12 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
 
         Initialize();
     }
+
+    /// <summary>What the device calls itself.</summary>
+    private sealed record GivenNames(string LogicalDeviceName, string SerialNumber, string UtilityDeviceId);
+
+    /// <summary>What a device that ciphers needs.</summary>
+    private sealed record Ciphers(byte[] SystemTitle, MeterSecurity Keys);
 
     /// <summary>
     /// One server per client SAP: FID2 meters hold parallel associations (§2.2.2), and a Gurux server holds one. The Public
@@ -278,7 +316,7 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
         AssignedAssociation = clientAddress switch
         {
             ManagementClient => management,
-            PublicClient => publicAssociation,
+            PublicClient when password is null => publicAssociation,
             _ => null,
         };
 
@@ -378,9 +416,11 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
 
     protected override SourceDiagnostic ValidateAuthentication(Authentication authentication, byte[] password)
     {
-        return authentication is Authentication.None or Authentication.HighGMAC
-            ? SourceDiagnostic.None
-            : SourceDiagnostic.AuthenticationFailure;
+        bool accepted = this.password is null
+            ? authentication is Authentication.None or Authentication.HighGMAC
+            : authentication == Authentication.Low && this.password.AsSpan().SequenceEqual(password);
+
+        return accepted ? SourceDiagnostic.None : SourceDiagnostic.AuthenticationFailure;
     }
 
     protected override void PreWrite(ValueEventArgs[] args)

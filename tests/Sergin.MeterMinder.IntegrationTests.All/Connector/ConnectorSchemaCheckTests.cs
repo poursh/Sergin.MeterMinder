@@ -26,20 +26,20 @@ public sealed class ConnectorSchemaCheckTests(SerginWebApiFactory<Program> facto
     }
 
     [Fact]
-    public async Task SchemaCheck_FailsNamingTheFix_WhenCnIsMissing()
+    public Task SchemaCheck_FailsNamingTheFix_WhenCnIsMissing() => AssertFailsNamingTheFixAsync("no_cn_schema");
+
+    // A database from before the AddDevicePassword migration. Every read of a profile would fail on it, and refuse the device.
+    [Fact]
+    public Task SchemaCheck_FailsNamingTheFix_WhenThePasswordColumnIsMissing()
+        => AssertFailsNamingTheFixAsync("old_cn_schema", "CREATE SCHEMA cn;", "CREATE TABLE cn.device_profile (id uuid PRIMARY KEY);");
+
+    /// <summary>Makes <paramref name="database"/> with <paramref name="schema"/>, and starts the check on it.</summary>
+    private async Task AssertFailsNamingTheFixAsync(string database, params string[] schema)
     {
-        const string database = "no_cn_schema";
         using (IServiceScope scope = factory.Services.CreateScope())
         {
             using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
-            foreach (string statement in (string[])[$"DROP DATABASE IF EXISTS {database};", $"CREATE DATABASE {database};"])
-            {
-                await using DbCommand command = connection.CreateCommand();
-#pragma warning disable CA2100 // A constant name: CREATE DATABASE takes no parameter.
-                command.CommandText = statement;
-#pragma warning restore CA2100
-                await command.ExecuteNonQueryAsync();
-            }
+            await ExecuteAsync(connection, $"DROP DATABASE IF EXISTS {database};", $"CREATE DATABASE {database};");
         }
 
         var builder = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("Sergin__ConnectionStrings__Database"))
@@ -48,18 +48,35 @@ public sealed class ConnectorSchemaCheckTests(SerginWebApiFactory<Program> facto
             Pooling = false,
         };
         await using ServiceProvider services = new ServiceCollection()
-            .AddScoped<IDbConnectionFactory>(_ => new EmptyDatabase(builder.ConnectionString))
+            .AddScoped<IDbConnectionFactory>(_ => new TestDatabase(builder.ConnectionString))
             .BuildServiceProvider(validateScopes: true);
+        using (DbConnection connection = await new TestDatabase(builder.ConnectionString).CreateConnectionAsync())
+        {
+            await ExecuteAsync(connection, schema);
+        }
+
         var check = new ConnectorSchemaCheck(services.GetRequiredService<IServiceScopeFactory>(), noWait);
 
         InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() => check.StartAsync(CancellationToken.None));
 
         Assert.Equal(
-            "The cn schema is missing: start Hosts.All in Development once, or apply the Connector migrations.",
+            "The cn schema is missing or out of date: start Hosts.All in Development once, or apply the Connector migrations.",
             error.Message);
     }
 
-    private sealed class EmptyDatabase(string connectionString) : IDbConnectionFactory
+    private static async Task ExecuteAsync(DbConnection connection, params string[] statements)
+    {
+        foreach (string statement in statements)
+        {
+            await using DbCommand command = connection.CreateCommand();
+#pragma warning disable CA2100 // Constant statements: CREATE DATABASE takes no parameter.
+            command.CommandText = statement;
+#pragma warning restore CA2100
+            await command.ExecuteNonQueryAsync();
+        }
+    }
+
+    private sealed class TestDatabase(string connectionString) : IDbConnectionFactory
     {
         public async ValueTask<DbConnection> CreateConnectionAsync()
         {

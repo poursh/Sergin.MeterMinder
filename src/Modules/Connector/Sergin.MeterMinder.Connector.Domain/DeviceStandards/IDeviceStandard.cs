@@ -23,6 +23,12 @@ public interface IDeviceStandard
     /// </summary>
     string FirmwareObis { get; }
 
+    /// <summary>What the Connector signs in to a device of this standard with.</summary>
+    DeviceSignIn SignIn { get; }
+
+    /// <summary>True when only a gateway model can follow the standard.</summary>
+    bool ForGatewaysOnly { get; }
+
     /// <summary>True when the title follows from the name, so an entered one is ignored.</summary>
     bool DerivesSystemTitle { get; }
 

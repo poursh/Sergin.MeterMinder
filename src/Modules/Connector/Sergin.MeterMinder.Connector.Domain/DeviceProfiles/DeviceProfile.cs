@@ -8,8 +8,8 @@ namespace Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 
 /// <summary>
 /// What the Connector knows about one meter: the DeviceManagement device it belongs to and its model, its logical device
-/// name and its system title (the key a ciphered push is looked up by), and the connection profile and three keys it holds
-/// of its own; each of those left null is inherited from its model's profile. Opened Pending when the device is created;
+/// name and its system title (the key a ciphered push is looked up by), and the connection profile, three keys and password it
+/// holds of its own; each of those left null is inherited from its model's profile. Opened Pending when the device is created;
 /// retired (soft deleted) when the device is deleted. <see cref="Status"/> and <see cref="PendingReason"/> are stored and
 /// set by <see cref="DeviceProfileReadiness"/> alone, re-run in every save that changes the profile (every change raises
 /// <see cref="DeviceProfileChanged"/>).
@@ -67,6 +67,9 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
 
     /// <summary>The device's own key; null inherits its model's default.</summary>
     public DeviceKey? MasterKey { get; private set; }
+
+    /// <summary>The device's own password, for a standard that signs in with one; null inherits its model's default.</summary>
+    public DevicePassword? Password { get; private set; }
 
     /// <summary>
     /// The highest push invocation counter accepted; a push at or below it is a replay. Null until one is accepted (a new
@@ -284,6 +287,27 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
         RaiseChanged();
     }
 
+    /// <summary>Sets the own password.</summary>
+    public void SetPassword(DevicePassword password)
+    {
+        ArgumentNullException.ThrowIfNull(password);
+
+        Password = password;
+        RaiseChanged();
+    }
+
+    /// <summary>Drops the own password, so the device inherits its model's again; one not held changes nothing.</summary>
+    public void ClearPassword()
+    {
+        if (Password is null)
+        {
+            return;
+        }
+
+        Password = null;
+        RaiseChanged();
+    }
+
     /// <summary>
     /// Re-points the profile at another model (the device moved in DeviceManagement). An encryption or authentication key
     /// the device inherits whose default differs between <paramref name="from"/> and <paramref name="to"/> forgets the
@@ -320,6 +344,9 @@ public class DeviceProfile : AggregateRoot<DeviceProfileId>
 
     /// <summary>The key the device uses: its own, else <paramref name="model"/>'s default.</summary>
     public DeviceKey? EffectiveKey(DeviceKeyKind kind, DeviceModelProfile? model) => OwnKey(kind) ?? model?.DefaultKey(kind);
+
+    /// <summary>The password the device uses: its own, else <paramref name="model"/>'s default.</summary>
+    public DevicePassword? EffectivePassword(DeviceModelProfile? model) => Password ?? model?.Password;
 
     /// <summary>
     /// The connection profile the device is read with, and where it comes from: its own; else the one its model names for its

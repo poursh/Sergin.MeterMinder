@@ -9,6 +9,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 /// <summary>
 /// The first thing the listener does at start: the Connector host never migrates (Hosts.All applies the <c>cn</c> migrations),
 /// so a database that lacks them stops start here with what to do, rather than failing on the first meter that dials in.
+/// It looks for the password column of <c>cn.device_profile</c>, which every read of a profile needs.
 /// With <see cref="ConnectorListenerOptions.SchemaWaitSeconds"/> above zero it first waits that long for the migrations,
 /// for a launch that starts both hosts at once and restarts neither (Visual Studio's Compose launch under the debugger).
 /// The connection factory is scoped, so each probe opens a scope of its own.
@@ -16,7 +17,7 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 internal sealed class ConnectorSchemaCheck(IServiceScopeFactory scopes, IOptions<ConnectorListenerOptions> options) : IHostedService
 {
     internal const string MissingMessage =
-        "The cn schema is missing: start Hosts.All in Development once, or apply the Connector migrations.";
+        "The cn schema is missing or out of date: start Hosts.All in Development once, or apply the Connector migrations.";
 
     private static readonly TimeSpan pollInterval = TimeSpan.FromSeconds(2);
 
@@ -70,7 +71,12 @@ internal sealed class ConnectorSchemaCheck(IServiceScopeFactory scopes, IOptions
         using IServiceScope scope = scopes.CreateScope();
         using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
         await using DbCommand command = connection.CreateCommand();
-        command.CommandText = "SELECT to_regclass('cn.device_profile') IS NOT NULL;";
+        command.CommandText =
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM pg_attribute
+                WHERE attrelid = to_regclass('cn.device_profile') AND attname = 'password' AND NOT attisdropped);
+            """;
 
         return await command.ExecuteScalarAsync(cancellationToken) is true;
     }

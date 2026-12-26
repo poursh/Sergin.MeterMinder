@@ -1,6 +1,6 @@
--- DEV ONLY mock data: 4 regions / 12 areas, 5 manufacturers, 12 models with firmware versions 1.0.0 and 1.1.0, N devices (default 1000), the device
+-- DEV ONLY mock data: 4 regions / 12 areas, 6 manufacturers, 14 models with firmware versions 1.0.0 and 1.1.0, N devices (default 1000), the device
 -- simulator's 100 meters as devices spread over the regions and areas, its gateway (DCU) with 5 meters registered under it,
--- and two Settings languages (fa published and fully translated, de as a draft).
+-- its Goldcard DCU with 3 meters registered under that, and two Settings languages (fa published and fully translated, de as a draft).
 -- Run after the app has applied migrations (Development startup):
 --   docker exec -i -e PGPASSWORD=<pwd> Sergin.Database psql -U postgres -d Sergin_DB -v ON_ERROR_STOP=1 -v device_count=100000 < docker-compose/.files/seed/dev-seed.sql
 -- Idempotent and top-up only: scopes, catalog and languages are created once, devices MTR-<n> are added up to device_count.
@@ -561,8 +561,10 @@ FROM (VALUES
  ('fa','connector.device-model-profiles.clear-key-confirm','دستگاه‌های این مدل که از این کلید پیش‌فرض استفاده می‌کنند بدون کلید می‌مانند و تا تعیین کلید در حالت «در انتظار» باقی می‌مانند.','The model''s devices that use this default key will have none, and stay Pending until a key is set.'),
  ('fa','connector.device-model-profiles.clear-key-confirm-title','پاک کردن کلید پیش‌فرض','Clear default key'),
  ('fa','connector.device-model-profiles.clear-master-key','پاک کردن کلید اصلی','Clear master key'),
+ ('fa','connector.device-model-profiles.clear-password-confirm','دستگاه‌های این مدل که از این رمز عبور استفاده می‌کنند بدون رمز عبور می‌مانند و تا تعیین رمز عبور در حالت «در انتظار» باقی می‌مانند.','The model''s devices that use this password will have none, and stay Pending until a password is set.'),
  ('fa','connector.device-model-profiles.edit-title','ویرایش پروفایل مدل دستگاه','Edit device model profile'),
  ('fa','connector.device-model-profiles.errors.firmware-not-of-model','این نسخهٔ سیستم‌افزار جزو نسخه‌های این مدل دستگاه نیست.','This firmware version is not one of the versions of this device model.'),
+ ('fa','connector.device-model-profiles.errors.goldcard-for-gateways-only','«DCU گلدکارد» فقط برای مدل‌های دروازه/DCU است.','Goldcard DCU is only for gateway/DCU models.'),
  ('fa','connector.device-model-profiles.fields.authentication-key-set.label','کلید احراز هویت پیش‌فرض','Default authentication key'),
  ('fa','connector.device-model-profiles.fields.connection-profile-id.hint','اگر خالی بماند، دستگاه‌های این مدل پروفایل اتصال پیش‌فرض را می‌گیرند.','Left empty, the model''s devices take the default connection profile.'),
  ('fa','connector.device-model-profiles.fields.connection-profile-id.label','پروفایل اتصال','Connection profile'),
@@ -572,6 +574,7 @@ FROM (VALUES
  ('fa','connector.device-model-profiles.fields.manufacturer-name.label','سازنده','Manufacturer'),
  ('fa','connector.device-model-profiles.fields.master-key-set.label','کلید اصلی پیش‌فرض','Default master key'),
  ('fa','connector.device-model-profiles.fields.model-name.label','مدل','Model'),
+ ('fa','connector.device-model-profiles.fields.password-set.label','رمز عبور','Password'),
  ('fa','connector.device-model-profiles.fields.standard.hint','FID2 عنوان سیستم هر دستگاه را از نام آن به دست می‌آورد؛ «عمومی» آن را همان‌طور که وارد شده می‌گیرد.','FID2 derives each device''s system title from its name; Generic takes it as entered.'),
  ('fa','connector.device-model-profiles.fields.standard.label','استاندارد دستگاه','Device standard'),
  ('fa','connector.device-model-profiles.firmware-connection-cleared','اتصال سیستم‌افزار پاک شد.','Firmware connection cleared.'),
@@ -580,6 +583,7 @@ FROM (VALUES
  ('fa','connector.device-model-profiles.firmware-connections-title','پروفایل اتصال به تفکیک سیستم‌افزار','Connection profile per firmware'),
  ('fa','connector.device-model-profiles.firmware-version','نسخهٔ سیستم‌افزار','Firmware version'),
  ('fa','connector.device-model-profiles.from-model','از مدل','From model'),
+ ('fa','connector.device-model-profiles.inherit-password','{Inheriting} دستگاه از {Devices} دستگاه این رمز عبور را به ارث می‌برند.','{Inheriting} of {Devices} devices inherit this password.'),
  ('fa','connector.device-model-profiles.key-cleared','کلید پیش‌فرض پاک شد.','Default key cleared.'),
  ('fa','connector.device-model-profiles.keys','کلیدهای پیش‌فرض','Default keys'),
  ('fa','connector.device-model-profiles.keys-hint','دستگاه‌هایی از این مدل که کلید خودشان را ندارند از این‌ها استفاده می‌کنند. کلیدها فقط‌نوشتنی هستند: رمزشده ذخیره می‌شوند و هرگز نمایش داده نمی‌شوند. تغییر کلید رمزنگاری یا احراز هویت باعث می‌شود آن دستگاه‌ها شمارندهٔ خود را دوباره از صفر بپذیرند.','The model''s devices that hold no key of their own use these. Keys are write-only: they are stored encrypted and never shown. Changing the encryption or authentication key makes those devices accept their counter from zero again.'),
@@ -595,6 +599,8 @@ FROM (VALUES
  ('fa','connector.device-model-profiles.title','پروفایل‌های مدل دستگاه','Device model profiles'),
  ('fa','connector.device-model-profiles.values.device-standard-code.fid2','FID2','FID2'),
  ('fa','connector.device-model-profiles.values.device-standard-code.generic','عمومی','Generic'),
+ ('fa','connector.device-model-profiles.values.device-standard-code.goldcard-dcu','DCU گلدکارد','Goldcard DCU'),
+ ('fa','connector.device-profiles.bytes-sent','بایت‌های ارسالی: {Bytes}','Bytes sent: {Bytes}'),
  ('fa','connector.device-profiles.clear','پاک کردن','Clear'),
  ('fa','connector.device-profiles.clear-authentication-key','پاک کردن کلید احراز هویت','Clear authentication key'),
  ('fa','connector.device-profiles.clear-connection-profile','پاک کردن پروفایل اتصال','Clear connection profile'),
@@ -602,6 +608,8 @@ FROM (VALUES
  ('fa','connector.device-profiles.clear-key-confirm','دستگاه از کلید پیش‌فرض مدل خود استفاده می‌کند، یا بدون کلید می‌ماند و تا تعیین کلید در حالت «در انتظار» باقی می‌ماند.','The device will use its model''s default key, or have none and stay Pending until a key is set.'),
  ('fa','connector.device-profiles.clear-key-confirm-title','پاک کردن کلید','Clear key'),
  ('fa','connector.device-profiles.clear-master-key','پاک کردن کلید اصلی','Clear master key'),
+ ('fa','connector.device-profiles.clear-password','پاک کردن رمز عبور','Clear password'),
+ ('fa','connector.device-profiles.clear-password-confirm','دستگاه از رمز عبور مدل خود استفاده می‌کند، یا بدون رمز عبور می‌ماند و تا تعیین رمز عبور در حالت «در انتظار» باقی می‌ماند.','The device will use its model''s password, or have none and stay Pending until a password is set.'),
  ('fa','connector.device-profiles.cosem.any-object','هر شیء…','Any object…'),
  ('fa','connector.device-profiles.cosem.any-object-help','ارسال درخواست به شیئی که در فهرست نیست، با شناسهٔ کلاس، کد OBIS و اندیس.','Send a request to an object that is not listed, by class id, OBIS code and index.'),
  ('fa','connector.device-profiles.cosem.attribute','ویژگی','Attribute'),
@@ -821,6 +829,7 @@ FROM (VALUES
  ('fa','connector.device-profiles.errors.not-connected.title','کنتور متصل نیست','Meter not connected'),
  ('fa','connector.device-profiles.errors.not-permitted-on-scope.detail','شما این مجوز COSEM را در حوزهٔ فعلی ندارید.','You do not hold this COSEM right in the current scope.'),
  ('fa','connector.device-profiles.errors.not-permitted-on-scope.title','در این حوزه مجاز نیست','Not allowed in this scope'),
+ ('fa','connector.device-profiles.errors.password-format','1 تا 32 نویسهٔ ASCII وارد کنید: حرف، رقم، نشانه یا فاصله.','Enter 1 to 32 characters: letters, digits, signs or spaces, in ASCII.'),
  ('fa','connector.device-profiles.errors.profile-not-ready.detail','پروفایل دستگاه «آماده» نیست، پس به کنتور دسترسی نیست.','The device profile is not Ready, so the meter cannot be reached.'),
  ('fa','connector.device-profiles.errors.profile-not-ready.title','دستگاه آماده نیست','Device not ready'),
  ('fa','connector.device-profiles.errors.request-failed.detail','درخواست ناموفق بود: {Error}','The request failed: {Error}'),
@@ -869,6 +878,7 @@ FROM (VALUES
  ('fa','connector.device-profiles.fields.object-list-differs.label','تفاوت فهرست اشیاء','Object list differs'),
  ('fa','connector.device-profiles.fields.object-list-state.label','فهرست اشیاء','Object list'),
  ('fa','connector.device-profiles.fields.operation.label','عملیات','Operation'),
+ ('fa','connector.device-profiles.fields.password.label','رمز عبور','Password'),
  ('fa','connector.device-profiles.fields.pending-reason.label','دلیل انتظار','Pending because'),
  ('fa','connector.device-profiles.fields.standard.label','استاندارد دستگاه','Device standard'),
  ('fa','connector.device-profiles.fields.status.label','وضعیت','Status'),
@@ -886,9 +896,14 @@ FROM (VALUES
  ('fa','connector.device-profiles.keys-changed','پروفایل در زمان باز بودن این پنجره تغییر کرد. آنچه تایپ کردید حفظ شده است: برای اعمال، دوباره ذخیره کنید.','The profile changed while this dialog was open. What you typed is kept: save again to apply it.'),
  ('fa','connector.device-profiles.keys-hint','کلیدها فقط‌نوشتنی هستند: رمزشده ذخیره می‌شوند و هرگز نمایش داده نمی‌شوند. کلیدی که دستگاه ندارد، کلید پیش‌فرض مدل آن است. «تعیین کلیدها» کلیدهایی را که وارد می‌کنید جایگزین می‌کند؛ «پاک کردن» کلید را به پیش‌فرض مدل برمی‌گرداند.','Keys are write-only: they are stored encrypted and never shown. A key the device does not hold is its model''s default. Set keys replaces the ones you enter; Clear returns a key to the model''s default.'),
  ('fa','connector.device-profiles.keys-saved','کلیدها ذخیره شدند.','Keys saved.'),
+ ('fa','connector.device-profiles.meter-number','شمارهٔ کنتور','Meter number'),
+ ('fa','connector.device-profiles.meter-number-format','1 تا 32 نویسهٔ ASCII وارد کنید.','Enter 1 to 32 characters in ASCII.'),
+ ('fa','connector.device-profiles.no-keys-needed','DCU به این کنتور وارد می‌شود. اینجا به کلیدی نیاز نیست.','The DCU signs in to this meter. No keys are needed here.'),
  ('fa','connector.device-profiles.none-expected','موردی انتظار نمی‌رود','None expected'),
  ('fa','connector.device-profiles.not-copied-yet','هنوز کپی نشده','Not copied yet'),
  ('fa','connector.device-profiles.not-read-yet','هنوز خوانده نشده','Not read yet'),
+ ('fa','connector.device-profiles.password-cleared','رمز عبور پاک شد.','Password cleared.'),
+ ('fa','connector.device-profiles.password-saved','رمز عبور ذخیره شد.','Password saved.'),
  ('fa','connector.device-profiles.permissions.cosem-free-form','ارسال درخواست‌های آزاد COSEM به کنتورها','Send free-form COSEM requests to meters'),
  ('fa','connector.device-profiles.permissions.cosem-read','خواندن اشیاء COSEM از کنتورها','Read COSEM objects from meters'),
  ('fa','connector.device-profiles.permissions.cosem-write','نوشتن اشیاء COSEM و فراخوانی متدها روی کنتورها','Set COSEM objects and call methods on meters'),
@@ -899,7 +914,9 @@ FROM (VALUES
  ('fa','connector.device-profiles.read-now','همین حالا بخوان','Read now'),
  ('fa','connector.device-profiles.reported-firmware','گزارش‌شده از کنتور','Reported by the meter'),
  ('fa','connector.device-profiles.search-placeholder','جستجوی دستگاه، نام، مدل یا عنوان سیستم…','Search device, name, model or system title…'),
+ ('fa','connector.device-profiles.served-one-only','1 (برای این نوع DCU ثابت است)','1 (fixed for this kind of DCU)'),
  ('fa','connector.device-profiles.set-keys','تعیین کلیدها','Set keys'),
+ ('fa','connector.device-profiles.set-password','تعیین رمز عبور','Set password'),
  ('fa','connector.device-profiles.singular','پروفایل دستگاه','Device profile'),
  ('fa','connector.device-profiles.statuses.pending','در انتظار','Pending'),
  ('fa','connector.device-profiles.statuses.ready','آماده','Ready'),
@@ -912,9 +929,11 @@ FROM (VALUES
  ('fa','connector.device-profiles.values.device-profile-pending-reason.name-invalid-for-standard','نام برای استاندارد دستگاه معتبر نیست','Name not valid for the device standard'),
  ('fa','connector.device-profiles.values.device-profile-pending-reason.no-name','بدون نام','No name'),
  ('fa','connector.device-profiles.values.device-profile-pending-reason.no-system-title','بدون عنوان سیستم','No system title'),
+ ('fa','connector.device-profiles.values.device-profile-pending-reason.password-missing','رمز عبور موجود نیست','The password is missing'),
  ('fa','connector.device-profiles.values.device-profile-pending-reason.system-title-in-use','عنوان سیستم در دستگاه دیگری استفاده شده','System title used by another device'),
  ('fa','connector.device-profiles.values.device-standard-code.fid2','FID2','FID2'),
  ('fa','connector.device-profiles.values.device-standard-code.generic','عمومی','Generic'),
+ ('fa','connector.device-profiles.values.device-standard-code.goldcard-dcu','DCU گلدکارد','Goldcard DCU'),
  ('fa','connector.device-profiles.values.object-list-state.differs','متفاوت','Differs'),
  ('fa','connector.device-profiles.values.object-list-state.matches','مطابق','Matches'),
  ('fa','connector.device-profiles.values.object-list-state.no-firmware-list','بدون فهرست سیستم‌افزار','No firmware list'),
@@ -1520,7 +1539,45 @@ WHERE NOT EXISTS (SELECT 1 FROM dm.device d WHERE d.device_id = n.name AND d.del
 ON CONFLICT (id) DO NOTHING;
 COMMIT;
 
--- Firmware versions: 1.0.0 and 1.1.0 on every model, and 1.0.0 as the firmware each simulator device is expected to run (the
+-- The simulator's Goldcard DCU, GCED90000005 on the gateway model GC-DCU-100, and the 3 meters behind it, 175800006421 ..
+-- 175800006423 on GC-1P-100, all in Tabriz (else the first area there is). Ids and reruns as for the gateway above. The
+-- Connector's DevSeed gives the DCU's model its standard and password, and the meters their link and addresses.
+BEGIN;
+INSERT INTO dm.manufacturer(id,name,address,created_at_utc,created_by,row_version)
+SELECT substr(encode(sha256(convert_to('manufacturer:Goldcard', 'UTF8')), 'hex'), 1, 32)::uuid, 'Goldcard', 'Zhejiang, China',
+  now(), '01920000-0000-7000-8000-00000000000f', gen_random_uuid()
+WHERE NOT EXISTS (SELECT 1 FROM dm.manufacturer mf WHERE mf.name = 'Goldcard' AND mf.deleted_at_utc IS NULL)
+ON CONFLICT DO NOTHING;
+INSERT INTO dm.device_model(id,manufacturer_id,name,kind,created_at_utc,created_by)
+SELECT substr(encode(sha256(convert_to('device-model:' || v.name, 'UTF8')), 'hex'), 1, 32)::uuid, mf.id, v.name, v.kind,
+  now(), '01920000-0000-7000-8000-00000000000f'
+FROM (SELECT id FROM dm.manufacturer WHERE name = 'Goldcard' AND deleted_at_utc IS NULL ORDER BY created_at_utc LIMIT 1) mf
+CROSS JOIN (VALUES ('GC-DCU-100', 'gateway'), ('GC-1P-100', 'meter')) AS v(name, kind)
+ON CONFLICT DO NOTHING;
+WITH area AS (SELECT id, path FROM ua.scopes WHERE nlevel(path) = 3 AND deleted_at_utc IS NULL ORDER BY name <> 'Tabriz', name LIMIT 1),
+model AS (SELECT dm_.id FROM dm.device_model dm_ JOIN dm.manufacturer mf ON mf.id = dm_.manufacturer_id
+          WHERE mf.name = 'Goldcard' AND dm_.name = 'GC-DCU-100' AND dm_.kind = 'gateway' AND dm_.deleted_at_utc IS NULL LIMIT 1)
+INSERT INTO dm.device(id,device_id,device_model_id,created_at_utc,created_by,row_version,scope_id,scope_path)
+SELECT substr(encode(sha256(convert_to('GCED90000005', 'UTF8')), 'hex'), 1, 32)::uuid, 'GCED90000005', model.id,
+  now(), '01920000-0000-7000-8000-00000000000f', gen_random_uuid(), area.id, area.path
+FROM model CROSS JOIN area
+WHERE NOT EXISTS (SELECT 1 FROM dm.device d WHERE d.device_id = 'GCED90000005' AND d.deleted_at_utc IS NULL)
+ON CONFLICT (id) DO NOTHING;
+WITH area AS (SELECT id, path FROM ua.scopes WHERE nlevel(path) = 3 AND deleted_at_utc IS NULL ORDER BY name <> 'Tabriz', name LIMIT 1),
+model AS (SELECT dm_.id FROM dm.device_model dm_ JOIN dm.manufacturer mf ON mf.id = dm_.manufacturer_id
+          WHERE mf.name = 'Goldcard' AND dm_.name = 'GC-1P-100' AND dm_.kind = 'meter' AND dm_.deleted_at_utc IS NULL LIMIT 1),
+n AS (SELECT (175800006420 + g)::text AS name FROM generate_series(1, 3) g)
+INSERT INTO dm.device(id,device_id,device_model_id,created_at_utc,created_by,row_version,scope_id,scope_path,gateway_id)
+SELECT substr(encode(sha256(convert_to(n.name, 'UTF8')), 'hex'), 1, 32)::uuid, n.name, model.id,
+  now(), '01920000-0000-7000-8000-00000000000f', gen_random_uuid(), area.id, area.path,
+  (SELECT g.id FROM dm.device g JOIN dm.device_model gm ON gm.id = g.device_model_id
+   WHERE g.device_id = 'GCED90000005' AND g.deleted_at_utc IS NULL AND gm.kind = 'gateway')
+FROM n CROSS JOIN model CROSS JOIN area
+WHERE NOT EXISTS (SELECT 1 FROM dm.device d WHERE d.device_id = n.name AND d.deleted_at_utc IS NULL)
+ON CONFLICT (id) DO NOTHING;
+COMMIT;
+
+-- Firmware versions: 1.0.0 and 1.1.0 on every model, and 1.0.0 as the firmware each FID2 simulator device is expected to run (the
 -- simulator's meters answer 1.0.0 by default, so they match; set Simulator:MismatchShare to see a mismatch). Version ids are
 -- derived from the model and the version, so a rerun adds nothing. A device that already expects a firmware keeps it. Inserted
 -- directly, so no dm.firmware-version.added.v1 or dm.device.expected-firmware-set.v1 is published: the Connector's copy rows
@@ -1559,25 +1616,30 @@ WHERE d.device_id = p.logical_device_name AND d.deleted_at_utc IS NULL AND p.del
 \endif
 
 -- The Connector's copy of DeviceManagement's names for the simulator: the Iran Transfo manufacturer, its models and the
--- SRG00107... and SRG20007... devices, as the dm events (or Sync from Device Management) would have written them, so the Connector's DevSeed
--- finds the models it opens FID2 model profiles for, and each device's model, without a Sync. The model profiles and their
--- keys are the DevSeed's (SQL cannot write protected keys): run this script, then (re)start the Connector, or run Sync in
--- the UI. Rows already copied are left alone. Skipped until the cn migrations have run.
+-- SRG00107... and SRG20007... devices, and the Goldcard manufacturer, its models, its DCU and 3 meters, as the dm events (or
+-- Sync from Device Management) would have written them, so the Connector's DevSeed finds the models it opens model profiles for,
+-- and each device's model, without a Sync. The model profiles, their keys and their password are the DevSeed's (SQL cannot
+-- write protected values): run this script, then (re)start the Connector. Sync in the UI is enough for the 100 direct
+-- meters; both DCUs need the restart, since Sync opens their models as Generic with no keys or password. Rows already copied are
+-- left alone.
+-- Skipped until the cn migrations have run.
 SELECT to_regclass('cn.device') IS NOT NULL AS have_connector_copy \gset
 \if :have_connector_copy
 BEGIN;
 INSERT INTO cn.manufacturer(manufacturer_id,name,source_occurred_at_utc)
-SELECT mf.id, mf.name, now() FROM dm.manufacturer mf WHERE mf.name = 'Iran Transfo' AND mf.deleted_at_utc IS NULL
+SELECT mf.id, mf.name, now() FROM dm.manufacturer mf WHERE mf.name IN ('Iran Transfo', 'Goldcard') AND mf.deleted_at_utc IS NULL
 ON CONFLICT DO NOTHING;
 INSERT INTO cn.device_model(device_model_id,name,manufacturer_id,kind,source_occurred_at_utc)
 SELECT dm_.id, dm_.name, dm_.manufacturer_id, dm_.kind, now()
 FROM dm.device_model dm_ JOIN dm.manufacturer mf ON mf.id = dm_.manufacturer_id
-WHERE mf.name = 'Iran Transfo' AND mf.deleted_at_utc IS NULL AND dm_.deleted_at_utc IS NULL
+WHERE mf.name IN ('Iran Transfo', 'Goldcard') AND mf.deleted_at_utc IS NULL AND dm_.deleted_at_utc IS NULL
 ON CONFLICT DO NOTHING;
 INSERT INTO cn.device(device_id,device_id_text,device_model_id,source_occurred_at_utc)
 SELECT d.id, d.device_id, d.device_model_id, now()
 FROM dm.device d JOIN dm.device_model dm_ ON dm_.id = d.device_model_id JOIN dm.manufacturer mf ON mf.id = dm_.manufacturer_id
-WHERE mf.name = 'Iran Transfo' AND (d.device_id LIKE 'SRG00107%' OR d.device_id LIKE 'SRG20007%') AND d.deleted_at_utc IS NULL
+WHERE d.deleted_at_utc IS NULL
+  AND (mf.name = 'Iran Transfo' AND (d.device_id LIKE 'SRG00107%' OR d.device_id LIKE 'SRG20007%')
+    OR mf.name = 'Goldcard' AND d.device_id IN ('GCED90000005', '175800006421', '175800006422', '175800006423'))
 ON CONFLICT DO NOTHING;
 -- The firmware versions of the copied models, and the expected firmware of the profiles that exist (the Connector's DevSeed
 -- opens them when it starts, so on a first run rerun this script after it, or run Sync). A profile a Connector event or a Sync
@@ -1596,7 +1658,7 @@ WHERE p.device_id = d.id AND p.deleted_at_utc IS NULL AND d.deleted_at_utc IS NU
   AND p.expected_firmware_id IS NULL AND p.expected_firmware_source_at_utc IS NULL;
 COMMIT;
 
--- The object list of firmware 1.0.0 on every model that has a simulator device: the list the simulator's meters give, so those
+-- The object list of firmware 1.0.0 on every model that has a simulated FID2 meter: the list the simulator's meters give, so those
 -- meters Match, and with Simulator__ObjectListMismatchShare=0.1 the last tenth Differs. A Manual list, written only for a
 -- firmware that has none yet; a list an operator made or edited is left alone, and a rerun adds nothing. The rows between the
 -- markers must equal the simulator's (SeededFirmwareListTests). Skipped until the cn migration for firmware object lists ran.

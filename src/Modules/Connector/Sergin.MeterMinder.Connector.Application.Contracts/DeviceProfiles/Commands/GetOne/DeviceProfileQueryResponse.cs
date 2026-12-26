@@ -96,4 +96,10 @@ public sealed record DeviceProfileQueryResponse(
     /// it names the gateway (<see cref="GatewayDeviceIdText"/>).
     /// </summary>
     public bool? GatewayConnected { get; init; }
+
+    /// <summary>Where the effective password comes from (own, the model's default, or nowhere); never the password.</summary>
+    public ValueSource PasswordSource { get; init; } = ValueSource.NotSet;
+
+    /// <summary>Whether the meter's gateway signs in for it (its model follows <c>goldcard-dcu</c>), so the meter needs no keys here.</summary>
+    public bool GatewaySignsIn { get; init; }
 }

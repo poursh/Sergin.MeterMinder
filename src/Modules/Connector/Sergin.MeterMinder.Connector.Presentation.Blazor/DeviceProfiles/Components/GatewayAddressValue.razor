@@ -1,0 +1,20 @@
+@* A meter's address as shown: hex, or the meter number and the bytes it is sent as. *@
+@using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne
+@if (Address is null)
+{
+    @Localizer.Text(DeviceProfileTexts.ValueSourceValues.For(ValueSource.NotSet))
+}
+else if (AddressIsText)
+{
+    <MudStack Spacing="0">
+        @if (MeterNumberText.FromHex(Address) is { } number)
+        {
+            <span class="sergin-code">@number</span>
+        }
+        <MudText Typo="Typo.caption" Color="Color.Secondary">@Localizer.Text(DeviceProfileUiTexts.BytesSent, new { Bytes = Address })</MudText>
+    </MudStack>
+}
+else
+{
+    <span class="sergin-code">@Address</span>
+}

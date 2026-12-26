@@ -35,6 +35,10 @@ public sealed partial class GatewayAddressList
     [Parameter]
     public bool CanUpdate { get; set; }
 
+    /// <summary>Whether the gateway knows its meters by number, so their addresses are shown and typed as text.</summary>
+    [Parameter]
+    public bool AddressIsText { get; set; }
+
     /// <summary>Moves each time the panel reads its record.</summary>
     [Parameter]
     public int Generation { get; set; }
@@ -82,7 +86,7 @@ public sealed partial class GatewayAddressList
                 Localizer,
                 new GatewayMeterAddress(
                     meter.ProfileId, RowVersion.Create(meter.Version), meter.DeviceIdText, GatewayDeviceId, GatewayDeviceIdText,
-                    meter.NetworkId, meter.PhysicalAddress));
+                    meter.NetworkId, meter.PhysicalAddress, AddressIsText));
             await LoadAsync();
         }
         finally

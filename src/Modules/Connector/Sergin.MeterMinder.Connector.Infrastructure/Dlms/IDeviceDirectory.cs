@@ -11,15 +11,22 @@ public interface IDeviceDirectory
     /// <summary>
     /// The Ready profile with this system title, with its effective keys (its own, else its model's defaults) and connection
     /// profile (its own, else its model's, else the default record), or null: no such profile, a Pending or retired one, keys
-    /// that cannot be unprotected, or no connection profile anywhere.
+    /// that cannot be unprotected, or no connection profile anywhere. Also null for a device that is signed in to with a password,
+    /// its own or its gateway's: a title kept from before is no longer its identity.
     /// </summary>
     Task<DeviceEndpoint?> FindReadyAsync(byte[] systemTitle, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The Ready profile with exactly this logical device name, when it signs in with a password and is under no gateway; null
+    /// otherwise, by the same rules as <see cref="FindReadyAsync"/>.
+    /// </summary>
+    Task<DeviceEndpoint?> FindReadyByNameAsync(string logicalDeviceName, CancellationToken cancellationToken);
 
     /// <summary>
     /// The Ready profile with this id, by the same rules as <see cref="FindReadyAsync"/>; null when it is Pending or retired, or
     /// cannot be used. For a meter whose gateway is deleted or has no profile here, the endpoint still has its
     /// <see cref="DeviceEndpoint.Route"/>, with <see cref="GatewayRoute.IsGatewayKnown"/> false: it is never taken for a meter
-    /// that connects itself.
+    /// that connects itself. Its keys are empty when it has none, because that gateway signed in for it.
     /// </summary>
     Task<DeviceEndpoint?> FindByProfileAsync(Guid profileId, CancellationToken cancellationToken);
 
@@ -53,11 +60,15 @@ public interface IDeviceDirectory
 
 /// <summary>
 /// Everything the listener needs to verify a meter's push and talk to it: the profile's name and keys in clear, and its
-/// connection profile. Held in memory for the connection only; its keys are never logged.
+/// connection profile. Held in memory for the connection only; its keys and its password are never logged.
 /// </summary>
 /// <param name="IsGateway">The device's model is of the gateway kind, so it has no energy to read.</param>
 /// <param name="MaxParallelAssociations">How many associations a gateway serves at once; a meter ignores it.</param>
 /// <param name="Route">How to reach a meter behind a gateway; null for a device with a connection of its own.</param>
+/// <param name="Password">
+/// ASCII bytes. When set, the sign-in is by password and both keys are empty. With a <paramref name="Route"/> the sign-in is the
+/// gateway's: the password and <paramref name="ClientSap"/> are the gateway's too.
+/// </param>
 public sealed record DeviceEndpoint(
     Guid ProfileId,
     string LogicalDeviceName,
@@ -72,7 +83,8 @@ public sealed record DeviceEndpoint(
     string FirmwareObis,
     bool IsGateway = false,
     int MaxParallelAssociations = 1,
-    GatewayRoute? Route = null)
+    GatewayRoute? Route = null,
+    byte[]? Password = null)
 {
     // The compiler's printer would list the key bytes' type only, but a record's ToString is too easy to log: name the meter alone.
     public override string ToString()

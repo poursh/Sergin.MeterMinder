@@ -422,6 +422,6 @@ internal sealed partial class SyncFromDeviceManagementCommandHandler(
         ];
 
         await names.FillAsync(batch, devices.TextOf, cancellationToken);
-        await reassessor.ReassessAllAsync(batch, cancellationToken);
+        await reassessor.ReassessCompleteAsync(batch, cancellationToken);
     }
 }

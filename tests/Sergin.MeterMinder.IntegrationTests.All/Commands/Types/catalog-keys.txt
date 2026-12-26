@@ -496,6 +496,7 @@ connector.device-model-profiles.clear-encryption-key
 connector.device-model-profiles.clear-key-confirm
 connector.device-model-profiles.clear-key-confirm-title
 connector.device-model-profiles.clear-master-key
+connector.device-model-profiles.clear-password-confirm
 connector.device-model-profiles.connection-saved
 connector.device-model-profiles.connection-title
 connector.device-model-profiles.default-connection-profile
@@ -503,6 +504,7 @@ connector.device-model-profiles.default-connection-profile-option
 connector.device-model-profiles.edit-connection
 connector.device-model-profiles.edit-title
 connector.device-model-profiles.errors.firmware-not-of-model
+connector.device-model-profiles.errors.goldcard-for-gateways-only
 connector.device-model-profiles.fields.authentication-key-set.label
 connector.device-model-profiles.fields.connection-profile-id.hint
 connector.device-model-profiles.fields.connection-profile-id.label
@@ -512,6 +514,7 @@ connector.device-model-profiles.fields.encryption-key-set.label
 connector.device-model-profiles.fields.manufacturer-name.label
 connector.device-model-profiles.fields.master-key-set.label
 connector.device-model-profiles.fields.model-name.label
+connector.device-model-profiles.fields.password-set.label
 connector.device-model-profiles.fields.standard.hint
 connector.device-model-profiles.fields.standard.label
 connector.device-model-profiles.firmware-connection-cleared
@@ -523,6 +526,7 @@ connector.device-model-profiles.from-connector
 connector.device-model-profiles.from-model
 connector.device-model-profiles.history
 connector.device-model-profiles.inherit
+connector.device-model-profiles.inherit-password
 connector.device-model-profiles.key-cleared
 connector.device-model-profiles.model-unknown
 connector.device-model-profiles.no-firmware-versions
@@ -538,10 +542,12 @@ connector.device-model-profiles.singular
 connector.device-model-profiles.title
 connector.device-model-profiles.values.device-standard-code.fid2
 connector.device-model-profiles.values.device-standard-code.generic
+connector.device-model-profiles.values.device-standard-code.goldcard-dcu
 connector.device-profiles.address-intro
 connector.device-profiles.address-intro-hidden
 connector.device-profiles.address-saved
 connector.device-profiles.address-title
+connector.device-profiles.bytes-sent
 connector.device-profiles.change-address
 connector.device-profiles.change-address-of
 connector.device-profiles.clear
@@ -551,6 +557,8 @@ connector.device-profiles.clear-encryption-key
 connector.device-profiles.clear-key-confirm
 connector.device-profiles.clear-key-confirm-title
 connector.device-profiles.clear-master-key
+connector.device-profiles.clear-password
+connector.device-profiles.clear-password-confirm
 connector.device-profiles.comes-from
 connector.device-profiles.connected
 connector.device-profiles.connected-since
@@ -792,6 +800,7 @@ connector.device-profiles.errors.not-connected.title
 connector.device-profiles.errors.not-permitted-on-scope.detail
 connector.device-profiles.errors.not-permitted-on-scope.title
 connector.device-profiles.errors.not-under-gateway
+connector.device-profiles.errors.password-format
 connector.device-profiles.errors.profile-not-permitted-on-scope.detail
 connector.device-profiles.errors.profile-not-permitted-on-scope.title
 connector.device-profiles.errors.profile-not-ready.detail
@@ -845,6 +854,7 @@ connector.device-profiles.fields.obis.placeholder
 connector.device-profiles.fields.object-list-differs.label
 connector.device-profiles.fields.object-list-state.label
 connector.device-profiles.fields.operation.label
+connector.device-profiles.fields.password.label
 connector.device-profiles.fields.pending-reason.label
 connector.device-profiles.fields.physical-address-hex.hint
 connector.device-profiles.fields.physical-address-hex.label
@@ -873,15 +883,20 @@ connector.device-profiles.keys-changed
 connector.device-profiles.keys-saved
 connector.device-profiles.last-push-counter
 connector.device-profiles.meter-addresses
+connector.device-profiles.meter-number
+connector.device-profiles.meter-number-format
 connector.device-profiles.meters-served-at-once
 connector.device-profiles.network-id-range
 connector.device-profiles.never-read
+connector.device-profiles.no-keys-needed
 connector.device-profiles.none-expected
 connector.device-profiles.not-connected
 connector.device-profiles.not-copied-yet
 connector.device-profiles.not-opened
 connector.device-profiles.not-permitted-here
 connector.device-profiles.not-read-yet
+connector.device-profiles.password-cleared
+connector.device-profiles.password-saved
 connector.device-profiles.pending-because
 connector.device-profiles.permissions.cosem-free-form
 connector.device-profiles.permissions.cosem-read
@@ -896,9 +911,11 @@ connector.device-profiles.reported-firmware
 connector.device-profiles.search-placeholder
 connector.device-profiles.served-interleaved
 connector.device-profiles.served-one-by-one
+connector.device-profiles.served-one-only
 connector.device-profiles.set-address
 connector.device-profiles.set-address-of
 connector.device-profiles.set-keys
+connector.device-profiles.set-password
 connector.device-profiles.setting
 connector.device-profiles.singular
 connector.device-profiles.statuses.pending
@@ -914,9 +931,11 @@ connector.device-profiles.values.device-profile-pending-reason.name-invalid-for-
 connector.device-profiles.values.device-profile-pending-reason.no-gateway-address
 connector.device-profiles.values.device-profile-pending-reason.no-name
 connector.device-profiles.values.device-profile-pending-reason.no-system-title
+connector.device-profiles.values.device-profile-pending-reason.password-missing
 connector.device-profiles.values.device-profile-pending-reason.system-title-in-use
 connector.device-profiles.values.device-standard-code.fid2
 connector.device-profiles.values.device-standard-code.generic
+connector.device-profiles.values.device-standard-code.goldcard-dcu
 connector.device-profiles.values.object-list-state.differs
 connector.device-profiles.values.object-list-state.matches
 connector.device-profiles.values.object-list-state.no-firmware-list

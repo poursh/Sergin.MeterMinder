@@ -32,7 +32,8 @@ public sealed record CosemSendResult(bool Succeeded, string? ResultCode, string?
 /// <para>
 /// A meter behind a gateway is reached through its own view of the gateway's connection. That connection stays open when a
 /// request times out, so the answer may still come while the meter's next request runs. Each request there carries another
-/// invoke id than the one before it, and an answer with a different one is never taken for its result.
+/// invoke id than the one before it, and an answer with a different one is never taken for its result. The same goes for a DCU that
+/// signs in with a password: its answers have no prefix, so a late one meets whatever request waits next.
 /// </para>
 /// </summary>
 internal sealed partial class CosemRequestSender(
@@ -46,10 +47,33 @@ internal sealed partial class CosemRequestSender(
 
         if (behindGateway is not null)
         {
-            return await SendThroughGatewayAsync(connection, work, behindGateway, cancellationToken);
+            return await SendCheckedAsync(connection, work, () => ConnectorDeviceConfiguration.For(behindGateway), behindGateway, cancellationToken);
         }
 
-        using var device = new DeviceContext(await configurations.GetConfig(work.LogicalDeviceName), connection, logger);
+        DeviceConfiguration? configuration;
+        try
+        {
+            configuration = await configurations.GetConfig(work.LogicalDeviceName);
+        }
+#pragma warning disable CA1031 // a profile that cannot be read fails this request only; nothing was sent
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            LogConfigurationUnreadable(logger, ex, work.Id, work.LogicalDeviceName);
+            return new CosemSendResult(false, null, null, DeviceProfileTexts.RequestNotSent.Default);
+        }
+
+        if (configuration is null)
+        {
+            return new CosemSendResult(false, null, null, DeviceProfileTexts.MeterNotReady.Default);
+        }
+
+        if (configuration.LowLevelSecuritySettings is not null)
+        {
+            return await SendCheckedAsync(connection, work, () => configuration, behindGateway: null, cancellationToken);
+        }
+
+        using var device = new DeviceContext(configuration, connection, logger);
 
         // The HES time is the time the request leaves, not when it was queued.
         Result<ResponseResult[]> sent = await device.SendRequestAsync(BuildRequest(work, clock.UtcNow), cancellationToken);
@@ -58,20 +82,21 @@ internal sealed partial class CosemRequestSender(
     }
 
     /// <summary>
-    /// The errors here are stored for a reader who may not see the gateway, and who must know whether the meter may have acted: a
-    /// request that was never sent, a timeout and an answer that cannot be read have texts of their own, and what the library threw
-    /// goes to the log.
+    /// For a meter behind a gateway, and for a DCU that signs in with a password. The errors here are stored for a reader who may
+    /// not see the gateway, and who must know whether the device may have acted: a request that was never sent, a timeout and an
+    /// answer that cannot be read have texts of their own. The log gets what the library threw, but for an unreadable answer only
+    /// its type.
     /// </summary>
-    private async Task<CosemSendResult> SendThroughGatewayAsync(
-        DeviceConnection connection, CosemWork work, DeviceEndpoint meter, CancellationToken cancellationToken)
+    private async Task<CosemSendResult> SendCheckedAsync(
+        DeviceConnection connection, CosemWork work, Func<DeviceConfiguration> configure, DeviceEndpoint? behindGateway, CancellationToken cancellationToken)
     {
-        string invokeId = invokeIds.Next(meter.ProfileId);
-        if (Prepare(work, meter, invokeId) is not var (configuration, request))
+        string invokeId = invokeIds.Next(work.DeviceProfileId);
+        if (Prepare(work, configure, invokeId) is not var (configuration, request))
         {
             return new CosemSendResult(false, null, null, DeviceProfileTexts.RequestNotSent.Default);
         }
 
-        using DeviceConnection? view = MeterReader.OpenView(meter, connection);
+        using DeviceConnection? view = behindGateway is null ? null : MeterReader.OpenView(behindGateway, connection);
 
         try
         {
@@ -97,20 +122,21 @@ internal sealed partial class CosemRequestSender(
         catch (Exception ex) when (ex is not (IOException or OperationCanceledException))
 #pragma warning restore CA1031
         {
-            LogUnreadable(logger, ex, work.Id, work.LogicalDeviceName);
+            // Not the exception itself: a parser quotes the value it could not read.
+            LogUnreadable(logger, work.Id, work.LogicalDeviceName, ex.GetType().Name);
             return new CosemSendResult(false, null, null, DeviceProfileTexts.AnswerUnreadable.Default);
         }
     }
 
     /// <summary>
-    /// Null when the request cannot be built or encoded. The library encodes it only once the meter is associated, where a failure
+    /// Null when the request cannot be built or encoded. The library encodes it only once the device is associated, where a failure
     /// looks like an unreadable answer, so it is encoded here once before, without ciphering and only to see that it can be.
     /// </summary>
-    private (DeviceConfiguration Configuration, string Request)? Prepare(CosemWork work, DeviceEndpoint meter, string invokeId)
+    private (DeviceConfiguration Configuration, string Request)? Prepare(CosemWork work, Func<DeviceConfiguration> configure, string invokeId)
     {
         try
         {
-            DeviceConfiguration configuration = ConnectorDeviceConfiguration.For(meter);
+            DeviceConfiguration configuration = configure();
             string request = BuildRequest(work, clock.UtcNow, invokeId);
             _ = new WrapperMessageBuilder(configuration.WrapperSettings, configuration.GatewaySettings).Build(request);
 
@@ -234,11 +260,14 @@ internal sealed partial class CosemRequestSender(
     [LoggerMessage(Level = LogLevel.Warning, Message = "COSEM request {RequestId} for meter {LogicalDeviceName} was not sent: it could not be prepared ({Failure}).")]
     private static partial void LogNotSent(ILogger logger, Guid requestId, string logicalDeviceName, string failure);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Meter {LogicalDeviceName} did not answer COSEM request {RequestId} through its gateway in time.")]
+    [LoggerMessage(Level = LogLevel.Error, Message = "COSEM request {RequestId} for device {LogicalDeviceName} was not sent: how to sign in to it could not be read.")]
+    private static partial void LogConfigurationUnreadable(ILogger logger, Exception exception, Guid requestId, string logicalDeviceName);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Device {LogicalDeviceName} did not answer COSEM request {RequestId} in time.")]
     private static partial void LogTimedOut(ILogger logger, Exception exception, Guid requestId, string logicalDeviceName);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "What came through the gateway for COSEM request {RequestId} to meter {LogicalDeviceName} could not be read.")]
-    private static partial void LogUnreadable(ILogger logger, Exception exception, Guid requestId, string logicalDeviceName);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "What came for COSEM request {RequestId} to device {LogicalDeviceName} could not be read ({Failure}).")]
+    private static partial void LogUnreadable(ILogger logger, Guid requestId, string logicalDeviceName, string failure);
 
     private static XElement Value(CosemWork work, DateTime utcNow)
     {

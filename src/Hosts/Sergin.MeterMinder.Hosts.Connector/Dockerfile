@@ -4,9 +4,12 @@ USER app
 WORKDIR /app
 # The port meters dial into.
 EXPOSE 4056
+# The port Goldcard DCUs dial into, when Sergin__Connector__Goldcard__Enabled is true.
+EXPOSE 4059
 # Every interface of the container: a published port does not reach its loopback. Who can reach the port is set where it is
 # published.
 ENV Sergin__Connector__ListenAddress=0.0.0.0
+ENV Sergin__Connector__Goldcard__ListenAddress=0.0.0.0
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG BUILD_CONFIGURATION=Release

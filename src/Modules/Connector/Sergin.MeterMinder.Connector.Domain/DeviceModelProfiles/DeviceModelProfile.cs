@@ -8,7 +8,7 @@ namespace Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 
 /// <summary>
 /// What the Connector holds for a DeviceManagement device model: the device standard its devices follow, the connection
-/// profile they take unless they name another, and default keys they inherit while they hold none of their own. One live
+/// profile they take unless they name another, and the default keys and password they inherit while they hold none of their own. One live
 /// record per model (<c>ix_device_model_profile_device_model_id</c>). A model with no record is Generic with no defaults.
 /// </summary>
 public class DeviceModelProfile : AggregateRoot<DeviceModelProfileId>
@@ -28,6 +28,9 @@ public class DeviceModelProfile : AggregateRoot<DeviceModelProfileId>
     public DeviceKey? AuthenticationKey { get; private set; }
 
     public DeviceKey? MasterKey { get; private set; }
+
+    /// <summary>The default password, for a standard that signs in with one.</summary>
+    public DevicePassword? Password { get; private set; }
 
     /// <summary>The connection profile a firmware version of the model has of its own, at most one per version.</summary>
     public IReadOnlyCollection<FirmwareConnection> FirmwareConnections => firmwareConnections;
@@ -140,6 +143,32 @@ public class DeviceModelProfile : AggregateRoot<DeviceModelProfileId>
         RaiseChanged(kind == DeviceKeyKind.Encryption, kind == DeviceKeyKind.Authentication);
     }
 
+    /// <summary>Replaces the default password; raises only when it differs from what was stored.</summary>
+    public void SetDefaultPassword(DevicePassword password)
+    {
+        ArgumentNullException.ThrowIfNull(password);
+
+        if (password == Password)
+        {
+            return;
+        }
+
+        Password = password;
+        RaiseChanged(encryptionChanged: false, authenticationChanged: false);
+    }
+
+    /// <summary>Drops the default password; one already absent raises nothing.</summary>
+    public void ClearDefaultPassword()
+    {
+        if (Password is null)
+        {
+            return;
+        }
+
+        Password = null;
+        RaiseChanged(encryptionChanged: false, authenticationChanged: false);
+    }
+
     public DeviceKey? DefaultKey(DeviceKeyKind kind) => kind switch
     {
         DeviceKeyKind.Encryption => EncryptionKey,
@@ -153,7 +182,7 @@ public class DeviceModelProfile : AggregateRoot<DeviceModelProfileId>
 }
 
 /// <summary>
-/// A model profile's standard, connection profile or default keys changed. <c>*Changed</c> means the stored default key now
+/// A model profile's standard, connection profile, default keys or default password changed. <c>*Changed</c> means the stored default key now
 /// differs from before; the devices that inherit it are reconsidered by a later handler.
 /// </summary>
 public sealed record DeviceModelProfileChanged(

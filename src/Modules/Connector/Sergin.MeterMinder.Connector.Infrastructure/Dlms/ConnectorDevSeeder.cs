@@ -1,3 +1,4 @@
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -10,6 +11,7 @@ using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
+using Sergin.SharedKernel.Infrastructure.Data.EFCore.Aggregates;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
@@ -40,6 +42,10 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 /// meter behind it: the Connector must know that the one is a gateway and that the others do not connect themselves. A meter's
 /// profile takes the link <c>dev-seed.sql</c> gives its device, unless DeviceManagement has said something about it since, and an
 /// address when it has none. An address someone set stays.
+/// </para>
+/// <para>
+/// A Goldcard DCU of <see cref="ConnectorDevSeedOptions.Goldcard"/> and its meters follow the same rule. The model profile of the
+/// DCUs is set up once, while it is missing or still as Sync opens it: whatever someone changes or clears there later stays.
 /// </para>
 /// </remarks>
 internal sealed partial class ConnectorDevSeeder(
@@ -83,9 +89,14 @@ internal sealed partial class ConnectorDevSeeder(
 
         if (seed.Gateways.Count > 0)
         {
-            int addressed = await EnsureGatewayAddressesAsync(scope, seed, cancellationToken);
+            int addressed = await EnsureGatewayAddressesAsync(scope, GatewayMeters(seed), cancellationToken);
             await unitOfWork.SaveChangesAsync(cancellationToken);
             LogGatewaysSeeded(logger, behind, addressed);
+        }
+
+        if (seed.Goldcard.Count > 0)
+        {
+            await SeedGoldcardAsync(scope, unitOfWork, seed, cancellationToken);
         }
 
         string first = seed.NameOf(0);
@@ -251,24 +262,28 @@ internal sealed partial class ConnectorDevSeeder(
         return added;
     }
 
+    /// <summary>The meters behind the seed's FID2 gateways.</summary>
+    private static IEnumerable<GatewayMeter> GatewayMeters(ConnectorDevSeedOptions seed) =>
+        Enumerable.Range(0, seed.Gateways.Count).SelectMany(index => seed.Gateways.MeterSerialsOf(index).Select(serial =>
+            new GatewayMeter(seed.Gateways.NameOf(index), seed.NameOf(serial), ConnectorDevSeedGatewayOptions.AddressOf(serial))));
+
     /// <summary>
-    /// Puts each meter of the seed's gateways under its gateway and gives it an address there when it has none. Returns how many
-    /// addresses it set.
+    /// Puts each of the meters under its gateway and gives it an address there when it has none. Returns how many addresses it set.
     /// </summary>
     private static async Task<int> EnsureGatewayAddressesAsync(
-        IServiceScope scope, ConnectorDevSeedOptions seed, CancellationToken cancellationToken)
+        IServiceScope scope, IEnumerable<GatewayMeter> meters, CancellationToken cancellationToken)
     {
         IDeviceProfileRepository profiles = scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>();
+        GatewayMeter[] all = [.. meters];
         IReadOnlyDictionary<DeviceReference, Device> copied = await scope.ServiceProvider.GetRequiredService<IDeviceRepository>().GetDevicesAsync(
-            [.. GatewayNames(seed).Select(name => new DeviceReference(ConnectorDevSeedOptions.DeviceIdOf(name)))], cancellationToken);
+            [.. all.SelectMany(meter => new[] { meter.Gateway, meter.Name }).Distinct().Select(DeviceOf)], cancellationToken);
         var network = new GatewayNetworkId(0);
 
         int addressed = 0;
-        foreach ((int index, uint serial) in Enumerable.Range(0, seed.Gateways.Count)
-            .SelectMany(index => seed.Gateways.MeterSerialsOf(index).Select(serial => (index, serial))))
+        foreach (GatewayMeter seeded in all)
         {
-            var gateway = new DeviceReference(ConnectorDevSeedOptions.DeviceIdOf(seed.Gateways.NameOf(index)));
-            var device = new DeviceReference(ConnectorDevSeedOptions.DeviceIdOf(seed.NameOf(serial)));
+            DeviceReference gateway = DeviceOf(seeded.Gateway);
+            DeviceReference device = DeviceOf(seeded.Name);
             if (!copied.ContainsKey(gateway)
                 || !copied.TryGetValue(device, out Device? row)
                 || await profiles.GetByDeviceAsync(device, cancellationToken) is not { } meter)
@@ -282,7 +297,7 @@ internal sealed partial class ConnectorDevSeeder(
                 meter.ApplyGateway(gateway, row.SourceOccurredAtUtc);
             }
 
-            var address = new GatewayPhysicalAddress(ConnectorDevSeedGatewayOptions.AddressOf(serial));
+            var address = new GatewayPhysicalAddress(seeded.Address);
             if (meter.GatewayDeviceId == gateway
                 && meter.GatewayPhysicalAddress is null
                 && !await profiles.IsGatewayAddressTakenByOtherAsync(gateway, network, address, meter.Id, cancellationToken))
@@ -294,6 +309,142 @@ internal sealed partial class ConnectorDevSeeder(
 
         return addressed;
     }
+
+    private async Task SeedGoldcardAsync(
+        IServiceScope scope, IConnectorUnitOfWork unitOfWork, ConnectorDevSeedOptions seed, CancellationToken cancellationToken)
+    {
+        GatewayMeter[] meters =
+        [
+            .. Enumerable.Range(0, seed.Goldcard.Count).SelectMany(index => seed.Goldcard.MeterNumbersOf(index).Select(number =>
+                new GatewayMeter(seed.Goldcard.NameOf(index), number, Encoding.ASCII.GetBytes(number)))),
+        ];
+
+        await EnsureGoldcardModelProfilesAsync(scope, seed, cancellationToken);
+        int added = await EnsureGoldcardDeviceProfilesAsync(
+            scope,
+            [.. Enumerable.Range(0, seed.Goldcard.Count).Select(seed.Goldcard.NameOf), .. meters.Select(meter => meter.Name)],
+            cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        int addressed = await EnsureGatewayAddressesAsync(scope, meters, cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        LogGoldcardSeeded(logger, added, addressed);
+    }
+
+    /// <summary>
+    /// Gives the copied DCU model the Goldcard standard, its connection profile and the password, only while its profile is missing
+    /// or nobody has touched it. A meter model without a profile gets a Generic one.
+    /// </summary>
+    private static async Task EnsureGoldcardModelProfilesAsync(
+        IServiceScope scope, ConnectorDevSeedOptions seed, CancellationToken cancellationToken)
+    {
+        IConnectorDbContext context = scope.ServiceProvider.GetRequiredService<IConnectorDbContext>();
+        IDeviceModelProfileRepository modelProfiles = scope.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>();
+        string dcuModel = seed.Goldcard.DcuModelName;
+        string meterModel = seed.Goldcard.MeterModelName;
+
+        List<DeviceModel> models = await context.Set<DeviceModel>().AsNoTracking()
+            .Where(m => m.RemovedAtUtc == null
+                && (m.Name == dcuModel && m.Kind == DeviceKind.Gateway || m.Name == meterModel && m.Kind == DeviceKind.Meter))
+            .ToListAsync(cancellationToken);
+
+        foreach (DeviceModel model in models)
+        {
+            DeviceModelProfile? profile = await modelProfiles.GetByModelAsync(model.DeviceModelId, cancellationToken);
+            bool untouched = profile is null || IsUntouched(context, profile);
+            if (profile is null)
+            {
+                profile = DeviceModelProfile.Open(model.DeviceModelId);
+                modelProfiles.Insert(profile);
+            }
+
+            if (untouched && model.Kind == DeviceKind.Gateway)
+            {
+                ConnectionProfile connection = await EnsureGoldcardConnectionProfileAsync(scope, seed, cancellationToken);
+                profile.Update(DeviceStandardCode.GoldcardDcu, connection.Id);
+                profile.SetDefaultPassword(new DevicePassword(seed.Goldcard.Password));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether the model profile is as Sync or the added event opened it. Both only insert, so a modified time means that someone
+    /// edited it, even when they put every value back. A firmware override alone does not stamp the row, so the values count too.
+    /// </summary>
+    private static bool IsUntouched(IConnectorDbContext context, DeviceModelProfile profile)
+        => context.Set<DeviceModelProfile>().Entry(profile).Property<DateTime?>(AuditColumns.ModifiedAtUtc).CurrentValue is null
+            && profile is { Standard: DeviceStandardCode.Generic, ConnectionProfileId: null, Password: null, FirmwareConnections.Count: 0 }
+            && keyKinds.All(kind => profile.DefaultKey(kind) is null);
+
+    /// <summary>The live connection profile of that name, whatever it holds, else a new one.</summary>
+    private static async Task<ConnectionProfile> EnsureGoldcardConnectionProfileAsync(
+        IServiceScope scope, ConnectorDevSeedOptions seed, CancellationToken cancellationToken)
+    {
+        DbSet<ConnectionProfile> stored = scope.ServiceProvider.GetRequiredService<IConnectorDbContext>().Set<ConnectionProfile>();
+        var name = new ConnectionProfileName(ConnectorDevSeedGoldcardOptions.ConnectionProfileName);
+
+        ConnectionProfile? connection = stored.Local.SingleOrDefault(c => c.Name == name)
+            ?? await stored.SingleOrDefaultAsync(c => c.Name == name, cancellationToken);
+        if (connection is not null)
+        {
+            return connection;
+        }
+
+        connection = ConnectionProfile.Create(
+            name,
+            new ClientSap(1),
+            new ClientSystemTitle(seed.ClientSystemTitle),
+            new SecurityPolicy(0),
+            new TimeoutSeconds(30),
+            new MaxPduSize(1024),
+            isDefault: false,
+            new MaxParallelAssociations(MaxParallelAssociations.Min));
+        stored.Add(connection);
+
+        return connection;
+    }
+
+    /// <summary>
+    /// Opens the profile of each device the copy knows, and names one that Sync opened: neither standard reads a name from the
+    /// device id. Returns how many it opened.
+    /// </summary>
+    private static async Task<int> EnsureGoldcardDeviceProfilesAsync(
+        IServiceScope scope, IReadOnlyCollection<string> names, CancellationToken cancellationToken)
+    {
+        IDeviceProfileRepository profiles = scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>();
+        IReadOnlyDictionary<DeviceReference, Device> copied = await scope.ServiceProvider.GetRequiredService<IDeviceRepository>()
+            .GetDevicesAsync([.. names.Select(DeviceOf)], cancellationToken);
+
+        int added = 0;
+        foreach (string value in names)
+        {
+            var name = new LogicalDeviceName(value);
+            if (!copied.TryGetValue(DeviceOf(value), out Device? row))
+            {
+                continue;
+            }
+
+            DeviceProfile? profile = await profiles.GetByDeviceAsync(row.DeviceId, cancellationToken);
+            if (profile is { LogicalDeviceName: not null } || await profiles.IsTakenAsync(name, cancellationToken))
+            {
+                continue;
+            }
+
+            if (profile is null)
+            {
+                profiles.Insert(DeviceProfile.Open(row.DeviceId, row.DeviceModelId, name));
+                added++;
+            }
+            else
+            {
+                profile.Rename(name);
+            }
+        }
+
+        return added;
+    }
+
+    private static DeviceReference DeviceOf(string name) => new(ConnectorDevSeedOptions.DeviceIdOf(name));
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
@@ -309,6 +460,11 @@ internal sealed partial class ConnectorDevSeeder(
             + "in DeviceManagement's copy yet is left out: run dev-seed.sql, then restart the Connector.")]
     private static partial void LogGatewaysSeeded(ILogger logger, int added, int addressed);
 
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "Development seed: added {Added} profiles of Goldcard DCUs and their meters, and set {Addressed} addresses. A DCU that is "
+            + "not in DeviceManagement's copy yet is left out: run dev-seed.sql, then restart the Connector.")]
+    private static partial void LogGoldcardSeeded(ILogger logger, int added, int addressed);
+
     private static DeviceKey? OwnKeyOf(DeviceProfile profile, DeviceKeyKind kind) => kind switch
     {
         DeviceKeyKind.Encryption => profile.EncryptionKey,
@@ -316,6 +472,9 @@ internal sealed partial class ConnectorDevSeeder(
         DeviceKeyKind.Master => profile.MasterKey,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
     };
+
+    /// <summary>A seeded meter behind a gateway: both names, and the address the simulated gateway knows it by.</summary>
+    private sealed record GatewayMeter(string Gateway, string Name, byte[] Address);
 
     /// <summary>The three test keys of the seed.</summary>
     private sealed record SeedKeys(DeviceKey Encryption, DeviceKey Authentication, DeviceKey Master)

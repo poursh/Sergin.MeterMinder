@@ -78,6 +78,67 @@ internal partial class DeviceProfileRepository(IConnectorDbContext dbContext, IL
         return found;
     }
 
+    public async Task<IReadOnlyCollection<DeviceProfile>> GetByGatewaysAsync(
+        IReadOnlyCollection<DeviceReference> gatewayDeviceIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(gatewayDeviceIds);
+
+        if (gatewayDeviceIds.Count == 0)
+        {
+            return [];
+        }
+
+        // As GetByModelAsync: local first, and a stored match counts only while the tracked profile still agrees.
+        HashSet<DeviceReference> wanted = [.. gatewayDeviceIds];
+        List<DeviceReference> parameter = [.. wanted];
+        HashSet<DeviceProfile> found = new(ReferenceEqualityComparer.Instance);
+        found.UnionWith(Set.Local.Where(p => IsUnder(p) && Live(p)));
+        found.UnionWith((await ReadableAsync(p => p.GatewayDeviceId != null && parameter.Contains(p.GatewayDeviceId), cancellationToken)).Where(IsUnder));
+
+        return found;
+
+        bool IsUnder(DeviceProfile profile) => profile.GatewayDeviceId is { } gateway && wanted.Contains(gateway);
+    }
+
+    public async Task<IReadOnlyDictionary<DeviceReference, DeviceModelReference>> GetModelsOfAsync(
+        IReadOnlyCollection<DeviceReference> deviceIds, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(deviceIds);
+
+        Dictionary<DeviceReference, DeviceModelReference> found = [];
+
+        if (deviceIds.Count == 0)
+        {
+            return found;
+        }
+
+        HashSet<DeviceReference> wanted = [.. deviceIds];
+        List<DeviceReference> parameter = [.. wanted];
+        List<EntityEntry<DeviceProfile>> tracked = [.. LiveTracked.Entries(Set)];
+        HashSet<DeviceProfileId> trackedIds = [.. tracked.Select(entry => entry.Entity.Id)];
+
+        // A projection, as in SystemTitleHoldersAsync: a gateway whose keys cannot be read still has a model.
+        var stored = await Set.AsNoTracking()
+            .Where(p => p.DeviceModelId != null && parameter.Contains(p.DeviceId))
+            .Select(p => new { p.Id, p.DeviceId, p.DeviceModelId })
+            .ToListAsync(cancellationToken);
+
+        foreach (var row in stored.Where(row => !trackedIds.Contains(row.Id)))
+        {
+            found[row.DeviceId] = row.DeviceModelId!;
+        }
+
+        foreach (EntityEntry<DeviceProfile> entry in tracked)
+        {
+            if (entry.Entity.DeviceModelId is { } modelId && wanted.Contains(entry.Entity.DeviceId) && LiveTracked.IsLive(entry))
+            {
+                found[entry.Entity.DeviceId] = modelId;
+            }
+        }
+
+        return found;
+    }
+
     public Task<bool> IsTakenByOtherAsync(LogicalDeviceName key, DeviceProfileId exceptId, CancellationToken cancellationToken = default)
         => AnyAsync(p => p.LogicalDeviceName == key && p.Id != exceptId, cancellationToken);
 

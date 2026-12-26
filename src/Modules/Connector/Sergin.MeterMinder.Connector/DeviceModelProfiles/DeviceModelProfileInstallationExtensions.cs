@@ -9,10 +9,12 @@ using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.DeviceModelProfiles.Repositories;
 using Sergin.MeterMinder.Connector.Infrastructure.DeviceModelProfiles.Repositories.Queries;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceModelProfiles.Endpoints.ClearKey;
+using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceModelProfiles.Endpoints.ClearPassword;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceModelProfiles.Endpoints.GetAudit;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceModelProfiles.Endpoints.GetList;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceModelProfiles.Endpoints.GetOne;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceModelProfiles.Endpoints.SetKeys;
+using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceModelProfiles.Endpoints.SetPassword;
 using Sergin.MeterMinder.Connector.Presentation.WebApi.DeviceModelProfiles.Endpoints.Update;
 
 namespace Sergin.MeterMinder.Connector.DeviceModelProfiles;
@@ -39,6 +41,8 @@ internal static class DeviceModelProfileInstallationExtensions
         new UpdateDeviceModelProfileEndpoint().MapEndpoint(routeBuilder);
         new SetDefaultKeysEndpoint().MapEndpoint(routeBuilder);
         new ClearDefaultKeyEndpoint().MapEndpoint(routeBuilder);
+        new SetDefaultPasswordEndpoint().MapEndpoint(routeBuilder);
+        new ClearDefaultPasswordEndpoint().MapEndpoint(routeBuilder);
 
         return routeBuilder;
     }

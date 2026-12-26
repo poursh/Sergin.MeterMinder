@@ -38,6 +38,8 @@ public sealed class ConnectorDevSeedOptions
 
     public ConnectorDevSeedGatewayOptions Gateways { get; set; } = new();
 
+    public ConnectorDevSeedGoldcardOptions Goldcard { get; set; } = new();
+
     /// <summary>
     /// The names of the copied DeviceManagement models (<c>cn.device_model</c>) the seed opens FID2 model profiles for, with
     /// the three keys above as their defaults. Null, as unconfigured, is <see cref="DefaultModelNames"/>, the simulator's
@@ -105,10 +107,49 @@ public sealed class ConnectorDevSeedGatewayOptions
     }
 }
 
+/// <summary>
+/// The Goldcard DCUs of the Development seed, as <c>Simulator:GoldcardGateways</c> plays them: named <c>GCED</c> plus numbers from
+/// <see cref="FirstNumber"/>, each with <see cref="MetersPerGateway"/> meters behind it. Off (<see cref="Count"/> 0) by default.
+/// The defaults equal the simulator's.
+/// </summary>
+public sealed class ConnectorDevSeedGoldcardOptions
+{
+    /// <summary>The connection profile the seed creates for the DCUs' model.</summary>
+    public const string ConnectionProfileName = "Goldcard LLS";
+
+    public int Count { get; set; }
+
+    public uint FirstNumber { get; set; } = 90_000_005;
+
+    public int MetersPerGateway { get; set; } = 3;
+
+    /// <summary>The first DCU's meters have the first <see cref="MetersPerGateway"/> numbers from here, and so on.</summary>
+    public long FirstMeterNumber { get; set; } = 175_800_006_421;
+
+    /// <summary>The default password of the DCUs' model: the example of the vendor document, a test value only.</summary>
+    public string Password { get; set; } = "12345678";
+
+    /// <summary>The copied DeviceManagement model of the DCUs, as <c>dev-seed.sql</c> names it.</summary>
+    public string DcuModelName { get; set; } = "GC-DCU-100";
+
+    /// <summary>The copied DeviceManagement model of the meters behind them.</summary>
+    public string MeterModelName { get; set; } = "GC-1P-100";
+
+    internal string NameOf(int index) => string.Create(CultureInfo.InvariantCulture, $"GCED{FirstNumber + (uint)index:D8}");
+
+    /// <summary>A meter's number is its name, and its ASCII bytes are its address behind the DCU.</summary>
+    internal IEnumerable<string> MeterNumbersOf(int index)
+        => Enumerable.Range(0, MetersPerGateway)
+            .Select(meter => (FirstMeterNumber + (long)index * MetersPerGateway + meter).ToString(CultureInfo.InvariantCulture));
+}
+
 /// <summary>Names the offending key, as the listener's own options do.</summary>
 internal sealed class ConnectorDevSeedOptionsValidator : IValidateOptions<ConnectorDevSeedOptions>
 {
     private const uint MaxSerial = 99_999_999;
+
+    // The longest logical device name: 16 digits.
+    private const long MaxMeterNumber = 9_999_999_999_999_999;
 
     public ValidateOptionsResult Validate(string? name, ConnectorDevSeedOptions options)
     {
@@ -130,6 +171,7 @@ internal sealed class ConnectorDevSeedOptionsValidator : IValidateOptions<Connec
         }
 
         AddGatewayFailures(failures, options.Gateways);
+        AddGoldcardFailures(failures, options.Goldcard);
 
         if (!new ClientSystemTitle(options.ClientSystemTitle ?? string.Empty).IsEightAscii)
         {
@@ -168,6 +210,46 @@ internal sealed class ConnectorDevSeedOptionsValidator : IValidateOptions<Connec
         else if (gateways.NamePrefix is not { Length: 8 } || !Fid2Standard.IsFid2Name(gateways.NameOf(0)))
         {
             failures.Add($"{section}:NamePrefix must be eight characters that start an FID2 logical device name, e.g. SRG20007.");
+        }
+    }
+
+    private static void AddGoldcardFailures(List<string> failures, ConnectorDevSeedGoldcardOptions goldcard)
+    {
+        if (goldcard.Count <= 0)
+        {
+            return;
+        }
+
+        const string section = $"{ConnectorDevSeedOptions.SectionName}:Goldcard";
+
+        if ((long)goldcard.FirstNumber + goldcard.Count - 1 > MaxSerial)
+        {
+            failures.Add($"{section}:FirstNumber + Count - 1 must be at most {MaxSerial}.");
+        }
+
+        if (goldcard.MetersPerGateway < 0)
+        {
+            failures.Add($"{section}:MetersPerGateway must not be negative.");
+        }
+        else if (goldcard.FirstMeterNumber < 0
+            || (long)goldcard.Count * goldcard.MetersPerGateway - 1 > MaxMeterNumber - goldcard.FirstMeterNumber)
+        {
+            failures.Add($"{section}:FirstMeterNumber must not be negative, and with all meters behind Goldcard DCUs must stay at or below {MaxMeterNumber}.");
+        }
+
+        if (!DevicePassword.IsValid(goldcard.Password))
+        {
+            failures.Add($"{section}:Password must be 1 to {DevicePassword.MaxLength} printable ASCII characters.");
+        }
+
+        if (string.IsNullOrWhiteSpace(goldcard.DcuModelName))
+        {
+            failures.Add($"{section}:DcuModelName is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(goldcard.MeterModelName))
+        {
+            failures.Add($"{section}:MeterModelName is required.");
         }
     }
 

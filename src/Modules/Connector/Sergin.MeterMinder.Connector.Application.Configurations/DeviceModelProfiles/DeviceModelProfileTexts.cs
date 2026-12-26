@@ -23,7 +23,8 @@ public static class DeviceModelProfileTexts
 
     public static readonly EnumTexts<DeviceStandardCode> StandardValues = Category.Values(
         (DeviceStandardCode.Generic, "Generic", null),
-        (DeviceStandardCode.Fid2, "FID2", null));
+        (DeviceStandardCode.Fid2, "FID2", null),
+        (DeviceStandardCode.GoldcardDcu, "Goldcard DCU", null));
 
     public static readonly FieldText ConnectionProfileId = Category.Field(
         "ConnectionProfileId", "Connection profile", hint: "Left empty, the model's devices take the default connection profile.");
@@ -36,6 +37,8 @@ public static class DeviceModelProfileTexts
 
     public static readonly FieldText MasterKeySet = Category.Field("MasterKeySet", "Default master key");
 
+    public static readonly FieldText PasswordSet = Category.Field("PasswordSet", "Password");
+
     public static readonly FieldText DeviceCount = Category.Field("DeviceCount", "Devices");
 
     public static readonly TextDefinition Singular = Category.Text("Singular", "Device model profile");
@@ -43,4 +46,8 @@ public static class DeviceModelProfileTexts
     /// <summary><c>SetFirmwareConnectionCommandValidator</c>: the firmware version is not a live version of this model.</summary>
     public static readonly TextDefinition FirmwareNotOfModel = errors.Text(
         "FirmwareNotOfModel", "This firmware version is not one of the versions of this device model.");
+
+    /// <summary><c>UpdateDeviceModelProfileCommandValidator</c>: the standard is for gateways and the model is not known to be one.</summary>
+    public static readonly TextDefinition GoldcardForGatewaysOnly = errors.Text(
+        "GoldcardForGatewaysOnly", "Goldcard DCU is only for gateway/DCU models.");
 }

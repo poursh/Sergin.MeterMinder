@@ -11,6 +11,7 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Compon
 /// <param name="GatewayDeviceIdText">The gateway's id as people see it; null when the reader cannot see the gateway.</param>
 /// <param name="NetworkId">Null while the meter has no address.</param>
 /// <param name="PhysicalAddress">Null while the meter has no address.</param>
+/// <param name="AddressIsText">Whether the gateway knows its meters by number: the address is then typed as that text, not as hex.</param>
 public sealed record GatewayMeterAddress(
     Guid ProfileId,
     RowVersion Version,
@@ -18,11 +19,12 @@ public sealed record GatewayMeterAddress(
     Guid GatewayDeviceId,
     string? GatewayDeviceIdText,
     byte? NetworkId,
-    string? PhysicalAddress);
+    string? PhysicalAddress,
+    bool AddressIsText = false);
 
 /// <summary>
 /// Opens the address dialog a meter's panel and a gateway's address list share, and waits until it closes. While it sends, it is
-/// held open: MudBlazor closes a dialog on Escape or a click outside whatever its content is doing, and the answer would be lost.
+/// held open, as the password dialog is: MudBlazor closes a dialog on Escape or a click outside whatever its content is doing, and the answer would be lost.
 /// </summary>
 internal static class GatewayAddressDialogs
 {

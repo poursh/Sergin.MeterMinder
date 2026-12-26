@@ -19,14 +19,14 @@ public sealed class MigrationPinTests(SerginWebApiFactory<Program> factory)
 {
     private static readonly string[] GuardedNames =
     [
-        "AddDeviceModel", "AddFirmwareObject", "AddFirmwareVersion", "ChangeFirmwareObjectVersion", "ChangeTranslation", "ClearDefaultKey", "ClearDeviceConnectionProfile", "ClearDeviceKey", "ClearFirmwareConnection", "ClearFirmwareObjectList", "DeleteConnectionProfile", "DeleteDevice", "DeleteFirmwareObjectList", "DeleteLanguage", "DeleteManufacturer", "DeleteRole",
+        "AddDeviceModel", "AddFirmwareObject", "AddFirmwareVersion", "ChangeFirmwareObjectVersion", "ChangeTranslation", "ClearDefaultKey", "ClearDefaultPassword", "ClearDeviceConnectionProfile", "ClearDeviceKey", "ClearDevicePassword", "ClearFirmwareConnection", "ClearFirmwareObjectList", "DeleteConnectionProfile", "DeleteDevice", "DeleteFirmwareObjectList", "DeleteLanguage", "DeleteManufacturer", "DeleteRole",
         "DeleteTranslation", "GrantRolePermission", "PromoteCosemObjectList", "PublishLanguage", "RemoveDeviceModel", "RemoveFirmwareObject", "RemoveFirmwareVersion", "RenameDeviceModel",
-        "RegisterDeviceUnderGateway", "RenameLanguage", "RenameRole", "RenameScope", "RevokeRolePermission", "SetDefaultKeys", "SetDeviceExpectedFirmware", "SetFirmwareConnection", "SetGatewayAddress", "SetLanguageDirection", "SetDeviceKeys",
+        "RegisterDeviceUnderGateway", "RenameLanguage", "RenameRole", "RenameScope", "RevokeRolePermission", "SetDefaultKeys", "SetDefaultPassword", "SetDeviceExpectedFirmware", "SetFirmwareConnection", "SetGatewayAddress", "SetLanguageDirection", "SetDeviceKeys", "SetDevicePassword",
         "SetRoleInheritable", "UnpublishLanguage", "UnregisterDeviceFromGateway", "UpdateConnectionProfile", "UpdateDevice", "UpdateFirmwareVersion", "UpdateManufacturer", "UpdateDeviceModelProfile", "UpdateDeviceProfile",
     ];
 
     [Fact]
-    public void GuardedSet_IsExactlyTheFortyFourCommands()
+    public void GuardedSet_IsExactlyTheFortyEightCommands()
     {
         CommandConfigurationRegistry registry = factory.Services.GetRequiredService<CommandConfigurationRegistry>();
 

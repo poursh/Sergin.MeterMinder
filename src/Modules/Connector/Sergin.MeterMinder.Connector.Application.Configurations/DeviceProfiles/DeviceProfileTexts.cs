@@ -47,14 +47,16 @@ public static class DeviceProfileTexts
         (DeviceProfilePendingReason.NoSystemTitle, "No system title", null),
         (DeviceProfilePendingReason.SystemTitleInUse, "System title used by another device", null),
         (DeviceProfilePendingReason.KeyMissing, "A key is missing", null),
-        (DeviceProfilePendingReason.NoGatewayAddress, "The meter is under a gateway and has no address there", null));
+        (DeviceProfilePendingReason.NoGatewayAddress, "The meter is under a gateway and has no address there", null),
+        (DeviceProfilePendingReason.PasswordMissing, "The password is missing", null));
 
     public static readonly FieldText Standard = Category.Field("Standard", "Device standard");
 
     /// <summary>The standard's names on the device profile pages; the same words as the model profile's.</summary>
     public static readonly EnumTexts<DeviceStandardCode> StandardValues = Category.Values(
         (DeviceStandardCode.Generic, "Generic", null),
-        (DeviceStandardCode.Fid2, "FID2", null));
+        (DeviceStandardCode.Fid2, "FID2", null),
+        (DeviceStandardCode.GoldcardDcu, "Goldcard DCU", null));
 
     public static readonly FieldText ConnectionProfileSource = Category.Field("ConnectionProfileSource", "Connection profile from");
 
@@ -97,6 +99,9 @@ public static class DeviceProfileTexts
 
     public static readonly FieldText MasterKeyHex = Category.Field("MasterKeyHex", "Master key");
 
+    /// <summary>What a device that signs in with one is signed in to with, in place of the keys.</summary>
+    public static readonly FieldText Password = Category.Field("Password", "Password");
+
     public static readonly FieldText NetworkId = Category.Field(
         "NetworkId", "Network id", hint: "0 when the gateway/DCU has one network.");
 
@@ -134,6 +139,10 @@ public static class DeviceProfileTexts
 
     /// <summary><c>SetDeviceKeysCommandValidator</c>: a key given is not 32 hex digits.</summary>
     public static readonly TextDefinition KeyFormat = errors.Text("KeyFormat", "A key is 32 hexadecimal digits (16 bytes).");
+
+    /// <summary>The Set password validators, a device's own and a model's default: the text is no <c>DevicePassword</c>.</summary>
+    public static readonly TextDefinition PasswordFormat = errors.Text(
+        "PasswordFormat", "Enter 1 to 32 characters: letters, digits, signs or spaces, in ASCII.");
 
     /// <summary>
     /// <c>SyncFromDeviceManagementCommandHandler</c>: a profile was opened or named, or a copied row written, elsewhere during

@@ -1,3 +1,4 @@
+using System.Text;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
@@ -90,12 +91,46 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
     {
         lock (gate)
         {
-            Entry entry = byName[logicalDeviceName];
-            byName[logicalDeviceName] = new Entry(entry.SystemTitle, entry.Endpoint with { ResponseTimeout = timeout }, entry.Status)
-            {
-                HighestPushCounter = entry.HighestPushCounter,
-            };
+            Change(logicalDeviceName, endpoint => endpoint with { ResponseTimeout = timeout });
         }
+    }
+
+    /// <summary>A Goldcard DCU, which signs in with this password; <paramref name="ready"/> false leaves it Pending.</summary>
+    public Guid AddGoldcardGateway(string name, string password, bool ready = true)
+        => AddGoldcard(name, password, ready, isGateway: true, route: null);
+
+    /// <summary>A Ready meter under a Goldcard DCU that is here already: its endpoint signs in with the DCU's password.</summary>
+    public Guid AddBehindGoldcard(string name, string gatewayName, byte[] address)
+    {
+        string password;
+        lock (gate)
+        {
+            password = Encoding.ASCII.GetString(byName[gatewayName].Endpoint.Password!);
+        }
+
+        return AddGoldcard(name, password, ready: true, isGateway: false, new GatewayRoute(gatewayName, 0, address));
+    }
+
+    /// <summary>Corrects the password of a Goldcard DCU, and so of the endpoints of its meters.</summary>
+    public void SetPassword(string name, string password)
+    {
+        lock (gate)
+        {
+            string[] signedInWithIt = [.. byName.Where(pair => pair.Key == name || pair.Value.Endpoint.Route?.GatewayName == name).Select(pair => pair.Key)];
+            foreach (string device in signedInWithIt)
+            {
+                Change(device, endpoint => endpoint with { Password = Encoding.ASCII.GetBytes(password) });
+            }
+        }
+    }
+
+    private void Change(string logicalDeviceName, Func<DeviceEndpoint, DeviceEndpoint> change)
+    {
+        Entry entry = byName[logicalDeviceName];
+        byName[logicalDeviceName] = new Entry(entry.SystemTitle, change(entry.Endpoint), entry.Status)
+        {
+            HighestPushCounter = entry.HighestPushCounter,
+        };
     }
 
     /// <summary>The profile with this name and the gateway it is under; null when there is none.</summary>
@@ -129,6 +164,17 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
         {
             Entry? entry = byName.Values.SingleOrDefault(e => e.SystemTitle.AsSpan().SequenceEqual(systemTitle));
             return Task.FromResult(entry is { Status: Status.Ready } ? entry.Endpoint : null);
+        }
+    }
+
+    public Task<DeviceEndpoint?> FindReadyByNameAsync(string logicalDeviceName, CancellationToken cancellationToken)
+    {
+        lock (gate)
+        {
+            return Task.FromResult(
+                byName.TryGetValue(logicalDeviceName, out Entry? entry) && entry is { Status: Status.Ready, Endpoint: { Password: not null, Route: null } }
+                    ? entry.Endpoint
+                    : null);
         }
     }
 
@@ -241,6 +287,22 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
             ClientSap: 1, TestKeys.HesSystemTitle, SecurityPolicy: 3, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5), MaxPduSize: maxPduSize,
             FirmwareObis: "1-0:0.2.0.255", isGateway, maxParallel, route);
 
+        return Store(endpoint, Fid2Standard.Derive(new LogicalDeviceName(logicalDeviceName)).Value, status);
+    }
+
+    // Without a system title: no push finds it.
+    private Guid AddGoldcard(string name, string password, bool ready, bool isGateway, GatewayRoute? route)
+        => Store(
+            new DeviceEndpoint(
+                Guid.CreateVersion7(), name, EncryptionKey: [], AuthenticationKey: [], ClientSap: 1, TestKeys.HesSystemTitle, SecurityPolicy: 0,
+                TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5), MaxPduSize: 1024, FirmwareObis: isGateway ? "0-0:96.1.9.255" : "1-0:0.2.0.255",
+                isGateway, MaxParallelAssociations: 1, route, Encoding.ASCII.GetBytes(password)),
+            systemTitle: [],
+            ready ? Status.Ready : Status.Pending);
+
+    private Guid Store(DeviceEndpoint endpoint, byte[] systemTitle, Status status)
+    {
+        string logicalDeviceName = endpoint.LogicalDeviceName;
         lock (gate)
         {
             if (byName.TryGetValue(logicalDeviceName, out Entry? known))
@@ -248,7 +310,7 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
                 endpoint = endpoint with { ProfileId = known.Endpoint.ProfileId };
             }
 
-            byName[logicalDeviceName] = new Entry(Fid2Standard.Derive(new LogicalDeviceName(logicalDeviceName)).Value, endpoint, status);
+            byName[logicalDeviceName] = new Entry(systemTitle, endpoint, status);
 
             return endpoint.ProfileId;
         }

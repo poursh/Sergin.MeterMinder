@@ -16,6 +16,13 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles;
 /// <see cref="DeviceProfilePendingReason.SystemTitleInUse"/> whose derived title it is gets judged again in the same save,
 /// so it does not wait for a change of its own. Those profiles held no title, so judging them releases nothing further.
 /// </para>
+/// <para>
+/// A gateway whose standard signs in with a password signs in for its meters too, so what a meter needs follows from its
+/// gateway's model profile: the live meters of every gateway in a batch are judged with it.
+/// Two limits: a meter Ready with no title, since another profile held it, waits for nothing, so it gets the title only at its
+/// next change or Sync; and a gateway whose secrets this host cannot read is left out of a model profile's fan-out, so its
+/// meters are not judged again by it.
+/// </para>
 /// </summary>
 internal sealed class DeviceProfileReassessor(IDeviceProfileRepository profiles, IDeviceModelProfileRepository modelProfiles)
 {
@@ -27,8 +34,22 @@ internal sealed class DeviceProfileReassessor(IDeviceProfileRepository profiles,
         return ReassessAllAsync([new DeviceProfileToJudge(profile, model)], cancellationToken);
     }
 
-    /// <summary>Judges a batch with one title lookup, and then the profiles waiting for a title the batch let go of.</summary>
+    /// <summary>
+    /// Judges a batch and the meters under its gateways with one title lookup, and then the profiles waiting for a title they
+    /// let go of.
+    /// </summary>
     public async Task ReassessAllAsync(IReadOnlyCollection<DeviceProfileToJudge> batch, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(batch);
+
+        await ReassessCompleteAsync(await WithMetersAsync(batch, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>
+    /// As <see cref="ReassessAllAsync"/>, for a batch that already holds its gateways' meters (Sync's: every stored, readable live
+    /// profile; those opened in the run are judged by their own event).
+    /// </summary>
+    public async Task ReassessCompleteAsync(IReadOnlyCollection<DeviceProfileToJudge> batch, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(batch);
 
@@ -75,6 +96,52 @@ internal sealed class DeviceProfileReassessor(IDeviceProfileRepository profiles,
         }
     }
 
+    /// <summary>The batch and the live meters under the devices in it, each once, with their own model profiles.</summary>
+    private async Task<IReadOnlyCollection<DeviceProfileToJudge>> WithMetersAsync(
+        IReadOnlyCollection<DeviceProfileToJudge> batch, CancellationToken cancellationToken)
+    {
+        HashSet<DeviceProfileId> included = [.. batch.Select(item => item.Profile.Id)];
+        List<DeviceProfile> meters =
+        [
+            .. (await profiles.GetByGatewaysAsync([.. batch.Select(item => item.Profile.DeviceId).Distinct()], cancellationToken))
+                .Where(meter => included.Add(meter.Id)),
+        ];
+
+        if (meters.Count == 0)
+        {
+            return batch;
+        }
+
+        IReadOnlyDictionary<DeviceModelReference, DeviceModelProfile> models = await modelProfiles.GetByModelsAsync(
+            [.. meters.Select(meter => meter.DeviceModelId).OfType<DeviceModelReference>().Distinct()], cancellationToken);
+
+        return
+        [
+            .. batch,
+            .. meters.Select(meter => new DeviceProfileToJudge(
+                meter, meter.DeviceModelId is { } modelId ? models.GetValueOrDefault(modelId) : null)),
+        ];
+    }
+
+    /// <summary>Those of the batch's gateways that sign in with a password, by the model profiles they are on.</summary>
+    private async Task<IReadOnlySet<DeviceReference>> SigningGatewaysAsync(
+        IReadOnlyCollection<DeviceProfileToJudge> batch, CancellationToken cancellationToken)
+    {
+        List<DeviceReference> gateways = [.. batch.Select(item => item.Profile.GatewayDeviceId).OfType<DeviceReference>().Distinct()];
+
+        if (gateways.Count == 0)
+        {
+            return new HashSet<DeviceReference>();
+        }
+
+        IReadOnlyDictionary<DeviceReference, DeviceModelReference> modelOf = await profiles.GetModelsOfAsync(gateways, cancellationToken);
+        IReadOnlyDictionary<DeviceModelReference, DeviceModelProfile> models =
+            await modelProfiles.GetByModelsAsync([.. modelOf.Values.Distinct()], cancellationToken);
+
+        return new HashSet<DeviceReference>(
+            modelOf.Where(entry => StandardOf(models.GetValueOrDefault(entry.Value)).SignIn == DeviceSignIn.Password).Select(entry => entry.Key));
+    }
+
     private async Task<IReadOnlySet<SystemTitle>> JudgeAsync(IReadOnlyCollection<DeviceProfileToJudge> batch, CancellationToken cancellationToken)
     {
         List<(DeviceProfileToJudge Item, IDeviceStandard Standard, SystemTitle? Derived)> judged =
@@ -84,6 +151,8 @@ internal sealed class DeviceProfileReassessor(IDeviceProfileRepository profiles,
         IReadOnlyCollection<SystemTitleHolder> holders = titles.Count == 0
             ? []
             : await profiles.SystemTitleHoldersAsync(titles, cancellationToken);
+
+        IReadOnlySet<DeviceReference> signingGateways = await SigningGatewaysAsync(batch, cancellationToken);
 
         Dictionary<SystemTitle, HashSet<DeviceProfileId>> held = [];
         foreach (SystemTitleHolder holder in holders)
@@ -101,7 +170,10 @@ internal sealed class DeviceProfileReassessor(IDeviceProfileRepository profiles,
                 && held.TryGetValue(derived, out HashSet<DeviceProfileId>? ids)
                 && ids.Any(id => id != profile.Id);
 
-            profile.ApplyReadiness(DeviceProfileReadiness.Evaluate(profile, item.Model, standard, heldByOther), standard.DerivesSystemTitle);
+            bool gatewaySignsIn = profile.GatewayDeviceId is { } gateway && signingGateways.Contains(gateway);
+
+            profile.ApplyReadiness(
+                DeviceProfileReadiness.Evaluate(profile, item.Model, standard, heldByOther, gatewaySignsIn), standard.DerivesSystemTitle);
 
             if (before == profile.SystemTitle)
             {

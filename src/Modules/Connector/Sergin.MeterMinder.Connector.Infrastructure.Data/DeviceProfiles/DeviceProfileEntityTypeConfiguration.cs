@@ -61,6 +61,9 @@ internal sealed class DeviceProfileEntityTypeConfiguration(DeviceKeyProtector ke
         builder.Property(p => p.AuthenticationKey).HasConversion(keyConverter).HasColumnType("bytea");
         builder.Property(p => p.MasterKey).HasConversion(keyConverter).HasColumnType("bytea");
 
+        ValueConverter passwordConverter = new DevicePasswordConverter(keyProtector);
+        builder.Property(p => p.Password).HasConversion(passwordConverter).HasColumnType("bytea");
+
         // A bigint, not Npgsql's default xid mapping for uint; NULL until a push is accepted.
         builder.Property(p => p.HighestPushCounter).HasConversion<long?>();
 
@@ -84,6 +87,9 @@ internal sealed class DeviceProfileEntityTypeConfiguration(DeviceKeyProtector ke
         // a concurrency token, which also refuses an address saved for a gateway that changed meanwhile.
         builder.Property(p => p.GatewayDeviceId).HasConversion<DeviceReferenceConverter>();
         builder.Property(p => p.GatewaySourceAtUtc).IsConcurrencyToken();
+
+        // Readiness asks for a gateway's meters, those with no address too, which the address index below leaves out.
+        builder.HasIndex(p => p.GatewayDeviceId).HasDatabaseName(IndexPrefix + "gateway_device_id");
 
         // One live meter per address on a gateway's network. The filter names the live rows itself: the soft-delete convention
         // adds them only to an index that has no filter.

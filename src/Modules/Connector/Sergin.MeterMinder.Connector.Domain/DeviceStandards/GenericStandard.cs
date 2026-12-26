@@ -15,6 +15,10 @@ internal sealed class GenericStandard : IDeviceStandard
 
     public string FirmwareObis => "1-0:0.2.0.255";
 
+    public DeviceSignIn SignIn => DeviceSignIn.Keys;
+
+    public bool ForGatewaysOnly => false;
+
     public bool DerivesSystemTitle => false;
 
     public ErrorOr<LogicalDeviceName> ValidateName(string value)
