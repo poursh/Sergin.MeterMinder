@@ -145,3 +145,19 @@ python .claude/skills/graphify/scripts/graphify_repair.py
 - When the graph exists, run `graphify query "<question>"` before you search raw files. Use `graphify path` and `graphify explain` for relationships.
 - After you change code, run both commands above again. The repair script restores edges the extractor drops.
 - Do not edit `.claude/skills/graphify/references/extraction-spec.md` lightly. A change invalidates the committed semantic cache and the next build costs about 510K tokens.
+
+## Serena
+
+Serena is an optional MCP server that answers from the C# language server. Its project notes are in `.serena/memories/`; on a conflict, this file and `docs/` win.
+
+Use graphify to find where to look. Use Serena for exact answers about a symbol.
+
+| Need | Tool |
+|---|---|
+| An unknown area, or how two things connect | graphify `query`, `path`, `explain` |
+| References, implementations or the body of a known symbol | Serena `lsp.*`, without a graphify query first |
+| Text keys, SQL, `.razor` markup, config | grep, after graphify when the area is unknown |
+
+- Serena works on the checkout it was activated on, usually the main one. In a worktree, check its active project path first. If it is another checkout, do not use Serena: it reads and edits the wrong tree.
+- The graph is a snapshot. For code changed since the last `graphify update .`, trust Serena or the file.
+- After a Serena rename or delete, build the solution. Also grep `.razor` files for the old name.
