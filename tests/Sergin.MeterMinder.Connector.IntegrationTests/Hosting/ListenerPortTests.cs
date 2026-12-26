@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.MeterMinder.Connector.IntegrationTests.Support;
+using Sergin.MeterMinder.Hosts.Connector;
 
 namespace Sergin.MeterMinder.Connector.IntegrationTests.Hosting;
 
@@ -41,6 +42,37 @@ public sealed class ListenerPortTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.Delay(TimeSpan.FromSeconds(10), stopping));
         Assert.Contains(log.Errors, error => error is SocketException { SocketErrorCode: SocketError.AddressAlreadyInUse });
         await host.StopAsync();
+    }
+
+    [Theory]
+    [InlineData(false)] // the FID2 port is taken
+    [InlineData(true)] // the Goldcard port is taken
+    public async Task Taken_port_ends_the_process_with_a_failure_code(bool goldcardPortTaken)
+    {
+        using var busy = new TcpListener(IPAddress.Loopback, 0);
+        busy.Start();
+        int taken = PortOf(busy);
+        int free = FreePort();
+        using var log = new ErrorLog();
+        using IHost host = Build(goldcard: true, port: goldcardPortTaken ? free : taken, goldcardPort: goldcardPortTaken ? taken : free, log);
+
+        int exitCode = await host.RunForExitCodeAsync().WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(1, exitCode);
+    }
+
+    [Fact]
+    public async Task Normal_stop_ends_the_process_with_zero()
+    {
+        using var log = new ErrorLog();
+        using IHost host = Build(goldcard: true, port: FreePort(), goldcardPort: FreePort(), log);
+        IHostApplicationLifetime lifetime = host.Services.GetRequiredService<IHostApplicationLifetime>();
+        using CancellationTokenRegistration stop = lifetime.ApplicationStarted.Register(lifetime.StopApplication);
+
+        int exitCode = await host.RunForExitCodeAsync().WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(0, exitCode);
+        Assert.Empty(log.Errors);
     }
 
     private static IHost Build(bool goldcard, int port, int goldcardPort, ErrorLog log)

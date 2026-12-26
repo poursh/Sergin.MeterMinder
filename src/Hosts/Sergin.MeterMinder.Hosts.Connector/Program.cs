@@ -11,4 +11,4 @@ builder.Services.ConfigureOpenTelemetryMeterProvider(metrics => metrics.AddMeter
 builder.AddConnectorWorker();
 builder.AddConnectorListener();
 
-await builder.Build().RunAsync();
+return await builder.Build().RunForExitCodeAsync();
