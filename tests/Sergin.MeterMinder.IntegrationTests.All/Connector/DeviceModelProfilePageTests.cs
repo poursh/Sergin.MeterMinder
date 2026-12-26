@@ -1,26 +1,29 @@
-using Microsoft.AspNetCore.Components.Routing;
-using Sergin.SharedKernel.Presentation.Blazor.Aggregates.Views.Parts;
-using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
-using Sergin.MeterMinder.Connector.Integrations.Goldcard;
-using Sergin.MeterMinder.Connector.Application;
-using MudBlazor;
-using Microsoft.AspNetCore.Components.Web.HtmlRendering;
-using Microsoft.AspNetCore.Components.Rendering;
+using System.Data.Common;
 using System.Net;
-using Microsoft.AspNetCore.Components;
+using Dapper;
+using Microsoft.AspNetCore.Components.Rendering;
+using Microsoft.AspNetCore.Components.Routing;
+using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using MudBlazor;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetList;
+using Sergin.MeterMinder.Connector.Application;
+using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
+using Sergin.MeterMinder.Connector.Integrations.Goldcard;
 using Sergin.MeterMinder.IntegrationTests.All.Authorization;
 using Sergin.SharedKernel.Application.Securities.Users;
 using Sergin.SharedKernel.Domain.Securities;
+using Sergin.SharedKernel.Infrastracture.Data;
 using Sergin.SharedKernel.IntegrationTests;
+using Sergin.SharedKernel.Presentation.Blazor.Aggregates.Views.Parts;
 using Sergin.SharedKernel.Presentation.Blazor.Aggregates;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
@@ -44,14 +47,27 @@ public sealed class DeviceModelProfilePageTests(SerginWebApiFactory<Program> fac
         Assert.Contains("Device model profiles", html, StringComparison.Ordinal);
     }
 
-    // The rows load after the prerender, so the list's body is rendered here and asked to load.
+    // The rows load after the prerender, so the list's body is rendered here and asked to load. The
+    // list is ordered by id and the database is shared: the lowest id keeps the row on the first page, whatever other tests add.
     [Fact]
     public async Task List_shows_each_standards_name()
     {
         await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
         IDeviceModelProfileRepository profiles = scope.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>();
-        profiles.Insert(DeviceModelProfile.Open(new DeviceModelReference(Guid.CreateVersion7()), GoldcardDcuStandard.StandardCode));
+        for (int other = 0; other < 12; other++)
+        {
+            profiles.Insert(DeviceModelProfile.Open(new DeviceModelReference(Guid.CreateVersion7())));
+        }
+
+        var model = new DeviceModelReference(Guid.CreateVersion7());
+        profiles.Insert(DeviceModelProfile.Open(model, GoldcardDcuStandard.StandardCode));
         await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
+        using (DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync())
+        {
+            await connection.ExecuteAsync(
+                "UPDATE cn.device_model_profile SET id = '00000000-0000-0000-0000-000000000001' WHERE device_model_id = @Model;", new { Model = model.Value });
+        }
+
         ((IHostEnvironmentNavigationManager)scope.ServiceProvider.GetRequiredService<NavigationManager>()).Initialize("http://localhost/", "http://localhost/");
         await using var renderer = new HtmlRenderer(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
 
@@ -67,7 +83,7 @@ public sealed class DeviceModelProfilePageTests(SerginWebApiFactory<Program> fac
             return root.ToHtmlString();
         });
 
-        Assert.Contains("Goldcard DCU", html, StringComparison.Ordinal);
+        Assert.Matches("<td[^>]*data-label=\"Device standard\"[^>]*>\\s*Goldcard DCU\\s*</td>", html);
         Assert.DoesNotContain("goldcard-dcu", html, StringComparison.Ordinal);
     }
 

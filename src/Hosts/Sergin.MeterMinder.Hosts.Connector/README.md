@@ -42,6 +42,14 @@ wait that long for the migrations first, polling every 2 s; a database that does
 yet. That wait is what lets Visual Studio's Compose launch start both hosts at once: under the debugger no restart
 policy applies.
 
+The next start step checks the device standards that the device models use. It stops start with
+
+> Device models use device standards that this host does not load: acme. Add their integrations to ConnectorIntegrations.
+
+when a stored standard belongs to no loaded integration. That usually means this host is older than the `Hosts.All` that
+stored it: deploy both from the same version. A standard's integration is a project in `src/Modules/Connector/Integrations/`,
+listed in `ConnectorIntegrations.Assemblies`.
+
 ## Configuration (`Sergin:Connector`)
 
 | Key | Default | |

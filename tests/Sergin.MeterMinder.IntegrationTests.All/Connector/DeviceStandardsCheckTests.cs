@@ -1,6 +1,7 @@
 using System.Data.Common;
 using ErrorOr;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
@@ -19,6 +20,10 @@ public sealed class DeviceStandardsCheckTests(SerginWebApiFactory<Program> facto
 {
     private const string Table =
         "CREATE SCHEMA cn; CREATE TABLE cn.device_model_profile (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), standard text NOT NULL, deleted_at_utc timestamptz);";
+
+    [Fact]
+    public void The_ui_host_runs_the_check_once()
+        => Assert.Single(factory.Services.GetServices<IHostedService>().OfType<DeviceStandardsCheck>());
 
     [Fact]
     public async Task Known_standards_pass()
