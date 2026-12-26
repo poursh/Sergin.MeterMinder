@@ -69,7 +69,7 @@ psql -U postgres -c 'DROP DATABASE "Sergin_DB";' -c 'CREATE DATABASE "Sergin_DB"
 
 Reset when start fails with Postgres `42P07` ("relation ... already exists"). That happens on a database older than the 2026-11-06 migration reset.
 
-An older database without the password columns needs no reset: `Hosts.All` applies the `cn` migration `AddDevicePassword` when it starts. Until then the Connector fails to start in Development, because its dev seed reads the missing column. Compose restarts it until the migration is there.
+An older database without the password columns needs no reset: `Hosts.All` applies the `cn` migration `AddDevicePassword` when it starts. Until then the Connector waits at start (`SchemaWaitSeconds`, 120 in Development), then stops with a message that says the `cn` schema is missing or out of date. Compose restarts it until the migration is there.
 
 ## TickerQ licence
 

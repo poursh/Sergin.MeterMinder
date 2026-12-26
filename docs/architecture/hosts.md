@@ -21,7 +21,7 @@ await app.UseSerginWebUiAsync<App>(modules);
 - It listens for meters on port 4056. A second listener for Goldcard DCUs, port 4059, is off unless `Sergin:Connector:Goldcard:Enabled` is `true`. Development turns it on.
 - No UI, no HTTP pipeline.
 - Every send and save runs as one system user. Its id is `SystemActor.Id`, the same as the outbox relay's.
-- It never migrates. `ConnectorSchemaCheck` stops start if `cn.device_profile` is missing. Run Hosts.All once to migrate.
+- It never migrates. `ConnectorSchemaCheck` stops start if `cn.device_profile` or its `password` column is missing. Run Hosts.All once to migrate.
 - Usage: `src/Hosts/Sergin.MeterMinder.Hosts.Connector/README.md`. Module details: `src/Modules/Connector/CLAUDE.md`.
 
 ## Adding a module to the UI host

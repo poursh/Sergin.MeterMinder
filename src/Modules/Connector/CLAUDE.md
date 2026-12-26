@@ -137,7 +137,7 @@ The Connector shows device id text, model and manufacturer without reading `dm`.
 
 `AddConnectorListener()` binds `Sergin:Connector` (`Port`, `ReceiveTimeoutSeconds`, `IdentificationTimeoutSeconds`, `GatewayMeterReadAgeHours`, `GatewayMeterCheckMinutes`, and `Goldcard` for the second listener, below). Start order:
 
-1. `ConnectorSchemaCheck`: stops start when `cn.device_profile` is missing.
+1. `ConnectorSchemaCheck`: stops start when `cn.device_profile` or its `password` column is missing.
 2. `ConnectorDevSeeder`: Development only, when `DevSeed:Count` > 0.
 3. The `Sergin.Dlms.Server` service.
 
@@ -158,7 +158,7 @@ A Goldcard DCU dials a listener of its own: `Sergin:Connector:Goldcard` (`Enable
 - **Identifier**: `GoldcardLoginIdentifierProvider`. The first frame must be a login, and its DCU number the name of a Ready profile that signs in with a password (`FindReadyByNameAsync`). Anything else is refused without an answer. A login proves nothing.
 - **Link**: `GoldcardLink` handles the frames nobody asked for, until the connection closes. It answers heartbeats and repeated logins, also while a request runs. Another DCU number closes the connection.
 - **Pushes are dropped and not confirmed**, because nothing here stores them. The first one of a connection is logged (`connector.goldcard.push-dropped`), never its content.
-- **One sign-in for the DCU and its meters** (LLS, not encrypted), so one request at a time per DCU: its limit is always 1. A request to a meter signs in at the DCU, with the DCU's password and client SAP, and only the request itself has the meter's prefix.
+- **One sign-in for the DCU and its meters** (LLS, not encrypted), so one request at a time per DCU: its limit is always 1. A request to a meter signs in at the DCU, with the DCU's password and client SAP, and only the request itself has the meter's prefix. The sign-in is released after a failed request too (`ReleaseAfterFailure`, set for every endpoint with a password).
 - **Client SAP 1 is assumed.** `SkipToNextFrame` looks for frames from source 1 to destination 1, so another SAP on the DCU's connection profile does not work.
 - **Late answers**: the DCU's answers have no prefix. So the operator's requests to the DCU carry changing invoke ids too (`GatewayInvokeIds`; the DCU's first read uses `C1`, which those never use), and the library's `MatchAnswers` gives a request only a frame that can be its answer. A DCU must echo the invoke id. One that does not lets its requests time out.
 - **Short lengths**: a login or heartbeat may declare fewer bytes than it carries. The library's `SkipToNextFrame` drops the rest.
@@ -381,7 +381,7 @@ per-method access modes) for the page.
 - **Automatic read**: after `read-firmware`, `MeterReader` asks `IObjectListStore.FindDueAsync`; when a read is due it Gets `15/0-0:40.0.0.255/2` in an association of its own, under the same meter lock, and stores the answer (step `discover-objects`). Due: the meter reported a firmware on this connection and either no list was read under it, or the last failure under it is 24 hours old or more. A failure is recorded beside the last good read and never undoes the first read of the connection. A firmware change reads again at once; a reconnect under the same firmware does not.
 - **Counts and the `differs` filter are not limited by scope**: device profiles are unscoped and `cn` holds no scope for a device, so the counts on the firmware page and the list filter see exactly the rows `/cn/device-profiles` lists.
 - **Rights**: a holder of `permission.cn.devices.cosem-read` sees the expected firmware's list and the comparison on the COSEM page, without `permission.cn.device-model-profiles.read` (which the firmware page and Promote need). The tree and the Differences panel sort by class id, then OBIS, ordinal, and keep one tree object per OBIS.
-- **Deploy order**: migrate with `Hosts.All` before a Connector of this version starts. The migration adds the three tables and backfills a read record for every profile that already has `cn.cosem_object` rows (firmware NULL); `ConnectorSchemaCheck` looks only for `cn.device_profile`, so it does not catch a Connector started first: it would meet a missing table at its first object list read.
+- **Deploy order**: migrate with `Hosts.All` before a Connector of this version starts. The migration adds the three tables and backfills a read record for every profile that already has `cn.cosem_object` rows (firmware NULL); `ConnectorSchemaCheck` stops a Connector started first, because the column it looks for came with a later migration.
 - Dev: `dev-seed.sql` seeds a `Manual` list for firmware `1.0.0` of every model with an `SRG00107%` device (see `docker-compose/CLAUDE.md`). The simulator's `Simulator:ObjectListMismatchShare` makes the last share of its meters differ from it by one object and one version.
 
 ### The page

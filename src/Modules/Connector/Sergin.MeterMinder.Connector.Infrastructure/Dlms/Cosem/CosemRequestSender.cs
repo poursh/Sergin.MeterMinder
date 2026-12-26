@@ -84,7 +84,8 @@ internal sealed partial class CosemRequestSender(
     /// <summary>
     /// For a meter behind a gateway, and for a DCU that signs in with a password. The errors here are stored for a reader who may
     /// not see the gateway, and who must know whether the device may have acted: a request that was never sent, a timeout and an
-    /// answer that cannot be read have texts of their own, and what the library threw goes to the log.
+    /// answer that cannot be read have texts of their own. The log gets what the library threw, but for an unreadable answer only
+    /// its type.
     /// </summary>
     private async Task<CosemSendResult> SendCheckedAsync(
         DeviceConnection connection, CosemWork work, Func<DeviceConfiguration> configure, DeviceEndpoint? behindGateway, CancellationToken cancellationToken)
@@ -121,7 +122,8 @@ internal sealed partial class CosemRequestSender(
         catch (Exception ex) when (ex is not (IOException or OperationCanceledException))
 #pragma warning restore CA1031
         {
-            LogUnreadable(logger, ex, work.Id, work.LogicalDeviceName);
+            // Not the exception itself: a parser quotes the value it could not read.
+            LogUnreadable(logger, work.Id, work.LogicalDeviceName, ex.GetType().Name);
             return new CosemSendResult(false, null, null, DeviceProfileTexts.AnswerUnreadable.Default);
         }
     }
@@ -264,8 +266,8 @@ internal sealed partial class CosemRequestSender(
     [LoggerMessage(Level = LogLevel.Information, Message = "Device {LogicalDeviceName} did not answer COSEM request {RequestId} in time.")]
     private static partial void LogTimedOut(ILogger logger, Exception exception, Guid requestId, string logicalDeviceName);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "What came for COSEM request {RequestId} to device {LogicalDeviceName} could not be read.")]
-    private static partial void LogUnreadable(ILogger logger, Exception exception, Guid requestId, string logicalDeviceName);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "What came for COSEM request {RequestId} to device {LogicalDeviceName} could not be read ({Failure}).")]
+    private static partial void LogUnreadable(ILogger logger, Guid requestId, string logicalDeviceName, string failure);
 
     private static XElement Value(CosemWork work, DateTime utcNow)
     {

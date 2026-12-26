@@ -29,6 +29,9 @@ internal static class ConnectorDeviceConfiguration
         if (endpoint.Password is { } password)
         {
             configuration.LowLevelSecuritySettings = new LowLevelSecuritySettings { PullPassword = Convert.ToHexString(password) };
+
+            // A DCU and its meters share one sign-in, so a failed request must not leave it open for the next.
+            configuration.ReleaseAfterFailure = true;
         }
         else
         {

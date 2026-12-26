@@ -45,7 +45,10 @@ internal sealed class DeviceProfileReassessor(IDeviceProfileRepository profiles,
         await ReassessCompleteAsync(await WithMetersAsync(batch, cancellationToken), cancellationToken);
     }
 
-    /// <summary>As <see cref="ReassessAllAsync"/>, for a batch that already holds its gateways' meters (Sync's: every live profile).</summary>
+    /// <summary>
+    /// As <see cref="ReassessAllAsync"/>, for a batch that already holds its gateways' meters (Sync's: every stored, readable live
+    /// profile; those opened in the run are judged by their own event).
+    /// </summary>
     public async Task ReassessCompleteAsync(IReadOnlyCollection<DeviceProfileToJudge> batch, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(batch);

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
@@ -122,6 +123,26 @@ public class GoldcardRequestTests
         Assert.Equal((before, 1), (ConnectionOf(system), system.GoldcardOf(0).Logins));
     }
 
+    // The DCU and its meters share one sign-in, so none may stay open for the next request, which signs in again.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Timed_out_request_is_released_before_the_next_sign_in(bool ofTheDcu)
+    {
+        await using ConnectorAndFleet system = await StartConnectorAsync("1");
+        await using PlayedDcu dcu = await PlayedDcu.DialAsync(system);
+        system.Profiles.SetResponseTimeout(Meter(0), TimeSpan.FromMilliseconds(500));
+        dcu.Received.Clear();
+
+        dcu.HoldNextGet = true;
+        RowState late = await ResultAsync(system, ClockOf(system, ofTheDcu ? Dcu : Meter(0)));
+        RowState next = await ResultAsync(system, Serial(system, Meter(1)));
+
+        AssertTimedOut(late);
+        AssertOwnSerial(next, Meter(1));
+        Assert.Equal("60C06260C062", Convert.ToHexString([.. dcu.Received]));
+    }
+
     // The DCU has the late answer, that of the release after it and the one to the next sign-in ready at the same time.
     [Fact]
     public async Task Late_answer_of_a_meter_is_never_the_next_requests_result()
@@ -139,7 +160,7 @@ public class GoldcardRequestTests
         AssertOwnSerial(next, Meter(0));
     }
 
-    // Review Focus 1. The late answer has no prefix and comes while the next request signs in.
+    // Review Focus 1. The late answer has no prefix and comes, with that of the release after it, while the next request signs in.
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -413,6 +434,9 @@ public class GoldcardRequestTests
 
         private PlayedDcu(bool signsInFirst, TimeSpan linkDelay) => (this.signsInFirst, this.linkDelay) = (signsInFirst, linkDelay);
 
+        /// <summary>The service tag of each request so far, without a meter's prefix.</summary>
+        public ConcurrentQueue<byte> Received { get; } = new();
+
         public volatile bool HoldNextGet;
         public volatile bool HoldNextSet;
 
@@ -454,6 +478,7 @@ public class GoldcardRequestTests
                     }
 
                     byte service = ServiceOf(frame);
+                    Received.Enqueue(service);
                     if (service == GetRequest && HoldNextGet || service == SetRequest && HoldNextSet)
                     {
                         (HoldNextGet, HoldNextSet) = (false, false);

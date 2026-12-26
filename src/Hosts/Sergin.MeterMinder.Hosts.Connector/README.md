@@ -35,9 +35,9 @@ The host needs `Sergin:ConnectionStrings:Database` (environment `Sergin__Connect
 pointing at the same database as `Hosts.All`. **It never migrates**: `Hosts.All` applies the `cn` migrations in
 Development. Its first start step is a schema check that stops start with
 
-> The cn schema is missing: start Hosts.All in Development once, or apply the Connector migrations.
+> The cn schema is missing or out of date: start Hosts.All in Development once, or apply the Connector migrations.
 
-when `cn.device_profile` does not exist. `Sergin:Connector:SchemaWaitSeconds` (default 0, Development 120) makes it
+when `cn.device_profile`, or its `password` column, does not exist. `Sergin:Connector:SchemaWaitSeconds` (default 0, Development 120) makes it
 wait that long for the migrations first, polling every 2 s; a database that does not exist yet counts as not migrated
 yet. That wait is what lets Visual Studio's Compose launch start both hosts at once: under the debugger no restart
 policy applies.
@@ -63,7 +63,8 @@ device profile's (or its model profile's) and its connection profile's.
 A Goldcard data concentrator (DCU) logs in with its number and signs in with a password, so it has a listener of its own.
 
 > **The login proves nothing.** Whoever reaches this port and knows a DCU number can take that DCU's place. The Connector then
-> sends the DCU's password to it, **in clear**. Open the port only on a private network or a VPN, never on the internet.
+> sends the DCU's password to it, **in clear**, and also every request and written value for the DCU and its meters. It can answer
+> with false readings, which are stored. Open the port only on a private network or a VPN, never on the internet.
 
 | Key | Default | |
 |---|---|---|
@@ -272,6 +273,8 @@ with a deleted state file: each meter's push at counter 0 refused as a replay, t
   2. Then every Connector.
   3. Stop the last older Connector before a meter is registered under a gateway. An older one knows neither the link nor the
      limit: it takes such a meter for a direct one.
+- **Deployment order with device passwords**, also when the Goldcard listener is off: `Hosts.All` first, then every Connector. The
+  migration `AddDevicePassword` adds a column that every Connector of this version reads; without it the Connector stops at start.
 - **Deployment order.** `Hosts.All` persists ASP.NET Core Data Protection (cookies, antiforgery, and the device keys) to
   `cn.data_protection_keys`. Outside Development the `cn` migration must be applied before `Hosts.All` starts: with the
   table missing every page fails, sign-in included.

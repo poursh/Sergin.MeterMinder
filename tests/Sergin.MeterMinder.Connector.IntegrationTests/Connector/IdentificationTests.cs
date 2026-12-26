@@ -166,6 +166,27 @@ public sealed class IdentificationTests : IDisposable
         Assert.Equal("00989A69", routed.GatewaySettings.GatewayNegotiatedProtocolSettings.PhysicalAddress);
     }
 
+    // FID2 devices get no release after a failure, as before; a DCU that signs in with a password and its meters do.
+    [Fact]
+    public async Task Configuration_ReleasesAfterAFailure_OnlyWithAPassword()
+    {
+        Guid[] profiles =
+        [
+            directory.AddReady(identity.LogicalDeviceName),
+            directory.AddBehindGateway("SRG0010710001001", "SRG2000700000001", [0x00, 0x98, 0x9A, 0x69]),
+            directory.AddGoldcardGateway("GCED90000005", "12345678"),
+            directory.AddBehindGoldcard("175800006421", "GCED90000005", [0x31]),
+        ];
+
+        var releases = new List<bool>();
+        foreach (Guid profile in profiles)
+        {
+            releases.Add(ConnectorDeviceConfiguration.For((await directory.FindByProfileAsync(profile, CancellationToken.None))!).ReleaseAfterFailure);
+        }
+
+        Assert.Equal([false, false, true, true], releases);
+    }
+
     // DLMS meters start their invocation counter at 0: a new meter's first push is accepted, and so is the first push
     // after a key change, which resets the profile's counter to none.
     [Fact]
