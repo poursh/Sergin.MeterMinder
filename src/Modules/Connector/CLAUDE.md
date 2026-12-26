@@ -71,10 +71,21 @@ A profile is shown and edited where its device or model lives. `ConnectorPanels`
 
 ## Standards, inheritance, readiness
 
-- **A standard is an `IDeviceStandard`** in `Domain/DeviceStandards/`. Stored codes: exactly `generic`, `fid2` and `goldcard-dcu`. An unknown stored code fails; it never falls back to Generic.
+- **A standard is an `IDeviceStandard`**. `GenericStandard` is in `Domain/DeviceStandards/`. Every other one is in an integration assembly, one per manufacturer or national standard, under `Integrations/`: `Integrations.Fid2` and `Integrations.Goldcard`.
+  - Its code is a text value, `DeviceStandardCode` (lower-case words joined by dashes), stored in `cn.device_model_profile.standard`. Core code names only `Generic`; the others are `Fid2Standard.StandardCode` and `GoldcardDcuStandard.StandardCode`.
+  - `DeviceStandardRegistry` (singleton) holds the loaded ones, found by reading the assemblies in `ConnectorIntegrations.Assemblies`. Inject it. `GetOrGeneric(null)` is Generic. An unknown code throws and is named; it never falls back to Generic.
+  - Two standards with one code, or one that cannot be created, stop start.
+  - `DeviceStandardsCheck` runs at start in both hosts. It stops start when a loaded standard has no name text, or when a live model profile stores a code that is not loaded. A database it cannot read is a warning only.
+  - The name a person sees is the text under `IDeviceStandard.NameKey`: `TextCatalog.NameOf(standard)`.
   - `Fid2Standard`: the name must have the FID2 shape; the system title is **derived** from the name.
   - `GenericStandard`: name of 1-16 printable ASCII characters; the title is entered (8 bytes, hex).
   - `GoldcardDcuStandard`: the name is the DCU number, 1-16 printable ASCII characters. It signs in with a password and has no use for keys or a title. Only a gateway model can take it.
+- **Add a manufacturer**:
+  1. Add the project `Integrations/Sergin.MeterMinder.Connector.Integrations.<Name>`. It references `.Domain` and `.Application.Configurations`, never another integration.
+  2. Add a public `IDeviceStandard` class with a parameterless constructor and a static `StandardCode`.
+  3. Declare its name with `DeviceStandardTexts.Category.Text(...)`, point `NameKey` at that key, and add the key to `catalog-keys.txt`.
+  4. Reference the project from `Sergin.MeterMinder.Connector` and add its assembly to `ConnectorIntegrations.Assemblies`.
+  5. Add the project to `Sergin.MeterMinder.slnx`, under `/src/Modules/Connector/Integrations/`.
 - **Effective values**:
   - Connection profile: own, else the model's override for the device's expected firmware, else the model profile's, else the default. One C# rule, `DeviceProfile.ResolveConnection(model, expectedFirmwareCopy)`, used by the listener (`EfDeviceDirectory`) and `CosemLimitsReader`; the SQL of `DeviceProfileQueryRepository` (`EffectiveJoins`) mirrors it, and `FirmwareConnectionTests` asserts the three agree. An expected firmware with no live copy (not arrived, or removed) counts as none, so the device falls through to the model. The firmware a meter reports is never read here.
   - Each key, and the password: own, else the model profile's.
@@ -138,10 +149,11 @@ The Connector shows device id text, model and manufacturer without reading `dm`.
 `AddConnectorListener()` binds `Sergin:Connector` (`Port`, `ReceiveTimeoutSeconds`, `IdentificationTimeoutSeconds`, `GatewayMeterReadAgeHours`, `GatewayMeterCheckMinutes`, and `Goldcard` for the second listener, below). Start order:
 
 1. `ConnectorSchemaCheck`: stops start when `cn.device_profile` or its `password` column is missing.
-2. `ConnectorDevSeeder`: Development only, when `DevSeed:Count` > 0.
-3. The `Sergin.Dlms.Server` service.
+2. `DeviceStandardsCheck`: stops start when a stored device standard is not loaded. The module registers it too; `AddConnectorWorker` removes that one, so it runs once, after the schema is there.
+3. `ConnectorDevSeeder`: Development only, when `DevSeed:Count` > 0. It needs the FID2 standard, and the Goldcard one with `DevSeed:Goldcard`.
+4. The `Sergin.Dlms.Server` service.
 
-Steps 1 and 2 are skipped when an `IDeviceDirectory` was registered earlier (the loopback tests bring an in-memory one).
+Steps 1 to 3 are skipped when an `IDeviceDirectory` was registered earlier (the loopback tests bring an in-memory one).
 
 - `EfDeviceDirectory` (singleton) opens a scope per call.
 - `FindReadyAsync` finds a push's system title among **stored** Ready profiles, then resolves effective keys and connection profile. Missing key: refused. No connection profile: refused and logged `connector.connection-profile.missing`.
@@ -221,9 +233,9 @@ Design: `docs/superpowers/specs/2026-12-13-cosem-object-commands-design.md`.
   The pipeline checks them on the unscoped profile (any scope passes), so `CosemRequestCheck` checks the command's right
   again on the **current scope**, the one DM's device read reaches the device through: a right held only in another scope
   is refused with `Cosem.NotPermittedOnScope`.
-- **Catalog**: a device standard's `Catalog` (`Domain/DeviceStandards/Cosem/`). FID2 offers the clock (read, set to HES
+- **Catalog**: a device standard's `Catalog` (types in `Domain/DeviceStandards/Cosem/`; the clock requests that standards share are `ClockCosem`). FID2 offers the clock (read, set to HES
   time, set to a value) and disconnect control (read output and control state, remote disconnect, remote reconnect).
-  Generic offers none. Ask `DeviceStandards.CatalogOf` and `ObjectsOf` with the device's kind: a gateway has the clock only. Clock writes send a COSEM `date-time` with clock status `0x00` and the day of week from the date; HES
+  Generic offers none. A Goldcard DCU offers the clock only. Ask `DeviceStandardRegistry.CatalogOf` and `ObjectsOf` with the device's kind: a gateway has the clock only. Clock writes send a COSEM `date-time` with clock status `0x00` and the day of week from the date; HES
   time is UTC, deviation 0; an entered deviation is −720…+840 or `0x8000` (not specified), Blue Book sign (UTC = local +
   deviation). Disconnect methods send `integer 0`.
 
@@ -418,6 +430,6 @@ Route `/cn/devices/{deviceId}/cosem`; `?obis=` selects an object (`CosemPage`, `
 
 ## Tests
 
-- Postgres: `tests/Sergin.MeterMinder.IntegrationTests.All/Connector/`. `DeviceStandardTests` and `DeviceProfileReadinessTests` need no database.
+- Postgres: `tests/Sergin.MeterMinder.IntegrationTests.All/Connector/`. `DeviceStandardTests`, `DeviceStandardRegistryTests` and `DeviceProfileReadinessTests` need no database. `TestStandards` holds the standards the product ships.
 - Loopback, no Docker (listener, simulator, COSEM worker with an in-memory queue, worker bootstrap): `tests/Sergin.MeterMinder.Connector.IntegrationTests`.
 - COSEM over Postgres (store, runner, page queries, end to end with the worker): `tests/Sergin.MeterMinder.IntegrationTests.All/Connector/`. That project shortens `CosemOptions` through environment variables (`CosemTestTimings`).
