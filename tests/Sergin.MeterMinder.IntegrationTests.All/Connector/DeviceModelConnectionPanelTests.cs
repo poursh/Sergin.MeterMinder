@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.Components.Web.HtmlRendering;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -233,7 +234,7 @@ public sealed class DeviceModelConnectionPanelTests(SerginWebApiFactory<Program>
 
         await renderer.Dispatcher.InvokeAsync(async () =>
         {
-            await renderer.RenderComponentAsync<ProviderHost>(ParameterView.Empty);
+            HtmlRootComponent root = await renderer.RenderComponentAsync<ProviderHost>(ParameterView.Empty);
             IDialogReference reference = await scope.ServiceProvider.GetRequiredService<IDialogService>().ShowAsync<EditModelConnectionDialog>(
                 "Edit connection",
                 new DialogParameters<EditModelConnectionDialog>
@@ -242,8 +243,14 @@ public sealed class DeviceModelConnectionPanelTests(SerginWebApiFactory<Program>
                     { dialog => dialog.Version, loaded.Value.Version },
                 });
             var dialog = (EditModelConnectionDialog)reference.Dialog!;
-            typeof(EditModelConnectionDialog).GetField("standard", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .SetValue(dialog, Fid2Standard.StandardCode);
+            Assert.Contains("The system title of each device is entered by hand.", root.ToHtmlString(), StringComparison.Ordinal);
+
+            // Through a callback, as the select does, so the dialog renders again: the help text follows the pick.
+            await EventCallback.Factory.Create(dialog, () => typeof(EditModelConnectionDialog)
+                .GetField("standard", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(dialog, Fid2Standard.StandardCode)).InvokeAsync();
+            Assert.Contains("The system title of each device is derived from its name.", root.ToHtmlString(), StringComparison.Ordinal);
+            Assert.DoesNotContain("The system title of each device is entered by hand.", root.ToHtmlString(), StringComparison.Ordinal);
 
             await dialog.SaveAsync();
 

@@ -23,6 +23,10 @@ public sealed class Fid2Standard : IDeviceStandard
 
     public string NameKey => Fid2Texts.Name.Key.Value;
 
+    public string? DescriptionKey => Fid2Texts.Description.Key.Value;
+
+    public string? LogicalNameHintKey => Fid2Texts.LogicalNameHint.Key.Value;
+
     public CosemCatalog Catalog => Fid2CosemCatalog.Instance;
 
     public CosemObjectList Objects => Fid2CosemObjects.Instance;

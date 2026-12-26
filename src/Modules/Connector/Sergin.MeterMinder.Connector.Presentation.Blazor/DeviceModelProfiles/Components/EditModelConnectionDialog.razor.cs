@@ -3,6 +3,7 @@ using MudBlazor;
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.GetList;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.Update;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
@@ -63,6 +64,9 @@ public sealed partial class EditModelConnectionDialog
 
     // The version the next save is sent at: the one the panel read, replaced after a stale answer.
     internal RowVersion HeldVersion { get; private set; } = default!;
+
+    // Of the standard picked now, not the stored one.
+    private string? StandardDescription => Texts.DescriptionOf(Standards.Get(standard)) is { } text ? Localizer.Text(text) : null;
 
     protected override async Task OnInitializedAsync()
     {

@@ -1,9 +1,9 @@
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
-using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.GetList;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Update;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
@@ -68,6 +68,9 @@ public sealed partial class EditDeviceConnectionDialog
     [Inject]
     private DeviceStandardRegistry Standards { get; set; } = default!;
 
+    [Inject]
+    private TextCatalog Texts { get; set; } = default!;
+
     // The version the next save is sent at: the one the panel read, replaced after a stale answer.
     internal RowVersion HeldVersion { get; private set; } = default!;
 
@@ -75,8 +78,7 @@ public sealed partial class EditDeviceConnectionDialog
 
     private bool AsksSystemTitle => !Standard.DerivesSystemTitle && Standard.SignIn == DeviceSignIn.Keys;
 
-    // The hint describes a FID2 name, which a device that signs in with a password never has.
-    private string? NameHint => Standard.SignIn == DeviceSignIn.Password ? null : Localizer.Text(DeviceProfileTexts.LogicalDeviceName.Hint!);
+    private string? NameHint => Texts.LogicalNameHintOf(Standard) is { } hint ? Localizer.Text(hint) : null;
 
     protected override async Task OnInitializedAsync()
     {

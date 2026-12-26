@@ -43,6 +43,28 @@ public sealed class ConnectorIntegrationsTests(SerginWebApiFactory<Program> fact
     }
 
     [Fact]
+    public void Every_standard_has_its_own_help_texts()
+    {
+        TextCatalog texts = factory.Services.GetRequiredService<TextCatalog>();
+        IReadOnlyList<IDeviceStandard> standards = factory.Services.GetRequiredService<DeviceStandardRegistry>().All;
+
+        Assert.Equal(
+            [
+                "The system title of each device is entered by hand.",
+                "The system title of each device is derived from its name.",
+                "The DCU signs in with a password. It needs no keys and no system title.",
+            ],
+            standards.Select(standard => texts.DescriptionOf(standard)?.Default));
+        Assert.Equal(
+            [
+                "1 to 16 printable ASCII characters.",
+                "Three letters, then 13 digits, such as SRG0010712345678.",
+                "The DCU number: 1 to 16 printable ASCII characters.",
+            ],
+            standards.Select(standard => texts.LogicalNameHintOf(standard)?.Default));
+    }
+
+    [Fact]
     public void Core_references_no_integration()
     {
         string[] core = [.. Projects("Sergin.MeterMinder.Connector.*")];

@@ -7,4 +7,10 @@ namespace Sergin.MeterMinder.Connector.Integrations.Goldcard;
 public static class GoldcardTexts
 {
     public static readonly TextDefinition DcuName = DeviceStandardTexts.Category.Text("GoldcardDcu", "Goldcard DCU");
+
+    public static readonly TextDefinition DcuDescription = DeviceStandardTexts.Category.Text(
+        "GoldcardDcuDescription", "The DCU signs in with a password. It needs no keys and no system title.");
+
+    public static readonly TextDefinition DcuLogicalNameHint = DeviceStandardTexts.Category.Text(
+        "GoldcardDcuLogicalNameHint", "The DCU number: 1 to 16 printable ASCII characters.");
 }

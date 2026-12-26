@@ -11,6 +11,10 @@ internal sealed class GenericStandard : IDeviceStandard
 
     public string NameKey => "connector.device-standards.generic";
 
+    public string? DescriptionKey => "connector.device-standards.generic-description";
+
+    public string? LogicalNameHintKey => "connector.device-standards.generic-logical-name-hint";
+
     public CosemCatalog Catalog => CosemCatalog.Empty;
 
     public CosemObjectList Objects => CosemObjectList.Empty;

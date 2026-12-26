@@ -9,7 +9,7 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Events;
 /// <summary>
 /// Copies a device DeviceManagement created into the Connector's copy of DM's names, and opens a device profile for it on its
 /// model, with no connection profile and no keys of its own (it inherits its model's), and the name pre-filled when the
-/// model's standard reads one from the device's id (FID2 does; Generic never) and no live profile holds it. Readiness, run in
+/// model's standard reads one from the device's id and no live profile holds it. Readiness, run in
 /// the same save, settles its status. Once per delivery (the inbox); a device that already has a live profile gets no second
 /// one (it takes the expected firmware when newer), and a device already deleted (its delete overtook this event, leaving a <see cref="RetiredDevice"/> tombstone) gets none.
 /// </summary>

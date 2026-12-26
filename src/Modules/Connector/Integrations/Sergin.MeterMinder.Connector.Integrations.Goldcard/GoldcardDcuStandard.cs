@@ -17,6 +17,10 @@ public sealed class GoldcardDcuStandard : IDeviceStandard
 
     public string NameKey => GoldcardTexts.DcuName.Key.Value;
 
+    public string? DescriptionKey => GoldcardTexts.DcuDescription.Key.Value;
+
+    public string? LogicalNameHintKey => GoldcardTexts.DcuLogicalNameHint.Key.Value;
+
     public CosemCatalog Catalog { get; } =
         new([ClockCosem.TimeGet, ClockCosem.TimeSetNow, ClockCosem.TimeSet, ClockCosem.TimeZoneSet]);
 

@@ -10,7 +10,7 @@ using Sergin.SharedKernel.Infrastracture.Data;
 namespace Sergin.MeterMinder.Connector.Infrastructure.DeviceModelProfiles;
 
 /// <summary>
-/// At start: every loaded device standard has a name, and every standard a live model profile stores is loaded. Otherwise start
+/// At start: every loaded device standard has a name and the other texts it names, and every standard a live model profile stores is loaded. Otherwise start
 /// stops and names the codes, since a device of a missing standard can be neither read nor shown. A database that cannot be read
 /// is a warning only: whether it must be there is not this check's to say.
 /// </summary>
@@ -21,12 +21,14 @@ public sealed partial class DeviceStandardsCheck(
     IServiceScopeFactory scopes,
     ILogger<DeviceStandardsCheck> logger) : IHostedService
 {
-    /// <exception cref="InvalidOperationException">A standard has no name, or a stored one is not loaded.</exception>
+    /// <exception cref="InvalidOperationException">A standard has no name or names an undeclared text, or a stored one is not loaded.</exception>
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         foreach (IDeviceStandard standard in standards.All)
         {
             texts.NameOf(standard);
+            texts.DescriptionOf(standard);
+            texts.LogicalNameHintOf(standard);
         }
 
         IReadOnlyList<string> stored;

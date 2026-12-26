@@ -75,15 +75,16 @@ A profile is shown and edited where its device or model lives. `ConnectorPanels`
   - Its code is a text value, `DeviceStandardCode` (lower-case words joined by dashes), stored in `cn.device_model_profile.standard`. Core code names only `Generic`; the others are `Fid2Standard.StandardCode` and `GoldcardDcuStandard.StandardCode`.
   - `DeviceStandardRegistry` (singleton) holds the loaded ones, found by reading the assemblies in `ConnectorIntegrations.Assemblies`. Inject it. `GetOrGeneric(null)` is Generic. An unknown code throws and is named; it never falls back to Generic.
   - Two standards with one code, or one that cannot be created, stop start.
-  - `DeviceStandardsCheck` runs at start in both hosts. It stops start when a loaded standard has no name text, or when a live model profile stores a code that is not loaded. A database it cannot read is a warning only.
+  - `DeviceStandardsCheck` runs at start in both hosts. It stops start when a loaded standard has no name text or names an undeclared help text, or when a live model profile stores a code that is not loaded. A database it cannot read is a warning only.
   - The name a person sees is the text under `IDeviceStandard.NameKey`: `TextCatalog.NameOf(standard)`.
+  - The help texts of the edit dialogs are the standard's own: `DescriptionKey` (`TextCatalog.DescriptionOf`, under the standard picked in the model's dialog) and `LogicalNameHintKey` (`TextCatalog.LogicalNameHintOf`, under the name in the device's dialog). Each may be null. Shared texts name no manufacturer or national standard.
   - `Fid2Standard`: the name must have the FID2 shape; the system title is **derived** from the name.
   - `GenericStandard`: name of 1-16 printable ASCII characters; the title is entered (8 bytes, hex).
   - `GoldcardDcuStandard`: the name is the DCU number, 1-16 printable ASCII characters. It signs in with a password and has no use for keys or a title. Only a gateway model can take it.
 - **Add a manufacturer**:
   1. Add the project `Integrations/Sergin.MeterMinder.Connector.Integrations.<Name>`. It references `.Domain` and `.Application.Configurations`, never another integration. One with a listener of its own references `.Infrastructure` too (see "A listener of an integration").
   2. Add a public `IDeviceStandard` class with a parameterless constructor and a static `StandardCode`.
-  3. Declare its name with `DeviceStandardTexts.Category.Text(...)`, point `NameKey` at that key, and add the key to `catalog-keys.txt`.
+  3. Declare its name with `DeviceStandardTexts.Category.Text(...)`, point `NameKey` at that key, and do the same for `DescriptionKey` and `LogicalNameHintKey` (or return null). Add the keys to `catalog-keys.txt` and their Persian rows to `dev-seed.sql`.
   4. Reference the project from `Sergin.MeterMinder.Connector` and add its assembly to `ConnectorIntegrations.Assemblies`.
   5. Add the project to `Sergin.MeterMinder.slnx`, under `/src/Modules/Connector/Integrations/`.
 - **Effective values**:

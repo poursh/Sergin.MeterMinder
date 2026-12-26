@@ -70,10 +70,26 @@ public sealed class DeviceStandardsCheckTests(SerginWebApiFactory<Program> facto
     public async Task Missing_name_stops_start_naming_the_code()
     {
         InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => StartAsync(Unreachable(), new DeviceStandardRegistry([new Nameless()])));
+            () => StartAsync(Unreachable(), new DeviceStandardRegistry([new Worded(name: "connector.device-standards.nameless")])));
 
-        Assert.Contains("'nameless'", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("'worded'", failure.Message, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("connector.device-standards.undeclared", null)]
+    [InlineData(null, "connector.device-standards.undeclared")]
+    public async Task Undeclared_help_text_stops_start_naming_the_code_and_the_key(string? description, string? logicalNameHint)
+    {
+        InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => StartAsync(Unreachable(), new DeviceStandardRegistry([new Worded(description: description, logicalNameHint: logicalNameHint)])));
+
+        Assert.Contains("'worded'", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("'connector.device-standards.undeclared'", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Standard_without_help_texts_passes()
+        => Assert.Equal(LogLevel.Warning, Assert.Single(await StartAsync(Unreachable(), new DeviceStandardRegistry([new Worded()]))));
 
     [Fact]
     public async Task Missing_table_is_a_warning()
@@ -155,11 +171,16 @@ public sealed class DeviceStandardsCheckTests(SerginWebApiFactory<Program> facto
             => Levels.Add(logLevel);
     }
 
-    private sealed class Nameless : IDeviceStandard
+    /// <summary>A standard with the text keys a test gives it; its name is Generic's unless given.</summary>
+    private sealed class Worded(string? name = null, string? description = null, string? logicalNameHint = null) : IDeviceStandard
     {
-        public DeviceStandardCode Code { get; } = new("nameless");
+        public DeviceStandardCode Code { get; } = new("worded");
 
-        public string NameKey => "connector.device-standards.nameless";
+        public string NameKey { get; } = name ?? DeviceStandardRegistry.Generic.NameKey;
+
+        public string? DescriptionKey { get; } = description;
+
+        public string? LogicalNameHintKey { get; } = logicalNameHint;
 
         public CosemCatalog Catalog => CosemCatalog.Empty;
 

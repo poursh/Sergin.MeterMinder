@@ -17,8 +17,7 @@ public static class DeviceModelProfileTexts
 
     public static readonly FieldText ManufacturerName = Category.Field("ManufacturerName", "Manufacturer");
 
-    public static readonly FieldText Standard = Category.Field(
-        "Standard", "Device standard", hint: "FID2 derives each device's system title from its name; Generic takes it as entered.");
+    public static readonly FieldText Standard = Category.Field("Standard", "Device standard");
 
     public static readonly FieldText ConnectionProfileId = Category.Field(
         "ConnectionProfileId", "Connection profile", hint: "Left empty, the model's devices take the default connection profile.");
