@@ -44,7 +44,7 @@
 **Interfaces:**
 - Consumes: `TextCatalog.Entries`, each with `Definition.Key.Value` and `Definition.Default`.
 
-- [ ] **Step 1: Write the failing tests.** Class `SeededTranslationTests`, in `IntegrationTestCollection` like `MigrationPinTests`. Find `SEED` by walking up from `AppContext.BaseDirectory`, as `SeededFirmwareListTests` does. Read rows with this pattern, and turn `''` into `'`:
+- [x] **Step 1: Write the failing tests.** Class `SeededTranslationTests`, in `IntegrationTestCollection` like `MigrationPinTests`. Find `SEED` by walking up from `AppContext.BaseDirectory`, as `SeededFirmwareListTests` does. Read rows with this pattern, and turn `''` into `'`:
 
 ```csharp
 [GeneratedRegex(@"^\s*\('fa','(?<key>[^']+)','(?<text>(?:[^']|'')*)','(?<source>(?:[^']|'')*)'\)", RegexOptions.Multiline)]
@@ -59,10 +59,10 @@
     => Assert.Empty(rows.Where(r => !TextPlaceholders.In(r.Text).SetEquals(TextPlaceholders.In(r.Source))).Select(r => r.Key));
 ```
 
-- [ ] **Step 2: Run** `dotnet test TA --filter "FullyQualifiedName~SeededTranslationTests"`. Expected: the first test fails on `connector.device-model-profiles.keys`, `connector.device-model-profiles.keys-hint`, `connector.device-profiles.keys` and `connector.device-profiles.keys-hint`. Note what the other two report.
-- [ ] **Step 3: Fix `SEED`.** Delete those 4 rows. For each key the second test reports, set the source to the current English default and correct the Persian text when the meaning changed. For each key the third reports, correct the placeholders.
-- [ ] **Step 4: Run the filter again.** Expected: 3 passed.
-- [ ] **Step 5: Commit** `Match the seeded Persian texts to the text catalog`.
+- [x] **Step 2: Run** `dotnet test TA --filter "FullyQualifiedName~SeededTranslationTests"`. Expected: the first test fails on `connector.device-model-profiles.keys`, `connector.device-model-profiles.keys-hint`, `connector.device-profiles.keys` and `connector.device-profiles.keys-hint`. Note what the other two report.
+- [x] **Step 3: Fix `SEED`.** Delete those 4 rows. For each key the second test reports, set the source to the current English default and correct the Persian text when the meaning changed. For each key the third reports, correct the placeholders.
+- [x] **Step 4: Run the filter again.** Expected: 3 passed.
+- [x] **Step 5: Commit** `Match the seeded Persian texts to the text catalog`.
 
 ### Task 2: Connector and simulator settings
 
@@ -75,7 +75,7 @@
 **Interfaces:**
 - Produces: the ranges below, which Task 3 seeds.
 
-- [ ] **Step 1: Write the failing tests.** Bind `ConnectorDevSeedOptions` from the Connector's file, and `SimulatorOptions` from the simulator's `appsettings.json` plus `appsettings.Development.json`, all read from the source tree.
+- [x] **Step 1: Write the failing tests.** Bind `ConnectorDevSeedOptions` from the Connector's file, and `SimulatorOptions` from the simulator's `appsettings.json` plus `appsettings.Development.json`, all read from the source tree.
 
 ```csharp
 [Fact] public void Connector_seeds_the_whole_fleet()
@@ -102,10 +102,10 @@
     => Assert.DoesNotMatch("Simulator__(Meters|Gateways|GoldcardGateways|MismatchShare|ObjectListMismatchShare)", compose);
 ```
 
-- [ ] **Step 2: Run** `dotnet test TC --filter "FullyQualifiedName~DevelopmentSettingsTests"`. Expected: 4 failed.
-- [ ] **Step 3: Set the values** the tests name. Write every range value out in both files, also where it equals a code default. Both shares are `0.056`. Remove `Simulator__Gateways__Count` and `Simulator__GoldcardGateways__Count` from Compose, and correct the fleet comments there.
-- [ ] **Step 4: Run** `dotnet test TC`. Expected: all pass.
-- [ ] **Step 5: Commit** `Set the development fleet to 1000 meters and 20 DCUs`.
+- [x] **Step 2: Run** `dotnet test TC --filter "FullyQualifiedName~DevelopmentSettingsTests"`. Expected: 4 failed.
+- [x] **Step 3: Set the values** the tests name. Write every range value out in both files, also where it equals a code default. Both shares are `0.056`. Remove `Simulator__Gateways__Count` and `Simulator__GoldcardGateways__Count` from Compose, and correct the fleet comments there.
+- [x] **Step 4: Run** `dotnet test TC`. Expected: all pass.
+- [x] **Step 5: Commit** `Set the development fleet to 1000 meters and 20 DCUs`.
 
 ### Task 3: The device seed
 
@@ -116,7 +116,7 @@
 - Consumes: the ranges and model names of Task 2.
 - Produces: a script that takes no variables and exits with an error on an old database.
 
-- [ ] **Step 1: Start a clean stack** in the worktree. After `docker ps`:
+- [x] **Step 1: Start a clean stack** in the worktree. After `docker ps`:
 
 ```bash
 DOCKER_REGISTRY=devdata/ docker compose -p devdata -f docker-compose/docker-compose.yml up -d --build sergin.database sergin.identity sergin.dashboard sergin.meter-minder.hosts-all
@@ -124,7 +124,7 @@ DOCKER_REGISTRY=devdata/ docker compose -p devdata -f docker-compose/docker-comp
 
 Wait until `http://localhost:5002` answers.
 
-- [ ] **Step 2: Rewrite the device part of `SEED`.** Keep the scope tree, the languages, the `fa` rows, the row set between the `firmware-objects` markers, and the audit user id. Remove `device_count`, the `MTR-*` block and the block that relinks old profiles.
+- [x] **Step 2: Rewrite the device part of `SEED`.** Keep the scope tree, the languages, the `fa` rows, the row set between the `firmware-objects` markers, and the audit user id. Remove `device_count`, the `MTR-*` block and the block that relinks old profiles.
   - **Guard**, first statement: raise an exception when a `dm.device` named `MTR-%` exists. Text: `This database holds the old development data. Run docker-compose/reset-dev-data.ps1.`
   - **Catalog:** ids from `manufacturer:<name>` and `device-model:<name>`, hashed as device ids are.
 
@@ -152,11 +152,11 @@ Wait until `http://localhost:5002` answers.
   - **Connector copy:** as today, but all live seeded manufacturers, models and devices.
   - **Final counts:** devices by group, by scope and by model.
 
-- [ ] **Step 3: Run it** (`docker cp` the file to `/tmp/dev-seed.sql`, then `docker exec Sergin.Database psql -U postgres -d Sergin_DB -v ON_ERROR_STOP=1 -f /tmp/dev-seed.sql`). Expected: 1020 live devices; 800 meters with a gateway; 20 of kind gateway; 0 meters whose scope differs from their DCU's; 72 meters on each of the 5 FID2 meter models; 640 on `GC-1P-100`; 16 scopes with devices; 1020 rows in `cn.device`; 5 object lists with 28 rows each.
-- [ ] **Step 4: Check the rerun (Review Focus 5).** Soft-delete `SRG0010710000200` and set `gateway_id` to null on `SRG0010710001001`. Run the script again. Expected: 1019 live devices, 799 with a gateway, no error.
-- [ ] **Step 5: Check the guard (Review Focus 2).** Insert a device `MTR-00001` and run again. Expected: exit code 3, the guard's text, no count changed.
-- [ ] **Step 6: Run** `dotnet test TC --filter "FullyQualifiedName~SeededFirmwareListTests"`. Expected: pass.
-- [ ] **Step 7: Commit** `Seed 1000 simulated meters and 20 DCUs`. Leave the stack running; Task 4 resets it.
+- [x] **Step 3: Run it** (`docker cp` the file to `/tmp/dev-seed.sql`, then `docker exec Sergin.Database psql -U postgres -d Sergin_DB -v ON_ERROR_STOP=1 -f /tmp/dev-seed.sql`). Expected: 1020 live devices; 800 meters with a gateway; 20 of kind gateway; 0 meters whose scope differs from their DCU's; 72 meters on each of the 5 FID2 meter models; 640 on `GC-1P-100`; 16 scopes with devices; 1020 rows in `cn.device`; 5 object lists with 28 rows each.
+- [x] **Step 4: Check the rerun (Review Focus 5).** Soft-delete `SRG0010710000200` and set `gateway_id` to null on `SRG0010710001001`. Run the script again. Expected: 1019 live devices, 799 with a gateway, no error.
+- [x] **Step 5: Check the guard (Review Focus 2).** Insert a device `MTR-00001` and run again. Expected: exit code 3, the guard's text, no count changed.
+- [x] **Step 6: Run** `dotnet test TC --filter "FullyQualifiedName~SeededFirmwareListTests"`. Expected: pass.
+- [x] **Step 7: Commit** `Seed 1000 simulated meters and 20 DCUs`. Leave the stack running; Task 4 resets it.
 
 ### Task 4: The reset script and the documents
 
@@ -167,7 +167,7 @@ Wait until `http://localhost:5002` answers.
 **Interfaces:**
 - Produces: `reset-dev-data.ps1 [-Force] [-TimeoutSeconds <int>]`, default 300 for each wait. Exit code 0 only when every step passed.
 
-- [ ] **Step 1: Write the script** for Windows PowerShell 5.1. Check `$LASTEXITCODE` after every `docker` call. Containers: `Sergin.Database`, `Sergin.MeterMinder.Hosts-All`, `Sergin.Connector`, `Sergin.DeviceSimulator`. `psql` runs inside `Sergin.Database` over its local socket, so the script holds no password.
+- [x] **Step 1: Write the script** for Windows PowerShell 5.1. Check `$LASTEXITCODE` after every `docker` call. Containers: `Sergin.Database`, `Sergin.MeterMinder.Hosts-All`, `Sergin.Connector`, `Sergin.DeviceSimulator`. `psql` runs inside `Sergin.Database` over its local socket, so the script holds no password.
   1. All four containers exist and the database runs, else stop. Print the Compose project (label `com.docker.compose.project`) and what is lost. Without `-Force`, go on only when the user types `reset`.
   2. Stop simulator, Connector and app. `DROP DATABASE IF EXISTS "Sergin_DB" WITH (FORCE)`, then create it.
   3. Start the app. Wait until `curl.exe` gets HTTP 200 or 302 from `http://localhost:5002/`, which it serves only after its migrations.
@@ -175,22 +175,22 @@ Wait until `http://localhost:5002` answers.
   5. Start the Connector. Wait for 1020 live rows in `cn.device_profile` and 800 with a `gateway_physical_address`. Print the seconds this took. Run `dev-seed.sql` again.
   6. Every live device has a profile and every live profile a device, and 364 profiles expect a firmware. Else stop.
   7. Start the simulator. Print the counts per group and per scope.
-- [ ] **Step 2: Start the rest of the `devdata` stack** (`up -d --build`, as in Task 3 without service names), then run `powershell -NoProfile -ExecutionPolicy Bypass -File docker-compose/reset-dev-data.ps1 -Force`. Expected: exit code 0 and the counts of Task 3 Step 3.
-- [ ] **Step 3: Check Persian text (Review Focus 1).** `SELECT text FROM st.translation t JOIN st.language l ON l.id = t.language_id WHERE l.culture = 'fa' AND t.key = 'common.navigation.home'` gives `خانه`.
-- [ ] **Step 4: Check the failures (Review Focus 3 and 4).** Remove the `Sergin.DeviceSimulator` container and run the script: it stops, and the device count is unchanged. Bring the container back. Run with `-TimeoutSeconds 1`: it stops with a non-zero code and names what it waited for. Then run the full reset again, so the stack is complete.
-- [ ] **Step 5: Update the documents.** `docker-compose/CLAUDE.md` gets the data tables of the spec, the fault list by name, the reset command, and `up --build` first after a settings change. Remove `device_count`, `MTR-` and the old counts everywhere. `git grep -nE "device_count|MTR-<n>|100 (simulated|direct|Ready)"` finds nothing outside `docs/superpowers/`.
-- [ ] **Step 6: Commit** `Add a script that resets the development data`.
+- [x] **Step 2: Start the rest of the `devdata` stack** (`up -d --build`, as in Task 3 without service names), then run `powershell -NoProfile -ExecutionPolicy Bypass -File docker-compose/reset-dev-data.ps1 -Force`. Expected: exit code 0 and the counts of Task 3 Step 3.
+- [x] **Step 3: Check Persian text (Review Focus 1).** `SELECT text FROM st.translation t JOIN st.language l ON l.id = t.language_id WHERE l.culture = 'fa' AND t.key = 'common.navigation.home'` gives `خانه`.
+- [x] **Step 4: Check the failures (Review Focus 3 and 4).** Remove the `Sergin.DeviceSimulator` container and run the script: it stops, and the device count is unchanged. Bring the container back. Run with `-TimeoutSeconds 1`: it stops with a non-zero code and names what it waited for. Then run the full reset again, so the stack is complete.
+- [x] **Step 5: Update the documents.** `docker-compose/CLAUDE.md` gets the data tables of the spec, the fault list by name, the reset command, and `up --build` first after a settings change. Remove `device_count`, `MTR-` and the old counts everywhere. `git grep -nE "device_count|MTR-<n>|100 (simulated|direct|Ready)"` finds nothing outside `docs/superpowers/`.
+- [x] **Step 6: Commit** `Add a script that resets the development data`.
 
 ### Task 5: Live check and the user's database
 
 **Files:** none, except fixes the check calls for.
 
-- [ ] **Step 1: Check the connections** 10 minutes after the reset, in `cn.device_presence` and `cn.device_profile`: 180 direct meters and 15 DCUs connected (3 FID2, 12 Goldcard); no presence for `SRG0010710000181` to `...0200`, `SRG2000700000004` and `GCED90000017` to `GCED90000020`. Record how many of the 570 healthy meters behind DCUs have `last_read_at_utc`, and again when all have it.
-- [ ] **Step 2: Check the UI** with a headless browser on `http://localhost:5002`:
+- [x] **Step 1: Check the connections** 10 minutes after the reset, in `cn.device_presence` and `cn.device_profile`: 180 direct meters and 15 DCUs connected (3 FID2, 12 Goldcard); no presence for `SRG0010710000181` to `...0200`, `SRG2000700000004` and `GCED90000017` to `GCED90000020`. Record how many of the 570 healthy meters behind DCUs have `last_read_at_utc`, and again when all have it.
+- [x] **Step 2: Check the UI** with a headless browser on `http://localhost:5002`:
   - `admin.root` sees 1020 devices. `SRG0010710000001` shows a firmware mismatch, `SRG0010710000171` a differing object list, `SRG0010710000100` neither.
   - A read of the silent meter `175800006421` times out. A read of `175800006423` works.
   - `north.manager` sees only North Region devices, and `tabriz.operator` only those in Tabriz.
   - The device list in Persian shows no raw text key.
-- [ ] **Step 3: Run all tests:** the build, TC, TA, `tests/Sergin.Administration.UserAccess.UnitTests` and `src/Libraries/Dlms/Sergin.Dlms.Tests`. Expected: 0 failures.
-- [ ] **Step 4: Stop the check stack** with `docker compose -p devdata -f docker-compose/docker-compose.yml down`. Report the results, the Connector's start time and the first-read time to the user.
+- [x] **Step 3: Run all tests:** the build, TC, TA, `tests/Sergin.Administration.UserAccess.UnitTests` and `src/Libraries/Dlms/Sergin.Dlms.Tests`. Expected: 0 failures.
+- [x] **Step 4: Stop the check stack** with `docker compose -p devdata -f docker-compose/docker-compose.yml down`. Report the results, the Connector's start time and the first-read time to the user.
 - [ ] **Step 5: Ask the user** before the reset of their own database. It deletes everything in it. It needs this branch's code in the main checkout, so it follows the merge: `docker compose -f docker-compose/docker-compose.yml up -d --build`, then `docker-compose/reset-dev-data.ps1`.
