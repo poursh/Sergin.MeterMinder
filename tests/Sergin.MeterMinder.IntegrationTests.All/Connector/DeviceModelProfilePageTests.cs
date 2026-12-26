@@ -1,3 +1,11 @@
+using Microsoft.AspNetCore.Components.Routing;
+using Sergin.SharedKernel.Presentation.Blazor.Aggregates.Views.Parts;
+using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
+using Sergin.MeterMinder.Connector.Integrations.Goldcard;
+using Sergin.MeterMinder.Connector.Application;
+using MudBlazor;
+using Microsoft.AspNetCore.Components.Web.HtmlRendering;
+using Microsoft.AspNetCore.Components.Rendering;
 using System.Net;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
@@ -9,13 +17,11 @@ using Sergin.MeterMinder.Connector.Application.Configurations.DeviceModelProfile
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceModelProfiles.Commands.GetList;
 using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
-using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.IntegrationTests.All.Authorization;
 using Sergin.SharedKernel.Application.Securities.Users;
 using Sergin.SharedKernel.Domain.Securities;
 using Sergin.SharedKernel.IntegrationTests;
 using Sergin.SharedKernel.Presentation.Blazor.Aggregates;
-using Sergin.SharedKernel.Presentation.Blazor.Aggregates.Model;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 
@@ -38,25 +44,31 @@ public sealed class DeviceModelProfilePageTests(SerginWebApiFactory<Program> fac
         Assert.Contains("Device model profiles", html, StringComparison.Ordinal);
     }
 
-    // The rows load after the prerender, so the list's own field and component are rendered with a row.
-    [Theory]
-    [InlineData("generic", "Generic")]
-    [InlineData("goldcard-dcu", "Goldcard DCU")]
-    public async Task List_shows_the_standards_name(string code, string name)
+    // The rows load after the prerender, so the list's body is rendered here and asked to load.
+    [Fact]
+    public async Task List_shows_each_standards_name()
     {
-        FieldView field = Assert.Single(
-            factory.Services.GetRequiredService<AggregateViewRegistry>().For<DeviceModelProfile>().ListFields,
-            item => item.Name.Equals(nameof(GetDeviceModelProfileListItem.Standard), StringComparison.OrdinalIgnoreCase));
-        var row = new GetDeviceModelProfileListItem(
-            Guid.CreateVersion7(), Guid.CreateVersion7(), "model", "maker", new DeviceStandardCode(code), null, null, false, false, false);
         await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        IDeviceModelProfileRepository profiles = scope.ServiceProvider.GetRequiredService<IDeviceModelProfileRepository>();
+        profiles.Insert(DeviceModelProfile.Open(new DeviceModelReference(Guid.CreateVersion7()), GoldcardDcuStandard.StandardCode));
+        await scope.ServiceProvider.GetRequiredService<IConnectorUnitOfWork>().SaveChangesAsync();
+        ((IHostEnvironmentNavigationManager)scope.ServiceProvider.GetRequiredService<NavigationManager>()).Initialize("http://localhost/", "http://localhost/");
         await using var renderer = new HtmlRenderer(scope.ServiceProvider, scope.ServiceProvider.GetRequiredService<ILoggerFactory>());
 
-        string html = await renderer.Dispatcher.InvokeAsync(async () => (await renderer.RenderComponentAsync(
-            field.Component!,
-            ParameterView.FromDictionary(new Dictionary<string, object?>(StringComparer.Ordinal) { ["Value"] = field.Get(row) }))).ToHtmlString());
+        string html = await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            GeneratedListBody<GetDeviceModelProfileListItem>? body = null;
+            HtmlRootComponent root = await renderer.RenderComponentAsync<ListHost>(ParameterView.FromDictionary(new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                [nameof(ListHost.Captured)] = (Action<GeneratedListBody<GetDeviceModelProfileListItem>>)(instance => body = instance),
+            }));
+            await body!.ReloadAsync();
 
-        Assert.Equal(name, html.Trim());
+            return root.ToHtmlString();
+        });
+
+        Assert.Contains("Goldcard DCU", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("goldcard-dcu", html, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -89,5 +101,24 @@ public sealed class DeviceModelProfilePageTests(SerginWebApiFactory<Program> fac
     private sealed class FixedUserContextFactory(IUserContext caller) : IUserContextFactory
     {
         public IUserContext CreateUserContext() => caller;
+    }
+
+    private sealed class ListHost : ComponentBase
+    {
+        [Parameter]
+        public Action<GeneratedListBody<GetDeviceModelProfileListItem>> Captured { get; set; } = default!;
+
+        [Inject]
+        private AggregateViewRegistry Views { get; set; } = default!;
+
+        protected override void BuildRenderTree(RenderTreeBuilder builder)
+        {
+            builder.OpenComponent<MudPopoverProvider>(0);
+            builder.CloseComponent();
+            builder.OpenComponent<GeneratedListBody<GetDeviceModelProfileListItem>>(1);
+            builder.AddComponentParameter(2, nameof(GeneratedListBody<GetDeviceModelProfileListItem>.Model), Views.For<DeviceModelProfile>());
+            builder.AddComponentReferenceCapture(3, instance => Captured((GeneratedListBody<GetDeviceModelProfileListItem>)instance));
+            builder.CloseComponent();
+        }
     }
 }
