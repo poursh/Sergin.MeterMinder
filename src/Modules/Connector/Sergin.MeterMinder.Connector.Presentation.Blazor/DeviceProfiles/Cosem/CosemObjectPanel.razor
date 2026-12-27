@@ -10,14 +10,7 @@
         {
             <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" Disabled="@(Busy && SendingKey != CosemRowCommands.AllKey(CosemObject.Obis))" OnClick="OnGetAll"
                        data-command="@CosemRowCommands.AllKey(CosemObject.Obis)">
-                @if (SendingKey == CosemRowCommands.AllKey(CosemObject.Obis))
-                {
-                    <MudProgressCircular Size="Size.Small" Indeterminate="true" />
-                }
-                else
-                {
-                    @Localizer.Text(CosemUiTexts.GetAll)
-                }
+                <SerginBusyContent Busy="@(SendingKey == CosemRowCommands.AllKey(CosemObject.Obis))">@Localizer.Text(CosemUiTexts.GetAll)</SerginBusyContent>
             </MudButton>
         }
     </div>

@@ -35,14 +35,7 @@
             <MudButton data-command="@command.Key" Size="Size.Small" Variant="@(command.Extra ? Variant.Outlined : Variant.Filled)"
                        Color="@CosemRowEditor.ColorOf(command)" Class="me-1 mb-1" Disabled="@(Busy && command.Key != SendingKey)"
                        OnClick="() => ClickAsync(command)">
-                @if (command.Key == SendingKey)
-                {
-                    <MudProgressCircular Size="Size.Small" Indeterminate="true" />
-                }
-                else
-                {
-                    @Localizer.Text(command.Label)
-                }
+                <SerginBusyContent Busy="@(command.Key == SendingKey)">@Localizer.Text(command.Label)</SerginBusyContent>
             </MudButton>
         }
     </td>

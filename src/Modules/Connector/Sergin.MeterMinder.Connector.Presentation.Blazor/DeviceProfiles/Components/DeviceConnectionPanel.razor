@@ -184,15 +184,8 @@
                         @if (canCosemRead)
                         {
                             <MudButton Variant="Variant.Outlined" Size="Size.Small" Disabled="busy || reading" data-command="read-firmware"
-                                       StartIcon="@(reading ? null : Icons.Material.Outlined.Sync)" OnClick="ReadNowAsync">
-                                @if (reading)
-                                {
-                                    <MudProgressCircular Size="Size.Small" Indeterminate="true" />
-                                }
-                                else
-                                {
-                                    @Localizer.Text(DeviceProfileUiTexts.ReadNow)
-                                }
+                                       StartIcon="@Icons.Material.Outlined.Sync" OnClick="ReadNowAsync">
+                                <SerginBusyContent Busy="reading">@Localizer.Text(DeviceProfileUiTexts.ReadNow)</SerginBusyContent>
                             </MudButton>
                         }
                     </MudStack>

@@ -30,7 +30,7 @@
                              Class="cosem-status" data-status="@context.Status">
                         @if (Running(context))
                         {
-                            <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="me-1" />
+                            <MudProgressCircular Size="Size.Small" Indeterminate="true" Color="Color.Inherit" Class="me-1" Style="width: 14px; height: 14px;" />
                         }
                         @Localizer.Text(CosemUiTexts.StatusText(context.Status, ThroughGateway))
                     </MudChip>
