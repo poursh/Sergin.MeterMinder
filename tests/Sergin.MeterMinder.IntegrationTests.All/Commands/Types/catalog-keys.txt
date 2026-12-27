@@ -623,6 +623,7 @@ connector.device-profiles.cosem.get-scaled
 connector.device-profiles.cosem.group-extra
 connector.device-profiles.cosem.group-missing
 connector.device-profiles.cosem.group-other-version
+connector.device-profiles.cosem.hidden
 connector.device-profiles.cosem.history
 connector.device-profiles.cosem.history-by-date
 connector.device-profiles.cosem.history-rows
@@ -657,6 +658,7 @@ connector.device-profiles.cosem.no-result
 connector.device-profiles.cosem.no-rows
 connector.device-profiles.cosem.not-read
 connector.device-profiles.cosem.not-ready
+connector.device-profiles.cosem.not-set
 connector.device-profiles.cosem.objects.active-energy-export
 connector.device-profiles.cosem.objects.active-energy-import
 connector.device-profiles.cosem.objects.active-power-import
@@ -753,6 +755,7 @@ connector.device-profiles.cosem.typed-value-label
 connector.device-profiles.cosem.unknown-type
 connector.device-profiles.cosem.unnamed-attribute
 connector.device-profiles.cosem.value
+connector.device-profiles.cosem.value-column
 connector.device-profiles.cosem.view
 connector.device-profiles.cosem.what-it-does
 connector.device-profiles.cosem.write-task

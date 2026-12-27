@@ -54,6 +54,15 @@ public static class CosemUiTexts
 
     public static readonly TextDefinition NoRows = category.Text("NoRows", "The profile has no rows.");
 
+    /// <summary>In place of a value the device does not have (<c>CosemShapeTextKeys.NotSet</c>).</summary>
+    public static readonly TextDefinition NotSet = category.Text("NotSet", "not set");
+
+    /// <summary>In place of a secret (<c>CosemShapeTextKeys.Hidden</c>).</summary>
+    public static readonly TextDefinition Hidden = category.Text("Hidden", "Hidden");
+
+    /// <summary>The header of a value nobody named (<c>CosemShapeTextKeys.ValueColumn</c>).</summary>
+    public static readonly TextDefinition ValueColumn = category.Text("ValueColumn", "Value");
+
     public static readonly TextDefinition EntriesUnreadable = category.Text("EntriesUnreadable", "The number of rows could not be read.");
 
     public static readonly TextDefinition RangeOrder = category.Text("RangeOrder", "From must be before To, at most 31 days apart.");

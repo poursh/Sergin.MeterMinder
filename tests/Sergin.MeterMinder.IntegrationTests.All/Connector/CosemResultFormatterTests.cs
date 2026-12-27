@@ -12,6 +12,14 @@ public sealed class CosemResultFormatterTests
     private const string ClockGet = "clock.time.get";
 
     [Fact]
+    public void The_texts_a_table_uses_on_its_own_are_declared()
+    {
+        Assert.Equal(CosemShapeTextKeys.NotSet, CosemUiTexts.NotSet.Key);
+        Assert.Equal(CosemShapeTextKeys.Hidden, CosemUiTexts.Hidden.Key);
+        Assert.Equal(CosemShapeTextKeys.ValueColumn, CosemUiTexts.ValueColumn.Key);
+    }
+
+    [Fact]
     public void Clock_with_deviation_shows_utc()
     {
         // UTC+03:30 is deviation -210 (Blue Book: UTC = local + deviation).
