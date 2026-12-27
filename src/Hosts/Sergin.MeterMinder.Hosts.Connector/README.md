@@ -106,6 +106,17 @@ What to know before a site uses this:
 - **Readings and events that the DCU pushes are not stored and not confirmed.** The DCU keeps sending them. The log says so once
   per connection (`connector.goldcard.push-dropped`), without their content.
 
+**What an operator can do with a DCU.** The COSEM page of a DCU offers the settings, meter list, network topology, stored readings and
+events, log upload, firmware steps and restart of the vendor document. Before you use it, know this:
+
+- **Secrets cross the network in clear.** The meter list carries the password or the keys of every meter, and the DCU's connection is not
+  encrypted. They are protected in the database and never logged, but not on the way to the DCU. Use a private network or a VPN.
+- **Log upload needs a web server of yours.** The DCU sends its log files by HTTP to the address set on the page: it first calls
+  `/api/login`, then posts the file to `/api/dcu/log_upload`. This system has no such server. It only sets the address and sends the command.
+- **A firmware file cannot be sent from here.** The page can start, verify and activate an upgrade, not transfer the file.
+- **A new HES address or a restart ends the connection**, so the request may end as failed although the DCU carried it out. Check the DCU afterwards.
+- Nothing here was tested with a real DCU yet. The module guide lists what is assumed.
+
 ### Development seed (`Sergin:Connector:DevSeed`)
 
 In Development only, and only with `Count` above 0, the host makes sure before the listener opens that a live default
@@ -210,6 +221,12 @@ The gateway drops, without an answer, a request for an address it does not know 
 | `HeartbeatDuringReads`, `PushDuringReads` | false | Sends one before each answer. |
 | `SilentMeters` | 0, Development 2 | The first n meters of each DCU never answer. |
 | `ResponseDelayMilliseconds` | 0 | How long each answer takes, except to a sign-in or release. |
+
+Each DCU answers the objects of its vendor document:
+
+- The meter list starts with the meters behind the DCU. A write adds to it or changes it, a delete removes from it. Passwords and keys in it are test values.
+- The topology and the stored readings are made up from the meters behind it. A meter has 12 rows in each reading buffer.
+- A restart closes the connection and the DCU dials again. A log upload is counted and sends nothing. A firmware image is never applied.
 
 The state of these DCUs and their meters is not kept across a restart.
 
