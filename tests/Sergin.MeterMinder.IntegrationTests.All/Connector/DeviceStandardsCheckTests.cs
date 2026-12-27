@@ -7,6 +7,7 @@ using Npgsql;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
 using Sergin.MeterMinder.Connector.Infrastructure.DeviceModelProfiles;
 using Sergin.SharedKernel.Application.Localizations;
 using Sergin.SharedKernel.Infrastracture.Data;
@@ -85,6 +86,27 @@ public sealed class DeviceStandardsCheckTests(SerginWebApiFactory<Program> facto
 
         Assert.Contains("'worded'", failure.Message, StringComparison.Ordinal);
         Assert.Contains("'connector.device-standards.undeclared'", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("object")]
+    [InlineData("label")]
+    [InlineData("confirm")]
+    [InlineData("method")]
+    [InlineData("class")]
+    public async Task An_undeclared_object_text_stops_start(string where)
+    {
+        const string key = "nope";
+        var cosemObject = new CosemObjectDefinition("own", 1, 0, "0-0:96.1.0.255", NameKey: where == "object" ? key : null,
+            Methods: [new CosemMethodDefinition(1, "own", HelpKey: where == "method" ? key : null)]);
+        var entry = new CosemCatalogEntry("own.get", 1, "0-0:96.1.0.255", CosemOperation.Get, 2, CosemValueKind.None, false,
+            LabelKey: where == "label" ? key : null, ConfirmKey: where == "confirm" ? key : null);
+        var standard = new Worded(objects: [cosemObject], entries: [entry], classKey: where == "class" ? key : null);
+
+        InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => StartAsync(Unreachable(), new DeviceStandardRegistry([standard])));
+
+        Assert.Contains($"'{key}'", failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -172,7 +194,9 @@ public sealed class DeviceStandardsCheckTests(SerginWebApiFactory<Program> facto
     }
 
     /// <summary>A standard with the text keys a test gives it; its name is Generic's unless given.</summary>
-    private sealed class Worded(string? name = null, string? description = null, string? logicalNameHint = null) : IDeviceStandard
+    private sealed class Worded(
+        string? name = null, string? description = null, string? logicalNameHint = null, CosemObjectDefinition[]? objects = null,
+        CosemCatalogEntry[]? entries = null, string? classKey = null) : IDeviceStandard
     {
         public DeviceStandardCode Code { get; } = new("worded");
 
@@ -182,9 +206,12 @@ public sealed class DeviceStandardsCheckTests(SerginWebApiFactory<Program> facto
 
         public string? LogicalNameHintKey { get; } = logicalNameHint;
 
-        public CosemCatalog Catalog => CosemCatalog.Empty;
+        public CosemCatalog Catalog { get; } = new(entries ?? []);
 
-        public CosemObjectList Objects => CosemObjectList.Empty;
+        public CosemObjectList Objects { get; } = new(objects ?? []);
+
+        public IReadOnlyDictionary<ushort, string> ClassNameKeys { get; } =
+            classKey is null ? new Dictionary<ushort, string>() : new Dictionary<ushort, string> { [49] = classKey };
 
         public string FirmwareObis => DeviceStandardRegistry.Generic.FirmwareObis;
 

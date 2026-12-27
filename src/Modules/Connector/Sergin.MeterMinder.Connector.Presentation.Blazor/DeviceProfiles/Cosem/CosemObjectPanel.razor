@@ -34,7 +34,7 @@
         <tbody>
             @foreach (CosemAttributeDefinition attribute in Class.Attributes)
             {
-                <CosemAttributeRow @key="attribute.Index" CosemObject="CosemObject" Attribute="attribute" Catalog="Catalog" Rights="Rights"
+                <CosemAttributeRow Names="Names" @key="attribute.Index" CosemObject="CosemObject" Attribute="attribute" Catalog="Catalog" Rights="Rights"
                                    Value="@ValueOf(attribute.Index)" ScalerUnit="@ValueOf(3)" MeterAllowsRead="@Source.MeterAllowsRead(CosemObject, attribute.Index)"
                                    SendingKey="@SendingKey" Busy="Busy" TimeZone="TimeZone" OnSend="OnSend" OnView="OnView" />
             }
@@ -58,7 +58,7 @@
             <tbody>
                 @foreach (CosemMethodDefinition method in Class.Methods)
                 {
-                    <CosemMethodRow @key="method.Index" CosemObject="CosemObject" Method="method" Catalog="Catalog" Rights="Rights"
+                    <CosemMethodRow Names="Names" @key="method.Index" CosemObject="CosemObject" Method="method" Catalog="Catalog" Rights="Rights"
                                     SendingKey="@SendingKey" Busy="Busy" OnSend="OnSend" />
                 }
             </tbody>

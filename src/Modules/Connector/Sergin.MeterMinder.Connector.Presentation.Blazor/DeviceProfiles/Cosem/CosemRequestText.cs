@@ -141,14 +141,14 @@ internal static class CosemRequestText
     }
 
     /// <summary>The request's name, followed by the part of the buffer it read when it carried a selection.</summary>
-    public static string Label(IStringLocalizer localizer, CosemRequestItem item, ICultureFormatter formatter, TimeZoneInfo timeZone)
+    public static string Label(IStringLocalizer localizer, CosemRequestItem item, ICultureFormatter formatter, TimeZoneInfo timeZone, CosemNames? names = null)
     {
         ArgumentNullException.ThrowIfNull(localizer);
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(formatter);
         ArgumentNullException.ThrowIfNull(timeZone);
 
-        string name = item.CatalogEntry is { } key && CosemUiTexts.EntryLabel(key) is { } label
+        string name = item.CatalogEntry is { } key && (names ?? CosemNames.BuiltIn).EntryLabel(key) is { } label
             ? localizer.Text(label)
             : FreeForm(localizer, item.Operation, item.ClassId, item.Obis, item.Index);
 

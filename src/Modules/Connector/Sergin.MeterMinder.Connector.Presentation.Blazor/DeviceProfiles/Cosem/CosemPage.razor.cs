@@ -190,6 +190,8 @@ public sealed partial class CosemPage : IAsyncDisposable
 
     private CosemCatalog? Catalog => header is { Standard: { } standard } shown ? Standards.CatalogOf(standard, shown.Kind) : null;
 
+    private CosemNames Names => new(Texts, header?.Standard is { } standard ? Standards.Get(standard) : null);
+
     // A gateway's own requests take one of its slots too, so they wait for it as its meters' do.
     private bool ThroughGateway => header is { BehindGateway: true } or { Kind: DeviceKind.Gateway };
 
@@ -742,7 +744,7 @@ public sealed partial class CosemPage : IAsyncDisposable
         string title = Localizer.Text(CosemUiTexts.View);
         if (selected is not null)
         {
-            title = CosemUiTexts.ObjectName(selected.Key) is { } name ? Localizer.Text(name) : selected.Key;
+            title = Names.ObjectName(selected) is { } name ? Localizer.Text(name) : selected.Key;
         }
 
         await ShowResultAsync(title, selected?.Obis ?? string.Empty, view);
@@ -754,7 +756,7 @@ public sealed partial class CosemPage : IAsyncDisposable
         string subtitle = Localizer.Text(CosemUiTexts.Sent, new { Time = Time(item.RequestedAtUtc) })
             + " · " + Localizer.Text(CosemUiTexts.StatusText(item.Status, ThroughGateway));
 
-        await ShowResultAsync(CosemRequestText.Label(Localizer, item, Formatter, timeZone), subtitle, CosemRequestText.ResultView(Localizer, item));
+        await ShowResultAsync(CosemRequestText.Label(Localizer, item, Formatter, timeZone, Names), subtitle, CosemRequestText.ResultView(Localizer, item));
     }
 
     private string Time(DateTime utc) =>

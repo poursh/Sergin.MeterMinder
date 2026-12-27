@@ -54,14 +54,18 @@ public sealed partial class CosemObjectPanel
     [Parameter]
     public EventCallback OnGetAll { get; set; }
 
+    /// <summary>The names of objects, classes, methods and commands.</summary>
+    [Parameter]
+    public CosemNames Names { get; set; } = CosemNames.BuiltIn;
+
     [Inject]
     private IStringLocalizer Localizer { get; set; } = default!;
 
     private CosemInterfaceClass Class => Source.ClassFor(CosemObject);
 
-    private string ObjectText => CosemUiTexts.ObjectName(CosemObject.Key) is { } name ? Localizer.Text(name) : CosemObject.Key;
+    private string ObjectText => Names.ObjectName(CosemObject) is { } name ? Localizer.Text(name) : CosemObject.Key;
 
-    private string ClassText => CosemUiTexts.ClassName(CosemObject.ClassId) is { } name
+    private string ClassText => Names.ClassName(CosemObject.ClassId) is { } name
         ? Localizer.Text(name)
         : Localizer.Text(CosemUiTexts.UnknownClass, new { CosemObject.ClassId });
 

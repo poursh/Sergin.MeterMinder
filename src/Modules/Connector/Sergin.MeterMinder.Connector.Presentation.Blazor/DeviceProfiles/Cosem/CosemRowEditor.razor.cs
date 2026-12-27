@@ -58,6 +58,10 @@ public sealed partial class CosemRowEditor
     [Parameter]
     public EventCallback OnCancel { get; set; }
 
+    /// <summary>The names of objects, classes, methods and commands.</summary>
+    [Parameter]
+    public CosemNames Names { get; set; } = CosemNames.BuiltIn;
+
     [Inject]
     private IStringLocalizer Localizer { get; set; } = default!;
 
@@ -145,7 +149,7 @@ public sealed partial class CosemRowEditor
                 return null;
             }
 
-            if (Command.CatalogEntry is { } key && Command.Sends != CosemSendKind.FreeForm && CosemUiTexts.EntryConfirm(key) is { } confirm)
+            if (Command.CatalogEntry is { } key && Command.Sends != CosemSendKind.FreeForm && Names.EntryConfirm(key) is { } confirm)
             {
                 return Localizer.Text(confirm, new { Value = EnteredValue() });
             }
@@ -166,7 +170,7 @@ public sealed partial class CosemRowEditor
         toText = today.ToString(RangeFormat, CultureInfo.InvariantCulture);
     }
 
-    private string EntryLabel(string key) => CosemUiTexts.EntryLabel(key) is { } label ? Localizer.Text(label) : key;
+    private string EntryLabel(string key) => Names.EntryLabel(key) is { } label ? Localizer.Text(label) : key;
 
     private bool TryClock(out DateTime value) =>
         DateTime.TryParseExact(clockText?.Trim(), ClockFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out value);

@@ -1,6 +1,7 @@
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Discovery;
 using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
@@ -88,6 +89,32 @@ public sealed class CosemTreeSourceTests
         Assert.Equal(standard.Objects, source.Objects);
         Assert.Null(source.FirmwareVersion);
         Assert.Null(source.ReadAtUtc);
+    }
+
+    [Theory]
+    [InlineData("standard")]
+    [InlineData("firmware")]
+    [InlineData("discovered")]
+    public void An_object_with_its_own_rows_shows_only_them(string origin)
+    {
+        var own = new CosemObjectDefinition(
+            "own", 1, 0, "0-0:96.50.0.255", "own.name", [new CosemAttributeDefinition(2, "value", "visible-string", false)], [new CosemMethodDefinition(139, "reboot")]);
+        var row = new CosemObjectRow(1, own.Obis, 1);
+        CosemObjectListResponse stored = origin switch
+        {
+            "firmware" => Response(null, [], [row]),
+            "discovered" => Response(readAt, [Discovered(row)], null),
+            _ => Response(null, [], null),
+        };
+
+        var source = CosemTreeSource.From(stored, new CosemObjectList([own]));
+
+        CosemObjectDefinition shown = Assert.Single(source.Objects);
+        Assert.Equal("own.name", shown.NameKey);
+        Assert.Equal(origin == "standard" ? 0 : 1, shown.Version);
+        CosemInterfaceClass rows = source.ClassFor(shown);
+        Assert.Equal([2], rows.Attributes.Select(item => (int)item.Index));
+        Assert.Equal([139], rows.Methods.Select(item => (int)item.Index));
     }
 
     private static CosemDiscoveredObject Discovered(CosemObjectRow row) =>

@@ -67,22 +67,24 @@ public sealed class DeviceStandardRegistry
 
     /// <summary>
     /// The requests the standard offers for a device of <paramref name="kind"/>. A gateway measures and switches nothing: of a
-    /// meter's catalog it has the clock only.
+    /// meter's catalog it has the clock only. A catalog written for gateways is offered whole.
     /// </summary>
     public CosemCatalog CatalogOf(DeviceStandardCode code, DeviceKind kind)
-        => kind == DeviceKind.Gateway
+        => TakesClockOnly(code, kind)
             ? new CosemCatalog(Get(code).Catalog.Entries.Where(entry => entry.ClassId == ClockCosem.ClassId))
             : Get(code).Catalog;
 
-    /// <summary>The objects the standard lists for a device of <paramref name="kind"/>: for a gateway its association and its clock.</summary>
+    /// <summary>The objects the standard lists for a device of <paramref name="kind"/>: for a gateway its association and its clock, unless the list is written for gateways.</summary>
     public CosemObjectList ObjectsOf(DeviceStandardCode code, DeviceKind kind)
-        => kind == DeviceKind.Gateway
+        => TakesClockOnly(code, kind)
             ? new CosemObjectList(Get(code).Objects.Objects.Where(item => item.ClassId is ClockCosem.ClassId or AssociationClassId))
             : Get(code).Objects;
 
     /// <summary>The codes of the standards that sign in with <paramref name="signIn"/>, for SQL that reads a stored standard.</summary>
     public IReadOnlyList<string> CodesSigningInWith(DeviceSignIn signIn)
         => [.. All.Where(standard => standard.SignIn == signIn).Select(standard => standard.Code.Value)];
+
+    private bool TakesClockOnly(DeviceStandardCode code, DeviceKind kind) => kind == DeviceKind.Gateway && !Get(code).ForGatewaysOnly;
 
     private static IDeviceStandard Create(Type type)
     {

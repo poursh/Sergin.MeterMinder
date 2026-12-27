@@ -13,6 +13,7 @@ using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Integrations.Fid2;
+using Sergin.MeterMinder.Connector.Integrations.Goldcard;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 using Sergin.MeterMinder.IntegrationTests.All.Authorization;
 using Sergin.SharedKernel.Application.Securities.Authorization;
@@ -137,7 +138,7 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
     {
         GatewayConnectionPanelTests.World world = await gateways.WorldAsync();
         GatewayConnectionPanelTests.Device gateway = await gateways.DeviceAsync(world, "gateway", world.GatewayModel);
-        await UseFid2Async(gateway.Profile);
+        await UseStandardAsync(gateway.Profile, Fid2Standard.StandardCode);
 
         string html = await GetPageAsync(gateway.Id);
 
@@ -148,6 +149,21 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
         Assert.DoesNotContain("Disconnect control", html, StringComparison.Ordinal);
         Assert.DoesNotContain("0-0:96.3.10.255", html, StringComparison.Ordinal);
         Assert.DoesNotContain(BufferObis, html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_goldcard_dcu_lists_its_serial_number_and_firmware()
+    {
+        GatewayConnectionPanelTests.World world = await gateways.WorldAsync();
+        GatewayConnectionPanelTests.Device gateway = await gateways.DeviceAsync(world, "gateway", world.GatewayModel);
+        await UseStandardAsync(gateway.Profile, GoldcardDcuStandard.StandardCode);
+
+        string html = await GetPageAsync(gateway.Id);
+
+        Assert.Contains("data-obis=\"0-0:96.1.0.255\"", html, StringComparison.Ordinal);
+        Assert.Contains(">DCU serial number<", html, StringComparison.Ordinal);
+        Assert.Contains("data-obis=\"0-0:96.1.9.255\"", html, StringComparison.Ordinal);
+        Assert.Contains(">DCU firmware version<", html, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -918,7 +934,7 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
     private Task PutUnderAGatewayAsync(Guid profile)
         => ExecuteAsync("UPDATE cn.device_profile SET gateway_device_id = gen_random_uuid() WHERE id = @Id;", profile);
 
-    private async Task UseFid2Async(Guid profile)
+    private async Task UseStandardAsync(Guid profile, DeviceStandardCode standard)
     {
         const string model = "SELECT device_model_id FROM cn.device_profile WHERE id = @Id";
         await WaitUntilAsync(
@@ -928,7 +944,7 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
                 using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
 
                 return await connection.ExecuteAsync(
-                    $"UPDATE cn.device_model_profile SET standard = 'fid2' WHERE device_model_id = ({model});", new { Id = profile }) == 1;
+                    $"UPDATE cn.device_model_profile SET standard = @Standard WHERE device_model_id = ({model});", new { Id = profile, Standard = standard.Value }) == 1;
             },
             "The model never got its profile.");
     }

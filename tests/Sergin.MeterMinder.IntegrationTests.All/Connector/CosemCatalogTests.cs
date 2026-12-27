@@ -107,11 +107,12 @@ public class CosemCatalogTests
     }
 
     [Fact]
-    public void Goldcard_offers_the_clock_only()
+    public void Goldcard_starts_with_the_clock()
     {
         Assert.Equal(
             ["clock.time.get", "clock.time.set-now", "clock.time.set", "clock.time-zone.set"],
             TestStandards.GoldcardDcu.Catalog.Entries.Select(entry => entry.Key));
-        Assert.Equal(["clock"], TestStandards.GoldcardDcu.Objects.Objects.Select(item => item.Key));
+        Assert.Equal(
+            ["clock", "goldcard.serial-number", "goldcard.firmware-version"], TestStandards.GoldcardDcu.Objects.Objects.Select(item => item.Key));
     }
 }

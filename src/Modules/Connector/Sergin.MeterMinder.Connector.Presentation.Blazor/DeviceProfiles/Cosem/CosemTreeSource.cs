@@ -10,7 +10,7 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 /// <summary>
 /// What the COSEM page's tree lists: the objects the meter reported in its association's object_list when one was read
 /// (even an empty list: the meter listed nothing), else the list of the firmware the device expects, else the device
-/// standard's list. A stored object keeps the standard's key (and so its name) when the standard lists the
+/// standard's list. A stored object keeps the standard's key, name and rows when the standard lists the
 /// same OBIS code with the same class. The meter's access rights only ever remove Get buttons: writes still follow the
 /// standard's catalog alone.
 /// </summary>
@@ -64,8 +64,7 @@ public sealed record CosemTreeSource(
                 continue;
             }
 
-            string key = standard.Find(found.Obis) is { } known && known.ClassId == found.ClassId ? known.Key : found.Obis;
-            objects.Add(new CosemObjectDefinition(key, found.ClassId, found.Version, found.Obis));
+            objects.Add(Known(standard, found.ClassId, found.Obis, found.Version));
         }
 
         return new(objects, discovered, CosemAccess.VersionOf(stored.Objects), stored.ReadAtUtc);
@@ -78,12 +77,17 @@ public sealed record CosemTreeSource(
         var objects = new List<CosemObjectDefinition>(rows.Count);
         foreach (CosemObjectRow row in rows.Where(row => seen.Add(row.Obis)))
         {
-            string key = standard.Find(row.Obis) is { } known && known.ClassId == row.ClassId ? known.Key : row.Obis;
-            objects.Add(new CosemObjectDefinition(key, row.ClassId, row.Version, row.Obis));
+            objects.Add(Known(standard, row.ClassId, row.Obis, row.Version));
         }
 
         return new(objects, new Dictionary<string, CosemDiscoveredObject>(StringComparer.Ordinal), 0, null, version);
     }
+
+    // The standard's own object, with its names and rows, in the version the list gives; else the object by its code alone.
+    private static CosemObjectDefinition Known(CosemObjectList standard, ushort classId, string obis, byte version) =>
+        standard.Find(obis) is { } known && known.ClassId == classId
+            ? known with { Version = version }
+            : new CosemObjectDefinition(obis, classId, version, obis);
 
     /// <summary>The OBIS code written <c>A-B:C.D.E.F</c>, from that form or <c>A.B.C.D.E.F</c>; null when malformed.</summary>
     public static string? Normalize(string obis)
@@ -96,10 +100,15 @@ public sealed record CosemTreeSource(
     public CosemObjectDefinition? Find(string obis) =>
         Normalize(obis) is { } code ? Objects.FirstOrDefault(item => string.Equals(item.Obis, code, StringComparison.Ordinal)) : null;
 
-    /// <summary>The object's interface class: the known one, else numbered attributes up to the highest the meter listed.</summary>
+    /// <summary>The object's own rows when it lists any, else its interface class: the known one, else numbered attributes up to the highest the meter listed.</summary>
     public CosemInterfaceClass ClassFor(CosemObjectDefinition obj)
     {
         ArgumentNullException.ThrowIfNull(obj);
+
+        if (obj.HasOwnRows)
+        {
+            return new CosemInterfaceClass(obj.ClassId, obj.Key, obj.Attributes ?? [], obj.Methods ?? []);
+        }
 
         if (CosemInterfaceClasses.Find(obj.ClassId) is { } known)
         {

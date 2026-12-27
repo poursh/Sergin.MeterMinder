@@ -918,6 +918,8 @@ FROM (VALUES
  ('fa','connector.device-profiles.values.value-source.from-model','از مدل','From model'),
  ('fa','connector.device-profiles.values.value-source.not-set','تعیین نشده','Not set'),
  ('fa','connector.device-profiles.values.value-source.own','اختصاصی','Own'),
+ ('fa','connector.device-standards.goldcard.objects.firmware-version','نسخهٔ میان‌افزار DCU','DCU firmware version'),
+ ('fa','connector.device-standards.goldcard.objects.serial-number','شمارهٔ سریال DCU','DCU serial number'),
  ('fa','connector.firmware-object-lists.add-object','افزودن شیء','Add object'),
  ('fa','connector.firmware-object-lists.add-title','افزودن شیء','Add object'),
  ('fa','connector.firmware-object-lists.change-version','تغییر نسخه','Change version'),

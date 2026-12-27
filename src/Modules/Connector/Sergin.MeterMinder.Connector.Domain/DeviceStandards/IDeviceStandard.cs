@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 
@@ -26,6 +27,9 @@ public interface IDeviceStandard
 
     /// <summary>The COSEM objects this standard lists; empty when it lists none.</summary>
     CosemObjectList Objects { get; }
+
+    /// <summary>The keys of the texts that name interface classes the page has no name for, by class id; empty when it needs none.</summary>
+    IReadOnlyDictionary<ushort, string> ClassNameKeys => ReadOnlyDictionary<ushort, string>.Empty;
 
     /// <summary>
     /// The OBIS code of the data object (class 1, attribute 2) holding the firmware the meter runs, as the Connector writes

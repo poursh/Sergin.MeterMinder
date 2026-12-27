@@ -29,4 +29,5 @@ public sealed record CosemAttributeDefinition(
 /// <summary>A method of an interface class.</summary>
 /// <param name="Index">The method index.</param>
 /// <param name="Name">The Blue Book method name.</param>
-public sealed record CosemMethodDefinition(byte Index, string Name) : IValueObject;
+/// <param name="HelpKey">The key of the text that says what the method does; null when the page's own table says it.</param>
+public sealed record CosemMethodDefinition(byte Index, string Name, string? HelpKey = null) : IValueObject;

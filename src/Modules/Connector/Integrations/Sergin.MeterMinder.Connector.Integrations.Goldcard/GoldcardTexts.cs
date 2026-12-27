@@ -13,4 +13,12 @@ public static class GoldcardTexts
 
     public static readonly TextDefinition DcuLogicalNameHint = DeviceStandardTexts.Category.Text(
         "GoldcardDcuLogicalNameHint", "The DCU number: 1 to 16 printable ASCII characters.");
+
+    private static readonly TextCategory cosem = DeviceStandardTexts.Category.Child("Goldcard");
+
+    private static readonly TextCategory objects = cosem.Child("Objects");
+
+    public static readonly TextDefinition SerialNumber = objects.Text("SerialNumber", "DCU serial number");
+
+    public static readonly TextDefinition FirmwareVersion = objects.Text("FirmwareVersion", "DCU firmware version");
 }

@@ -63,6 +63,10 @@ public sealed partial class CosemObjectTree
     [Parameter]
     public EventCallback OnPromote { get; set; }
 
+    /// <summary>The names of objects, classes, methods and commands.</summary>
+    [Parameter]
+    public CosemNames Names { get; set; } = CosemNames.BuiltIn;
+
     [Inject]
     private IStringLocalizer Localizer { get; set; } = default!;
 
@@ -104,11 +108,11 @@ public sealed partial class CosemObjectTree
 
     private bool IsSelected(CosemObjectDefinition item) => string.Equals(item.Obis, SelectedObis, StringComparison.Ordinal);
 
-    private string ClassText(ushort classId) => CosemUiTexts.ClassName(classId) is { } name
+    private string ClassText(ushort classId) => Names.ClassName(classId) is { } name
         ? Localizer.Text(name)
         : Localizer.Text(CosemUiTexts.UnknownClass, new { ClassId = classId });
 
-    private string ObjectText(CosemObjectDefinition item) => CosemUiTexts.ObjectName(item.Key) is { } name ? Localizer.Text(name) : item.Key;
+    private string ObjectText(CosemObjectDefinition item) => Names.ObjectName(item) is { } name ? Localizer.Text(name) : item.Key;
 
     private bool Matches(CosemObjectDefinition item)
     {

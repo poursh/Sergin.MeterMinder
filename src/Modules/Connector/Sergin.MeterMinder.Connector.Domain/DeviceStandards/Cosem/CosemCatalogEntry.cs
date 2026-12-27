@@ -10,6 +10,8 @@ namespace Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 /// <param name="Index">The attribute index (Get, Set) or the method index (Action).</param>
 /// <param name="ValueKind">Where the sent value comes from.</param>
 /// <param name="Confirm">True when the operator must confirm before it is sent.</param>
+/// <param name="LabelKey">The key of the text that names the request; null when the page's own table names it by <paramref name="Key"/>.</param>
+/// <param name="ConfirmKey">The key of the text the operator confirms; null when the page's own table has it.</param>
 public sealed record CosemCatalogEntry(
     string Key,
     ushort ClassId,
@@ -17,4 +19,6 @@ public sealed record CosemCatalogEntry(
     CosemOperation Operation,
     byte Index,
     CosemValueKind ValueKind,
-    bool Confirm) : IValueObject;
+    bool Confirm,
+    string? LabelKey = null,
+    string? ConfirmKey = null) : IValueObject;

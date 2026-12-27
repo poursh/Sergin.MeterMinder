@@ -946,6 +946,8 @@ connector.device-standards.generic-logical-name-hint
 connector.device-standards.goldcard-dcu
 connector.device-standards.goldcard-dcu-description
 connector.device-standards.goldcard-dcu-logical-name-hint
+connector.device-standards.goldcard.objects.firmware-version
+connector.device-standards.goldcard.objects.serial-number
 connector.firmware-object-lists.add-object
 connector.firmware-object-lists.add-title
 connector.firmware-object-lists.change-version

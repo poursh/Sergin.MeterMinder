@@ -59,6 +59,10 @@ public sealed partial class CosemAttributeRow
     [Parameter]
     public EventCallback<CosemValueView> OnView { get; set; }
 
+    /// <summary>The names of objects, classes, methods and commands.</summary>
+    [Parameter]
+    public CosemNames Names { get; set; } = CosemNames.BuiltIn;
+
     [Inject]
     private IStringLocalizer Localizer { get; set; } = default!;
 
