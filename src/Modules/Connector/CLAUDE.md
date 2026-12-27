@@ -248,7 +248,7 @@ Design: `docs/superpowers/specs/2026-12-13-cosem-object-commands-design.md`.
   is refused with `Cosem.NotPermittedOnScope`.
 - **Catalog**: a device standard's `Catalog` (types in `Domain/DeviceStandards/Cosem/`; the clock requests that standards share are `ClockCosem`). FID2 offers the clock (read, set to HES
   time, set to a value) and disconnect control (read output and control state, remote disconnect, remote reconnect).
-  Generic offers none. A Goldcard DCU offers the clock and the settings and commands of its vendor document (`GoldcardCosem`). Ask `DeviceStandardRegistry.CatalogOf` and `ObjectsOf` with the device's kind: a gateway has the clock only, unless its standard is `ForGatewaysOnly`, whose catalog is offered whole. Clock writes send a COSEM `date-time` with clock status `0x00` and the day of week from the date; HES
+  Generic offers none. A Goldcard DCU offers the clock and everything in its vendor document (`GoldcardCosem`, see "The Goldcard objects"). Ask `DeviceStandardRegistry.CatalogOf` and `ObjectsOf` with the device's kind: a gateway has the clock only, unless its standard is `ForGatewaysOnly`, whose catalog is offered whole. Clock writes send a COSEM `date-time` with clock status `0x00` and the day of week from the date; HES
   time is UTC, deviation 0; an entered deviation is −720…+840 or `0x8000` (not specified), Blue Book sign (UTC = local +
   deviation). Disconnect methods send `integer 0`.
 - **An object is (class id, OBIS)**, in the standard's list, the tree, the page's address and every lookup: two classes may share a code (a Goldcard DCU has a log and an image object on one).
@@ -257,6 +257,34 @@ Design: `docs/superpowers/specs/2026-12-13-cosem-object-commands-design.md`.
 - **Known limit**: the DLMS library does not escape `&` and `<` in an answer's text, so a setting that holds one can be written but not read back. The fix belongs in the Dlms repo.
 - **A connection lost before the answer** reads "The connection closed before the answer came. The device may have carried the request out." (`ConnectionLost`), as after a restart of a DCU.
 - **A request larger than the PDU is refused** before anything is sent (`CosemRequestTooLarge`), for a device that signs in with a password: this path sends no blocks.
+
+### The Goldcard objects
+
+`GoldcardCosem` lists the objects and commands of "Data Concentrator API with HES" V1.21, `GoldcardShapes` what their values are made of, `GoldcardTexts` and `GoldcardValueTexts` their texts.
+
+**Add an object or a command to an integration**:
+
+1. Add a `CosemObjectDefinition` with its own `Attributes` and `Methods`: only the rows the device has. Give an attribute a `Shape` when its answer should show as a table, and `ByMeter` when it is read by meter and date alone.
+2. Add a `CosemCatalogEntry` for each Set and Run, kind `Shaped` with a shape, or `ActionZero` for a method that takes `integer 0`. Use `Strong` when the request can cut the device off or lose what it keeps.
+3. Mark a password or a key `Secret` in the shape **of the attribute and of the command**. The first hides answers, the second protects what is sent.
+4. Name a class the page has no name for in `ClassNameKeys`.
+5. Declare every text, add its key to `catalog-keys.txt` and its Persian row to `dev-seed.sql`. A key that is not declared stops start.
+6. Add it to the lists in `GoldcardCosemTests`, its bytes to `GoldcardCosemBytesTests`, and answer it in the simulator (`GoldcardObjects`).
+
+What a firmware version lacks is not said in code: it is removed from that version's object list.
+
+**Where text and bytes of the document differ, the bytes are followed**: the task group is unsigned, the phase is `unsigned`, a delete takes a structure and not an array.
+
+**Assumed, not confirmed on a real DCU**:
+
+- Whether writing the meter list adds to the present one or replaces it. The confirmation says so. The simulator adds.
+- The unit of the heartbeat.
+- That the event, billing and other load profile buffers are read as load profile 1 is, the only one with an example.
+- That stored events have the form of pushed ones: four values side by side. Only a push of grid events has an example.
+- The element type of the two lists of the image targets (`visible-string`).
+- What a reboot answers, and that it takes null-data.
+
+**Left out**: deleting all meters by communication type. The document gives it two method numbers, and the same object holds the reboot. Do not add it before Goldcard or a DCU confirms the number. Sending a firmware file (image method 2) is shown and not offered: it takes thousands of requests.
 
 ### Secrets in requests
 

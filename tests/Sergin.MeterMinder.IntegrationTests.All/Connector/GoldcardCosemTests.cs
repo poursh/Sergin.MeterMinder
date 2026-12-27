@@ -1,6 +1,8 @@
+using Microsoft.Extensions.DependencyInjection;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Shapes;
 using Sergin.MeterMinder.Connector.Integrations.Goldcard;
+using Sergin.SharedKernel.Application.Localizations;
 using Sergin.SharedKernel.IntegrationTests;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
@@ -13,22 +15,79 @@ public sealed class GoldcardCosemTests(SerginWebApiFactory<Program> factory)
 
     private static IEnumerable<CosemCatalogEntry> Own => GoldcardCosem.Catalog.Entries.Where(entry => entry.Key.StartsWith("goldcard.", StringComparison.Ordinal));
 
-    [Theory]
-    [InlineData("goldcard.apn.set", "0-0:96.50.25.255", 2, true)]
-    [InlineData("goldcard.gprs-user.set", "0-0:96.50.29.255", 2, true)]
-    [InlineData("goldcard.gprs-password.set", "0-0:96.50.30.255", 2, true)]
-    [InlineData("goldcard.heartbeat.set", "0-0:96.50.37.255", 2, false)]
-    [InlineData("goldcard.hes-address.set", "0-0:96.50.23.255", 2, true)]
-    [InlineData("goldcard.hes-port.set", "0-0:96.50.24.255", 2, true)]
-    [InlineData("goldcard.backup-address.set", "0-0:96.50.21.255", 2, true)]
-    [InlineData("goldcard.backup-port.set", "0-0:96.50.22.255", 2, true)]
-    [InlineData("goldcard.reboot", Commands, 0x8B, true)]
-    public void A_command_is_the_one_the_document_describes(string key, string obis, int index, bool strong)
-    {
-        CosemCatalogEntry entry = Assert.IsType<CosemCatalogEntry>(GoldcardCosem.Catalog.Find(key));
+    // Class, OBIS code, class version.
+    private static readonly string[] documented =
+    [
+        "8 0-0:1.0.0.255 0", "1 0-0:96.1.0.255 0", "1 0-0:96.1.9.255 0",
+        "1 0-0:96.50.25.255 0", "1 0-0:96.50.29.255 0", "1 0-0:96.50.30.255 0", "1 0-0:96.50.37.255 0",
+        "1 0-0:96.50.23.255 0", "1 0-0:96.50.24.255 0", "1 0-0:96.50.21.255 0", "1 0-0:96.50.22.255 0",
+        "1 0-0:96.54.1.255 0", "1 0-1:96.1.187.255 0", "1 0-0:96.50.0.255 0",
+        "7 1-0:99.1.0.255 1", "7 1-0:99.2.0.255 1", "7 1-0:99.1.1.255 1", "7 1-0:99.1.2.255 1", "7 1-0:99.1.3.255 1", "7 0-0:98.1.0.255 1",
+        "7 0-0:99.98.0.255 1", "7 0-0:99.98.1.255 1", "7 0-0:99.98.2.255 1", "7 0-0:99.98.4.255 1",
+        "49 0-0:25.8.0.255 0", "1 0-128:96.60.0.255 0", "18 0-128:44.0.0.255 0", "18 0-0:25.8.0.255 0",
+    ];
 
-        Assert.Equal((1, obis, index, strong), (entry.ClassId, entry.Obis, entry.Index, entry.Strong));
-        Assert.Equal(key == "goldcard.reboot" ? CosemOperation.Action : CosemOperation.Set, entry.Operation);
+    // Operation, class, OBIS code, attribute or method. A strong one asks for the DCU number.
+    private static readonly string[] offered =
+    [
+        "goldcard.apn.set Set 1 0-0:96.50.25.255 2 strong",
+        "goldcard.gprs-user.set Set 1 0-0:96.50.29.255 2 strong",
+        "goldcard.gprs-password.set Set 1 0-0:96.50.30.255 2 strong",
+        "goldcard.heartbeat.set Set 1 0-0:96.50.37.255 2",
+        "goldcard.hes-address.set Set 1 0-0:96.50.23.255 2 strong",
+        "goldcard.hes-port.set Set 1 0-0:96.50.24.255 2 strong",
+        "goldcard.backup-address.set Set 1 0-0:96.50.21.255 2 strong",
+        "goldcard.backup-port.set Set 1 0-0:96.50.22.255 2 strong",
+        "goldcard.meters.set Set 1 0-0:96.54.1.255 2 strong",
+        "goldcard.log-url.set Set 49 0-0:25.8.0.255 6",
+        "goldcard.image-type.set Set 1 0-128:96.60.0.255 2",
+        "goldcard.image-types.set Set 18 0-0:25.8.0.255 3",
+        "goldcard.image-meters.set Set 18 0-0:25.8.0.255 4",
+        "goldcard.reboot Action 1 0-0:96.50.0.255 139 strong",
+        "goldcard.meters.delete Action 1 0-0:96.50.0.255 129 strong",
+        "goldcard.log.upload Action 49 0-0:25.8.0.255 1",
+        "goldcard.image.start Action 18 0-128:44.0.0.255 1",
+        "goldcard.image.verify Action 18 0-128:44.0.0.255 3",
+        "goldcard.image.activate Action 18 0-128:44.0.0.255 4 strong",
+    ];
+
+    [Fact]
+    public void The_objects_are_those_of_the_document()
+    {
+        Assert.Equal(28, documented.Length);
+        Assert.Equal(documented.Order(StringComparer.Ordinal), GoldcardCosem.Objects.Objects.Select(item => $"{item.ClassId} {item.Obis} {item.Version}").Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void The_commands_are_those_of_the_document()
+    {
+        Assert.Equal(11, offered.Count(command => command.EndsWith(" strong", StringComparison.Ordinal)));
+        Assert.Equal(
+            offered.Order(StringComparer.Ordinal),
+            Own.Select(entry => $"{entry.Key} {entry.Operation} {entry.ClassId} {entry.Obis} {entry.Index}{(entry.Strong ? " strong" : string.Empty)}").Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Every_text_the_standard_names_is_declared()
+    {
+        TextCatalog texts = factory.Services.GetRequiredService<TextCatalog>();
+        IEnumerable<string?> keys =
+        [
+            .. GoldcardCosem.ClassNameKeys.Values, .. GoldcardCosem.Objects.Objects.Where(item => item.ClassId != ClockCosem.ClassId).Select(item => item.NameKey),
+            .. GoldcardCosem.Objects.Objects.SelectMany(item => item.Methods ?? []).Select(method => method.HelpKey), .. Own.SelectMany(entry => new[] { entry.LabelKey, entry.ConfirmKey }),
+        ];
+
+        Assert.All(keys, key => Assert.True(key is not null && texts.TryGet(key, out _), key));
+    }
+
+    // Sending a file is thousands of requests, so its method is there to read about only.
+    [Fact]
+    public void Sending_a_block_of_a_file_is_explained_and_not_offered()
+    {
+        CosemObjectDefinition image = GoldcardCosem.Objects.Find("0-128:44.0.0.255", 18)!;
+
+        Assert.NotNull(image.Methods!.Single(method => method.Index == 2).HelpKey);
+        Assert.DoesNotContain(GoldcardCosem.Catalog.Entries, entry => entry.ClassId == 18 && entry is { Operation: CosemOperation.Action, Index: 2 });
     }
 
     [Fact]
@@ -41,8 +100,8 @@ public sealed class GoldcardCosemTests(SerginWebApiFactory<Program> factory)
         Assert.True(entry.Confirm);
         Assert.NotNull(entry.LabelKey);
         Assert.NotNull(entry.ConfirmKey);
-        Assert.Equal(CosemValueKind.Shaped, entry.ValueKind);
-        Assert.NotNull(entry.Shape);
+        Assert.Equal(entry.Key is "goldcard.image.verify" or "goldcard.image.activate" ? CosemValueKind.ActionZero : CosemValueKind.Shaped, entry.ValueKind);
+        Assert.Equal(entry.ValueKind == CosemValueKind.Shaped, entry.Shape is not null);
     });
 
     // The document gives "Delete all meters by communication type" two different methods.

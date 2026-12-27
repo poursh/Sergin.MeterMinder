@@ -45,6 +45,22 @@ public sealed class CosemSecretTests(SerginWebApiFactory<Program> factory)
         await AssertNoTraceAsync();
     }
 
+    [Fact]
+    public async Task A_meter_list_leaves_no_secret_in_the_database()
+    {
+        (Guid profile, string number) = await new GoldcardCosemTests(factory).ReadyDcuAsync();
+        string list = JsonSerializer.Serialize(new[] { new { number = "175800006421", group = "6", type = "10", signIn = "1", secret } });
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(
+            new WriteCosemObjectCommand(Target, "goldcard.meters.set", null, Protector.Protect(list), number, ValueIsProtected: true), profile);
+
+        Assert.False(started.IsError, started.IsError ? started.FirstError.Description : null);
+        (string? value, bool isProtected) = await QueuedAsync(profile);
+        Assert.True(isProtected);
+        Assert.Contains(Convert.ToHexString(Encoding.ASCII.GetBytes(secret)), Protector.Unprotect(value!), StringComparison.Ordinal);
+        await AssertNoTraceAsync();
+    }
+
     [Theory]
     [InlineData("wrong-name", nameof(WriteCosemObjectCommand.ConfirmedName))]
     [InlineData("in-clear", ValueField)]

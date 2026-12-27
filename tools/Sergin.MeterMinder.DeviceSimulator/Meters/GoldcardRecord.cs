@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 namespace Sergin.MeterMinder.DeviceSimulator.Meters;
 
 /// <summary>What happened at the Goldcard DCUs of this process, all of them together, for tests to look at.</summary>
@@ -11,6 +13,8 @@ internal sealed class GoldcardRecord
     private int pushesSent;
     private int confirmations;
     private int mostRequestsAtOnce;
+    private int reboots;
+    private readonly ConcurrentQueue<byte> logUploads = new();
 
     /// <summary>The logins that were answered.</summary>
     public int Logins => Volatile.Read(ref logins);
@@ -38,6 +42,12 @@ internal sealed class GoldcardRecord
     /// </summary>
     public int MostRequestsAtOnce => Volatile.Read(ref mostRequestsAtOnce);
 
+    /// <summary>The restarts that a request asked for.</summary>
+    public int Reboots => Volatile.Read(ref reboots);
+
+    /// <summary>The number of each log file whose upload was asked for, 255 for all of them. Nothing is uploaded.</summary>
+    public IReadOnlyCollection<byte> LogUploads => logUploads;
+
     public void LoggedIn() => Interlocked.Increment(ref logins);
 
     public void HeartbeatAnswered() => Interlocked.Increment(ref heartbeatAnswers);
@@ -51,6 +61,10 @@ internal sealed class GoldcardRecord
     public void PushSent() => Interlocked.Increment(ref pushesSent);
 
     public void Confirmed() => Interlocked.Increment(ref confirmations);
+
+    public void Rebooted() => Interlocked.Increment(ref reboots);
+
+    public void LogUploaded(byte file) => logUploads.Enqueue(file);
 
     /// <summary>One DCU has this many requests to answer now.</summary>
     public void Waiting(int requests)

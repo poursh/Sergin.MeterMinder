@@ -38,6 +38,9 @@ internal sealed partial class SimulatedGoldcardGateway(
     private uint pushBlock = 1;
     private bool pushIsUnconfirmed;
 
+    // Kept across connections, a restart included.
+    private readonly GoldcardObjects objects = new([.. meters.Select(meter => meter.Number)], record, time);
+
     /// <summary>The DCU number, which is also its logical device name.</summary>
     public string Number => number;
 
@@ -50,7 +53,9 @@ internal sealed partial class SimulatedGoldcardGateway(
         await client.ConnectAsync(host, port, cancellationToken);
         LogConnected(logger, number, meters.Count, host, port);
 
-        using var line = new Line(client.GetStream());
+        // Ends the read loop when the DCU itself hangs up: closing its side alone would leave a waiting read waiting.
+        using var hungUp = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using var line = new Line(client.GetStream(), hungUp);
         using var closing = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var requests = Channel.CreateUnbounded<byte[]>();
         Task working = Task.CompletedTask;
@@ -60,7 +65,7 @@ internal sealed partial class SimulatedGoldcardGateway(
         {
             await line.WriteAsync(GoldcardMessages.Login(number, Signal, options.ShortLengths), cancellationToken);
 
-            while (await SimulatedMeter.ReadFrameAsync(line.Stream, cancellationToken) is { } frame)
+            while (await SimulatedMeter.ReadFrameAsync(line.Stream, hungUp.Token) is { } frame)
             {
                 if (loggedIn)
                 {
@@ -79,6 +84,10 @@ internal sealed partial class SimulatedGoldcardGateway(
         catch (IOException ex)
         {
             LogConnectionLost(logger, number, ex.Message);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // It hung up; the fleet dials again.
         }
         finally
         {
@@ -189,7 +198,7 @@ internal sealed partial class SimulatedGoldcardGateway(
         {
             await foreach (byte[] frame in requests.ReadAllAsync(closing))
             {
-                byte[]? answer = Answer(devices, frame);
+                byte[]? answer = Answer(devices, frame, out GoldcardEffect effect);
                 if (answer is not { Length: > 0 })
                 {
                     line.RequestDone();
@@ -214,24 +223,34 @@ internal sealed partial class SimulatedGoldcardGateway(
                 // Before the write: the next request may follow the answer at once.
                 line.RequestDone();
                 await line.WriteAsync(answer, closing);
+                if (effect == GoldcardEffect.Reboot)
+                {
+                    LogRestarting(logger, number);
+                    line.HangUp();
+                    return;
+                }
             }
         }
-        catch (Exception ex) when (ex is OperationCanceledException or IOException)
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or SocketException)
         {
             // The connection is closing; the read loop reports it.
         }
     }
 
     /// <summary>The whole answer frame, or null when the DCU does not answer.</summary>
-    private byte[]? Answer(Devices devices, byte[] frame)
-        => GatewayFrame.IsForMeter(frame) ? AnswerForMeter(devices, frame) : AnswerForDcu(devices, frame);
-
-    private byte[]? AnswerForDcu(Devices devices, byte[] frame)
+    private byte[]? Answer(Devices devices, byte[] frame, out GoldcardEffect effect)
     {
+        effect = GoldcardEffect.None;
+        return GatewayFrame.IsForMeter(frame) ? AnswerForMeter(devices, frame) : AnswerForDcu(devices, frame, out effect);
+    }
+
+    private byte[]? AnswerForDcu(Devices devices, byte[] frame, out GoldcardEffect effect)
+    {
+        effect = GoldcardEffect.None;
         byte service = frame[WrapperHeaderLength];
         if (service is not (AssociationRequest or ReleaseRequest))
         {
-            return AnswerSignedIn(devices, devices.Own, frame);
+            return devices.IsSignedIn && TryAnswerObject(frame, out byte[]? own, out effect) ? own : AnswerSignedIn(devices, devices.Own, frame);
         }
 
         byte[]? answer = Handle(devices.Own, frame);
@@ -292,10 +311,35 @@ internal sealed partial class SimulatedGoldcardGateway(
         }
 
         record.RequestRefused();
-
-        // Back from the server address to the client's.
-        return [0, 1, frame[4], frame[5], frame[2], frame[3], 0, (byte)notSignedIn.Length, .. notSignedIn];
+        return Reply(frame, notSignedIn);
     }
+
+    /// <summary>Answers a request for an object the server does not have; false for any other. Null when it could not be read.</summary>
+    private bool TryAnswerObject(byte[] frame, out byte[]? answer, out GoldcardEffect effect)
+    {
+        (answer, effect) = (null, GoldcardEffect.None);
+        try
+        {
+            if (!objects.TryAnswer(frame.AsSpan(WrapperHeaderLength), out byte[] apdu, out effect))
+            {
+                return false;
+            }
+
+            answer = Reply(frame, apdu);
+        }
+#pragma warning disable CA1031 // one unreadable APDU must not end the connection
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            LogUnreadable(logger, number, ex.GetType().Name);
+        }
+
+        return true;
+    }
+
+    // Back from the server address to the client's.
+    private static byte[] Reply(byte[] frame, byte[] apdu)
+        => [0, 1, frame[4], frame[5], frame[2], frame[3], (byte)(apdu.Length >> 8), (byte)apdu.Length, .. apdu];
 
     private byte[]? Handle(SimulatedMeterServer server, byte[] frame)
     {
@@ -325,7 +369,7 @@ internal sealed partial class SimulatedGoldcardGateway(
     private sealed record MeterBehind(SimulatedMeterServer Server, byte[] Address, bool IsSilent);
 
     /// <summary>One connection: whole frames only, and how many requests still wait for their answer.</summary>
-    private sealed class Line(NetworkStream stream) : IDisposable
+    private sealed class Line(NetworkStream stream, CancellationTokenSource hungUp) : IDisposable
     {
         private readonly SemaphoreSlim writeLock = new(1);
         private int waiting;
@@ -349,6 +393,13 @@ internal sealed partial class SimulatedGoldcardGateway(
             }
         }
 
+        /// <summary>Closes the connection after what was written, and ends the read loop.</summary>
+        public void HangUp()
+        {
+            stream.Socket.Shutdown(SocketShutdown.Send);
+            hungUp.Cancel();
+        }
+
         public void Dispose() => writeLock.Dispose();
     }
 
@@ -357,6 +408,9 @@ internal sealed partial class SimulatedGoldcardGateway(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Goldcard gateway {Number} lost its connection: {Reason}")]
     private static partial void LogConnectionLost(ILogger logger, string number, string reason);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Goldcard gateway {Number} restarts.")]
+    private static partial void LogRestarting(ILogger logger, string number);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Goldcard gateway {Number} refused a sign-in.")]
     private static partial void LogSignInRefused(ILogger logger, string number);

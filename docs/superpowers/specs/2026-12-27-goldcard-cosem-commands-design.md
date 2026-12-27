@@ -84,7 +84,7 @@ The document gives the heartbeat no unit. The field says so and shows the value 
 
 | Object | Class, OBIS | Index | Commands | Value |
 |---|---|---|---|---|
-| Meter list | 1, `0-0:96.54.1.255` | attribute 2 | G, S | rows, see below |
+| Meter list | 1, `0-0:96.54.1.255` | attribute 2 | G, S strong | rows, see below |
 | Topology | 1, `0-1:96.1.187.255` | attribute 2 | G | table |
 | DCU control | 1, `0-0:96.50.0.255` | method 129 (`0x81`) | R strong: delete meters | meter numbers, one per line |
 | | | method 139 (`0x8B`) | R strong: reboot | null-data |
@@ -191,8 +191,8 @@ Reading needs `cosem-read`, every Set and Run here `cosem-write`. There is no ne
 ### Confirmation
 
 - **Normal**: the warning line above Send, as today.
-- **Strong**: a red alert that says what is lost, and the DCU number typed before Send works. It is for reboot, deleting
-  meters, activating firmware, and the APN, GPRS and HES address settings. The server checks the typed number too.
+- **Strong**: a red alert that says what is lost, and the DCU number typed before Send works. It is for reboot, writing
+  the meter list, deleting meters, activating firmware, and the APN, GPRS and HES address settings. The server checks the typed number too.
 
 ### Size, timeouts and lost answers
 
