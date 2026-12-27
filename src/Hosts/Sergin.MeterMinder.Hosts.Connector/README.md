@@ -224,7 +224,7 @@ The gateway drops, without an answer, a request for an address it does not know 
 
 Each DCU answers the objects of its vendor document:
 
-- The meter list starts with the meters behind the DCU. A write adds to it or changes it, a delete removes from it. Passwords and keys in it are test values.
+- The meter list starts with the meters behind the DCU. A write adds to it or changes it, a delete removes from it. The meters it starts with have no sign-in.
 - The topology is always the three nodes of the document's example.
 - Stored readings and events are made up for the meters behind the DCU: 12 rows a meter in each buffer.
 - A restart closes the connection and the DCU dials again. A log upload is counted and sends nothing. A firmware image is never applied.
@@ -261,6 +261,15 @@ are `permission.cn.devices.cosem-read`, `-write` and `-free-form` (the dev user 
 with a request: `src/Modules/Connector/CLAUDE.md`, "COSEM requests".
 
 ## Checks
+
+### Goldcard DCU commands, 2026-12-27
+
+In Docker Compose with the simulator, on the COSEM page of `GCED90000005`:
+
+- Read and wrote the meter list (Send stayed off until the DCU number was typed), read the topology, load profile 1 and the grid events of one meter, restarted the DCU and read it again after it dialled in. The heartbeat was changed on `GCED90000006`.
+- The typed meter password was in no table of the database and in no container's log, neither as text nor as hex.
+- A firmware list made from the standard's list, without the topology, took the topology out of the tree.
+- A FID2 meter and a FID2 gateway kept their rows and commands.
 
 ### COSEM requests, 2026-12-13
 
