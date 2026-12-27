@@ -78,6 +78,37 @@ public sealed class SplitButtonRenderingTests(SerginWebApiFactory<Program> facto
         Assert.DoesNotMatch(@"<button[^>]*disabled[^>]*>\s*(<[^>]*>\s*)*Read profile", html);
     }
 
+    // The spinner takes the icon's place, so the button keeps its size and its label.
+    [Fact]
+    public async Task ActionBar_BusyTaskWithIcon_SwapsTheIconForTheSpinner()
+    {
+        const string icon = "<path d=\"M1 2h3\"/>";
+        SerginPageAction action = Action(Held, Item(Held)) with { Icon = icon };
+
+        string idle = await RenderAsync<SerginActionBar>([Held], Parameters(nameof(SerginActionBar.Actions), new[] { action }));
+        string busy = await RenderAsync<SerginActionBar>([Held], Parameters(nameof(SerginActionBar.Actions), new[] { action with { Busy = true } }));
+
+        Assert.Contains(icon, idle, StringComparison.Ordinal);
+        Assert.DoesNotContain("sergin-action-busy", idle, StringComparison.Ordinal);
+        Assert.DoesNotContain(icon, busy, StringComparison.Ordinal);
+        Assert.Equal(1, Count(busy, "sergin-action-busy"));
+        Assert.DoesNotContain("sergin-busy-content", busy, StringComparison.Ordinal);
+        Assert.Contains(ReadProfile, busy, StringComparison.Ordinal);
+    }
+
+    // MudBlazor resolves "start" by the page's direction: bottom left in a left-to-right language, bottom right otherwise.
+    [Fact]
+    public void Snackbars_SitAtTheStartOfTheBottomEdge()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ((IHostEnvironmentNavigationManager)scope.ServiceProvider.GetRequiredService<NavigationManager>())
+            .Initialize("http://localhost/", "http://localhost/");
+
+        Assert.Equal(
+            MudBlazor.Defaults.Classes.Position.BottomStart,
+            scope.ServiceProvider.GetRequiredService<MudBlazor.ISnackbar>().Configuration.PositionClass);
+    }
+
     [Fact]
     public async Task SelectionBar_BulkActionWithMenuItem_RendersSplitButton()
     {
