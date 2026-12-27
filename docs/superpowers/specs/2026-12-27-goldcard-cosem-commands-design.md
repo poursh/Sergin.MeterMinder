@@ -1,6 +1,6 @@
 # Goldcard DCU commands on the COSEM page: design
 
-Date: 2026-12-27. Status: waiting for approval.
+Date: 2026-12-27. Status: approved 2026-12-27.
 Modules: Connector (`cn`), mainly `Integrations.Goldcard`. Also the device simulator.
 Source: "Data Concentrator API with HES" V1.21, Zhejiang Goldcard Power-Tech, 2024-07-15 ("the vendor document").
 Builds on `2026-12-25-goldcard-dcu-listener-design.md` and `2026-12-26-connector-integrations-design.md`.
