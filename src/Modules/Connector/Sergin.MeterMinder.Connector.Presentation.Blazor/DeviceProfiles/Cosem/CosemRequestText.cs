@@ -39,6 +39,7 @@ internal static class CosemRequestText
         DeviceProfileTexts.AnswerToEarlierRequest,
         DeviceProfileTexts.AnswerUnreadable,
         DeviceProfileTexts.MeterTimedOut,
+        DeviceProfileTexts.ConnectionLost,
         DeviceProfileTexts.RequestNotSent,
         DeviceProfileTexts.CosemRequestTooLarge,
         DeviceProfileTexts.CosemSecretUnreadable,

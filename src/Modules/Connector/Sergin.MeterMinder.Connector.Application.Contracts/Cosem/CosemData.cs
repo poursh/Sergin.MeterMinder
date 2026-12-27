@@ -60,19 +60,24 @@ public static class CosemData
     }
 
     /// <summary>
-    /// The ASCII text of an <c>OctetString</c> or visible <c>String</c> data element, both carried as hex in <paramref name="hex"/>
-    /// (a firmware identifier, a serial number); a validation error for any other element or for hex that is not.
+    /// The text of an <c>OctetString</c>, whose <paramref name="value"/> is ASCII in hex, or of a visible <c>String</c>, whose value is
+    /// the text itself (a firmware identifier, a serial number); a validation error for any other element or for hex that is not.
     /// </summary>
-    public static ErrorOr<string> AsciiText(string elementName, string hex)
+    public static ErrorOr<string> AsciiText(string elementName, string value)
     {
-        if (elementName is not ("OctetString" or "String"))
+        if (elementName == "String")
+        {
+            return value;
+        }
+
+        if (elementName != "OctetString")
         {
             return Error.Validation("Cosem.Xml.NotText", $"A {elementName} is not a text.");
         }
 
         try
         {
-            return Encoding.ASCII.GetString(Convert.FromHexString(hex));
+            return Encoding.ASCII.GetString(Convert.FromHexString(value));
         }
         catch (FormatException)
         {

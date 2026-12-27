@@ -108,6 +108,21 @@ public class GoldcardRequestTests
         Assert.Equal(1, system.GoldcardOf(0).MostRequestsAtOnce);
     }
 
+    // A DCU that restarts, or that got another HES address, may hang up in place of an answer.
+    [Fact]
+    public async Task Connection_lost_before_the_answer_says_the_device_may_have_acted()
+    {
+        await using ConnectorAndFleet system = await StartAsync(meters: 1, new() { ["GoldcardGateways:ResponseDelayMilliseconds"] = "3000" });
+        Guid id = system.Requests.Add(Dcu, CosemOperation.Action, 1, "0-0:96.50.0.255", 139, "<None />", standard: "goldcard-dcu");
+        await system.Requests.WaitForAsync(id, status => status == Status.Claimed, wait);
+        await Task.Delay(1000);
+
+        await system.StopFleetsAsync();
+
+        RowState row = await system.Requests.WaitForFinalAsync(id, wait);
+        Assert.Equal((Status.Failed, 1, DeviceProfileTexts.ConnectionLost.Default), (row.Status, row.Claims, row.Error));
+    }
+
     [Fact]
     public async Task Silent_meter_fails_alone()
     {

@@ -54,7 +54,7 @@ public sealed class CosemWorkSecretsTests
     public void An_answer_of_another_form_is_not_stored()
     {
         CosemSendResult stored = secrets.Hide(
-            Work(CosemOperation.Get, PasswordObis, Dcu), new CosemSendResult(true, null, "<OctetString Value=\"533363726574533363726574\" />", null));
+            Work(CosemOperation.Get, PasswordObis, Dcu), new CosemSendResult(true, null, "<Structure Qty=\"01\"><String Value=\"S3cretS3cret\" /></Structure>", null));
 
         Assert.Equal(new CosemSendResult(false, null, null, DeviceProfileTexts.CosemSecretUnreadable.Default), stored);
     }

@@ -17,6 +17,8 @@ public sealed class CosemShapeSecretsTests
         { CosemTestShapes.Row(1, CosemTestShapes.Octets("5333637265745333")), CosemTestShapes.Row(1, Hidden) },
         { CosemTestShapes.Row(1, CosemTestShapes.Octets("")), CosemTestShapes.Row(1, Hidden) },
         { CosemTestShapes.Row(1, Hidden), CosemTestShapes.Row(1, Hidden) },
+        { CosemTestShapes.Row(1, "<String Value=\"S3cretS3cret\" />"), CosemTestShapes.Row(1, Hidden) },
+        { CosemTestShapes.Row(1, "<None />"), CosemTestShapes.Row(1, Hidden) },
         {
             CosemTestShapes.Row(2, CosemTestShapes.Array(CosemTestShapes.KeyItem(3, ""), CosemTestShapes.KeyItem(0, CosemTestShapes.Key))),
             CosemTestShapes.Row(2, CosemTestShapes.Array(
@@ -31,7 +33,7 @@ public sealed class CosemShapeSecretsTests
         CosemTestShapes.Array(CosemTestShapes.Row(1, CosemTestShapes.Octets("3137") + CosemTestShapes.Octets("3137") + CosemTestShapes.Octets("3137"))),
         CosemTestShapes.Array(CosemTestShapes.Row(7, CosemTestShapes.Octets("3137"))),
         CosemTestShapes.Array(CosemTestShapes.Row(0, CosemTestShapes.Octets("3137"))),
-        CosemTestShapes.Array(CosemTestShapes.Row(1, "<String Value=\"S3cretS3cret\" />")),
+        CosemTestShapes.Array(CosemTestShapes.Row(1, "<Structure Qty=\"01\"><String Value=\"S3cretS3cret\" /></Structure>")),
         CosemTestShapes.Array(CosemTestShapes.Row(2, CosemTestShapes.Array(CosemTestShapes.KeyItem(9, CosemTestShapes.Key)))),
         CosemTestShapes.Array(CosemTestShapes.Row(2, CosemTestShapes.Octets(CosemTestShapes.Key))),
         CosemTestShapes.Array(CosemTestShapes.Row(1, CosemTestShapes.Octets("3137"))) + "<None />",
@@ -64,12 +66,14 @@ public sealed class CosemShapeSecretsTests
     }
 
     [Fact]
-    public void A_secret_alone_is_hidden_only_in_its_own_type()
+    public void A_secret_alone_is_hidden_in_any_type_of_one_value()
     {
         var password = new CosemScalar("visible-string", Secret: true);
 
         Assert.Equal(Hidden, CosemShapeSecrets.Hide(password, "<String Value=\"S3cretS3cret\" />").Value);
-        Assert.True(CosemShapeSecrets.Hide(password, "<OctetString Value=\"5333637265745333\" />").IsError);
+        Assert.Equal(Hidden, CosemShapeSecrets.Hide(password, "<OctetString Value=\"5333637265745333\" />").Value);
+        Assert.Equal(Hidden, CosemShapeSecrets.Hide(password, "<None />").Value);
+        Assert.True(CosemShapeSecrets.Hide(password, "<Structure Qty=\"01\"><String Value=\"S3cretS3cret\" /></Structure>").IsError);
     }
 
     [Fact]

@@ -258,6 +258,10 @@ public static class DeviceProfileTexts
     public static readonly TextDefinition MeterTimedOut = errors.Text(
         "MeterTimedOut", "The meter did not answer in time. It may have carried the request out.");
 
+    /// <summary>The Connector: the connection closed after the exchange began and before the answer, as when a DCU restarts.</summary>
+    public static readonly TextDefinition ConnectionLost = errors.Text(
+        "ConnectionLost", "The connection closed before the answer came. The device may have carried the request out.");
+
     /// <summary>The Connector: the request for a meter behind a gateway could not be built or encoded, so nothing of it left.</summary>
     public static readonly TextDefinition RequestNotSent = errors.Text(
         "RequestNotSent", "The request could not be prepared. It was not sent to the meter.");

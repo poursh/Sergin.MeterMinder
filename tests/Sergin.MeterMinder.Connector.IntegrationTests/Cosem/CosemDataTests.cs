@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Sergin.Dlms.Protocols.Wrapper;
 using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 
 namespace Sergin.MeterMinder.Connector.IntegrationTests.Cosem;
@@ -42,6 +43,28 @@ public sealed class CosemDataTests
           </GetResponseNormal>
         </GetResponse>
         """;
+
+    // The library gives a visible string as its text and an octet string as hex.
+    [Theory]
+    [InlineData("OctetString", "56312E32", "V1.2")]
+    [InlineData("String", "V1.2", "V1.2")]
+    [InlineData("String", "0102", "0102")]
+    public void AsciiText_reads_both_string_types(string element, string value, string expected)
+        => Assert.Equal(expected, CosemData.AsciiText(element, value).Value);
+
+    // The bytes a device sends: a wrapper header, then a Get response with a visible string (0A) or an octet string (09).
+    [Theory]
+    [InlineData("0A", "String")]
+    [InlineData("09", "OctetString")]
+    public void A_text_from_the_wire_is_read_as_the_device_wrote_it(string tag, string element)
+    {
+        byte[] frame = Convert.FromHexString($"000100010001000AC401C100{tag}0456312E32");
+
+        XElement data = CosemData.Read(new WrapperMessage(frame).XmlPdu).Value.Data!;
+
+        Assert.Equal(element, data.Name.LocalName);
+        Assert.Equal("V1.2", CosemData.AsciiText(data.Name.LocalName, data.Attribute("Value")!.Value).Value);
+    }
 
     [Fact]
     public void Octet_string_and_integer_render_the_gxdlms_elements()

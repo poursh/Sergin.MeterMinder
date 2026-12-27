@@ -106,8 +106,8 @@ internal sealed partial class CosemRequestSender(
 
     /// <summary>
     /// For a meter behind a gateway, and for a DCU that signs in with a password. The errors here are stored for a reader who may
-    /// not see the gateway, and who must know whether the device may have acted: a request that was never sent, a timeout and an
-    /// answer that cannot be read have texts of their own. The log gets what the library threw, but for an unreadable answer only
+    /// not see the gateway, and who must know whether the device may have acted: a request that was never sent, a timeout, a
+    /// lost connection and an answer that cannot be read have texts of their own. The log gets what the library threw, but for an unreadable answer only
     /// its type.
     /// </summary>
     private async Task<CosemSendResult> SendCheckedAsync(
@@ -149,8 +149,14 @@ internal sealed partial class CosemRequestSender(
             LogTimedOut(logger, ex, work.Id, work.LogicalDeviceName);
             return new CosemSendResult(false, null, null, DeviceProfileTexts.MeterTimedOut.Default);
         }
+        catch (IOException ex)
+        {
+            // The library does not say how far the exchange got, so the text says the device may have acted.
+            LogConnectionLost(logger, ex, work.Id, work.LogicalDeviceName);
+            return new CosemSendResult(false, null, null, DeviceProfileTexts.ConnectionLost.Default);
+        }
 #pragma warning disable CA1031 // the library throws whatever its parser meets in an answer that is not the one it waits for
-        catch (Exception ex) when (ex is not (IOException or OperationCanceledException))
+        catch (Exception ex) when (ex is not OperationCanceledException)
 #pragma warning restore CA1031
         {
             // Not the exception itself: a parser quotes the value it could not read.
@@ -299,6 +305,9 @@ internal sealed partial class CosemRequestSender(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Device {LogicalDeviceName} did not answer COSEM request {RequestId} in time.")]
     private static partial void LogTimedOut(ILogger logger, Exception exception, Guid requestId, string logicalDeviceName);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The connection closed before device {LogicalDeviceName} answered COSEM request {RequestId}.")]
+    private static partial void LogConnectionLost(ILogger logger, Exception exception, Guid requestId, string logicalDeviceName);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "What came for COSEM request {RequestId} to device {LogicalDeviceName} could not be read ({Failure}).")]
     private static partial void LogUnreadable(ILogger logger, Guid requestId, string logicalDeviceName, string failure);

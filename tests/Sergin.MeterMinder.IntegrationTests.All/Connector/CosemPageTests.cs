@@ -490,6 +490,24 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
         Assert.Empty(page.Errors);
     }
 
+    // What was typed for one device must not be sent to the next.
+    [Fact]
+    public async Task An_open_editor_closes_when_the_page_moves_to_another_device()
+    {
+        (_, Guid device) = await profiles.ReadyProfileAsync();
+        (_, Guid other) = await profiles.ReadyProfileAsync();
+        const string set = "0-0:1.0.0.255:a2:set";
+        await using LiveCosemPage page = await OpenAsDeveloperAsync(device, "0-0:1.0.0.255");
+        await page.ClickAsync(set);
+        Assert.NotNull(await page.ButtonAsync(set + ":send"));
+
+        await page.SwitchDeviceAsync(other);
+
+        Assert.NotNull(await page.ButtonAsync(set));
+        Assert.Null(await page.ButtonAsync(set + ":send"));
+        Assert.Empty(page.Errors);
+    }
+
     [Fact]
     public async Task By_meter_and_date_sends_the_typed_times()
     {

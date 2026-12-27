@@ -265,7 +265,8 @@ public class GoldcardConnectTests
 
     [Theory]
     [InlineData("<String Value=\"S3cretS3cret\" />", "<Hidden />", null)]
-    [InlineData("<OctetString Value=\"533363726574533363726574\" />", null, "secret")]
+    [InlineData("<OctetString Value=\"533363726574533363726574\" />", "<Hidden />", null)]
+    [InlineData("<Structure Qty=\"01\"><String Value=\"S3cretS3cret\" /></Structure>", null, "secret")]
     public async Task A_secret_answer_is_hidden_before_it_is_stored(string answer, string? stored, string? error)
     {
         using var logs = new Logs();

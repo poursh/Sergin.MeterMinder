@@ -80,6 +80,19 @@ public sealed class CosemRowCommandsTests
         }
     }
 
+    // Its ordinary confirmation would go around the typed name.
+    [Fact]
+    public void A_strong_command_has_no_free_form_set_beside_it()
+    {
+        CosemObjectDefinition apn = GoldcardCosem.Objects.Find("0-0:96.50.25.255", 1)!;
+        CosemObjectDefinition heartbeat = GoldcardCosem.Objects.Find("0-0:96.50.37.255", 1)!;
+        var freeForm = new CosemRights(false, false, true);
+
+        Assert.Empty(CosemRowCommands.ForAttribute(apn, apn.Attributes![0], GoldcardCosem.Catalog, freeForm));
+        Assert.True(Assert.Single(CosemRowCommands.ForAttribute(apn, apn.Attributes[0], GoldcardCosem.Catalog, WriteOnly)).Strong);
+        Assert.Single(CosemRowCommands.ForAttribute(heartbeat, heartbeat.Attributes![0], GoldcardCosem.Catalog, freeForm));
+    }
+
     [Fact]
     public void Curated_entry_wins_over_free_form()
     {
