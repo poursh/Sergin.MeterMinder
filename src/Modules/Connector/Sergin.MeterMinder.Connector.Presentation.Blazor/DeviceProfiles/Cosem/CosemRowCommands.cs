@@ -73,8 +73,8 @@ internal static class CosemRowCommands
     /// <summary>
     /// The attribute row's buttons. <paramref name="meterAllowsRead"/> false (the meter's association grants no read) removes
     /// Get, "Get scaled", "By date" and "Last rows", and so the attribute from "Get all"; writes follow the catalog and the
-    /// rights alone. An attribute that needs selective access has "By date" and "Last rows" in place of Get; one read by meter has "By meter and date" and nothing else. A secret is written by its
-    /// own command only, never free-form.
+    /// rights alone. An attribute that needs selective access has "By date" and "Last rows" in place of Get; one read by meter has "By meter and date" and nothing else. A secret, and
+    /// what needs the typed name, is written by its own command only, never free-form.
     /// </summary>
     public static IReadOnlyList<CosemRowCommand> ForAttribute(
         CosemObjectDefinition obj, CosemAttributeDefinition attribute, CosemCatalog catalog, CosemRights rights, bool meterAllowsRead = true)
@@ -116,7 +116,7 @@ internal static class CosemRowCommands
             {
                 commands.Add(new($"{prefix}:set", CosemOperation.Set, index, CosemSendKind.Write, curated.Key, curated.ValueKind, curated.Confirm, false, CosemUiTexts.Set, curated.Shape, curated.Strong));
             }
-            else if (rights.FreeForm && (attribute.Shape is not { } shape || !CosemShapeSecrets.Has(shape)))
+            else if (rights.FreeForm && curated is not { Strong: true } && (attribute.Shape is not { } shape || !CosemShapeSecrets.Has(shape)))
             {
                 CosemValueKind kind = CosemTypedValue.IsSupported(attribute.DataType) ? CosemValueKind.TypedValue : CosemValueKind.None;
                 commands.Add(new($"{prefix}:set", CosemOperation.Set, index, CosemSendKind.FreeForm, null, kind, true, false, CosemUiTexts.Set));

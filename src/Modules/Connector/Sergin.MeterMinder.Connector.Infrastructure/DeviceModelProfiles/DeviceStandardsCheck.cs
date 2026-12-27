@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Shapes;
 using Sergin.SharedKernel.Application.Localizations;
 using Sergin.SharedKernel.Infrastracture.Data;
 
@@ -62,6 +63,8 @@ public sealed partial class DeviceStandardsCheck(
             .. standard.Objects.Objects.SelectMany(item => item.Methods ?? []).Select(method => method.HelpKey),
             .. standard.Catalog.Entries.SelectMany(entry => new[] { entry.LabelKey, entry.ConfirmKey }),
             .. standard.ClassNameKeys.Values,
+            .. standard.Objects.Objects.SelectMany(item => item.Attributes ?? []).SelectMany(attribute => KeysOf(attribute.Shape)),
+            .. standard.Catalog.Entries.SelectMany(entry => KeysOf(entry.Shape)),
         ];
 
         foreach (string? key in keys)
@@ -69,6 +72,16 @@ public sealed partial class DeviceStandardsCheck(
             texts.CosemTextOf(key);
         }
     }
+
+    private static IEnumerable<string?> KeysOf(CosemShape? shape) => shape switch
+    {
+        CosemScalar scalar => (scalar.Choices ?? []).Select(choice => choice.LabelKey).Append(scalar.OtherKey),
+        CosemStructure structure => structure.Fields.SelectMany(field => KeysOf(field.Shape).Append(field.LabelKey)),
+        CosemList list => KeysOf(list.Item),
+        CosemDependent dependent => dependent.Cases.Values.SelectMany(KeysOf),
+        CosemKeyed keyed => keyed.Items.SelectMany(item => KeysOf(item.Shape).Append(item.LabelKey)),
+        _ => [],
+    };
 
     private async Task<IReadOnlyList<string>> StoredCodesAsync(CancellationToken cancellationToken)
     {

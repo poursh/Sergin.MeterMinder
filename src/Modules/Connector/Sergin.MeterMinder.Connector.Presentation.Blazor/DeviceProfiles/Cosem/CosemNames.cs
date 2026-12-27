@@ -49,7 +49,7 @@ public sealed class CosemNames(TextCatalog? texts, IDeviceStandard? standard)
         CosemShapeTextKeys.NotSet => CosemUiTexts.NotSet,
         CosemShapeTextKeys.Hidden => CosemUiTexts.Hidden,
         CosemShapeTextKeys.ValueColumn => CosemUiTexts.ValueColumn,
-        _ => Named(key),
+        _ => texts is not null && texts.TryGet(key, out TextDefinition? text) ? text : null,
     };
 
     /// <summary>What the answer of a Get is made of, by the standard; null when it does not say.</summary>

@@ -779,6 +779,7 @@ connector.device-profiles.effective-value
 connector.device-profiles.errors.answer-to-earlier-request
 connector.device-profiles.errors.answer-unreadable
 connector.device-profiles.errors.changed-meanwhile
+connector.device-profiles.errors.connection-lost
 connector.device-profiles.errors.connector-silent.detail
 connector.device-profiles.errors.connector-silent.title
 connector.device-profiles.errors.cosem-clock-required

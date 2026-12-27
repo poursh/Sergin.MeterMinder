@@ -8,6 +8,7 @@ using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Shapes;
 using Sergin.MeterMinder.Connector.Infrastructure.DeviceModelProfiles;
 using Sergin.SharedKernel.Application.Localizations;
 using Sergin.SharedKernel.Infrastracture.Data;
@@ -94,13 +95,29 @@ public sealed class DeviceStandardsCheckTests(SerginWebApiFactory<Program> facto
     [InlineData("confirm")]
     [InlineData("method")]
     [InlineData("class")]
+    [InlineData("field")]
+    [InlineData("choice")]
+    [InlineData("other")]
+    [InlineData("keyed")]
+    [InlineData("entry-shape")]
     public async Task An_undeclared_object_text_stops_start(string where)
     {
         const string key = "nope";
+        string known = DeviceStandardRegistry.Generic.NameKey;
+        CosemShape Shape(string part) => new CosemList(new CosemStructure(
+        [
+            new("a", part == "field" ? key : known, new CosemScalar("enum", Choices: [new(0, part == "choice" ? key : known)], OtherKey: part == "other" ? key : known)),
+            new("b", known, new CosemDependent("a", new Dictionary<long, CosemShape>
+            {
+                [0] = new CosemKeyed([new(0, part == "keyed" ? key : known, new CosemScalar("octet-string"), true)]),
+            })),
+        ]));
         var cosemObject = new CosemObjectDefinition("own", 1, 0, "0-0:96.1.0.255", NameKey: where == "object" ? key : null,
+            Attributes: [new CosemAttributeDefinition(2, "value", "array", false, Shape: Shape(where))],
             Methods: [new CosemMethodDefinition(1, "own", HelpKey: where == "method" ? key : null)]);
         var entry = new CosemCatalogEntry("own.get", 1, "0-0:96.1.0.255", CosemOperation.Get, 2, CosemValueKind.None, false,
-            LabelKey: where == "label" ? key : null, ConfirmKey: where == "confirm" ? key : null);
+            LabelKey: where == "label" ? key : null, ConfirmKey: where == "confirm" ? key : null,
+            Shape: Shape(where == "entry-shape" ? "field" : "none"));
         var standard = new Worded(objects: [cosemObject], entries: [entry], classKey: where == "class" ? key : null);
 
         InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(

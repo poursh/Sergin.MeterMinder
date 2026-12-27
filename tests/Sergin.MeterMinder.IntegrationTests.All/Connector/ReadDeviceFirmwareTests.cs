@@ -90,7 +90,7 @@ public sealed class ReadDeviceFirmwareTests(SerginWebApiFactory<Program> factory
             await RunAsync(profile);
         }
 
-        await using var second = FakeConnectorWorker.Answering(profile, _ => "<String Value=\"312E312E30\" />");
+        await using var second = FakeConnectorWorker.Answering(profile, _ => "<String Value=\"1.1.0\" />");
         await RunAsync(profile);
 
         Assert.Equal("1.1.0", (await ReportedAsync(profile)).Firmware);

@@ -64,9 +64,8 @@ public static class CosemShapeSecrets
     // Null when the element does not fit the shape.
     private static XElement? Hide(CosemShape shape, XElement element) => shape switch
     {
-        CosemScalar { Secret: true } secret => IsHidden(element) || element.Name.LocalName == CosemShapeElements.ElementOf(secret.DataType)
-            ? new XElement(CosemShapeElements.Hidden)
-            : null,
+        // Any one value, of whatever type the device chose: all of it goes. One with parts is another structure than the documented one.
+        CosemScalar { Secret: true } => element.HasElements ? null : new XElement(CosemShapeElements.Hidden),
         CosemScalar scalar => CosemShapeReader.Fits(scalar, element) ? new XElement(element) : null,
         CosemStructure structure => HideStructure(structure, element),
         CosemList { AsStructure: true } list when element.Name.LocalName == "Structure" => Rebuild(element, item => Hide(list.Item, item)),

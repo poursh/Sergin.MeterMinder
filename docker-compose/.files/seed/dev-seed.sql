@@ -803,6 +803,7 @@ FROM (VALUES
  ('fa','connector.device-profiles.cosem.write-task','نوشتن شیء COSEM','Write COSEM object'),
  ('fa','connector.device-profiles.edit-title','ویرایش پروفایل دستگاه','Edit device profile'),
  ('fa','connector.device-profiles.errors.changed-meanwhile','در این فاصله پروفایل‌ها یا نام‌های دستگاه نوشته شدند، پس این تلاش چیزی ذخیره نکرد. دوباره تلاش می‌شود.','Device profiles or names were written meanwhile, so this attempt saved nothing. It is tried again.'),
+ ('fa','connector.device-profiles.errors.connection-lost','ارتباط پیش از رسیدن پاسخ قطع شد. ممکن است دستگاه درخواست را انجام داده باشد.','The connection closed before the answer came. The device may have carried the request out.'),
  ('fa','connector.device-profiles.errors.connector-silent.detail','اتصال‌دهنده دیگر پاسخ نمی‌دهد.','The Connector stopped answering.'),
  ('fa','connector.device-profiles.errors.connector-silent.title','اتصال‌دهنده پاسخ نمی‌دهد','Connector not answering'),
  ('fa','connector.device-profiles.errors.cosem-clock-required','تاریخ، زمان و انحراف را برای تنظیم وارد کنید.','Enter the date, time and deviation to set.'),
