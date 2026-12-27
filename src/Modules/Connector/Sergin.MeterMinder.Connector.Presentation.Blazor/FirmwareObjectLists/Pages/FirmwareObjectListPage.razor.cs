@@ -31,7 +31,8 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.FirmwareObjectLists.P
 /// at its row version. The reader needs <c>permission.cn.device-model-profiles.read</c>; the edits need
 /// <c>permission.cn.firmware-object-lists.update</c> on any scope (lists are global). Every edit is sent at the version the page
 /// read and the page reads again afterwards, however it ended, so the next one is sent at the current version. Clear and Delete ask
-/// first; Remove is one row and does not. A version without a list offers Create list, which makes an empty list to fill by hand.
+/// first; Remove is one row and does not. A version without a list offers Create list, which makes an empty list to fill by hand, and,
+/// when the model's device standard lists objects, a list that starts with those.
 /// </summary>
 public sealed partial class FirmwareObjectListPage : IDisposable
 {
@@ -223,7 +224,12 @@ public sealed partial class FirmwareObjectListPage : IDisposable
     public void Dispose() => disposed = true;
 
     /// <summary>Creates the empty list of the version.</summary>
-    internal async Task CreateAsync()
+    internal Task CreateAsync() => CreateAsync(fromStandard: false);
+
+    /// <summary>Creates the list with every object the model's device standard lists.</summary>
+    internal Task CreateFromStandardAsync() => CreateAsync(fromStandard: true);
+
+    private async Task CreateAsync(bool fromStandard)
     {
         if (busy)
         {
@@ -233,7 +239,7 @@ public sealed partial class FirmwareObjectListPage : IDisposable
         Guid id = Id;
 
         await RunAsync(
-            () => Dispatcher.SendAsync(new CreateFirmwareObjectListCommand(new FirmwareVersionReference(id), null)),
+            () => Dispatcher.SendAsync(new CreateFirmwareObjectListCommand(new FirmwareVersionReference(id), null, fromStandard)),
             FirmwareObjectListUiTexts.Created);
     }
 

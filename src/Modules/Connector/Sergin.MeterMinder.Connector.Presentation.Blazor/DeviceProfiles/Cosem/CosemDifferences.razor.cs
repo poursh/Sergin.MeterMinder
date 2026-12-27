@@ -23,6 +23,10 @@ public sealed partial class CosemDifferences
     [Parameter]
     public string? Version { get; set; }
 
+    /// <summary>The names of objects, classes, methods and commands.</summary>
+    [Parameter]
+    public CosemNames Names { get; set; } = CosemNames.BuiltIn;
+
     [Inject]
     private IStringLocalizer Localizer { get; set; } = default!;
 
@@ -55,7 +59,7 @@ public sealed partial class CosemDifferences
     private DifferenceRow Row(TextDefinition group, ushort classId, string obis, string? firmware, string? device, object? arguments = null) =>
         new(Localizer.Text(group, arguments), ClassText(classId), obis, firmware, device);
 
-    private string ClassText(ushort classId) => CosemUiTexts.ClassName(classId) is { } name
+    private string ClassText(ushort classId) => Names.ClassName(classId) is { } name
         ? $"{classId.ToString(CultureInfo.InvariantCulture)} {Localizer.Text(name)}"
         : Localizer.Text(CosemUiTexts.UnknownClass, new { ClassId = classId });
 

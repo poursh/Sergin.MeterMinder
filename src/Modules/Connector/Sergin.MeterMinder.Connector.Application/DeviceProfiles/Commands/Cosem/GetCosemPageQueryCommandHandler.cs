@@ -48,6 +48,7 @@ internal sealed class GetCosemPageQueryCommandHandler(ISender sender, ICosemRequ
             profile.Kind,
             profile.GatewayDeviceId is not null,
             gatewayText is null ? null : profile.GatewayDeviceId,
-            gatewayText);
+            gatewayText,
+            profile.LogicalDeviceName);
     }
 }

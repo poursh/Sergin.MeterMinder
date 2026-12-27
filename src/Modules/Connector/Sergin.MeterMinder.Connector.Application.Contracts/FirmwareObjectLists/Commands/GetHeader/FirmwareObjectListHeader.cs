@@ -17,4 +17,8 @@ public sealed record FirmwareObjectListHeader(
     Guid? ManufacturerId,
     bool HasList,
     int DevicesExpecting,
-    int DevicesDiffering);
+    int DevicesDiffering)
+{
+    /// <summary>How many objects the model's device standard lists: what a new list may start from. 0 when the version has a list.</summary>
+    public int StandardObjectCount { get; init; }
+}

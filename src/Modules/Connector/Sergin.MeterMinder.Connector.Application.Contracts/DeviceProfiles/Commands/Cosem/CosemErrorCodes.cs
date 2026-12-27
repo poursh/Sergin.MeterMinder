@@ -21,6 +21,9 @@ public static class CosemErrorCodes
     /// <summary>The attribute is read by date or by entry (a profile generic buffer), which a plain Get does not do.</summary>
     public const string NeedsSelectiveAccess = "Cosem.NeedsSelectiveAccess";
 
+    /// <summary>The attribute is read by meter and date, and the command does not name them.</summary>
+    public const string NeedsMeterSelection = "Cosem.NeedsMeterSelection";
+
     /// <summary>A selection was given for an attribute that is not read by date or by entry.</summary>
     public const string SelectionNotAllowed = "Cosem.SelectionNotAllowed";
 

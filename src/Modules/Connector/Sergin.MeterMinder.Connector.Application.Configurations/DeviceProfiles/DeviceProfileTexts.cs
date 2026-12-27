@@ -106,6 +106,12 @@ public static class DeviceProfileTexts
 
     public static readonly FieldText Value = Category.Field("Value", "Value");
 
+    /// <summary>The logical device name typed to confirm a request that can cut the device off.</summary>
+    public static readonly FieldText ConfirmedName = Category.Field("ConfirmedName", "Device name");
+
+    /// <summary>True when the value of a write is protected; no page shows it.</summary>
+    public static readonly FieldText ValueIsProtected = Category.Field("ValueIsProtected", "Value is protected");
+
     public static readonly FieldText Operation = Category.Field("Operation", "Operation");
 
     /// <summary>A COSEM request's operation, as the free-form request and the request history show it.</summary>
@@ -204,6 +210,18 @@ public static class DeviceProfileTexts
     public static readonly ErrorTextPair SelectionInvalid = Pair(
         "SelectionInvalid", "Selection not valid", "Give a date range of at most 31 days, or at most 1000 rows, oldest first.");
 
+    /// <summary><c>Cosem.NeedsMeterSelection</c>: the attribute holds rows of many meters, so one meter and a time range are needed.</summary>
+    public static readonly ErrorTextPair NeedsMeterSelection = Pair(
+        "NeedsMeterSelection", "Needs a meter and dates", "Read this attribute by meter and date.");
+
+    /// <summary><c>Cosem.SelectionNotAllowed</c>, for a meter and dates given for an attribute that is not read by them.</summary>
+    public static readonly TextDefinition CosemMeterSelectionNotAllowed = errors.Text(
+        "CosemMeterSelectionNotAllowed", "This attribute is not read by meter.");
+
+    /// <summary><c>Cosem.SelectionInvalid</c>, for a meter and dates.</summary>
+    public static readonly TextDefinition CosemMeterSelectionInvalid = errors.Text(
+        "CosemMeterSelectionInvalid", "Give a meter number of at most 32 characters and a date range of at most 31 days, oldest first.");
+
     /// <summary><c>Cosem.ProfileNotReady</c>: the device profile is Pending.</summary>
     public static readonly ErrorTextPair ProfileNotReady = Pair(
         "ProfileNotReady", "Device not ready", "The device profile is not Ready, so the meter cannot be reached.");
@@ -244,6 +262,10 @@ public static class DeviceProfileTexts
     public static readonly TextDefinition RequestNotSent = errors.Text(
         "RequestNotSent", "The request could not be prepared. It was not sent to the meter.");
 
+    /// <summary>The Connector, before it sends: the request is larger than the device takes in one piece.</summary>
+    public static readonly TextDefinition CosemRequestTooLarge = errors.Text(
+        "CosemRequestTooLarge", "Too large for one request. Send fewer meters.");
+
     /// <summary><c>Cosem.ConnectorSilent</c>: a Connector took the request and stopped answering.</summary>
     public static readonly ErrorTextPair ConnectorSilent = Pair(
         "ConnectorSilent", "Connector not answering", "The Connector stopped answering.");
@@ -283,6 +305,30 @@ public static class DeviceProfileTexts
     /// <summary>The COSEM request validators: a typed value does not fit the attribute's data type.</summary>
     public static readonly TextDefinition CosemValueFormat = errors.Text(
         "CosemValueFormat", "Enter a {DataType} value.");
+
+    /// <summary><c>WriteCosemObjectCommandValidator</c>: a shaped value is missing, badly formed or out of its limits.</summary>
+    public static readonly TextDefinition CosemValueShape = errors.Text(
+        "CosemValueShape", "The value is missing or out of its limits.");
+
+    /// <summary><c>WriteCosemObjectCommandValidator</c>: as <see cref="CosemValueShape"/>, for the part at <c>{Path}</c>.</summary>
+    public static readonly TextDefinition CosemValueShapeAt = errors.Text(
+        "CosemValueShapeAt", "The value at {Path} is missing or out of its limits.");
+
+    /// <summary><c>WriteCosemObjectCommandValidator</c>: a value with a secret came in clear.</summary>
+    public static readonly TextDefinition CosemValueMustBeProtected = errors.Text(
+        "CosemValueMustBeProtected", "This value holds a secret, so it must be protected before it is sent.");
+
+    /// <summary><c>SendCosemRequestCommandValidator</c>: a free-form write of a value with a secret.</summary>
+    public static readonly TextDefinition CosemSecretFreeForm = errors.Text(
+        "CosemSecretFreeForm", "This value holds a secret. Use the ready-made command.");
+
+    /// <summary>The Connector's error for an answer that holds a secret and is not of the documented form.</summary>
+    public static readonly TextDefinition CosemSecretUnreadable = errors.Text(
+        "CosemSecretUnreadable", "The answer holds a secret and could not be read, so it was not stored.");
+
+    /// <summary><c>WriteCosemObjectCommandValidator</c>: a strong entry without the device's own name typed.</summary>
+    public static readonly TextDefinition CosemConfirmName = errors.Text(
+        "CosemConfirmName", "Type {Name} to confirm.");
 
     /// <summary>The COSEM request validators: a clock deviation outside -720 to +840 minutes.</summary>
     public static readonly TextDefinition CosemDeviationRange = errors.Text(

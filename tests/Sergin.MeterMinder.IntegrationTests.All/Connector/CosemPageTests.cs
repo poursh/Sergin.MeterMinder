@@ -5,14 +5,17 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.Web.HtmlRendering;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MudBlazor;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
+using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Integrations.Fid2;
+using Sergin.MeterMinder.Connector.Integrations.Goldcard;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 using Sergin.MeterMinder.IntegrationTests.All.Authorization;
 using Sergin.SharedKernel.Application.Securities.Authorization;
@@ -38,6 +41,7 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
     private const string ClockObis = "0-0:1.0.0.255";
     private const string BufferObis = "1-0:99.1.0.255";
     private const string ByDate = BufferObis + ":a2:by-date";
+    private const string SharedObis = "0-0:25.8.0.255";
     private const string LastRows = BufferObis + ":a2:last-rows";
 
     private static readonly TimeSpan RunTimeout = TimeSpan.FromSeconds(60);
@@ -137,7 +141,7 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
     {
         GatewayConnectionPanelTests.World world = await gateways.WorldAsync();
         GatewayConnectionPanelTests.Device gateway = await gateways.DeviceAsync(world, "gateway", world.GatewayModel);
-        await UseFid2Async(gateway.Profile);
+        await UseStandardAsync(gateway.Profile, Fid2Standard.StandardCode);
 
         string html = await GetPageAsync(gateway.Id);
 
@@ -148,6 +152,21 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
         Assert.DoesNotContain("Disconnect control", html, StringComparison.Ordinal);
         Assert.DoesNotContain("0-0:96.3.10.255", html, StringComparison.Ordinal);
         Assert.DoesNotContain(BufferObis, html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_goldcard_dcu_lists_its_serial_number_and_firmware()
+    {
+        GatewayConnectionPanelTests.World world = await gateways.WorldAsync();
+        GatewayConnectionPanelTests.Device gateway = await gateways.DeviceAsync(world, "gateway", world.GatewayModel);
+        await UseStandardAsync(gateway.Profile, GoldcardDcuStandard.StandardCode);
+
+        string html = await GetPageAsync(gateway.Id);
+
+        Assert.Contains("data-obis=\"0-0:96.1.0.255\"", html, StringComparison.Ordinal);
+        Assert.Contains(">DCU serial number<", html, StringComparison.Ordinal);
+        Assert.Contains("data-obis=\"0-0:96.1.9.255\"", html, StringComparison.Ordinal);
+        Assert.Contains(">DCU firmware version<", html, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -472,6 +491,101 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
     }
 
     [Fact]
+    public async Task By_meter_and_date_sends_the_typed_times()
+    {
+        (_, Guid device) = await profiles.ReadyProfileAsync();
+        await using WebApplicationFactory<Program> host = profiles.ByMeterHost();
+        await using LiveCosemPage page = await OpenAsDeveloperAsync(
+            device, CosemCommandValidationTests.ByMeterStandard.Buffer, host.Services, TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran"));
+        const string command = CosemCommandValidationTests.ByMeterStandard.Buffer + ":a2:by-meter";
+
+        await page.ClickAsync(command);
+        Assert.Contains("The DCU's own clock time.", await page.HtmlAsync(), StringComparison.Ordinal);
+        await page.TypeAsync("from", "2026-12-14 00:00");
+        await page.TypeAsync("to", "2026-12-15 10:30");
+        Assert.True(IsDisabled(await page.ButtonAsync(command + ":send")));
+        await page.TypeAsync("meter", " 64601013 ");
+        await page.ClickAsync(command + ":send");
+
+        await WaitUntilAsync(() => !page.Dispatcher.Started.IsEmpty, "The read was never started.");
+        ReadCosemAttributeCommand sent = Assert.IsType<ReadCosemAttributeCommand>(Assert.Single(page.Dispatcher.Started));
+        Assert.Null(sent.Selection);
+        Assert.Equal(
+            new CosemMeterSelection("64601013", new DateTime(2026, 12, 14, 0, 0, 0, DateTimeKind.Unspecified), new DateTime(2026, 12, 15, 10, 30, 0, DateTimeKind.Unspecified)),
+            sent.MeterSelection);
+        Assert.Equal(DateTimeKind.Unspecified, sent.MeterSelection!.From.Kind);
+        Assert.Empty(page.Errors);
+    }
+
+    [Fact]
+    public async Task A_strong_command_waits_for_the_device_name()
+    {
+        (Guid profile, string number) = await new GoldcardCosemTests(factory).ReadyDcuAsync();
+        await using LiveCosemPage page = await OpenAsDeveloperAsync(await DeviceOfAsync(profile), "0-0:96.50.0.255");
+        const string reboot = "0-0:96.50.0.255:m139:run";
+
+        await page.ClickAsync(reboot);
+        string html = await page.HtmlAsync();
+        Assert.Contains("mud-alert-outlined-error", html, StringComparison.Ordinal);
+        Assert.Contains($"Type {number} to confirm", html, StringComparison.Ordinal);
+        Assert.True(IsDisabled(await page.ButtonAsync(reboot + ":send")));
+        await page.TypeAsync("confirm-name", number.ToLowerInvariant());
+        Assert.True(IsDisabled(await page.ButtonAsync(reboot + ":send")));
+        await page.TypeAsync("confirm-name", number);
+        Assert.False(IsDisabled(await page.ButtonAsync(reboot + ":send")));
+        await page.ClickAsync(reboot + ":send");
+
+        await WaitUntilAsync(() => !page.Dispatcher.Started.IsEmpty, "The reboot was never started.");
+        WriteCosemObjectCommand sent = Assert.IsType<WriteCosemObjectCommand>(Assert.Single(page.Dispatcher.Started));
+        Assert.Equal(("goldcard.reboot", number, null, false), (sent.CatalogEntry, sent.ConfirmedName, sent.Value, sent.ValueIsProtected));
+        await WaitUntilAsync(async () => await RequestsAsync(profile) == 1, "The reboot was refused.");
+        Assert.Empty(page.Errors);
+    }
+
+    [Fact]
+    public async Task A_secret_value_leaves_the_page_protected()
+    {
+        const string secret = "S3cretS3cret";
+        (Guid profile, string number) = await new GoldcardCosemTests(factory).ReadyDcuAsync();
+        await using LiveCosemPage page = await OpenAsDeveloperAsync(await DeviceOfAsync(profile), "0-0:96.50.30.255");
+        const string set = "0-0:96.50.30.255:a2:set";
+
+        await page.ClickAsync(set);
+        await page.TypeAsync("confirm-name", number);
+        Assert.True(IsDisabled(await page.ButtonAsync(set + ":send")));
+        await page.TypeAsync("value", secret);
+        Assert.Contains("type=\"password\"", await page.HtmlAsync(), StringComparison.Ordinal);
+        await page.ClickAsync(set + ":send");
+
+        await WaitUntilAsync(() => !page.Dispatcher.Started.IsEmpty, "The write was never started.");
+        WriteCosemObjectCommand sent = Assert.IsType<WriteCosemObjectCommand>(Assert.Single(page.Dispatcher.Started));
+        Assert.True(sent.ValueIsProtected);
+        Assert.DoesNotContain(secret, sent.Value!, StringComparison.Ordinal);
+        await WaitUntilAsync(async () => await RequestsAsync(profile) == 1, "The write was refused.");
+        await WaitUntilAsync(async () => await page.ButtonAsync(set + ":send") is null, "The editor stayed open.");
+        Assert.DoesNotContain(secret, await page.HtmlAsync(), StringComparison.Ordinal);
+        Assert.Empty(page.Errors);
+    }
+
+    // The value typed for one command must not turn up in another.
+    [Fact]
+    public async Task A_closed_editor_forgets_what_was_typed()
+    {
+        (Guid profile, _) = await new GoldcardCosemTests(factory).ReadyDcuAsync();
+        await using LiveCosemPage page = await OpenAsDeveloperAsync(await DeviceOfAsync(profile), "0-0:96.50.30.255");
+        const string set = "0-0:96.50.30.255:a2:set";
+
+        await page.ClickAsync(set);
+        await page.TypeAsync("value", "S3cretS3cret");
+        Assert.Contains("S3cretS3cret", await page.HtmlAsync(), StringComparison.Ordinal);
+        await page.ClickAsync(set);
+        await page.ClickAsync(set);
+
+        Assert.Contains("data-field=\"value\"", await page.HtmlAsync(), StringComparison.Ordinal);
+        Assert.DoesNotContain("S3cretS3cret", await page.HtmlAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Editor_refuses_reversed_range()
     {
         (Guid profile, LiveCosemPage page, FakeConnectorWorker connector) = await OpenBufferAsync(EntriesInUse(1));
@@ -561,6 +675,92 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
         string html = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device) + "?obis=" + obis));
 
         Assert.Contains($"data-command=\"{ClockObis}:a3:get\"", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_address_with_obis_alone_still_opens_the_object()
+    {
+        (Guid profile, Guid device) = await profiles.ReadyProfileAsync();
+        await InsertObjectAsync(profile, 18, 0, SharedObis, "[]");
+        await InsertObjectAsync(profile, 49, 0, SharedObis, "[]");
+        HttpClient client = factory.CreateClient();
+
+        string alone = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device) + "?obis=" + SharedObis));
+        string withClass = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device) + $"?obis={SharedObis}&class=49"));
+        string unknownClass = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device) + $"?obis={SharedObis}&class=nope"));
+
+        Assert.Contains($"data-object=\"18:{SharedObis}\"", alone, StringComparison.Ordinal);
+        Assert.Contains($"data-object=\"49:{SharedObis}\"", withClass, StringComparison.Ordinal);
+        Assert.Contains($"data-object=\"18:{SharedObis}\"", unknownClass, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Selecting_an_object_puts_its_class_in_the_address()
+    {
+        (Guid profile, _, LiveCosemPage page) = await OpenSharedAsync();
+        await using (page)
+        {
+            await page.ClickAsync($"select:{SharedObis}:1");
+
+            // With no browser behind it, the navigation manager throws where it would go.
+            NavigationException went = Assert.IsType<NavigationException>(Assert.Single(page.Errors));
+            Assert.Contains($"obis={Uri.EscapeDataString(SharedObis)}", went.Location, StringComparison.Ordinal);
+            Assert.Contains("class=1", went.Location, StringComparison.Ordinal);
+            Assert.NotEqual(Guid.Empty, profile);
+        }
+    }
+
+    [Fact]
+    public async Task The_spinner_stays_with_the_object_that_was_sent()
+    {
+        const string get = SharedObis + ":a2:get";
+        (Guid profile, _, LiveCosemPage page) = await OpenSharedAsync();
+        using var answers = new SemaphoreSlim(0);
+        await using (page)
+        await using (var connector = FakeConnectorWorker.Gated(profile, answers))
+        {
+            await page.SelectAsync(SharedObis, 3);
+            await page.ClickAsync(get);
+            await WaitUntilAsync(async () => Spins(await page.ButtonAsync(get)), "The button never spun.");
+
+            await page.SelectAsync(SharedObis, 1);
+            Assert.False(Spins(await page.ButtonAsync(get)));
+            await page.SelectAsync(SharedObis, 3);
+            Assert.True(Spins(await page.ButtonAsync(get)));
+
+            answers.Release();
+            await WaitUntilAsync(async () => !Spins(await page.ButtonAsync(get)), "The button never stopped.");
+            Assert.Equal(1, connector.Claims);
+
+            // The value read belongs to the class it was read from.
+            Assert.DoesNotContain("Not read", ValueRow(await page.HtmlAsync()), StringComparison.Ordinal);
+            await page.SelectAsync(SharedObis, 1);
+            await WaitUntilAsync(
+                async () => ValueRow(await page.HtmlAsync()).Contains("Not read", StringComparison.Ordinal), "The other class shows the value.");
+            Assert.Empty(page.Errors);
+        }
+    }
+
+    private static bool Spins(string? button) => button?.Contains("mud-progress-circular", StringComparison.Ordinal) == true;
+
+    private static string ValueRow(string html)
+    {
+        int row = html.IndexOf("data-attribute=\"2\"", StringComparison.Ordinal);
+        Assert.True(row >= 0, "The panel has no value row.");
+
+        return html[row..html.IndexOf("</tr>", row, StringComparison.Ordinal)];
+    }
+
+    // A live page of a FID2 meter that listed a register and a data object under one OBIS code.
+    private async Task<(Guid Profile, Guid Device, LiveCosemPage Page)> OpenSharedAsync()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid profile, Guid device) = await profiles.ReadyProfileAsync(tree.Feeder1);
+        await InsertObjectAsync(profile, 3, 0, SharedObis, """[{"index":2,"mode":1}]""");
+        await InsertObjectAsync(profile, 1, 0, SharedObis, """[{"index":2,"mode":1}]""");
+        TestCaller caller = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read, DeviceProfilePermissions.CosemRead.Permission);
+
+        return (profile, device, await LiveCosemPage.OpenAsync(factory.Services, device, caller, tree.North, SharedObis));
     }
 
     [Fact]
@@ -856,6 +1056,32 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
         return [.. rows.Select(row => (row.Index, CosemAccessSelection.Read((byte?)row.Selector, row.Xml)))];
     }
 
+    private static bool IsDisabled(string? button) => (button ?? throw new InvalidOperationException("No such button.")).Contains("disabled=\"True\"", StringComparison.Ordinal);
+
+    // The development user, who may do anything.
+    private async Task<LiveCosemPage> OpenAsDeveloperAsync(Guid device, string obis, IServiceProvider? services = null, TimeZoneInfo? zone = null)
+    {
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        return await LiveCosemPage.OpenAsync(
+            services ?? factory.Services, device, scope.ServiceProvider.GetRequiredService<IUserContext>(), AuthorizationScope.RootId, obis, zone);
+    }
+
+    private async Task<Guid> DeviceOfAsync(Guid profile)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+
+        return await connection.ExecuteScalarAsync<Guid>("SELECT device_id FROM cn.device_profile WHERE id = @Profile;", new { Profile = profile });
+    }
+
+    private async Task<int> RequestsAsync(Guid profile)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
+
+        return await connection.ExecuteScalarAsync<int>("SELECT count(*) FROM cn.cosem_request WHERE device_profile_id = @Profile;", new { Profile = profile });
+    }
+
     private async Task<int> SucceededAsync(Guid profile)
     {
         using IServiceScope scope = factory.Services.CreateScope();
@@ -918,7 +1144,7 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
     private Task PutUnderAGatewayAsync(Guid profile)
         => ExecuteAsync("UPDATE cn.device_profile SET gateway_device_id = gen_random_uuid() WHERE id = @Id;", profile);
 
-    private async Task UseFid2Async(Guid profile)
+    private async Task UseStandardAsync(Guid profile, DeviceStandardCode standard)
     {
         const string model = "SELECT device_model_id FROM cn.device_profile WHERE id = @Id";
         await WaitUntilAsync(
@@ -928,7 +1154,7 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
                 using DbConnection connection = await scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>().CreateConnectionAsync();
 
                 return await connection.ExecuteAsync(
-                    $"UPDATE cn.device_model_profile SET standard = 'fid2' WHERE device_model_id = ({model});", new { Id = profile }) == 1;
+                    $"UPDATE cn.device_model_profile SET standard = @Standard WHERE device_model_id = ({model});", new { Id = profile, Standard = standard.Value }) == 1;
             },
             "The model never got its profile.");
     }

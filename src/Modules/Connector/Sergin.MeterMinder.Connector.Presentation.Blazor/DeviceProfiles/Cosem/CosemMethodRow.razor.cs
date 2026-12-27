@@ -35,10 +35,18 @@ public sealed partial class CosemMethodRow
     [Parameter]
     public Func<CosemRowSend, Task<bool>> OnSend { get; set; } = _ => Task.FromResult(false);
 
+    /// <summary>The device's own name, typed to confirm a strong command.</summary>
+    [Parameter]
+    public string? DeviceName { get; set; }
+
+    /// <summary>The names of objects, classes, methods and commands.</summary>
+    [Parameter]
+    public CosemNames Names { get; set; } = CosemNames.BuiltIn;
+
     [Inject]
     private IStringLocalizer Localizer { get; set; } = default!;
 
-    private string? HelpText => CosemUiTexts.MethodHelp(CosemObject.ClassId, Method.Index) is { } help ? Localizer.Text(help) : null;
+    private string? HelpText => Names.MethodHelp(CosemObject, Method) is { } help ? Localizer.Text(help) : null;
 
     protected override void OnParametersSet()
     {

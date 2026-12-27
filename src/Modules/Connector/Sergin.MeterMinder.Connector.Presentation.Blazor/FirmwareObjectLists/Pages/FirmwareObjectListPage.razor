@@ -36,6 +36,11 @@
                         {
                             <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" Disabled="busy" data-command="create-list"
                                        StartIcon="@Icons.Material.Outlined.Add" OnClick="CreateAsync">@Localizer.Text(FirmwareObjectListUiTexts.CreateList)</MudButton>
+                            @if (counted.StandardObjectCount > 0)
+                            {
+                                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" Disabled="busy" data-command="create-from-standard"
+                                           StartIcon="@Icons.Material.Outlined.PlaylistAdd" OnClick="CreateFromStandardAsync">@Localizer.Text(FirmwareObjectListUiTexts.CreateFromStandard)</MudButton>
+                            }
                         }
                     </MudStack>
                 </MudPaper>

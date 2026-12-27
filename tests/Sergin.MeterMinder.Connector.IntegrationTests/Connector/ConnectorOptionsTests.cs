@@ -30,6 +30,7 @@ public class ConnectorOptionsTests
         builder.Services.AddSingleton<ICosemRequestQueue, InMemoryCosemRequestQueue>();
         builder.Services.AddSingleton<IObjectListStore, InMemoryObjectListStore>();
         builder.Services.AddSingleton<IDevicePresenceStore, InMemoryDevicePresenceStore>();
+        builder.Services.AddTestCosemSecrets();
         builder.AddConnectorListener(listeners);
         return builder.Build();
     }

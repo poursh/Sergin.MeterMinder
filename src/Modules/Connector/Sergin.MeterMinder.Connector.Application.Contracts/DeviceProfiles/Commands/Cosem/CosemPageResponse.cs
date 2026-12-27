@@ -16,6 +16,7 @@ namespace Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Comm
 /// <param name="BehindGateway">The meter is registered under a gateway, so its requests go through that gateway.</param>
 /// <param name="GatewayId">DeviceManagement's id of that gateway; null when there is none, or when the reader cannot see it.</param>
 /// <param name="GatewayIdText">The gateway's id as DeviceManagement shows it; null whenever <paramref name="GatewayId"/> is.</param>
+/// <param name="LogicalDeviceName">The profile's name, which a person types to confirm a strong command; null when it has none.</param>
 public sealed record CosemPageResponse(
     DeviceProfileId? ProfileId,
     string DeviceIdText,
@@ -27,4 +28,5 @@ public sealed record CosemPageResponse(
     DeviceKind Kind = DeviceKind.Meter,
     bool BehindGateway = false,
     Guid? GatewayId = null,
-    string? GatewayIdText = null);
+    string? GatewayIdText = null,
+    string? LogicalDeviceName = null);

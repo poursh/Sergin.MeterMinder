@@ -9,7 +9,8 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem
 
 // The shared COSEM rules (CosemRequestCheck), with a well-formed request: class id 1-65535, an OBIS code of six groups, an
 // index of at least 1, and a value that is one GXDLMS data element of at most MaxValueXmlLength characters, required for Set,
-// optional for Action, refused for Get. No catalog: free-form reaches any object, so any standard takes it.
+// optional for Action, refused for Get. No catalog: free-form reaches any object, so any
+// standard takes it, save a write of a secret: the task would store it in clear.
 internal sealed class SendCosemRequestCommandValidator : AbstractValidator<SendCosemRequestCommand>
 {
     /// <summary>
@@ -50,5 +51,8 @@ internal sealed class SendCosemRequestCommandValidator : AbstractValidator<SendC
                 .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.CosemValueXmlFormat))
                 .When(x => x.Operation != CosemOperation.Get && !string.IsNullOrWhiteSpace(x.ValueXml));
         },
-        catalog: () => { });
+        catalog: () => RuleFor(x => x.ValueXml)
+            .MustAsync(async (command, _, cancellationToken) => !await check.WritesSecretAsync(
+                command.Id, command.Operation, command.ClassId, command.Obis, command.Index, cancellationToken))
+            .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.CosemSecretFreeForm)));
 }

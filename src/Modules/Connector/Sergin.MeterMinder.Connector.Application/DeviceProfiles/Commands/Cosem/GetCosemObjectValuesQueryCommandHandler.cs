@@ -40,6 +40,6 @@ internal sealed class GetCosemObjectValuesQueryCommandHandler(ISender sender, IC
             return obis.Errors;
         }
 
-        return new CosemObjectValuesResponse(await repository.GetLatestValuesAsync(request.Id, Obis.Format(obis.Value), cancellationToken));
+        return new CosemObjectValuesResponse(await repository.GetLatestValuesAsync(request.Id, request.ClassId, Obis.Format(obis.Value), cancellationToken));
     }
 }

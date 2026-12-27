@@ -19,11 +19,11 @@ public interface ICosemRequestQueryRepository
         DeviceProfileId id, Guid? runId, int page, int pageSize, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// The newest successful Get of each attribute of the object <paramref name="obis"/> (<c>A-B:C.D.E.F</c>), by attribute
-    /// index. Rows stored with the dotted spelling of the code are found too.
+    /// The newest successful Get of each attribute of the object of class <paramref name="classId"/> with <paramref name="obis"/>
+    /// (<c>A-B:C.D.E.F</c>), by attribute index. Rows stored with the dotted spelling of the code are found too.
     /// </summary>
     Task<IReadOnlyList<CosemAttributeValue>> GetLatestValuesAsync(
-        DeviceProfileId id, string obis, CancellationToken cancellationToken = default);
+        DeviceProfileId id, ushort classId, string obis, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// The object list stored for the live profile, with when and under which firmware it was read, and the list of the firmware

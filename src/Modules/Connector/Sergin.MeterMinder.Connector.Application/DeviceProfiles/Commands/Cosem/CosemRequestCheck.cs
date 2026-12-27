@@ -1,6 +1,7 @@
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using FluentValidation;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Application.CosemRequests;
 using Sergin.MeterMinder.Connector.Domain.Devices;
@@ -106,6 +107,44 @@ internal sealed class CosemRequestCheck(
             : null;
 
         return (await copies.CatalogForAsync(standards, profile.DeviceModelId, model, cancellationToken)).Find(key);
+    }
+
+    /// <summary>True when the profile's device standard reads the attribute by meter and date.</summary>
+    public async Task<bool> IsReadByMeterAsync(DeviceProfileId id, ushort classId, string obis, byte index, CancellationToken cancellationToken)
+    {
+        if (await LoadAsync(id, cancellationToken) is not { } profile || Obis.Parse(obis) is not { IsError: false, Value: var code })
+        {
+            return false;
+        }
+
+        return (await StandardOfAsync(profile, cancellationToken)).Objects.Find(Obis.Format(code), classId)?.Attributes?.Any(a => a.Index == index && a.ByMeter) == true;
+    }
+
+    /// <summary>True when what the operation writes there holds a secret, by the profile's device standard: only a ready-made command protects it.</summary>
+    public async Task<bool> WritesSecretAsync(DeviceProfileId id, CosemOperation operation, ushort classId, string obis, byte index, CancellationToken cancellationToken)
+    {
+        if (await LoadAsync(id, cancellationToken) is not { } profile || Obis.Parse(obis) is not { IsError: false, Value: var code })
+        {
+            return false;
+        }
+
+        IDeviceStandard standard = await StandardOfAsync(profile, cancellationToken);
+        string logicalName = Obis.Format(code);
+
+        return operation == CosemOperation.Set && CosemShapeSecrets.OfAttribute(standard.Objects, classId, logicalName, index) is not null
+            || standard.Catalog.Entries.Any(entry => entry.Operation == operation && entry.ClassId == classId && entry.Obis == logicalName && entry.Index == index
+                && entry.Shape is { } shape && CosemShapeSecrets.Has(shape));
+    }
+
+    /// <summary>The logical device name of the profile, or null when it has none.</summary>
+    public async Task<string?> NameOfAsync(DeviceProfileId id, CancellationToken cancellationToken)
+        => (await LoadAsync(id, cancellationToken))?.LogicalDeviceName?.Value;
+
+    private async Task<IDeviceStandard> StandardOfAsync(DeviceProfile profile, CancellationToken cancellationToken)
+    {
+        DeviceModelProfile? model = profile.DeviceModelId is { } modelId ? await modelProfiles.GetByModelAsync(modelId, cancellationToken) : null;
+
+        return standards.GetOrGeneric(model?.Standard);
     }
 
     private async Task<bool> IsRetryAsync(CancellationToken cancellationToken)

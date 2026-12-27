@@ -28,7 +28,7 @@
 {
     <tr>
         <td colspan="4">
-            <CosemRowEditor Command="editing" CosemObject="CosemObject" Busy="Busy" OnSend="SendAsync" OnCancel="Close" />
+            <CosemRowEditor @key="editing.Key" Names="Names" DeviceName="@DeviceName" Command="editing" CosemObject="CosemObject" Busy="Busy" OnSend="SendAsync" OnCancel="Close" />
         </td>
     </tr>
 }

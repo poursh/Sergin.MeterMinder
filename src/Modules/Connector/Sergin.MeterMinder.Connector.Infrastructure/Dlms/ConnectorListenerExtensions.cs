@@ -77,6 +77,7 @@ public static class ConnectorListenerExtensions
         builder.Services.TryAddSingleton<IObjectListStore>(services => new ObjectListStore(
             services.GetRequiredService<IConfiguration>().GetSection("Sergin").GetConnectionString("Database")
                 ?? throw new InvalidOperationException("Connection string 'Sergin:ConnectionStrings:Database' is not configured.")));
+        builder.Services.AddSingleton<CosemWorkSecrets>();
         builder.Services.TryAddSingleton<ICosemRequestSender, CosemRequestSender>();
         builder.Services.AddHostedService<CosemRequestWorker>();
 

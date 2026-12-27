@@ -23,7 +23,7 @@ public static class CosemData
 
     private static readonly HashSet<string> elementNames = new(StringComparer.Ordinal)
     {
-        "Array", "Structure", "Boolean", "BitString", "OctetString", "String", "Enum", "Int8",
+        "None", "Array", "Structure", "Boolean", "BitString", "OctetString", "String", "StringUTF8", "Enum", "Int8",
         "Int16", "Int32", "Int64", "UInt8", "UInt16", "UInt32", "UInt64", "Float32", "Float64", "DateTime",
     };
 
@@ -114,7 +114,7 @@ public static class CosemData
     }
 
     /// <summary>The one place user XML is parsed: no DTD, no external resolver.</summary>
-    private static ErrorOr<XElement> Parse(string xml, string message)
+    internal static ErrorOr<XElement> Parse(string xml, string message)
     {
         var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
         try

@@ -33,6 +33,15 @@ public sealed class ConnectorSchemaCheckTests(SerginWebApiFactory<Program> facto
     public Task SchemaCheck_FailsNamingTheFix_WhenThePasswordColumnIsMissing()
         => AssertFailsNamingTheFixAsync("old_cn_schema", "CREATE SCHEMA cn;", "CREATE TABLE cn.device_profile (id uuid PRIMARY KEY);");
 
+    // From before AddCosemRequestValueProtected. The claim would fail on it, and no request would ever be sent.
+    [Fact]
+    public Task SchemaCheck_FailsNamingTheFix_WhenTheProtectedMarkIsMissing()
+        => AssertFailsNamingTheFixAsync(
+            "older_cn_schema",
+            "CREATE SCHEMA cn;",
+            "CREATE TABLE cn.device_profile (id uuid PRIMARY KEY, password bytea);",
+            "CREATE TABLE cn.cosem_request (id uuid PRIMARY KEY);");
+
     /// <summary>Makes <paramref name="database"/> with <paramref name="schema"/>, and starts the check on it.</summary>
     private async Task AssertFailsNamingTheFixAsync(string database, params string[] schema)
     {

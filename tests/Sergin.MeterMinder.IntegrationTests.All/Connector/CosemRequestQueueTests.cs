@@ -66,6 +66,21 @@ public sealed class CosemRequestQueueTests(SerginWebApiFactory<Program> factory)
         Assert.Equal(parameters, work.AccessXml);
     }
 
+    // The Connector finds by it what in the answer is secret.
+    [Fact]
+    public async Task A_claim_names_the_devices_standard()
+    {
+        (Guid dcu, string number) = await new GoldcardCosemTests(factory).ReadyDcuAsync();
+        await QueueAsync(number, new DeviceProfileId(dcu), 1, "0-0:96.50.30.255", 2);
+        string unknown = NewName();
+        await QueueAsync(unknown);
+
+        IReadOnlyList<CosemWork> claimed = await queue.ClaimAsync([number, unknown], [], "test-claimer", 32, CancellationToken.None);
+
+        Assert.Equal(["goldcard-dcu", null], claimed.Select(work => work.Standard));
+        Assert.All(claimed, work => Assert.False(work.ValueIsProtected));
+    }
+
     [Fact]
     public async Task Claim_of_a_plain_get_has_no_access_selection()
     {

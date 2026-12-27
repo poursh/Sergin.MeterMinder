@@ -22,7 +22,7 @@ public class CosemRequestWorkerTests
         var reads = new GatewayMeterReads(
             directory, new IdentifiedDevices(), reader, Options.Create(new ConnectorListenerOptions()), TimeProvider.System, NullLogger<GatewayMeterReads>.Instance);
         using var worker = new CosemRequestWorker(
-            new BrokenQueue(), online, sessions, directory, new NoSender(), reads, NullLogger<CosemRequestWorker>.Instance);
+            new BrokenQueue(), online, sessions, directory, new NoSender(), TestCosemSecrets.Create(), reads, NullLogger<CosemRequestWorker>.Instance);
 
         await worker.StartAsync(CancellationToken.None);
 

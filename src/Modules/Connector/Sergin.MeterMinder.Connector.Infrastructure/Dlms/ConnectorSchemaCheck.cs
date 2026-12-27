@@ -9,7 +9,8 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 /// <summary>
 /// The first thing the listener does at start: the Connector host never migrates (Hosts.All applies the <c>cn</c> migrations),
 /// so a database that lacks them stops start here with what to do, rather than failing on the first meter that dials in.
-/// It looks for the password column of <c>cn.device_profile</c>, which every read of a profile needs.
+/// It looks for the password column of <c>cn.device_profile</c>, which every read of a profile needs,
+/// and for the protected mark of <c>cn.cosem_request</c>, which every claim needs.
 /// With <see cref="ConnectorListenerOptions.SchemaWaitSeconds"/> above zero it first waits that long for the migrations,
 /// for a launch that starts both hosts at once and restarts neither (Visual Studio's Compose launch under the debugger).
 /// The connection factory is scoped, so each probe opens a scope of its own.
@@ -75,7 +76,10 @@ internal sealed class ConnectorSchemaCheck(IServiceScopeFactory scopes, IOptions
             """
             SELECT EXISTS (
                 SELECT 1 FROM pg_attribute
-                WHERE attrelid = to_regclass('cn.device_profile') AND attname = 'password' AND NOT attisdropped);
+                WHERE attrelid = to_regclass('cn.device_profile') AND attname = 'password' AND NOT attisdropped)
+               AND EXISTS (
+                SELECT 1 FROM pg_attribute
+                WHERE attrelid = to_regclass('cn.cosem_request') AND attname = 'value_protected' AND NOT attisdropped);
             """;
 
         return await command.ExecuteScalarAsync(cancellationToken) is true;

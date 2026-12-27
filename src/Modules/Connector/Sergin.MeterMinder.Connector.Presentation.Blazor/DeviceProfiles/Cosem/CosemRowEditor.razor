@@ -16,6 +16,26 @@
             </MudItem>
         </MudGrid>
     }
+    else if (Command.Sends == CosemSendKind.ReadByMeter)
+    {
+        <MudGrid Spacing="3">
+            <MudItem xs="12" sm="4">
+                <MudTextField T="string" @bind-Value="meterText" Label="@Localizer.Text(CosemUiTexts.MeterNumber)"
+                              Error="@(!MeterValid && !string.IsNullOrWhiteSpace(meterText))" ErrorText="@Localizer.Text(CosemUiTexts.MeterNumberFormat)"
+                              Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" data-field="meter" />
+            </MudItem>
+            <MudItem xs="12" sm="4">
+                <MudTextField T="string" @bind-Value="fromText" Label="@Localizer.Text(CosemUiTexts.From)" Placeholder="@RangePlaceholder"
+                              HelperText="@Localizer.Text(CosemUiTexts.GatewayTimeHint)" Error="@(!TryTime(fromText, out _))" ErrorText="@Localizer.Text(CosemUiTexts.RangeFormat)"
+                              Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" data-field="from" />
+            </MudItem>
+            <MudItem xs="12" sm="4">
+                <MudTextField T="string" @bind-Value="toText" Label="@Localizer.Text(CosemUiTexts.To)" Placeholder="@RangePlaceholder"
+                              HelperText="@Localizer.Text(CosemUiTexts.GatewayTimeHint)" Error="@(MeterToError is not null)" ErrorText="@MeterToError"
+                              Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" data-field="to" />
+            </MudItem>
+        </MudGrid>
+    }
     else if (Command.Sends == CosemSendKind.ReadLastRows)
     {
         <MudNumericField T="int" @bind-Value="rows" Label="@Localizer.Text(CosemUiTexts.Rows)" Min="1" Max="MaxRows"
@@ -46,6 +66,11 @@
                       Error="@(!TypedValid && !string.IsNullOrWhiteSpace(valueText))" ErrorText="@TypedError"
                       Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" />
     }
+    else if (Shape is { } shape)
+    {
+        <CosemShapeEditor Names="Names" Shape="shape" LabelText="@Names.ObjectName(CosemObject)" LabelKey="@CosemObject.Key" Errors="shapeErrors"
+                          Value="@shaped" ValueChanged="SetShaped" />
+    }
     else if (TakesXml)
     {
         <MudTextField T="string" @bind-Value="valueText" Label="@Localizer.Text(DeviceProfileTexts.ValueXml.Label)"
@@ -54,7 +79,12 @@
     }
     @if (ConfirmText is { } confirm)
     {
-        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true" Class="mt-2 cosem-confirm">@confirm</MudAlert>
+        <MudAlert Severity="@(Command.Strong ? Severity.Error : Severity.Warning)" Variant="Variant.Outlined" Dense="true" Class="mt-2 cosem-confirm">@confirm</MudAlert>
+    }
+    @if (Command.Strong)
+    {
+        <MudTextField T="string" @bind-Value="confirmedName" Label="@Localizer.Text(CosemUiTexts.TypeToConfirm, new { Name = DeviceName })" autocomplete="off"
+                      Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2" data-field="confirm-name" />
     }
     <div class="mt-2">
         <MudButton Variant="Variant.Filled" Size="Size.Small" Color="@ColorOf(Command)" Disabled="@(Busy || !CanSend)" OnClick="SendAsync"

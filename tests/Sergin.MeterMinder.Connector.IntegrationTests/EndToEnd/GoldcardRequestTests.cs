@@ -278,6 +278,32 @@ public class GoldcardRequestTests
         Assert.Equal(signIns, system.GoldcardOf(0).SignIns);
     }
 
+    // The Set takes 15 bytes besides its text. The DCU's own limit, not its meters'.
+    [Theory]
+    [InlineData(113, true)]
+    [InlineData(114, false)]
+    public async Task A_request_over_the_pdu_size_is_not_sent(int length, bool sent)
+    {
+        await using ConnectorAndFleet system = await StartAsync(meters: 1);
+        system.Profiles.SetMaxPduSize(Dcu, 128);
+        int signIns = system.GoldcardOf(0).SignIns;
+
+        RowState row = await ResultAsync(system, SetText(system, Dcu, length));
+
+        Assert.Equal((Status.Failed, sent ? null : DeviceProfileTexts.CosemRequestTooLarge.Default), (row.Status, row.Error));
+        Assert.Equal(sent ? signIns + 1 : signIns, system.GoldcardOf(0).SignIns);
+    }
+
+    [Fact]
+    public async Task A_meters_request_is_not_measured_by_the_dcus_pdu_size()
+    {
+        await using ConnectorAndFleet system = await StartAsync(meters: 1);
+        system.Profiles.SetMaxPduSize(Dcu, 128);
+        system.Profiles.SetMaxPduSize(Meter(0), 128);
+
+        Assert.Null((await ResultAsync(system, SetText(system, Meter(0), 300))).Error);
+    }
+
     // Review Focus 2.
     [Theory]
     [InlineData(true)]
@@ -366,6 +392,10 @@ public class GoldcardRequestTests
     private static Guid SetClock(ConnectorAndFleet system, string obis)
         => system.Requests.Add(
             Dcu, CosemOperation.Set, 8, obis, 2, CosemData.OctetString(CosemDateTime.UtcNow(new DateTime(2031, 2, 3, 4, 5, 6, DateTimeKind.Utc)).ToBytes()));
+
+    /// <summary>Writes a text of <paramref name="length"/> characters to an object nobody has: a device that gets it answers with a refusal.</summary>
+    private static Guid SetText(ConnectorAndFleet system, string name, int length)
+        => system.Requests.Add(name, CosemOperation.Set, 1, "0-0:96.99.99.255", 2, $"<String Value=\"{new string('a', length)}\" />");
 
     private static string ValueOf(RowState row) => XElement.Parse(row.ResultXml!).Attribute("Value")!.Value;
 

@@ -37,17 +37,37 @@ public sealed record CosemSendResult(bool Succeeded, string? ResultCode, string?
 /// </para>
 /// </summary>
 internal sealed partial class CosemRequestSender(
-    IDeviceConfigurationProvider configurations, GatewayInvokeIds invokeIds, IDateTimeProvider clock, ILogger<CosemRequestSender> logger)
+    IDeviceConfigurationProvider configurations, IdentifiedDevices identified, GatewayInvokeIds invokeIds, CosemWorkSecrets secrets,
+    IDateTimeProvider clock, ILogger<CosemRequestSender> logger)
     : ICosemRequestSender
 {
+    private const int WrapperHeaderLength = 8;
+
     public async Task<CosemSendResult> SendAsync(DeviceConnection connection, CosemWork work, DeviceEndpoint? behindGateway, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(work);
 
+        if (secrets.WithholdsFrames(work))
+        {
+            // The connection logs every frame, so this goes through another view of the same one, without a log. Not disposed: that
+            // would close the socket. The caller holds the device's lock.
+#pragma warning disable CA2000
+            connection = new DeviceConnection(connection.DeviceId, connection.Connection);
+#pragma warning restore CA2000
+        }
+
+        if (secrets.Open(work) is not { } opened)
+        {
+            LogNotSent(logger, work.Id, work.LogicalDeviceName, "its protected value could not be opened");
+            return new CosemSendResult(false, null, null, DeviceProfileTexts.RequestNotSent.Default);
+        }
+
+        work = opened;
+
         if (behindGateway is not null)
         {
-            return await SendCheckedAsync(connection, work, () => ConnectorDeviceConfiguration.For(behindGateway), behindGateway, cancellationToken);
+            return await SendCheckedAsync(connection, work, () => ConnectorDeviceConfiguration.For(behindGateway), behindGateway, maxPduSize: null, cancellationToken);
         }
 
         DeviceConfiguration? configuration;
@@ -70,7 +90,10 @@ internal sealed partial class CosemRequestSender(
 
         if (configuration.LowLevelSecuritySettings is not null)
         {
-            return await SendCheckedAsync(connection, work, () => configuration, behindGateway: null, cancellationToken);
+            // The provider has just looked the endpoint up again, so this is the size as it is now.
+            int? maxPduSize = identified.TryGet(work.LogicalDeviceName, out DeviceEndpoint? endpoint) ? endpoint.MaxPduSize : null;
+
+            return await SendCheckedAsync(connection, work, () => configuration, behindGateway: null, maxPduSize, cancellationToken);
         }
 
         using var device = new DeviceContext(configuration, connection, logger);
@@ -88,12 +111,20 @@ internal sealed partial class CosemRequestSender(
     /// its type.
     /// </summary>
     private async Task<CosemSendResult> SendCheckedAsync(
-        DeviceConnection connection, CosemWork work, Func<DeviceConfiguration> configure, DeviceEndpoint? behindGateway, CancellationToken cancellationToken)
+        DeviceConnection connection, CosemWork work, Func<DeviceConfiguration> configure, DeviceEndpoint? behindGateway, int? maxPduSize,
+        CancellationToken cancellationToken)
     {
         string invokeId = invokeIds.Next(work.DeviceProfileId);
-        if (Prepare(work, configure, invokeId) is not var (configuration, request))
+        if (Prepare(work, configure, invokeId) is not var (configuration, request, apduLength))
         {
             return new CosemSendResult(false, null, null, DeviceProfileTexts.RequestNotSent.Default);
+        }
+
+        // Such a device takes a request whole or not at all.
+        if (apduLength > maxPduSize)
+        {
+            LogTooLarge(logger, work.Id, work.LogicalDeviceName, apduLength, maxPduSize.Value);
+            return new CosemSendResult(false, null, null, DeviceProfileTexts.CosemRequestTooLarge.Default);
         }
 
         using DeviceConnection? view = behindGateway is null ? null : MeterReader.OpenView(behindGateway, connection);
@@ -132,15 +163,15 @@ internal sealed partial class CosemRequestSender(
     /// Null when the request cannot be built or encoded. The library encodes it only once the device is associated, where a failure
     /// looks like an unreadable answer, so it is encoded here once before, without ciphering and only to see that it can be.
     /// </summary>
-    private (DeviceConfiguration Configuration, string Request)? Prepare(CosemWork work, Func<DeviceConfiguration> configure, string invokeId)
+    private (DeviceConfiguration Configuration, string Request, int ApduLength)? Prepare(CosemWork work, Func<DeviceConfiguration> configure, string invokeId)
     {
         try
         {
             DeviceConfiguration configuration = configure();
             string request = BuildRequest(work, clock.UtcNow, invokeId);
-            _ = new WrapperMessageBuilder(configuration.WrapperSettings, configuration.GatewaySettings).Build(request);
+            byte[] frame = new WrapperMessageBuilder(configuration.WrapperSettings, configuration.GatewaySettings).Build(request);
 
-            return (configuration, request);
+            return (configuration, request, frame.Length - WrapperHeaderLength);
         }
 #pragma warning disable CA1031 // whatever stops it here, nothing was sent and only this request fails
         catch (Exception ex)
@@ -259,6 +290,9 @@ internal sealed partial class CosemRequestSender(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "COSEM request {RequestId} for meter {LogicalDeviceName} was not sent: it could not be prepared ({Failure}).")]
     private static partial void LogNotSent(ILogger logger, Guid requestId, string logicalDeviceName, string failure);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "COSEM request {RequestId} for device {LogicalDeviceName} was not sent: it is {Length} bytes, and the device takes {MaxPduSize}.")]
+    private static partial void LogTooLarge(ILogger logger, Guid requestId, string logicalDeviceName, int length, int maxPduSize);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "COSEM request {RequestId} for device {LogicalDeviceName} was not sent: how to sign in to it could not be read.")]
     private static partial void LogConfigurationUnreadable(ILogger logger, Exception exception, Guid requestId, string logicalDeviceName);

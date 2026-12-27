@@ -2,6 +2,7 @@ using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Discovery;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Shapes;
 
 namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 
@@ -28,10 +29,13 @@ public enum CosemSendKind
 
     /// <summary>A read of the profile buffer's newest rows: entries_in_use first, then the entries that end at it.</summary>
     ReadLastRows,
+
+    /// <summary>A read of one meter's rows between two times, from what a gateway stores for its meters.</summary>
+    ReadByMeter,
 }
 
 /// <summary>One button on an attribute or method row.</summary>
-/// <param name="Key">Identifies the button on its page: <c>{obis}:a{index}:{get|set|scaled|discover|by-date|last-rows|x-entry}</c> or <c>{obis}:m{index}:run</c>.</param>
+/// <param name="Key">Identifies the button on its page: <c>{obis}:a{index}:{get|set|scaled|discover|by-date|last-rows|by-meter|x-entry}</c> or <c>{obis}:m{index}:run</c>.</param>
 /// <param name="Operation">Get, Set or Action.</param>
 /// <param name="Index">The attribute or method index.</param>
 /// <param name="Sends">How it is sent.</param>
@@ -40,6 +44,8 @@ public enum CosemSendKind
 /// <param name="Confirm">True when the operator must confirm first.</param>
 /// <param name="Extra">True for a secondary button.</param>
 /// <param name="Label">The button's text.</param>
+/// <param name="Shape">What the entered value is made of, for a <see cref="CosemValueKind.Shaped"/> value.</param>
+/// <param name="Strong">True when the operator must type the device's name to confirm.</param>
 public sealed record CosemRowCommand(
     string Key,
     CosemOperation Operation,
@@ -49,7 +55,9 @@ public sealed record CosemRowCommand(
     CosemValueKind ValueKind,
     bool Confirm,
     bool Extra,
-    TextDefinition Label);
+    TextDefinition Label,
+    CosemShape? Shape = null,
+    bool Strong = false);
 
 /// <summary>The buttons an attribute or method row offers, from the operator's rights and the device standard's catalog.</summary>
 internal static class CosemRowCommands
@@ -65,7 +73,8 @@ internal static class CosemRowCommands
     /// <summary>
     /// The attribute row's buttons. <paramref name="meterAllowsRead"/> false (the meter's association grants no read) removes
     /// Get, "Get scaled", "By date" and "Last rows", and so the attribute from "Get all"; writes follow the catalog and the
-    /// rights alone. An attribute that needs selective access has "By date" and "Last rows" in place of Get.
+    /// rights alone. An attribute that needs selective access has "By date" and "Last rows" in place of Get; one read by meter has "By meter and date" and nothing else. A secret is written by its
+    /// own command only, never free-form.
     /// </summary>
     public static IReadOnlyList<CosemRowCommand> ForAttribute(
         CosemObjectDefinition obj, CosemAttributeDefinition attribute, CosemCatalog catalog, CosemRights rights, bool meterAllowsRead = true)
@@ -78,6 +87,13 @@ internal static class CosemRowCommands
         byte index = attribute.Index;
         string prefix = $"{obj.Obis}:a{index}";
         var commands = new List<CosemRowCommand>();
+
+        if (attribute.ByMeter)
+        {
+            return rights.Read && meterAllowsRead
+                ? [new($"{prefix}:by-meter", CosemOperation.Get, index, CosemSendKind.ReadByMeter, null, CosemValueKind.None, false, false, CosemUiTexts.ByMeter)]
+                : [];
+        }
 
         if (rights.Read && meterAllowsRead && !attribute.NeedsSelectiveAccess)
         {
@@ -98,9 +114,9 @@ internal static class CosemRowCommands
 
             if (rights.Write && curated is not null)
             {
-                commands.Add(new($"{prefix}:set", CosemOperation.Set, index, CosemSendKind.Write, curated.Key, curated.ValueKind, curated.Confirm, false, CosemUiTexts.Set));
+                commands.Add(new($"{prefix}:set", CosemOperation.Set, index, CosemSendKind.Write, curated.Key, curated.ValueKind, curated.Confirm, false, CosemUiTexts.Set, curated.Shape, curated.Strong));
             }
-            else if (rights.FreeForm)
+            else if (rights.FreeForm && (attribute.Shape is not { } shape || !CosemShapeSecrets.Has(shape)))
             {
                 CosemValueKind kind = CosemTypedValue.IsSupported(attribute.DataType) ? CosemValueKind.TypedValue : CosemValueKind.None;
                 commands.Add(new($"{prefix}:set", CosemOperation.Set, index, CosemSendKind.FreeForm, null, kind, true, false, CosemUiTexts.Set));
@@ -142,10 +158,11 @@ internal static class CosemRowCommands
 
         if (rights.Write && curated is not null)
         {
-            return [new(key, CosemOperation.Action, method.Index, CosemSendKind.Write, curated.Key, curated.ValueKind, curated.Confirm, false, CosemUiTexts.Run)];
+            return [new(key, CosemOperation.Action, method.Index, CosemSendKind.Write, curated.Key, curated.ValueKind, curated.Confirm, false, CosemUiTexts.Run, curated.Shape, curated.Strong)];
         }
 
-        if (rights.FreeForm)
+        // A method the standard lists itself takes what its own command sends: integer 0 would be a guess.
+        if (rights.FreeForm && obj.Methods is null)
         {
             return [new(key, CosemOperation.Action, method.Index, CosemSendKind.FreeForm, null, CosemValueKind.ActionZero, true, false, CosemUiTexts.Run)];
         }

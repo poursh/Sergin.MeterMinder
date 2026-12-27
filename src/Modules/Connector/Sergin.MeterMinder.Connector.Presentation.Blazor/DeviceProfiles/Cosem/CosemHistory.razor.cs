@@ -40,6 +40,10 @@ public sealed partial class CosemHistory
     [EditorRequired]
     public Func<int, int, Task<TableData<CosemRequestItem>>> LoadPage { get; set; } = default!;
 
+    /// <summary>The names of objects, classes, methods and commands.</summary>
+    [Parameter]
+    public CosemNames Names { get; set; } = CosemNames.BuiltIn;
+
     [Inject]
     private IStringLocalizer Localizer { get; set; } = default!;
 

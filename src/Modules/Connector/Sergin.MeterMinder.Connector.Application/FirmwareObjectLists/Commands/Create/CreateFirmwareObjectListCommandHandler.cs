@@ -4,12 +4,13 @@ using Sergin.SharedKernel.Application.Commands;
 
 namespace Sergin.MeterMinder.Connector.Application.FirmwareObjectLists.Commands.Create;
 
-// The empty manual list, or a given device's. A second create is refused here, and the primary key (the firmware version's id)
+// The empty manual list, one with the standard's objects, or a given device's. A second create is refused here, and the primary key (the firmware version's id)
 // is the guarantee when two run at once.
 internal sealed class CreateFirmwareObjectListCommandHandler(
     IConnectorUnitOfWork unitOfWork,
     IFirmwareObjectListRepository repository,
-    PromoteCheck promote) : ICommandHandler<CreateFirmwareObjectListCommand, CreateFirmwareObjectListCommandResponse>
+    PromoteCheck promote,
+    StandardObjects standard) : ICommandHandler<CreateFirmwareObjectListCommand, CreateFirmwareObjectListCommandResponse>
 {
     public async Task<ErrorOr<CreateFirmwareObjectListCommandResponse>> Handle(
         CreateFirmwareObjectListCommand request, CancellationToken cancellationToken)
@@ -35,6 +36,15 @@ internal sealed class CreateFirmwareObjectListCommandHandler(
 
     private async Task<ErrorOr<FirmwareObjectList>> NewListAsync(CreateFirmwareObjectListCommand request, CancellationToken cancellationToken)
     {
+        if (request.FromStandard)
+        {
+            IReadOnlyList<CosemObjectRow> objects = await standard.OfAsync(request.FirmwareVersionId, cancellationToken);
+
+            return objects.Count == 0
+                ? FirmwareObjectListErrors.StandardListsNothing()
+                : FirmwareObjectList.CreateManual(request.FirmwareVersionId, objects);
+        }
+
         if (request.DeviceProfileId is not { } deviceProfileId)
         {
             return FirmwareObjectList.CreateEmpty(request.FirmwareVersionId);

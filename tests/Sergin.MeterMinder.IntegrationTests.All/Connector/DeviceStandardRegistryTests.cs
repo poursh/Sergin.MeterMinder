@@ -2,6 +2,9 @@ using ErrorOr;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.MeterMinder.Connector.Domain.Devices;
+using Sergin.MeterMinder.Connector.Integrations.Fid2;
+using Sergin.MeterMinder.Connector.Integrations.Goldcard;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
 
@@ -70,6 +73,27 @@ public class DeviceStandardRegistryTests
     [Fact]
     public void Only_goldcard_signs_in_with_a_password()
         => Assert.Equal(["goldcard-dcu"], TestStandards.Registry.CodesSigningInWith(DeviceSignIn.Password));
+
+    // Its catalog is written for a gateway, so nothing of it is cut.
+    [Fact]
+    public void A_gateways_only_standard_keeps_its_whole_catalog()
+    {
+        DeviceStandardRegistry standards = TestStandards.Registry;
+        IDeviceStandard goldcard = standards.Get(GoldcardDcuStandard.StandardCode);
+
+        Assert.Contains(goldcard.Objects.Objects, item => item.ClassId != ClockCosem.ClassId);
+        Assert.Equal(goldcard.Catalog.Entries, standards.CatalogOf(goldcard.Code, DeviceKind.Gateway).Entries);
+        Assert.Equal(goldcard.Objects.Objects, standards.ObjectsOf(goldcard.Code, DeviceKind.Gateway).Objects);
+    }
+
+    [Fact]
+    public void A_fid2_gateway_keeps_its_clock_only()
+    {
+        IReadOnlyList<CosemCatalogEntry> entries = TestStandards.Registry.CatalogOf(Fid2Standard.StandardCode, DeviceKind.Gateway).Entries;
+
+        Assert.NotEmpty(entries);
+        Assert.All(entries, entry => Assert.Equal(ClockCosem.ClassId, entry.ClassId));
+    }
 
     private static IEnumerable<string> CodesOf(DeviceStandardRegistry standards) => standards.All.Select(standard => standard.Code.Value);
 

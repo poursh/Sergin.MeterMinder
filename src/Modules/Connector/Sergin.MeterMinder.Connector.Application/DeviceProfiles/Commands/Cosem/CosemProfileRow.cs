@@ -14,4 +14,5 @@ public sealed record CosemProfileRow(
     DeviceProfilePendingReason? PendingReason,
     DateTime? LastReadAtUtc,
     DeviceKind Kind,
-    Guid? GatewayDeviceId);
+    Guid? GatewayDeviceId,
+    string? LogicalDeviceName);

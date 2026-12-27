@@ -91,6 +91,7 @@ public sealed class ListenerPortTests
         builder.Services.AddSingleton<ICosemRequestQueue>(_ => new InMemoryCosemRequestQueue(directory));
         builder.Services.AddSingleton<IObjectListStore>(new InMemoryObjectListStore());
         builder.Services.AddSingleton<IDevicePresenceStore>(new InMemoryDevicePresenceStore());
+        builder.Services.AddTestCosemSecrets();
         builder.AddConnectorListener(listeners => listeners.AddGoldcard());
         return builder.Build();
     }

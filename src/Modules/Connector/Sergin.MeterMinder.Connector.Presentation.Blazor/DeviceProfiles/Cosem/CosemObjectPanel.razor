@@ -1,6 +1,6 @@
 @using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes
 @* The right panel: the selected object's header, its attributes with their latest values and commands, and its methods. *@
-<MudPaper Outlined="true" Class="pa-3 cosem-object-panel">
+<MudPaper Outlined="true" Class="pa-3 cosem-object-panel" data-object="@($"{CosemObject.ClassId}:{CosemObject.Obis}")">
     <div class="d-flex justify-space-between align-center mb-2">
         <div>
             <MudText Typo="Typo.h6">@ObjectText</MudText>
@@ -34,7 +34,7 @@
         <tbody>
             @foreach (CosemAttributeDefinition attribute in Class.Attributes)
             {
-                <CosemAttributeRow @key="attribute.Index" CosemObject="CosemObject" Attribute="attribute" Catalog="Catalog" Rights="Rights"
+                <CosemAttributeRow Names="Names" DeviceName="@DeviceName" @key="attribute.Index" CosemObject="CosemObject" Attribute="attribute" Catalog="Catalog" Rights="Rights"
                                    Value="@ValueOf(attribute.Index)" ScalerUnit="@ValueOf(3)" MeterAllowsRead="@Source.MeterAllowsRead(CosemObject, attribute.Index)"
                                    SendingKey="@SendingKey" Busy="Busy" TimeZone="TimeZone" OnSend="OnSend" OnView="OnView" />
             }
@@ -58,7 +58,7 @@
             <tbody>
                 @foreach (CosemMethodDefinition method in Class.Methods)
                 {
-                    <CosemMethodRow @key="method.Index" CosemObject="CosemObject" Method="method" Catalog="Catalog" Rights="Rights"
+                    <CosemMethodRow Names="Names" DeviceName="@DeviceName" @key="method.Index" CosemObject="CosemObject" Method="method" Catalog="Catalog" Rights="Rights"
                                     SendingKey="@SendingKey" Busy="Busy" OnSend="OnSend" />
                 }
             </tbody>

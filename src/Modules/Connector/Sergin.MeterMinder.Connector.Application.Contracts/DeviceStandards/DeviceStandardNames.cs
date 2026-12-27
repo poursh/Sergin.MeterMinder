@@ -35,6 +35,22 @@ public static class DeviceStandardNames
         return OptionalText(texts, standard, standard.LogicalNameHintKey);
     }
 
+    /// <summary>The text a standard's COSEM object, command, method or class names by <paramref name="key"/>; null when it names none.</summary>
+    /// <exception cref="InvalidOperationException">No text is declared under <paramref name="key"/>.</exception>
+    public static TextDefinition? CosemTextOf(this TextCatalog texts, string? key)
+    {
+        ArgumentNullException.ThrowIfNull(texts);
+
+        if (key is null)
+        {
+            return null;
+        }
+
+        return texts.TryGet(key, out TextDefinition? text)
+            ? text
+            : throw new InvalidOperationException($"A device standard's COSEM object names a text that is not declared: '{key}'.");
+    }
+
     private static TextDefinition? OptionalText(TextCatalog texts, IDeviceStandard standard, string? key)
     {
         ArgumentNullException.ThrowIfNull(texts);

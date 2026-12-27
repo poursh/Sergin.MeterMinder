@@ -50,7 +50,10 @@ internal sealed partial class CosemRequestQueue : ICosemRequestQueue, IAsyncDisp
         RETURNING r.id AS Id, r.device_profile_id AS DeviceProfileId, r.logical_device_name AS LogicalDeviceName,
                   r.operation AS Operation, r.class_id AS ClassId, r.obis AS Obis, r."index" AS "Index", r.value_xml AS ValueXml,
                   r.access_selector AS AccessSelector, r.access_xml AS AccessXml, r.requested_at_utc AS RequestedAtUtc,
-                  picked.gateway AS GatewayName;
+                  picked.gateway AS GatewayName, r.value_protected AS ValueProtected,
+                  (SELECT m.standard FROM cn.device_profile p
+                   JOIN cn.device_model_profile m ON m.device_model_id = p.device_model_id AND m.deleted_at_utc IS NULL
+                   WHERE p.id = r.device_profile_id AND p.deleted_at_utc IS NULL) AS Standard;
         """;
 
     // A stale request is never brought back: its task gave up on it, or is gone. SKIP LOCKED, so that this waits for no other
@@ -352,7 +355,9 @@ internal sealed partial class CosemRequestQueue : ICosemRequestQueue, IAsyncDisp
         short? AccessSelector,
         string? AccessXml,
         DateTime RequestedAtUtc,
-        string? GatewayName)
+        string? GatewayName,
+        bool ValueProtected,
+        string? Standard)
     {
         public CosemWork ToWork() => new(
             Id,
@@ -365,6 +370,8 @@ internal sealed partial class CosemRequestQueue : ICosemRequestQueue, IAsyncDisp
             ValueXml,
             AccessSelector is { } selector ? checked((byte)selector) : null,
             AccessXml,
-            GatewayName);
+            GatewayName,
+            ValueProtected,
+            Standard);
     }
 }

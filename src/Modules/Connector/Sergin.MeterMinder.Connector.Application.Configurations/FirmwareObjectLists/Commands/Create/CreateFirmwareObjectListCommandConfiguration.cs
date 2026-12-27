@@ -8,5 +8,6 @@ internal sealed class CreateFirmwareObjectListCommandConfiguration : ICommandCon
     public void Configure(CommandConfigurationBuilder<CreateFirmwareObjectListCommand> builder) =>
         builder.RequirePermissions(FirmwareObjectListPermissions.Update)
             .NotShown(x => x.FirmwareVersionId)
-            .NotShown(x => x.DeviceProfileId);
+            .NotShown(x => x.DeviceProfileId)
+            .NotShown(x => x.FromStandard);
 }

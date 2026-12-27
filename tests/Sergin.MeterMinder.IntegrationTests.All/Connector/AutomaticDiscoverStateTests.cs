@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Create;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetList;
@@ -258,6 +259,8 @@ public sealed partial class AutomaticDiscoverStateTests(SerginWebApiFactory<Prog
                 TestStandards.Registry,
                 Options.Create(new ConnectorListenerOptions()),
                 NullLogger<EfDeviceDirectory>.Instance));
+            builder.Services.AddSingleton(TestStandards.Registry);
+            builder.Services.AddSingleton(test.Services.GetRequiredService<ICosemValueProtector>());
             builder.AddConnectorListener();
             IHost listener = builder.Build();
             await listener.StartAsync();

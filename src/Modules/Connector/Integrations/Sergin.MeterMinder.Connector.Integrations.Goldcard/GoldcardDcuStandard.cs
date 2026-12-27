@@ -7,10 +7,12 @@ namespace Sergin.MeterMinder.Connector.Integrations.Goldcard;
 
 /// <summary>
 /// A Goldcard data concentrator: named by its DCU number (a name as under Generic, never prefilled), signed in to with a
-/// password, with no use for a system title. It offers the clock only.
+/// password, with no use for a system title. Its COSEM objects are <see cref="GoldcardCosem"/>'s.
 /// </summary>
 public sealed class GoldcardDcuStandard : IDeviceStandard
 {
+    internal const string FirmwareVersionObis = "0-0:96.1.9.255";
+
     public static DeviceStandardCode StandardCode { get; } = new("goldcard-dcu");
 
     public DeviceStandardCode Code => StandardCode;
@@ -21,12 +23,11 @@ public sealed class GoldcardDcuStandard : IDeviceStandard
 
     public string? LogicalNameHintKey => GoldcardTexts.DcuLogicalNameHint.Key.Value;
 
-    public CosemCatalog Catalog { get; } =
-        new([ClockCosem.TimeGet, ClockCosem.TimeSetNow, ClockCosem.TimeSet, ClockCosem.TimeZoneSet]);
+    public CosemCatalog Catalog => GoldcardCosem.Catalog;
 
-    public CosemObjectList Objects { get; } = new([ClockCosem.Clock]);
+    public CosemObjectList Objects => GoldcardCosem.Objects;
 
-    public string FirmwareObis => "0-0:96.1.9.255";
+    public string FirmwareObis => FirmwareVersionObis;
 
     public DeviceSignIn SignIn => DeviceSignIn.Password;
 

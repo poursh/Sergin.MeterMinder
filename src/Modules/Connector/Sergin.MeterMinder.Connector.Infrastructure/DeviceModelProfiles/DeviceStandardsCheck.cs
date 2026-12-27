@@ -29,6 +29,7 @@ public sealed partial class DeviceStandardsCheck(
             texts.NameOf(standard);
             texts.DescriptionOf(standard);
             texts.LogicalNameHintOf(standard);
+            CheckCosemTexts(standard);
         }
 
         IReadOnlyList<string> stored;
@@ -52,6 +53,22 @@ public sealed partial class DeviceStandardsCheck(
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    private void CheckCosemTexts(IDeviceStandard standard)
+    {
+        IEnumerable<string?> keys =
+        [
+            .. standard.Objects.Objects.Select(item => item.NameKey),
+            .. standard.Objects.Objects.SelectMany(item => item.Methods ?? []).Select(method => method.HelpKey),
+            .. standard.Catalog.Entries.SelectMany(entry => new[] { entry.LabelKey, entry.ConfirmKey }),
+            .. standard.ClassNameKeys.Values,
+        ];
+
+        foreach (string? key in keys)
+        {
+            texts.CosemTextOf(key);
+        }
+    }
 
     private async Task<IReadOnlyList<string>> StoredCodesAsync(CancellationToken cancellationToken)
     {

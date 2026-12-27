@@ -56,7 +56,7 @@
                     @foreach (CosemObjectDefinition item in group.Objects)
                     {
                         <MudButton Variant="@(IsSelected(item) ? Variant.Filled : Variant.Text)" Color="@(IsSelected(item) ? Color.Primary : Color.Default)"
-                                   FullWidth="true" Size="Size.Small" Class="cosem-tree-item justify-start" data-obis="@item.Obis"
+                                   FullWidth="true" Size="Size.Small" Class="cosem-tree-item justify-start" data-obis="@item.Obis" data-class="@item.ClassId"
                                    OnClick="() => OnSelect.InvokeAsync(item)">
                             <span class="d-flex flex-column align-start">
                                 <span>@ObjectText(item)</span>

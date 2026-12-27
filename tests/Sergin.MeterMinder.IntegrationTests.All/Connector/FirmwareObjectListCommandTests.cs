@@ -16,7 +16,9 @@ using Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists.Com
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.Devices;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
+using Sergin.MeterMinder.Connector.Integrations.Goldcard;
 using Sergin.MeterMinder.IntegrationTests.All.Authorization;
 using Sergin.SharedKernel.Application.Aggregates;
 using Sergin.SharedKernel.Domain;
@@ -67,6 +69,54 @@ public sealed class FirmwareObjectListCommandTests(SerginWebApiFactory<Program> 
 
         Assert.Equal(ErrorType.Conflict, again.FirstError.Type);
         Assert.Single((await LoadAsync(firmware)).Value.Objects);
+    }
+
+    [Fact]
+    public async Task From_standard_takes_every_object_of_the_models_standard()
+    {
+        Guid firmware = await StandardFirmwareAsync(GoldcardDcuStandard.StandardCode, "gateway");
+        Assert.Equal(FirmwareStandardSeed.GoldcardDcuRows(factory.Services).Count, (await HeaderAsync(firmware)).StandardObjectCount);
+
+        ErrorOr<CreateFirmwareObjectListCommandResponse> created = await FromStandardAsync(firmware);
+
+        Assert.False(created.IsError, Describe(created));
+        Versioned<FirmwareObjectListResponse> list = await LoadAsync(firmware);
+        Assert.Equal(FirmwareObjectListSource.Manual, list.Value.Source);
+        Assert.NotEmpty(list.Value.Objects);
+        Assert.Equal(
+            FirmwareStandardSeed.GoldcardDcuRows(factory.Services).OrderBy(row => row.ClassId).ThenBy(row => row.Obis, StringComparer.Ordinal),
+            list.Value.Objects);
+
+        ErrorOr<CreateFirmwareObjectListCommandResponse> again = await FromStandardAsync(firmware);
+        Assert.Equal("FirmwareObjectList.ListExists", again.FirstError.Code);
+    }
+
+    [Fact]
+    public async Task From_standard_is_refused_for_a_standard_that_lists_nothing()
+    {
+        Guid generic = await StandardFirmwareAsync(DeviceStandardCode.Generic, "gateway");
+
+        // No model profile yet is Generic too.
+        foreach (Guid firmware in new[] { generic, await FirmwareAsync() })
+        {
+            ErrorOr<CreateFirmwareObjectListCommandResponse> refused = await FromStandardAsync(firmware);
+
+            Assert.Equal(ErrorType.Validation, refused.FirstError.Type);
+            Assert.Equal("The model's device standard lists no objects.", refused.FirstError.Description);
+            Assert.Equal((false, 0), ((await HeaderAsync(firmware)).HasList, (await HeaderAsync(firmware)).StandardObjectCount));
+        }
+    }
+
+    [Fact]
+    public async Task From_standard_and_from_a_device_is_refused()
+    {
+        Guid firmware = await StandardFirmwareAsync(GoldcardDcuStandard.StandardCode, "gateway");
+        Device device = await DiscoveredDeviceAsync(firmware, ObjectListCases.Clock);
+
+        ErrorOr<CreateFirmwareObjectListCommandResponse> refused = await FromStandardAsync(firmware, new DeviceProfileId(device.Profile));
+
+        Assert.Equal("Take the objects from a device or from the standard, not from both.", refused.FirstError.Description);
+        Assert.False((await HeaderAsync(firmware)).HasList);
     }
 
     [Fact]
@@ -492,6 +542,18 @@ public sealed class FirmwareObjectListCommandTests(SerginWebApiFactory<Program> 
         using IServiceScope scope = factory.Services.CreateScope();
 
         return await send(scope.ServiceProvider.GetRequiredService<ISerginDispatcher>());
+    }
+
+    private Task<ErrorOr<CreateFirmwareObjectListCommandResponse>> FromStandardAsync(Guid firmware, DeviceProfileId? device = null) =>
+        Dispatch(dispatcher => dispatcher.SendAsync(new CreateFirmwareObjectListCommand(Ref(firmware), device, FromStandard: true)));
+
+    /// <summary>A live firmware copy of a model of <paramref name="kind"/> whose profile uses <paramref name="standard"/>.</summary>
+    private async Task<Guid> StandardFirmwareAsync(DeviceStandardCode standard, string kind)
+    {
+        Guid firmware = await FirmwareAsync();
+        await FirmwareStandardSeed.UseStandardAsync(factory.Services, firmware, standard, kind);
+
+        return firmware;
     }
 
     private Task<ErrorOr<CreateFirmwareObjectListCommandResponse>> CreateAsync(Guid firmware) =>

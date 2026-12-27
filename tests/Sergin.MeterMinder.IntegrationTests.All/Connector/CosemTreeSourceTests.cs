@@ -1,6 +1,7 @@
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Discovery;
 using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
@@ -29,7 +30,7 @@ public sealed class CosemTreeSourceTests
         Assert.Equal(found.Obis, only.Obis);
         Assert.Equal(readAt, source.ReadAtUtc);
         Assert.Null(source.FirmwareVersion);
-        Assert.Contains(found.Obis, source.Discovered.Keys);
+        Assert.Contains((found.ClassId, found.Obis), source.Discovered.Keys);
     }
 
     [Fact]
@@ -66,18 +67,24 @@ public sealed class CosemTreeSourceTests
         }
     }
 
-    // A hand-edited firmware list may hold two classes on one OBIS code: the tree keeps the first, as for a meter's list.
-    [Fact]
-    public void Firmware_list_keeps_one_object_per_obis()
+    [Theory]
+    [InlineData("firmware")]
+    [InlineData("discovered")]
+    public void Both_classes_of_one_code_are_listed(string origin)
     {
-        CosemObjectRow[] rows = [ObjectListCases.Energy, ObjectListCases.Energy with { ClassId = 1 }, ObjectListCases.Clock];
+        CosemObjectRow twin = ObjectListCases.Energy with { ClassId = 1 };
+        CosemObjectRow[] rows = [ObjectListCases.Energy, twin];
 
-        var source = CosemTreeSource.From(Response(null, [], rows), standard);
+        var source = CosemTreeSource.From(
+            origin == "firmware" ? Response(null, [], rows) : Response(readAt, [.. rows.Select(Discovered)], null), standard);
 
-        Assert.Equal(2, source.Objects.Count);
-        CosemObjectDefinition energy = Assert.Single(source.Objects, item => item.Obis == ObjectListCases.Energy.Obis);
-        Assert.Equal(ObjectListCases.Energy.ClassId, energy.ClassId);
-        Assert.Same(energy, source.Find(ObjectListCases.Energy.Obis));
+        Assert.Equal([ObjectListCases.Energy.ClassId, 1], source.Objects.Select(item => item.ClassId));
+        Assert.Same(source.Objects[0], source.Find(twin.Obis));
+        Assert.Same(source.Objects[1], source.Find(twin.Obis, 1));
+
+        // Only the class the standard lists has the standard's name.
+        Assert.NotEqual(twin.Obis, source.Objects[0].Key);
+        Assert.Equal(twin.Obis, source.Objects[1].Key);
     }
 
     [Fact]
@@ -88,6 +95,32 @@ public sealed class CosemTreeSourceTests
         Assert.Equal(standard.Objects, source.Objects);
         Assert.Null(source.FirmwareVersion);
         Assert.Null(source.ReadAtUtc);
+    }
+
+    [Theory]
+    [InlineData("standard")]
+    [InlineData("firmware")]
+    [InlineData("discovered")]
+    public void An_object_with_its_own_rows_shows_only_them(string origin)
+    {
+        var own = new CosemObjectDefinition(
+            "own", 1, 0, "0-0:96.50.0.255", "own.name", [new CosemAttributeDefinition(2, "value", "visible-string", false)], [new CosemMethodDefinition(139, "reboot")]);
+        var row = new CosemObjectRow(1, own.Obis, 1);
+        CosemObjectListResponse stored = origin switch
+        {
+            "firmware" => Response(null, [], [row]),
+            "discovered" => Response(readAt, [Discovered(row)], null),
+            _ => Response(null, [], null),
+        };
+
+        var source = CosemTreeSource.From(stored, new CosemObjectList([own]));
+
+        CosemObjectDefinition shown = Assert.Single(source.Objects);
+        Assert.Equal("own.name", shown.NameKey);
+        Assert.Equal(origin == "standard" ? 0 : 1, shown.Version);
+        CosemInterfaceClass rows = source.ClassFor(shown);
+        Assert.Equal([2], rows.Attributes.Select(item => (int)item.Index));
+        Assert.Equal([139], rows.Methods.Select(item => (int)item.Index));
     }
 
     private static CosemDiscoveredObject Discovered(CosemObjectRow row) =>

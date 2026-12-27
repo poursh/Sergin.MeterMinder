@@ -8,7 +8,7 @@ public sealed partial class CosemObjectTree
 {
     private readonly HashSet<ushort> expanded = [];
     private string? filter;
-    private string? shownObis;
+    private (ushort ClassId, string Obis)? shown;
 
     /// <summary>The objects the standard lists, in its order.</summary>
     [Parameter]
@@ -19,9 +19,9 @@ public sealed partial class CosemObjectTree
     [Parameter]
     public string? Caption { get; set; }
 
-    /// <summary>The OBIS code of the selected object, as the standard lists it.</summary>
+    /// <summary>The selected object: its class and its OBIS code, as the tree lists them.</summary>
     [Parameter]
-    public string? SelectedObis { get; set; }
+    public (ushort ClassId, string Obis)? SelectedObject { get; set; }
 
     /// <summary>True when the person may send a free-form request: the "Any object…" link shows.</summary>
     [Parameter]
@@ -63,6 +63,10 @@ public sealed partial class CosemObjectTree
     [Parameter]
     public EventCallback OnPromote { get; set; }
 
+    /// <summary>The names of objects, classes, methods and commands.</summary>
+    [Parameter]
+    public CosemNames Names { get; set; } = CosemNames.BuiltIn;
+
     [Inject]
     private IStringLocalizer Localizer { get; set; } = default!;
 
@@ -75,12 +79,12 @@ public sealed partial class CosemObjectTree
     protected override void OnParametersSet()
     {
         // A newly selected object opens its class's section; the person's own opening and closing stays as it is.
-        if (string.Equals(SelectedObis, shownObis, StringComparison.Ordinal))
+        if (SelectedObject == shown)
         {
             return;
         }
 
-        shownObis = SelectedObis;
+        shown = SelectedObject;
         if (Objects.FirstOrDefault(IsSelected) is { } selected)
         {
             expanded.Add(selected.ClassId);
@@ -102,13 +106,13 @@ public sealed partial class CosemObjectTree
         }
     }
 
-    private bool IsSelected(CosemObjectDefinition item) => string.Equals(item.Obis, SelectedObis, StringComparison.Ordinal);
+    private bool IsSelected(CosemObjectDefinition item) => SelectedObject == (item.ClassId, item.Obis);
 
-    private string ClassText(ushort classId) => CosemUiTexts.ClassName(classId) is { } name
+    private string ClassText(ushort classId) => Names.ClassName(classId) is { } name
         ? Localizer.Text(name)
         : Localizer.Text(CosemUiTexts.UnknownClass, new { ClassId = classId });
 
-    private string ObjectText(CosemObjectDefinition item) => CosemUiTexts.ObjectName(item.Key) is { } name ? Localizer.Text(name) : item.Key;
+    private string ObjectText(CosemObjectDefinition item) => Names.ObjectName(item) is { } name ? Localizer.Text(name) : item.Key;
 
     private bool Matches(CosemObjectDefinition item)
     {

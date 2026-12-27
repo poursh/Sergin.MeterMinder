@@ -303,6 +303,7 @@ internal sealed class ConnectorAndFleet : IAsyncDisposable
         builder.Services.AddSingleton<ICosemRequestQueue>(requests);
         builder.Services.AddSingleton<IObjectListStore>(objectLists);
         builder.Services.AddSingleton<IDevicePresenceStore>(presence);
+        builder.Services.AddTestCosemSecrets();
         configure?.Invoke(builder.Services);
         builder.AddConnectorListener(listeners => listeners.AddGoldcard());
         return builder.Build();

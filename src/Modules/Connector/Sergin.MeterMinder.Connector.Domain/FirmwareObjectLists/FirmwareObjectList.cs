@@ -7,7 +7,7 @@ namespace Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
 /// <summary>
 /// The COSEM objects a firmware version offers: the reference a meter's own list is compared with. Its id is the firmware
 /// version's, so a version has at most one list; the list may be empty. A list whose firmware copy is removed stays stored, and
-/// every reader treats it as absent. It is filled from a meter's list (<see cref="Promote"/>) or by hand; any hand edit makes it
+/// every reader treats it as absent. It is filled from a meter's list (<see cref="Promote"/>), from the device standard's (<see cref="CreateManual"/>) or by hand; any hand edit makes it
 /// <see cref="FirmwareObjectListSource.Manual"/> and forgets the meter it came from.
 /// </summary>
 public class FirmwareObjectList : AggregateRoot<FirmwareVersionReference>
@@ -42,6 +42,17 @@ public class FirmwareObjectList : AggregateRoot<FirmwareVersionReference>
         ArgumentNullException.ThrowIfNull(id);
 
         return new FirmwareObjectList { Id = id, Source = FirmwareObjectListSource.Manual };
+    }
+
+    /// <summary>A new list holding <paramref name="rows"/> that came from no meter: a standard's objects, to be edited by hand.</summary>
+    public static FirmwareObjectList CreateManual(FirmwareVersionReference id, IReadOnlyCollection<CosemObjectRow> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+
+        FirmwareObjectList list = CreateEmpty(id);
+        list.objects.AddRange(rows.Select(FirmwareCosemObject.Of));
+
+        return list;
     }
 
     /// <summary>A new list holding a meter's rows.</summary>

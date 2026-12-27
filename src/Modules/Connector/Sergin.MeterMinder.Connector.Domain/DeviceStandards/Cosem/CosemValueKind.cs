@@ -17,4 +17,7 @@ public enum CosemValueKind
 
     /// <summary>A value of the attribute's data type, entered by the operator.</summary>
     TypedValue,
+
+    /// <summary>A value the entry's shape describes, entered by the operator; nothing is entered for null-data.</summary>
+    Shaped,
 }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceStandards;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
@@ -88,7 +89,12 @@ public sealed partial class CosemPage : IAsyncDisposable
     private bool promoting;
     private bool busy;
     private string? sendingKey;
-    private string? loadedObis;
+
+    // The object the sending key belongs to: another class may have a row of the same key under the same OBIS code.
+    private (ushort ClassId, string Obis)? sendingObject;
+
+    // The object whose latest values are shown.
+    private (ushort ClassId, string Obis)? loadedObject;
     private IReadOnlyList<CosemAttributeValue> values = [];
     private Guid? runId;
     private bool sequence;
@@ -123,6 +129,10 @@ public sealed partial class CosemPage : IAsyncDisposable
     /// <summary>The OBIS code of the selected object (the <c>obis</c> query parameter); the first listed object when absent or unknown.</summary>
     [SupplyParameterFromQuery(Name = "obis")]
     public string? Obis { get; set; }
+
+    /// <summary>The class of the selected object (the <c>class</c> query parameter), where two share a code; the first listed when absent or unknown.</summary>
+    [SupplyParameterFromQuery(Name = "class")]
+    public string? ObjectClass { get; set; }
 
     [Inject]
     private NavigationManager Navigation { get; set; } = default!;
@@ -161,6 +171,9 @@ public sealed partial class CosemPage : IAsyncDisposable
     private TextCatalog Texts { get; set; } = default!;
 
     [Inject]
+    private ICosemValueProtector Protector { get; set; } = default!;
+
+    [Inject]
     private ILogger<CosemPage> Logger { get; set; } = default!;
 
     [Inject]
@@ -190,20 +203,26 @@ public sealed partial class CosemPage : IAsyncDisposable
 
     private CosemCatalog? Catalog => header is { Standard: { } standard } shown ? Standards.CatalogOf(standard, shown.Kind) : null;
 
+    private CosemNames Names => new(Texts, header?.Standard is { } standard ? Standards.Get(standard) : null);
+
     // A gateway's own requests take one of its slots too, so they wait for it as its meters' do.
     private bool ThroughGateway => header is { BehindGateway: true } or { Kind: DeviceKind.Gateway };
 
     // Reads are always allowed here (the page's query checked the read right); sets and actions follow the other two.
     private CosemRights Rights => new(true, canWrite, canFreeForm);
 
-    // The object the query's obis names, else the first one listed.
+    // The object the query's obis (and class) names, else the first one listed.
     private CosemObjectDefinition? Selected
     {
         get
         {
-            if (Obis is { Length: > 0 } code && source.Find(code) is { } named)
+            if (Obis is { Length: > 0 } code)
             {
-                return named;
+                ushort? classId = ushort.TryParse(ObjectClass, NumberStyles.None, CultureInfo.InvariantCulture, out ushort parsed) ? parsed : null;
+                if ((source.Find(code, classId) ?? source.Find(code)) is { } named)
+                {
+                    return named;
+                }
             }
 
             return Objects.Count > 0 ? Objects[0] : null;
@@ -300,7 +319,7 @@ public sealed partial class CosemPage : IAsyncDisposable
         if (loadedDevice == DeviceId)
         {
             // Another object was selected: its latest values are read.
-            if (Selected?.Obis != loadedObis)
+            if (IdentityOf(Selected) != loadedObject)
             {
                 await LoadValuesAsync(quietly: false);
             }
@@ -385,6 +404,7 @@ public sealed partial class CosemPage : IAsyncDisposable
 
         CosemObjectDefinition obj = row.CosemObject;
         sendingKey = row.Command.Key;
+        sendingObject = IdentityOf(obj);
 
         // The row's callback does not render this page for it: the spinner shows now and goes when the send ends.
         StateHasChanged();
@@ -395,13 +415,13 @@ public sealed partial class CosemPage : IAsyncDisposable
             {
                 // The scaler first, so that the value read after it shows with its unit.
                 ITaskCommand[] steps = [ReadAttribute(obj, 3), ReadAttribute(obj, row.Command.Index)];
-                await SendSequenceAsync(row.Command.Key, steps.ToAsyncEnumerable());
+                await SendSequenceAsync(obj, row.Command.Key, steps.ToAsyncEnumerable());
                 return true;
             }
 
             if (row.Command.Sends == CosemSendKind.ReadLastRows)
             {
-                await SendSequenceAsync(row.Command.Key, LastRowsSteps(obj, row.Command.Index, row.Rows ?? CosemAccessSelection.DefaultLastRows));
+                await SendSequenceAsync(obj, row.Command.Key, LastRowsSteps(obj, row.Command.Index, row.Rows ?? CosemAccessSelection.DefaultLastRows));
                 return true;
             }
 
@@ -438,7 +458,7 @@ public sealed partial class CosemPage : IAsyncDisposable
                 .Select(command => ReadAttribute(obj, command.Index)),
         ];
 
-        await SendSequenceAsync(CosemRowCommands.AllKey(obj.Obis), steps.ToAsyncEnumerable());
+        await SendSequenceAsync(obj, CosemRowCommands.AllKey(obj.Obis), steps.ToAsyncEnumerable());
     }
 
     /// <summary>Starts the Discover task: it reads the meter's association object_list, which the tree shows once stored.</summary>
@@ -565,11 +585,12 @@ public sealed partial class CosemPage : IAsyncDisposable
 
     // The steps run one after another under one key: the key is cleared only when the whole sequence ends, never between steps.
     // The next step is asked for only once the one before it succeeded, so a step may be worked out from what that one read.
-    private async Task SendSequenceAsync(string key, IAsyncEnumerable<ITaskCommand> steps)
+    private async Task SendSequenceAsync(CosemObjectDefinition obj, string key, IAsyncEnumerable<ITaskCommand> steps)
     {
         Guid device = loadedDevice ?? Guid.Empty;
         sequence = true;
         sendingKey = key;
+        sendingObject = IdentityOf(obj);
 
         try
         {
@@ -600,7 +621,7 @@ public sealed partial class CosemPage : IAsyncDisposable
             yield break;
         }
 
-        ErrorOr<CosemObjectValuesResponse> read = await Dispatcher.SendAsync(new GetCosemObjectValuesQueryCommand(profileId, obj.Obis));
+        ErrorOr<CosemObjectValuesResponse> read = await Dispatcher.SendAsync(new GetCosemObjectValuesQueryCommand(profileId, obj.ClassId, obj.Obis));
         if (disposed || loadedDevice != device)
         {
             yield break;
@@ -685,7 +706,7 @@ public sealed partial class CosemPage : IAsyncDisposable
     }
 
     // The task command of a row, on the page's profile (the send fills in its id).
-    private static ITaskCommand Template(CosemRowSend row)
+    private ITaskCommand Template(CosemRowSend row)
     {
         var target = new DeviceProfileId(Guid.Empty);
         CosemRowCommand command = row.Command;
@@ -695,12 +716,23 @@ public sealed partial class CosemPage : IAsyncDisposable
         {
             CosemSendKind.Read => ReadAttribute(obj, command.Index),
             CosemSendKind.ReadByDate => ReadAttribute(obj, command.Index) with { Selection = row.Selection },
+            CosemSendKind.ReadByMeter => ReadAttribute(obj, command.Index) with { MeterSelection = row.MeterSelection },
             CosemSendKind.ReadLastRows => throw new InvalidOperationException("Last rows is a sequence of reads, not one task."),
             CosemSendKind.Discover => Discover(),
-            CosemSendKind.Write => new WriteCosemObjectCommand(
-                target, command.CatalogEntry!, row.Clock, command.ValueKind == CosemValueKind.TypedValue ? row.Value : null),
+            CosemSendKind.Write => Write(row),
             _ => new SendCosemRequestCommand(target, command.Operation, obj.ClassId, obj.Obis, command.Index, FreeFormValue(row)),
         };
+    }
+
+    // The task is stored with its command, so a value with a secret leaves the page protected.
+    private WriteCosemObjectCommand Write(CosemRowSend row)
+    {
+        CosemRowCommand command = row.Command;
+        string? value = command.ValueKind is CosemValueKind.TypedValue or CosemValueKind.Shaped ? row.Value : null;
+        bool secret = value is not null && command.Shape is { } shape && CosemShapeSecrets.Has(shape);
+
+        return new WriteCosemObjectCommand(
+            new DeviceProfileId(Guid.Empty), command.CatalogEntry!, row.Clock, secret ? Protector.Protect(value!) : value, row.ConfirmedName, secret);
     }
 
     private static ReadCosemObjectListCommand Discover() => new(new DeviceProfileId(Guid.Empty));
@@ -720,7 +752,11 @@ public sealed partial class CosemPage : IAsyncDisposable
     }
 
     private void SelectObject(CosemObjectDefinition item) =>
-        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("obis", item.Obis));
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
+        {
+            ["obis"] = item.Obis,
+            ["class"] = (int)item.ClassId,
+        }));
 
     private async Task OpenFreeFormAsync()
     {
@@ -742,7 +778,7 @@ public sealed partial class CosemPage : IAsyncDisposable
         string title = Localizer.Text(CosemUiTexts.View);
         if (selected is not null)
         {
-            title = CosemUiTexts.ObjectName(selected.Key) is { } name ? Localizer.Text(name) : selected.Key;
+            title = Names.ObjectName(selected) is { } name ? Localizer.Text(name) : selected.Key;
         }
 
         await ShowResultAsync(title, selected?.Obis ?? string.Empty, view);
@@ -754,7 +790,7 @@ public sealed partial class CosemPage : IAsyncDisposable
         string subtitle = Localizer.Text(CosemUiTexts.Sent, new { Time = Time(item.RequestedAtUtc) })
             + " · " + Localizer.Text(CosemUiTexts.StatusText(item.Status, ThroughGateway));
 
-        await ShowResultAsync(CosemRequestText.Label(Localizer, item, Formatter, timeZone), subtitle, CosemRequestText.ResultView(Localizer, item));
+        await ShowResultAsync(CosemRequestText.Label(Localizer, item, Formatter, timeZone, Names), subtitle, CosemRequestText.ResultView(Localizer, item, Names));
     }
 
     private string Time(DateTime utc) =>
@@ -775,7 +811,7 @@ public sealed partial class CosemPage : IAsyncDisposable
     private async Task LoadValuesAsync(bool quietly)
     {
         CosemObjectDefinition? selected = Selected;
-        loadedObis = selected?.Obis;
+        loadedObject = IdentityOf(selected);
 
         if (selected is null || header?.ProfileId is not { } profileId)
         {
@@ -785,10 +821,10 @@ public sealed partial class CosemPage : IAsyncDisposable
 
         Guid device = DeviceId;
         ErrorOr<CosemObjectValuesResponse> read =
-            await Dispatcher.SendAsync(new GetCosemObjectValuesQueryCommand(profileId, selected.Obis));
+            await Dispatcher.SendAsync(new GetCosemObjectValuesQueryCommand(profileId, selected.ClassId, selected.Obis));
 
         // Another object (or device) was selected while this was read: its values are not these.
-        if (Selected?.Obis != selected.Obis || device != DeviceId)
+        if (IdentityOf(Selected) != IdentityOf(selected) || device != DeviceId)
         {
             return;
         }
@@ -860,6 +896,8 @@ public sealed partial class CosemPage : IAsyncDisposable
         discoveredCount = stored.Value.Objects.Count;
         return true;
     }
+
+    private static (ushort ClassId, string Obis)? IdentityOf(CosemObjectDefinition? obj) => obj is null ? null : (obj.ClassId, obj.Obis);
 
     private static bool IsAssociation(string obis) =>
         string.Equals(CosemTreeSource.Normalize(obis), AssociationObjectList.Obis, StringComparison.Ordinal);
@@ -944,7 +982,7 @@ public sealed partial class CosemPage : IAsyncDisposable
                 }
             }
 
-            if (!Unfinished && (reloadValues || wasUnfinished || Selected?.Obis != loadedObis))
+            if (!Unfinished && (reloadValues || wasUnfinished || IdentityOf(Selected) != loadedObject))
             {
                 await LoadValuesAsync(quietly);
             }
