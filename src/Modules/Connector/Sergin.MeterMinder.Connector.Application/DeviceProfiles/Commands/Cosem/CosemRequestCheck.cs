@@ -108,6 +108,10 @@ internal sealed class CosemRequestCheck(
         return (await copies.CatalogForAsync(standards, profile.DeviceModelId, model, cancellationToken)).Find(key);
     }
 
+    /// <summary>The logical device name of the profile, or null when it has none.</summary>
+    public async Task<string?> NameOfAsync(DeviceProfileId id, CancellationToken cancellationToken)
+        => (await LoadAsync(id, cancellationToken))?.LogicalDeviceName?.Value;
+
     private async Task<bool> IsRetryAsync(CancellationToken cancellationToken)
     {
         retry ??= runItem.RunItemId is { } itemId && await requests.FindByRunItemAsync(itemId, cancellationToken) is not null;

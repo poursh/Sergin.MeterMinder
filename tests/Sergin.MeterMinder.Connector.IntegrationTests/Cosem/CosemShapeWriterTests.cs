@@ -46,6 +46,7 @@ public sealed class CosemShapeWriterTests
         { url, "10.0.0.1" },
         { url, "http://" },
         { url, "http://a b" },
+        { text, null },
         { text, "é" },
         { text, "line\nbreak" },
         { text, new string('a', 49) },

@@ -358,6 +358,23 @@ public sealed class CosemTaskTests(SerginWebApiFactory<Program> factory)
         Assert.Equal("<Int16 Value=\"FF2E\" />", Assert.Single(await RowsAsync(profile)).ValueXml);
     }
 
+    [Theory]
+    [InlineData("goldcard.hes-port.set", "\"4059\"", "set", "0-0:96.50.24.255", 2, "<UInt16 Value=\"0FDB\" />")]
+    [InlineData("goldcard.apn.set", "\"\"", "set", "0-0:96.50.25.255", 2, "<String Value=\"\" />")]
+    [InlineData("goldcard.reboot", null, "action", "0-0:96.50.0.255", 139, "<None />")]
+    public async Task A_shaped_write_queues_its_xml(string entry, string? value, string operation, string obis, int index, string xml)
+    {
+        (Guid profile, string number) = await new GoldcardCosemTests(factory).ReadyDcuAsync();
+        await using var connector = FakeConnectorWorker.Succeeding(profile);
+
+        Ended ended = await RunAsync(new WriteCosemObjectCommand(Target, entry, null, value, number), profile);
+
+        Assert.Equal("Succeeded", ended.ItemStatus);
+        Row row = Assert.Single(await RowsAsync(profile));
+        Assert.Equal((operation, 1, obis, index, xml), (row.Operation, row.ClassId, row.Obis, row.Index, row.ValueXml));
+        Assert.Equal(entry, row.CatalogEntry);
+    }
+
     [Fact]
     public async Task Hes_time_now_is_stored_as_its_marker()
     {

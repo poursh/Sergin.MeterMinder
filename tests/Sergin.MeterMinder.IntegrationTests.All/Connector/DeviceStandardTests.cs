@@ -2,7 +2,6 @@ using System.Text.Json;
 using ErrorOr;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
-using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Integrations.Goldcard;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
@@ -81,18 +80,6 @@ public class DeviceStandardTests
     {
         Assert.Equal("goldcard-dcu", GoldcardDcuStandard.StandardCode.Value);
         Assert.Equal(GoldcardDcuStandard.StandardCode, TestStandards.GoldcardDcu.Code);
-    }
-
-    [Fact]
-    public void Goldcard_catalog_is_the_clock_only()
-    {
-        IDeviceStandard goldcard = TestStandards.GoldcardDcu;
-
-        Assert.Equal(
-            ["clock.time.get", "clock.time.set-now", "clock.time.set", "clock.time-zone.set"],
-            goldcard.Catalog.Entries.Select(entry => entry.Key));
-        CosemObjectDefinition clock = Assert.Single(goldcard.Objects.Objects);
-        Assert.Equal("clock", clock.Key);
     }
 
     [Fact]

@@ -106,6 +106,9 @@ public static class DeviceProfileTexts
 
     public static readonly FieldText Value = Category.Field("Value", "Value");
 
+    /// <summary>The logical device name typed to confirm a request that can cut the device off.</summary>
+    public static readonly FieldText ConfirmedName = Category.Field("ConfirmedName", "Device name");
+
     public static readonly FieldText Operation = Category.Field("Operation", "Operation");
 
     /// <summary>A COSEM request's operation, as the free-form request and the request history show it.</summary>
@@ -283,6 +286,18 @@ public static class DeviceProfileTexts
     /// <summary>The COSEM request validators: a typed value does not fit the attribute's data type.</summary>
     public static readonly TextDefinition CosemValueFormat = errors.Text(
         "CosemValueFormat", "Enter a {DataType} value.");
+
+    /// <summary><c>WriteCosemObjectCommandValidator</c>: a shaped value is missing, badly formed or out of its limits.</summary>
+    public static readonly TextDefinition CosemValueShape = errors.Text(
+        "CosemValueShape", "The value is missing or out of its limits.");
+
+    /// <summary><c>WriteCosemObjectCommandValidator</c>: as <see cref="CosemValueShape"/>, for the part at <c>{Path}</c>.</summary>
+    public static readonly TextDefinition CosemValueShapeAt = errors.Text(
+        "CosemValueShapeAt", "The value at {Path} is missing or out of its limits.");
+
+    /// <summary><c>WriteCosemObjectCommandValidator</c>: a strong entry without the device's own name typed.</summary>
+    public static readonly TextDefinition CosemConfirmName = errors.Text(
+        "CosemConfirmName", "Type {Name} to confirm.");
 
     /// <summary>The COSEM request validators: a clock deviation outside -720 to +840 minutes.</summary>
     public static readonly TextDefinition CosemDeviationRange = errors.Text(

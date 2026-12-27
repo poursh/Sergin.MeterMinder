@@ -1,3 +1,4 @@
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Shapes;
 using Sergin.SharedKernel.Domain;
 
 namespace Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
@@ -12,6 +13,8 @@ namespace Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 /// <param name="Confirm">True when the operator must confirm before it is sent.</param>
 /// <param name="LabelKey">The key of the text that names the request; null when the page's own table names it by <paramref name="Key"/>.</param>
 /// <param name="ConfirmKey">The key of the text the operator confirms; null when the page's own table has it.</param>
+/// <param name="Shape">What the entered value is made of; given for <see cref="CosemValueKind.Shaped"/> alone.</param>
+/// <param name="Strong">True when the operator must also type the device's name: the request can cut the device off or lose what it keeps.</param>
 public sealed record CosemCatalogEntry(
     string Key,
     ushort ClassId,
@@ -21,4 +24,6 @@ public sealed record CosemCatalogEntry(
     CosemValueKind ValueKind,
     bool Confirm,
     string? LabelKey = null,
-    string? ConfirmKey = null) : IValueObject;
+    string? ConfirmKey = null,
+    CosemShape? Shape = null,
+    bool Strong = false) : IValueObject;

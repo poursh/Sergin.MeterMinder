@@ -154,6 +154,69 @@ public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> fac
         AssertRefused(started, nameof(WriteCosemObjectCommand.Value));
     }
 
+    [Theory]
+    [InlineData("none")]
+    [InlineData("blank")]
+    [InlineData("another")]
+    [InlineData("lower-case")]
+    public async Task Strong_entry_needs_the_exact_name(string typed)
+    {
+        (Guid profile, string number) = await new GoldcardCosemTests(factory).ReadyDcuAsync();
+        string? name = typed switch
+        {
+            "none" => null,
+            "blank" => " ",
+            "another" => "GCED90000005",
+#pragma warning disable CA1308 // the other case is the point
+            _ => number.ToLowerInvariant(),
+#pragma warning restore CA1308
+        };
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(new WriteCosemObjectCommand(Target, "goldcard.reboot", null, null, name), profile);
+
+        AssertRefused(started, nameof(WriteCosemObjectCommand.ConfirmedName));
+        Assert.Contains(number, started.FirstError.Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Strong_entry_with_the_exact_name_is_accepted()
+    {
+        (Guid profile, string number) = await new GoldcardCosemTests(factory).ReadyDcuAsync();
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(new WriteCosemObjectCommand(Target, "goldcard.reboot", null, null, number), profile);
+
+        Assert.False(started.IsError, started.IsError ? started.FirstError.Description : null);
+    }
+
+    [Fact]
+    public async Task Name_is_ignored_for_an_entry_that_is_not_strong()
+    {
+        (Guid profile, _) = await new GoldcardCosemTests(factory).ReadyDcuAsync();
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(
+            new WriteCosemObjectCommand(Target, "goldcard.heartbeat.set", null, "\"60\"", "another"), profile);
+
+        Assert.False(started.IsError, started.IsError ? started.FirstError.Description : null);
+    }
+
+    // An absent value must never clear a setting: an empty one is entered as "".
+    [Theory]
+    [InlineData("goldcard.hes-port.set", "4059 or so")]
+    [InlineData("goldcard.hes-port.set", "\"0\"")]
+    [InlineData("goldcard.hes-port.set", "{\"a\":\"1\",\"a\":\"2\"}")]
+    [InlineData("goldcard.apn.set", null)]
+    [InlineData("goldcard.apn.set", "null")]
+    [InlineData("goldcard.reboot", "\"1\"")]
+    public async Task Shaped_value_that_does_not_fit_is_invalid(string entry, string? value)
+    {
+        (Guid profile, string number) = await new GoldcardCosemTests(factory).ReadyDcuAsync();
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(new WriteCosemObjectCommand(Target, entry, null, value, number), profile);
+
+        AssertRefused(started, nameof(WriteCosemObjectCommand.Value));
+        Assert.DoesNotContain('{', started.FirstError.Description);
+    }
+
     [Fact]
     public async Task Free_form_get_with_value_is_invalid()
     {

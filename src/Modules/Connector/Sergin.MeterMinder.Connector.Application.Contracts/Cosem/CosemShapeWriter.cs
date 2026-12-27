@@ -142,9 +142,8 @@ public static class CosemShapeWriter
 
     private static XElement? WriteScalar(CosemScalar scalar, JsonNode? value, string path, List<Error> errors)
     {
-        // An absent value is an empty one.
-        string? text = value is null ? string.Empty : Text(value);
-        if (text is null)
+        // An absent value is not an empty one: it must not clear a setting.
+        if (value is null || Text(value) is not { } text)
         {
             return Fail(errors, path, "Enter one value.");
         }
