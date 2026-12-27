@@ -10,6 +10,7 @@ namespace Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Comm
 /// <param name="ResultXml">The data element the meter answered with, bare (no <c>Data</c> wrapper); null without data.</param>
 /// <param name="Error">Why the request failed or expired, as the Connector or the task wrote it.</param>
 /// <param name="Selection">The part of a profile buffer the request read; null for a plain Get or a selection that cannot be read.</param>
+/// <param name="MeterSelection">The meter and the time range the request read; null for any other request.</param>
 /// <param name="RequestedBy">The display name of the person who sent it.</param>
 public sealed record CosemRequestItem(
     Guid Id,
@@ -25,4 +26,5 @@ public sealed record CosemRequestItem(
     string RequestedBy,
     DateTime RequestedAtUtc,
     DateTime? CompletedAtUtc,
-    CosemSelection? Selection);
+    CosemSelection? Selection,
+    CosemMeterSelection? MeterSelection = null);

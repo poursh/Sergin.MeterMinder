@@ -21,13 +21,15 @@ public sealed record CosemInterfaceClass(
 /// <param name="Static">True when the value does not change by itself.</param>
 /// <param name="NeedsSelectiveAccess">True when a plain Get is refused and a selective access is needed.</param>
 /// <param name="Shape">What the answer of a Get is made of; null to show it as the page shows its data type.</param>
+/// <param name="ByMeter">True when the attribute is read by meter and date, and in no other way.</param>
 public sealed record CosemAttributeDefinition(
     byte Index,
     string Name,
     string DataType,
     bool Static,
     bool NeedsSelectiveAccess = false,
-    CosemShape? Shape = null) : IValueObject;
+    CosemShape? Shape = null,
+    bool ByMeter = false) : IValueObject;
 
 /// <summary>A method of an interface class.</summary>
 /// <param name="Index">The method index.</param>

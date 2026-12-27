@@ -772,7 +772,10 @@ connector.device-profiles.errors.cosem-clock-required
 connector.device-profiles.errors.cosem-confirm-name
 connector.device-profiles.errors.cosem-deviation-range
 connector.device-profiles.errors.cosem-device-management-unavailable
+connector.device-profiles.errors.cosem-meter-selection-invalid
+connector.device-profiles.errors.cosem-meter-selection-not-allowed
 connector.device-profiles.errors.cosem-obis-format
+connector.device-profiles.errors.cosem-request-too-large
 connector.device-profiles.errors.cosem-secret-free-form
 connector.device-profiles.errors.cosem-secret-unreadable
 connector.device-profiles.errors.cosem-value-format
@@ -797,6 +800,8 @@ connector.device-profiles.errors.key-format
 connector.device-profiles.errors.meter-not-ready
 connector.device-profiles.errors.meter-timed-out
 connector.device-profiles.errors.name-invalid-for-standard
+connector.device-profiles.errors.needs-meter-selection.detail
+connector.device-profiles.errors.needs-meter-selection.title
 connector.device-profiles.errors.needs-selective-access.detail
 connector.device-profiles.errors.needs-selective-access.title
 connector.device-profiles.errors.not-connected.detail

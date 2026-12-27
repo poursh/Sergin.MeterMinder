@@ -1,5 +1,11 @@
+using System.Text.Json;
 using System.Xml.Linq;
+using Gurux.DLMS;
+using Gurux.DLMS.Enums;
 using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
+using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
 namespace Sergin.MeterMinder.Connector.IntegrationTests.Cosem;
 
@@ -72,6 +78,53 @@ public sealed class CosemAccessSelectionTests
     {
         Assert.Null(CosemAccessSelection.Read((byte?)selector, xml));
     }
+
+    private static readonly CosemMeterSelection meter = new(
+        "64601013", new DateTime(2023, 4, 27, 0, 0, 0, DateTimeKind.Unspecified), new DateTime(2023, 4, 27, 10, 0, 0, DateTimeKind.Unspecified));
+
+    // "Data Concentrator API with HES" V1.21, 5.2.8.1, without the wrapper header.
+    [Fact]
+    public void A_meter_query_is_the_vendors_example()
+    {
+        (byte selector, string xml) = CosemAccessSelection.Build(meter);
+        var work = new CosemWork(Guid.CreateVersion7(), Guid.CreateVersion7(), "D", CosemOperation.Get, 7, "1-0:99.1.0.255", 2, null, selector, xml);
+
+        string request = CosemRequestSender.BuildRequest(work, DateTime.UnixEpoch, "81");
+
+        Assert.Equal(
+            "C001810007010063" + "0100FF" + "0201" + "03" + "0204"
+                + "0A083634363031303133" + "090C07E7041B0400000000" + "8000FF"
+                + "0A083634363031303133" + "090C07E7041B040A000000" + "8000FF",
+            Convert.ToHexString(new GXDLMSTranslator(TranslatorOutputType.SimpleXml) { Hex = true }.XmlToPdu(request)));
+    }
+
+    [Fact]
+    public void Read_meter_round_trips()
+    {
+        (byte selector, string xml) = CosemAccessSelection.Build(meter);
+
+        Assert.Equal(meter, CosemAccessSelection.ReadMeter(selector, xml));
+        Assert.Equal(DateTimeKind.Unspecified, CosemAccessSelection.ReadMeter(selector, xml)!.From.Kind);
+        Assert.Null(CosemAccessSelection.Read(selector, xml));
+    }
+
+    [Fact]
+    public void Read_meter_of_another_selection_is_null()
+    {
+        (byte range, string rangeXml) = CosemAccessSelection.Build(CosemSelection.ByRange(from, to));
+        (byte entry, string entryXml) = CosemAccessSelection.Build(CosemSelection.ByEntry(1, 2));
+
+        Assert.Null(CosemAccessSelection.ReadMeter(range, rangeXml));
+        Assert.Null(CosemAccessSelection.ReadMeter(entry, entryXml));
+        Assert.Null(CosemAccessSelection.ReadMeter(CosemAccessSelection.Meter, rangeXml));
+        Assert.Null(CosemAccessSelection.ReadMeter(CosemAccessSelection.Meter, "not xml"));
+        Assert.Null(CosemAccessSelection.ReadMeter(null, null));
+    }
+
+    // A task command is stored as JSON: the DCU's own times stay as typed.
+    [Fact]
+    public void A_meter_query_keeps_its_times_through_json()
+        => Assert.Equal(CosemAccessSelection.Build(meter), CosemAccessSelection.Build(JsonSerializer.Deserialize<CosemMeterSelection>(JsonSerializer.Serialize(meter))!));
 
     [Fact]
     public void To_xml_wraps_selector_and_parameters()

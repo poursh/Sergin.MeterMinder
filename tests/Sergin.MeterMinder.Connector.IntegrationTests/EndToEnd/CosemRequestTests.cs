@@ -85,6 +85,19 @@ public class CosemRequestTests
         Assert.Equal(Convert.ToHexString(Encoding.ASCII.GetBytes("10000001")), data.Attribute("Value")!.Value);
     }
 
+    // A FID2 meter's request is encrypted and it takes long ones in blocks: the size it accepts is the library's to keep.
+    [Fact]
+    public async Task A_long_request_to_a_meter_is_not_measured()
+    {
+        await using ConnectorAndFleet system = await StartWithOneMeterAsync();
+        system.Profiles.SetMaxPduSize(Meter, 128);
+
+        Guid id = system.Requests.Add(Meter, CosemOperation.Set, 1, "0-0:96.99.99.255", 2, $"<String Value=\"{new string('a', 300)}\" />");
+        RowState row = await system.Requests.WaitForFinalAsync(id, Wait);
+
+        Assert.Equal((Status.Failed, null), (row.Status, row.Error));
+    }
+
     // Both are queued before the meter dials in, so both are claimed together and wait behind the first-contact read: each
     // runs in an association of its own, one after the other, and neither breaks the other's session.
     [Fact]

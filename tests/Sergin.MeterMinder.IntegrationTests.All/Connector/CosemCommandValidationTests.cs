@@ -17,6 +17,7 @@ using Sergin.MeterMinder.Connector.Domain.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
 using Sergin.MeterMinder.Connector.Integrations.Fid2;
 using Sergin.MeterMinder.IntegrationTests.All.Authorization;
 using Sergin.SharedKernel.Application.Commands.Types;
@@ -384,6 +385,72 @@ public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> fac
         }
     }
 
+    private static readonly DateTime MeterFrom = new(2026, 12, 1, 0, 0, 0, DateTimeKind.Unspecified);
+
+    // Rows a DCU stores for its meters: by meter and date, and by nothing else.
+    [Theory]
+    [InlineData("31-days", null)]
+    [InlineData("32-characters", null)]
+    [InlineData("plain", CosemErrorCodes.NeedsMeterSelection)]
+    [InlineData("entries", CosemErrorCodes.NeedsMeterSelection)]
+    [InlineData("range", CosemErrorCodes.NeedsMeterSelection)]
+    [InlineData("both", CosemErrorCodes.SelectionInvalid)]
+    [InlineData("from-equals-to", CosemErrorCodes.SelectionInvalid)]
+    [InlineData("over-31-days", CosemErrorCodes.SelectionInvalid)]
+    [InlineData("no-meter", CosemErrorCodes.SelectionInvalid)]
+    [InlineData("33-characters", CosemErrorCodes.SelectionInvalid)]
+    [InlineData("not-ascii", CosemErrorCodes.SelectionInvalid)]
+    [InlineData("control-character", CosemErrorCodes.SelectionInvalid)]
+    public async Task Read_by_meter_is_checked(string shape, string? refusedWith)
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+        await using WebApplicationFactory<Program> host = ByMeterHost();
+        var plain = new ReadCosemAttributeCommand(Target, 7, ByMeterStandard.Buffer, 2);
+        var good = new CosemMeterSelection("64601013", MeterFrom, MeterFrom.AddDays(1));
+        var entries = CosemSelection.ByEntry(1, 5);
+        ReadCosemAttributeCommand command = shape switch
+        {
+            "31-days" => plain with { MeterSelection = good with { To = MeterFrom.AddDays(31) } },
+            "32-characters" => plain with { MeterSelection = good with { MeterNumber = new string('1', 32) } },
+            "plain" => plain,
+            "entries" => plain with { Selection = entries },
+            "range" => plain with { Selection = CosemSelection.ByRange(SelectionFrom, SelectionFrom.AddDays(1)) },
+            "both" => plain with { Selection = entries, MeterSelection = good },
+            "from-equals-to" => plain with { MeterSelection = good with { To = MeterFrom } },
+            "over-31-days" => plain with { MeterSelection = good with { To = MeterFrom.AddDays(31).AddSeconds(1) } },
+            "no-meter" => plain with { MeterSelection = good with { MeterNumber = " " } },
+            "33-characters" => plain with { MeterSelection = good with { MeterNumber = new string('1', 33) } },
+            "not-ascii" => plain with { MeterSelection = good with { MeterNumber = "۶۴۶" } },
+            "control-character" => plain with { MeterSelection = good with { MeterNumber = "64\n6" } },
+            _ => throw new ArgumentOutOfRangeException(nameof(shape)),
+        };
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(command, profile, host: host);
+
+        if (refusedWith is null)
+        {
+            Assert.False(started.IsError, started.IsError ? started.FirstError.Description : null);
+        }
+        else
+        {
+            AssertRefused(started, refusedWith);
+        }
+    }
+
+    [Theory]
+    [InlineData(7, "1-0:99.1.0.255")]
+    [InlineData(8, "0-0:1.0.0.255")]
+    public async Task Read_by_meter_of_another_attribute_is_refused(int classId, string obis)
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+
+        ErrorOr<TaskRunStartedResponse> started = await StartAsync(
+            new ReadCosemAttributeCommand(Target, (ushort)classId, obis, 2, MeterSelection: new CosemMeterSelection("64601013", MeterFrom, MeterFrom.AddDays(1))),
+            profile);
+
+        AssertRefused(started, CosemErrorCodes.SelectionNotAllowed);
+    }
+
     [Fact]
     public async Task Read_object_list_for_generic_profile_is_accepted()
     {
@@ -617,9 +684,9 @@ public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> fac
 
     /// <summary>Starts <paramref name="template"/> on one profile, as a page in <paramref name="scopeId"/> would for <paramref name="caller"/> (the development user by default).</summary>
     private async Task<ErrorOr<TaskRunStartedResponse>> StartAsync(
-        ITaskCommand template, Guid profile, IUserContext? caller = null, Guid? scopeId = null)
+        ITaskCommand template, Guid profile, IUserContext? caller = null, Guid? scopeId = null, WebApplicationFactory<Program>? host = null)
     {
-        using IServiceScope circuit = factory.Services.CreateScope();
+        using IServiceScope circuit = (host ?? factory).Services.CreateScope();
 
         if (caller is not null)
         {
@@ -643,6 +710,10 @@ public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> fac
 
         return await scope.ServiceProvider.GetRequiredService<IValidator<TCommand>>().ValidateAsync(command);
     }
+
+    /// <summary>A host whose FID2 standard has a buffer that is read by meter: no shipped standard has one yet.</summary>
+    private WebApplicationFactory<Program> ByMeterHost() => factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(
+        services => services.AddSingleton(DeviceStandardRegistry.FromTypes([typeof(ByMeterStandard)]))));
 
     private async Task QueueAsync(Guid profile, Guid device, Guid runId, Guid itemId)
     {
@@ -741,6 +812,43 @@ public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> fac
     }
 
     private static DeviceKey NewKey() => new(RandomNumberGenerator.GetBytes(DeviceKey.Length));
+
+    /// <summary>FID2 with one more object.</summary>
+    private sealed class ByMeterStandard : IDeviceStandard
+    {
+        public const string Buffer = "1-0:99.1.9.255";
+
+        private readonly Fid2Standard fid2 = new();
+
+        public DeviceStandardCode Code => fid2.Code;
+
+        public string NameKey => fid2.NameKey;
+
+        public string? DescriptionKey => fid2.DescriptionKey;
+
+        public string? LogicalNameHintKey => fid2.LogicalNameHintKey;
+
+        public CosemCatalog Catalog => fid2.Catalog;
+
+        public CosemObjectList Objects { get; } = new(
+        [
+            new CosemObjectDefinition("test.buffer", 7, 1, Buffer, Attributes: [new CosemAttributeDefinition(2, "buffer", "array", false, ByMeter: true)]),
+        ]);
+
+        public string FirmwareObis => fid2.FirmwareObis;
+
+        public DeviceSignIn SignIn => fid2.SignIn;
+
+        public bool ForGatewaysOnly => fid2.ForGatewaysOnly;
+
+        public bool DerivesSystemTitle => fid2.DerivesSystemTitle;
+
+        public ErrorOr<LogicalDeviceName> ValidateName(string value) => fid2.ValidateName(value);
+
+        public ErrorOr<SystemTitle> SystemTitleFor(LogicalDeviceName name, SystemTitle? entered) => fid2.SystemTitleFor(name, entered);
+
+        public LogicalDeviceName? NameFromDeviceId(string deviceIdText) => fid2.NameFromDeviceId(deviceIdText);
+    }
 
     private sealed class UnavailableDeviceManagement : IRequestHandler<GetDeviceByIdQueryCommand, ErrorOr<DeviceQueryResponse>>
     {

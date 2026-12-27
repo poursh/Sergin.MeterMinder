@@ -66,5 +66,6 @@ internal sealed class GetCosemRequestsQueryCommandHandler(
         names.GetValueOrDefault(row.RequestedByUserId) ?? row.RequestedByUserId.ToString("N")[..8],
         row.RequestedAtUtc,
         row.CompletedAtUtc,
-        CosemAccessSelection.Read((byte?)row.AccessSelector, row.AccessXml));
+        CosemAccessSelection.Read((byte?)row.AccessSelector, row.AccessXml),
+        CosemAccessSelection.ReadMeter((byte?)row.AccessSelector, row.AccessXml));
 }

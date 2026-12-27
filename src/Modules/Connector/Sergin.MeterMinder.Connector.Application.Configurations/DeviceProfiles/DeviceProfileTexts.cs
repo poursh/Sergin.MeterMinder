@@ -210,6 +210,18 @@ public static class DeviceProfileTexts
     public static readonly ErrorTextPair SelectionInvalid = Pair(
         "SelectionInvalid", "Selection not valid", "Give a date range of at most 31 days, or at most 1000 rows, oldest first.");
 
+    /// <summary><c>Cosem.NeedsMeterSelection</c>: the attribute holds rows of many meters, so one meter and a time range are needed.</summary>
+    public static readonly ErrorTextPair NeedsMeterSelection = Pair(
+        "NeedsMeterSelection", "Needs a meter and dates", "Read this attribute by meter and date.");
+
+    /// <summary><c>Cosem.SelectionNotAllowed</c>, for a meter and dates given for an attribute that is not read by them.</summary>
+    public static readonly TextDefinition CosemMeterSelectionNotAllowed = errors.Text(
+        "CosemMeterSelectionNotAllowed", "This attribute is not read by meter.");
+
+    /// <summary><c>Cosem.SelectionInvalid</c>, for a meter and dates.</summary>
+    public static readonly TextDefinition CosemMeterSelectionInvalid = errors.Text(
+        "CosemMeterSelectionInvalid", "Give a meter number of at most 32 characters and a date range of at most 31 days, oldest first.");
+
     /// <summary><c>Cosem.ProfileNotReady</c>: the device profile is Pending.</summary>
     public static readonly ErrorTextPair ProfileNotReady = Pair(
         "ProfileNotReady", "Device not ready", "The device profile is not Ready, so the meter cannot be reached.");
@@ -249,6 +261,10 @@ public static class DeviceProfileTexts
     /// <summary>The Connector: the request for a meter behind a gateway could not be built or encoded, so nothing of it left.</summary>
     public static readonly TextDefinition RequestNotSent = errors.Text(
         "RequestNotSent", "The request could not be prepared. It was not sent to the meter.");
+
+    /// <summary>The Connector, before it sends: the request is larger than the device takes in one piece.</summary>
+    public static readonly TextDefinition CosemRequestTooLarge = errors.Text(
+        "CosemRequestTooLarge", "Too large for one request. Send fewer meters.");
 
     /// <summary><c>Cosem.ConnectorSilent</c>: a Connector took the request and stopped answering.</summary>
     public static readonly ErrorTextPair ConnectorSilent = Pair(

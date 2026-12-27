@@ -16,11 +16,13 @@ public static class CosemAccessSelection
     /// <summary>Access selector 2: a range of entries.</summary>
     public const byte Entry = 2;
 
+    /// <summary>Access selector 3: a range of one meter's rows, in a gateway that stores them for its meters.</summary>
+    public const byte Meter = 3;
+
+    public const int MaxMeterNumberLength = 32;
     public const int MaxRangeDays = 31;
     public const int MaxEntries = 1000;
     public const int DefaultLastRows = 96;
-
-    private const int DateTimeLength = 12;
 
     // The restricting object of a range read: the clock (class 8, 0.0.1.0.0.255, attribute 2, data index 0).
     private const string ClockDescriptor = """
@@ -60,10 +62,60 @@ public static class CosemAccessSelection
             """);
     }
 
-    /// <summary>The inverse of <see cref="Build"/>. Null for no selector or for XML it cannot read; it never throws.</summary>
+    /// <summary>The access selector and the parameters XML for <paramref name="selection"/>: the meter and the time to read from, then to.</summary>
+    public static (byte Selector, string ParametersXml) Build(CosemMeterSelection selection)
+    {
+        ArgumentNullException.ThrowIfNull(selection);
+        return (Meter, $"""
+            <Structure Qty="04">
+            {VisibleString(selection.MeterNumber)}
+            {GatewayTime(selection.From)}
+            {VisibleString(selection.MeterNumber)}
+            {GatewayTime(selection.To)}
+            </Structure>
+            """);
+    }
+
+    /// <summary>The inverse of <see cref="Build(CosemSelection)"/>. Null for no selector or for XML it cannot read; it never throws.</summary>
     public static CosemSelection? Read(byte? selector, string? parametersXml)
     {
-        if (selector is null || string.IsNullOrWhiteSpace(parametersXml))
+        return Values(parametersXml) is { } values ? Read(selector, values) : null;
+    }
+
+    /// <summary>The inverse of <see cref="Build(CosemMeterSelection)"/>. Null for another selector or for XML it cannot read; it never throws.</summary>
+    public static CosemMeterSelection? ReadMeter(byte? selector, string? parametersXml)
+    {
+        if (selector != Meter || Values(parametersXml) is not [{ } meter, { } from, _, { } to] || string.IsNullOrEmpty(meter))
+        {
+            return null;
+        }
+
+        return ReadTime(from) is { } first && ReadTime(to) is { } last
+            ? new CosemMeterSelection(meter, first.DateTime, last.DateTime)
+            : null;
+    }
+
+    private static CosemSelection? Read(byte? selector, List<string> values)
+    {
+        try
+        {
+            return selector switch
+            {
+                Range => ReadRange(values[1], values[2]),
+                Entry => ReadEntry(values[0], values[1]),
+                _ => null,
+            };
+        }
+        catch (Exception ex) when (ex is FormatException or OverflowException)
+        {
+            return null;
+        }
+    }
+
+    // The values of the four parts of a selection's structure; null for anything else.
+    private static List<string>? Values(string? parametersXml)
+    {
+        if (string.IsNullOrWhiteSpace(parametersXml))
         {
             return null;
         }
@@ -74,22 +126,12 @@ public static class CosemAccessSelection
             using var stringReader = new StringReader(parametersXml);
             using var reader = XmlReader.Create(stringReader, settings);
             var root = XElement.Load(reader);
-            List<string> values = root.Name.LocalName == "Structure" && root.Elements().Count() == 4
-                ? [.. root.Elements().Select(e => e.Attribute("Value")?.Value ?? string.Empty)]
-                : [];
-            if (values.Count != 4)
-            {
-                return null;
-            }
 
-            return selector switch
-            {
-                Range => ReadRange(values[1], values[2]),
-                Entry => ReadEntry(values[0], values[1]),
-                _ => null,
-            };
+            return root.Name.LocalName == "Structure" && root.Elements().Count() == 4
+                ? [.. root.Elements().Select(e => e.Attribute("Value")?.Value ?? string.Empty)]
+                : null;
         }
-        catch (Exception ex) when (ex is XmlException or FormatException or ArgumentException or OverflowException)
+        catch (Exception ex) when (ex is XmlException or ArgumentException)
         {
             return null;
         }
@@ -112,6 +154,10 @@ public static class CosemAccessSelection
     private static string UInt32(uint value)
         => string.Create(CultureInfo.InvariantCulture, $"""<UInt32 Value="{value:X8}" />""");
 
+    private static string VisibleString(string text) => new XElement("String", new XAttribute("Value", text)).ToString();
+
+    private static string GatewayTime(DateTime time) => CosemData.OctetString(new CosemDateTime(time, DeviationMinutes: null, ClockStatus: 0xFF).ToBytes());
+
     private static CosemSelection? ReadRange(string fromHex, string toHex)
     {
         DateTime? from = ReadUtc(fromHex);
@@ -119,16 +165,19 @@ public static class CosemAccessSelection
         return from is { } f && to is { } t ? CosemSelection.ByRange(f, t) : null;
     }
 
-    private static DateTime? ReadUtc(string hex)
+    private static DateTime? ReadUtc(string hex) => ReadTime(hex)?.ToUtc();
+
+    private static CosemDateTime? ReadTime(string hex)
     {
-        byte[] bytes = Convert.FromHexString(hex);
-        if (bytes.Length != DateTimeLength)
+        try
+        {
+            ErrorOr<CosemDateTime> value = CosemDateTime.FromBytes(Convert.FromHexString(hex));
+            return value.IsError ? null : value.Value;
+        }
+        catch (FormatException)
         {
             return null;
         }
-
-        ErrorOr<CosemDateTime> value = CosemDateTime.FromBytes(bytes);
-        return value.IsError ? null : value.Value.ToUtc();
     }
 
     private static CosemSelection? ReadEntry(string fromHex, string toHex)

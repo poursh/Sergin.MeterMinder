@@ -95,6 +95,15 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
         }
     }
 
+    /// <summary>The largest APDU this device takes, from its next request on.</summary>
+    public void SetMaxPduSize(string logicalDeviceName, ushort size)
+    {
+        lock (gate)
+        {
+            Change(logicalDeviceName, endpoint => endpoint with { MaxPduSize = size });
+        }
+    }
+
     /// <summary>A Goldcard DCU, which signs in with this password; <paramref name="ready"/> false leaves it Pending.</summary>
     public Guid AddGoldcardGateway(string name, string password, bool ready = true)
         => AddGoldcard(name, password, ready, isGateway: true, route: null);
