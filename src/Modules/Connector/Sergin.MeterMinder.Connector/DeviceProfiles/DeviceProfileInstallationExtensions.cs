@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.CosemRequests;
 using Sergin.MeterMinder.Connector.Application.CosemRequests;
 using Sergin.MeterMinder.Connector.Application.DeviceProfiles;
@@ -18,6 +19,7 @@ using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.Devices;
 using Sergin.MeterMinder.Connector.Infrastructure.Data;
 using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
+using Sergin.MeterMinder.Connector.Infrastructure.Data.CosemRequests;
 using Sergin.MeterMinder.Connector.Infrastructure.Data.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Infrastructure.DeviceProfiles.Repositories;
 using Sergin.MeterMinder.Connector.Infrastructure.Devices.Repositories;
@@ -49,6 +51,7 @@ internal static class DeviceProfileInstallationExtensions
             .PersistKeysToDbContext<ConnectorDbContext>();
 
         services.AddSingleton<DeviceKeyProtector>();
+        services.AddSingleton<ICosemValueProtector, CosemValueProtector>();
         services.AddTransient<IDeviceProfileRepository, DeviceProfileRepository>();
         services.AddScoped<DeviceProfileReassessor>();
         services.AddScoped<DeviceProfileNameFiller>();

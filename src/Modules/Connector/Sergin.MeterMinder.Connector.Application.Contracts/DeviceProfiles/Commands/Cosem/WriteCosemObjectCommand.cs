@@ -7,9 +7,12 @@ namespace Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Comm
 /// key. <see cref="Clock"/> is the value of an entry that takes an entered clock value, and must be null for every other
 /// entry. <see cref="Value"/> is the text of a typed value (an entry of kind <c>TypedValue</c>) or the JSON of a shaped one
 /// (<c>Shaped</c>, see <c>CosemShapeWriter</c>), and must be null otherwise. <see cref="ConfirmedName"/> is the device's logical
-/// name as the operator typed it, needed for a strong entry alone. A task on one device profile, at most one unfinished per profile. Requires
+/// name as the operator typed it, needed for a strong entry alone.
+/// A command is stored with its task, so a <see cref="Value"/> with a secret comes protected (<c>ICosemValueProtector</c>), with
+/// <see cref="ValueIsProtected"/> true, and is refused otherwise. A task on one device profile, at most one unfinished per profile. Requires
 /// <c>permission.cn.devices.cosem-write</c>, and the device in the caller's reach in DeviceManagement.
 /// </summary>
 public sealed record WriteCosemObjectCommand(
-    DeviceProfileId Id, string CatalogEntry, CosemClockValue? Clock, string? Value = null, string? ConfirmedName = null)
+    DeviceProfileId Id, string CatalogEntry, CosemClockValue? Clock, string? Value = null, string? ConfirmedName = null,
+    bool ValueIsProtected = false)
     : ITaskCommand<DeviceProfile, DeviceProfileId>;

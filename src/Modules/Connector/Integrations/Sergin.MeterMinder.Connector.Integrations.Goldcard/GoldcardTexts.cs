@@ -40,6 +40,8 @@ public static class GoldcardTexts
 
     public static readonly TextDefinition GprsUser = objects.Text("GprsUser", "GPRS user name");
 
+    public static readonly TextDefinition GprsPassword = objects.Text("GprsPassword", "GPRS password");
+
     public static readonly TextDefinition Heartbeat = objects.Text("Heartbeat", "Heartbeat interval");
 
     public static readonly TextDefinition Commands = objects.Text("Commands", "DCU commands");
@@ -55,6 +57,8 @@ public static class GoldcardTexts
     public static readonly TextDefinition ApnSet = commands.Text("ApnSet", "APN — set");
 
     public static readonly TextDefinition GprsUserSet = commands.Text("GprsUserSet", "GPRS user name — set");
+
+    public static readonly TextDefinition GprsPasswordSet = commands.Text("GprsPasswordSet", "GPRS password — set");
 
     public static readonly TextDefinition HeartbeatSet = commands.Text("HeartbeatSet", "Heartbeat interval — set");
 
@@ -77,6 +81,9 @@ public static class GoldcardTexts
 
     public static readonly TextDefinition GprsUserConfirm = confirms.Text(
         "GprsUserSet", "Change the GPRS user name? With a wrong name the DCU loses its mobile connection, and someone must visit it.");
+
+    public static readonly TextDefinition GprsPasswordConfirm = confirms.Text(
+        "GprsPasswordSet", "Change the GPRS password? With a wrong password the DCU loses its mobile connection, and someone must visit it.");
 
     public static readonly TextDefinition HeartbeatConfirm = confirms.Text(
         "HeartbeatSet", "Change the heartbeat interval? The vendor gives no unit: read the value in use first.");

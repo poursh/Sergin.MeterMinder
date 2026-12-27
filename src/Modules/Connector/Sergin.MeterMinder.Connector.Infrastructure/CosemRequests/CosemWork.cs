@@ -12,6 +12,8 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
 /// The gateway the claim took a slot of: the meter's, or the device itself when it is a gateway. Null for a device claimed by its
 /// own connection.
 /// </param>
+/// <param name="ValueIsProtected">True when <paramref name="ValueXml"/> is protected: <see cref="CosemWorkSecrets.Open"/> opens it to be sent.</param>
+/// <param name="Standard">The code of the device's standard, which knows what in an answer is secret. Null when its model has none.</param>
 public sealed record CosemWork(
     Guid Id,
     Guid DeviceProfileId,
@@ -23,4 +25,10 @@ public sealed record CosemWork(
     string? ValueXml,
     byte? AccessSelector = null,
     string? AccessXml = null,
-    string? GatewayName = null);
+    string? GatewayName = null,
+    bool ValueIsProtected = false,
+    string? Standard = null)
+{
+    /// <summary>Without the value: an opened one can be a secret.</summary>
+    public override string ToString() => $"{Operation} of {ClassId} {Obis} {Index} for {LogicalDeviceName} ({Id})";
+}

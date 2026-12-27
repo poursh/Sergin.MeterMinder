@@ -1,3 +1,4 @@
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Shapes;
 using Sergin.SharedKernel.Domain;
 
 namespace Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
@@ -19,12 +20,14 @@ public sealed record CosemInterfaceClass(
 /// <param name="DataType">The Blue Book data type text, for example <c>long</c> or <c>octet-string</c>.</param>
 /// <param name="Static">True when the value does not change by itself.</param>
 /// <param name="NeedsSelectiveAccess">True when a plain Get is refused and a selective access is needed.</param>
+/// <param name="Shape">What the answer of a Get is made of; null to show it as the page shows its data type.</param>
 public sealed record CosemAttributeDefinition(
     byte Index,
     string Name,
     string DataType,
     bool Static,
-    bool NeedsSelectiveAccess = false) : IValueObject;
+    bool NeedsSelectiveAccess = false,
+    CosemShape? Shape = null) : IValueObject;
 
 /// <summary>A method of an interface class.</summary>
 /// <param name="Index">The method index.</param>

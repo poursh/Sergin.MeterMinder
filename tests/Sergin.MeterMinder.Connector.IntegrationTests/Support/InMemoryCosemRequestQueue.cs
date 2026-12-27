@@ -63,12 +63,14 @@ internal sealed class InMemoryCosemRequestQueue(InMemoryDeviceDirectory? directo
         byte index,
         string? valueXml = null,
         byte? accessSelector = null,
-        string? accessXml = null)
+        string? accessXml = null,
+        bool valueIsProtected = false,
+        string? standard = null)
     {
         var id = Guid.CreateVersion7();
         lock (gate)
         {
-            rows.Add(new Row(new CosemWork(id, directory?.LinkOf(logicalDeviceName)?.ProfileId ?? Guid.CreateVersion7(), logicalDeviceName, operation, classId, obis, index, valueXml, accessSelector, accessXml)));
+            rows.Add(new Row(new CosemWork(id, directory?.LinkOf(logicalDeviceName)?.ProfileId ?? Guid.CreateVersion7(), logicalDeviceName, operation, classId, obis, index, valueXml, accessSelector, accessXml, ValueIsProtected: valueIsProtected, Standard: standard)));
         }
 
         Wake();

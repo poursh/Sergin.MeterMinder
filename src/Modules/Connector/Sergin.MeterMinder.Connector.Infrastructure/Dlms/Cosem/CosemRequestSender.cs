@@ -37,13 +37,30 @@ public sealed record CosemSendResult(bool Succeeded, string? ResultCode, string?
 /// </para>
 /// </summary>
 internal sealed partial class CosemRequestSender(
-    IDeviceConfigurationProvider configurations, GatewayInvokeIds invokeIds, IDateTimeProvider clock, ILogger<CosemRequestSender> logger)
+    IDeviceConfigurationProvider configurations, GatewayInvokeIds invokeIds, CosemWorkSecrets secrets, IDateTimeProvider clock, ILogger<CosemRequestSender> logger)
     : ICosemRequestSender
 {
     public async Task<CosemSendResult> SendAsync(DeviceConnection connection, CosemWork work, DeviceEndpoint? behindGateway, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(work);
+
+        if (secrets.WithholdsFrames(work))
+        {
+            // The connection logs every frame, so this goes through another view of the same one, without a log. Not disposed: that
+            // would close the socket. The caller holds the device's lock.
+#pragma warning disable CA2000
+            connection = new DeviceConnection(connection.DeviceId, connection.Connection);
+#pragma warning restore CA2000
+        }
+
+        if (secrets.Open(work) is not { } opened)
+        {
+            LogNotSent(logger, work.Id, work.LogicalDeviceName, "its protected value could not be opened");
+            return new CosemSendResult(false, null, null, DeviceProfileTexts.RequestNotSent.Default);
+        }
+
+        work = opened;
 
         if (behindGateway is not null)
         {

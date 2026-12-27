@@ -37,7 +37,11 @@ public sealed class CosemRequest
     /// <summary>The catalog key; null for a free-form request.</summary>
     public string? CatalogEntry { get; private set; }
 
+    /// <summary>The data element sent, or its protected text when <see cref="ValueProtected"/>.</summary>
     public string? ValueXml { get; private set; }
+
+    /// <summary>True when the value holds a secret and is stored protected.</summary>
+    public bool ValueProtected { get; private set; }
 
     /// <summary>The DLMS selective-access selector (1 range, 2 entry) for a profile-buffer read; null reads the whole attribute.</summary>
     public byte? AccessSelector { get; private set; }
@@ -86,7 +90,8 @@ public sealed class CosemRequest
         Guid requestedByUserId,
         DateTime requestedAtUtc,
         byte? accessSelector = null,
-        string? accessXml = null)
+        string? accessXml = null,
+        bool valueProtected = false)
     {
         Guard.Against.Null(deviceProfileId);
         Guard.Against.NullOrWhiteSpace(logicalDeviceName);
@@ -106,6 +111,7 @@ public sealed class CosemRequest
             Index = index,
             CatalogEntry = catalogEntry,
             ValueXml = valueXml,
+            ValueProtected = valueProtected,
             AccessSelector = accessSelector,
             AccessXml = accessXml,
             Status = CosemRequestStatus.Pending,

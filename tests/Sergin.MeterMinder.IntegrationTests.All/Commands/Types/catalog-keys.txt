@@ -773,7 +773,10 @@ connector.device-profiles.errors.cosem-confirm-name
 connector.device-profiles.errors.cosem-deviation-range
 connector.device-profiles.errors.cosem-device-management-unavailable
 connector.device-profiles.errors.cosem-obis-format
+connector.device-profiles.errors.cosem-secret-free-form
+connector.device-profiles.errors.cosem-secret-unreadable
 connector.device-profiles.errors.cosem-value-format
+connector.device-profiles.errors.cosem-value-must-be-protected
 connector.device-profiles.errors.cosem-value-not-expected
 connector.device-profiles.errors.cosem-value-refused
 connector.device-profiles.errors.cosem-value-refused-for-get
@@ -862,6 +865,7 @@ connector.device-profiles.fields.physical-address-hex.label
 connector.device-profiles.fields.standard.label
 connector.device-profiles.fields.status.label
 connector.device-profiles.fields.system-title-hex.label
+connector.device-profiles.fields.value-is-protected.label
 connector.device-profiles.fields.value-xml.hint
 connector.device-profiles.fields.value-xml.label
 connector.device-profiles.fields.value.label
@@ -956,6 +960,7 @@ connector.device-standards.goldcard-dcu-logical-name-hint
 connector.device-standards.goldcard.commands.apn-set
 connector.device-standards.goldcard.commands.backup-address-set
 connector.device-standards.goldcard.commands.backup-port-set
+connector.device-standards.goldcard.commands.gprs-password-set
 connector.device-standards.goldcard.commands.gprs-user-set
 connector.device-standards.goldcard.commands.heartbeat-set
 connector.device-standards.goldcard.commands.hes-address-set
@@ -964,6 +969,7 @@ connector.device-standards.goldcard.commands.reboot
 connector.device-standards.goldcard.confirms.apn-set
 connector.device-standards.goldcard.confirms.backup-address-set
 connector.device-standards.goldcard.confirms.backup-port-set
+connector.device-standards.goldcard.confirms.gprs-password-set
 connector.device-standards.goldcard.confirms.gprs-user-set
 connector.device-standards.goldcard.confirms.heartbeat-set
 connector.device-standards.goldcard.confirms.hes-address-set
@@ -975,6 +981,7 @@ connector.device-standards.goldcard.objects.backup-address
 connector.device-standards.goldcard.objects.backup-port
 connector.device-standards.goldcard.objects.commands
 connector.device-standards.goldcard.objects.firmware-version
+connector.device-standards.goldcard.objects.gprs-password
 connector.device-standards.goldcard.objects.gprs-user
 connector.device-standards.goldcard.objects.heartbeat
 connector.device-standards.goldcard.objects.hes-address

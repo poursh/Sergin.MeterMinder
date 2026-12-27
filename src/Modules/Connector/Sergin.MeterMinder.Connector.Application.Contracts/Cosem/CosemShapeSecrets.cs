@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Shapes;
 
 namespace Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
@@ -16,6 +17,16 @@ public static class CosemShapeSecrets
         CosemKeyed keyed => keyed.Items.Any(item => Has(item.Shape)),
         _ => false,
     };
+
+    /// <summary>The shape of an attribute's value, when it has a secret; else null.</summary>
+    /// <param name="objects">The objects of the device's standard.</param>
+    /// <param name="obis">In the <c>A-B:C.D.E.F</c> form.</param>
+    public static CosemShape? OfAttribute(CosemObjectList objects, ushort classId, string obis, byte index)
+    {
+        ArgumentNullException.ThrowIfNull(objects);
+
+        return objects.Find(obis, classId)?.Attributes?.FirstOrDefault(attribute => attribute.Index == index)?.Shape is { } shape && Has(shape) ? shape : null;
+    }
 
     /// <summary>
     /// The value with every secret replaced by <c>&lt;Hidden /&gt;</c>; a secret hidden before stays so. A value that does not fit

@@ -16,7 +16,7 @@ internal sealed class WriteCosemObjectCommandValidator : AbstractValidator<Write
     private const short MinDeviation = -720;
     private const short MaxDeviation = 840;
 
-    public WriteCosemObjectCommandValidator(CosemRequestCheck check) => check.Apply(
+    public WriteCosemObjectCommandValidator(CosemRequestCheck check, ICosemValueProtector protector) => check.Apply(
         this,
         DeviceProfilePermissions.CosemWrite,
         shape: () =>
@@ -62,7 +62,7 @@ internal sealed class WriteCosemObjectCommandValidator : AbstractValidator<Write
 
                 if (entry is { ValueKind: CosemValueKind.Shaped, Shape: { } shape })
                 {
-                    CheckShaped(shape, value, context);
+                    CheckShaped(shape, value, protector, context);
                 }
                 else if (entry.ValueKind != CosemValueKind.TypedValue)
                 {
@@ -102,7 +102,7 @@ internal sealed class WriteCosemObjectCommandValidator : AbstractValidator<Write
         });
 
     // Names the first wrong part alone: a list can have hundreds. The value is not in the message, since it may be a secret.
-    private static void CheckShaped(CosemShape shape, string? value, ValidationContext<WriteCosemObjectCommand> context)
+    private static void CheckShaped(CosemShape shape, string? value, ICosemValueProtector protector, ValidationContext<WriteCosemObjectCommand> context)
     {
         if (shape is not CosemNull && string.IsNullOrWhiteSpace(value))
         {
@@ -110,7 +110,21 @@ internal sealed class WriteCosemObjectCommandValidator : AbstractValidator<Write
             return;
         }
 
-        ErrorOr<string> written = WriteCosemObjectCommandHandler.ShapedXml(shape, value);
+        bool isProtected = context.InstanceToValidate.ValueIsProtected;
+        if (CosemShapeSecrets.Has(shape) && !isProtected)
+        {
+            context.AddFailure(ValidationTexts.Template(DeviceProfileTexts.CosemValueMustBeProtected));
+            return;
+        }
+
+        string? entered = isProtected && value is not null ? protector.Unprotect(value) : value;
+        if (isProtected && (entered is null || !CosemShapeSecrets.Has(shape)))
+        {
+            context.AddFailure(ValidationTexts.Template(DeviceProfileTexts.CosemValueShape));
+            return;
+        }
+
+        ErrorOr<string> written = WriteCosemObjectCommandHandler.ShapedXml(shape, entered);
         if (!written.IsError)
         {
             return;

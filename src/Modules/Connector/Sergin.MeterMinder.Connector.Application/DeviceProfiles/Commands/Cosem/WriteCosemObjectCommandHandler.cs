@@ -16,7 +16,7 @@ namespace Sergin.MeterMinder.Connector.Application.DeviceProfiles.Commands.Cosem
 /// (<see cref="CosemRequestRunner"/>): an entered clock value as a COSEM date-time octet string (clock status 0, day of week
 /// from the date), the HES time as a marker the Connector replaces with its UTC time when it sends, <c>integer 0</c>, or an entered value written by the entry's shape.
 /// </summary>
-internal sealed class WriteCosemObjectCommandHandler(CosemRequestRunner runner) : ICommandHandler<WriteCosemObjectCommand>
+internal sealed class WriteCosemObjectCommandHandler(CosemRequestRunner runner, ICosemValueProtector protector) : ICommandHandler<WriteCosemObjectCommand>
 {
     private static readonly JsonDocumentOptions strict = new() { AllowDuplicateProperties = false };
 
@@ -27,7 +27,7 @@ internal sealed class WriteCosemObjectCommandHandler(CosemRequestRunner runner) 
         return runner.RunAsync(request.Id, catalog => Target(catalog, request), cancellationToken);
     }
 
-    private static ErrorOr<CosemTarget> Target(CosemCatalog catalog, WriteCosemObjectCommand request)
+    private ErrorOr<CosemTarget> Target(CosemCatalog catalog, WriteCosemObjectCommand request)
     {
         CosemCatalogEntry? entry = catalog.Find(request.CatalogEntry);
 
@@ -43,14 +43,20 @@ internal sealed class WriteCosemObjectCommandHandler(CosemRequestRunner runner) 
 
         if (entry is { ValueKind: CosemValueKind.Shaped, Shape: { } shape })
         {
-            ErrorOr<string> written = ShapedXml(shape, request.Value);
+            // Protected again for the request row: the Connector opens it when it sends.
+            bool secret = CosemShapeSecrets.Has(shape);
+            string? entered = secret && request.Value is not null ? protector.Unprotect(request.Value) : request.Value;
+            ErrorOr<string> written = ShapedXml(shape, entered);
 
-            return written.IsError
-                ? Error.Validation(
+            if (written.IsError)
+            {
+                return Error.Validation(
                     nameof(WriteCosemObjectCommand.Value),
                     DeviceProfileTexts.CosemValueShape.Default,
-                    ErrorText.Of(DeviceProfileTexts.CosemValueShape.Key.Value))
-                : new CosemTarget(entry.Operation, entry.ClassId, entry.Obis, entry.Index, entry.Key, written.Value);
+                    ErrorText.Of(DeviceProfileTexts.CosemValueShape.Key.Value));
+            }
+
+            return new CosemTarget(entry.Operation, entry.ClassId, entry.Obis, entry.Index, entry.Key, secret ? protector.Protect(written.Value) : written.Value, ValueIsProtected: secret);
         }
 
         string? value = entry.ValueKind switch

@@ -46,6 +46,7 @@ internal sealed partial class CosemRequestWorker(
     MeterSessions sessions,
     IDeviceDirectory directory,
     ICosemRequestSender sender,
+    CosemWorkSecrets secrets,
     GatewayMeterReads reads,
     ILogger<CosemRequestWorker> logger) : BackgroundService
 {
@@ -482,6 +483,7 @@ internal sealed partial class CosemRequestWorker(
     {
         try
         {
+            result = secrets.Hide(work, result);
             bool written = await queue.CompleteAsync(work.Id, claimedBy, result.Succeeded, result.ResultCode, result.ResultXml, result.Error, connectedAtUtc, cancellationToken);
             if (!written)
             {

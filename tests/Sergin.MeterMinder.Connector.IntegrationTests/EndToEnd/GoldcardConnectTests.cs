@@ -5,6 +5,9 @@ using System.Net.Sockets;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.MeterMinder.Connector.Infrastructure.CosemRequests;
 using Sergin.Dlms.Connections;
 using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 using Sergin.MeterMinder.Connector.IntegrationTests.Support;
@@ -234,6 +237,57 @@ public class GoldcardConnectTests
 
         Assert.DoesNotContain(await dcu.ReadToEndAsync(), IsAnswer);
         await system.WaitForAsync(online => online.OnlineCount == 0, wait);
+    }
+
+    // The library logs the frames it sends, and nothing on this line is encrypted.
+    [Fact]
+    public async Task A_secret_value_is_sent_and_never_logged()
+    {
+        const string secret = "S3cretS3cret";
+        using var logs = new Logs();
+        await using ConnectorAndFleet system = await ConnectorAndFleet.StartConnectorAsync(configure: logs.Collect);
+        await system.AddGoldcardAsync(1);
+        await AssertTheDcuIsReadAsync(system);
+
+        string value = TestCosemSecrets.Protector.Protect($"<String Value=\"{secret}\" />");
+        Guid sent = system.Requests.Add(
+            Dcu, CosemOperation.Set, 1, "0-0:96.50.30.255", 2, value, valueIsProtected: true, standard: "goldcard-dcu");
+        InMemoryCosemRequestQueue.RowState answered = await system.Requests.WaitForFinalAsync(sent, wait);
+        Guid other = system.Requests.Add(
+            Dcu, CosemOperation.Set, 1, "0-0:96.50.30.255", 2, "not protected here", valueIsProtected: true, standard: "goldcard-dcu");
+        InMemoryCosemRequestQueue.RowState unsent = await system.Requests.WaitForFinalAsync(other, wait);
+
+        // The DCU's own answer, so the value went out.
+        Assert.Null(answered.Error);
+        Assert.Equal(DeviceProfileTexts.RequestNotSent.Default, unsent.Error);
+        logs.AssertNever(secret);
+    }
+
+    [Theory]
+    [InlineData("<String Value=\"S3cretS3cret\" />", "<Hidden />", null)]
+    [InlineData("<OctetString Value=\"533363726574533363726574\" />", null, "secret")]
+    public async Task A_secret_answer_is_hidden_before_it_is_stored(string answer, string? stored, string? error)
+    {
+        using var logs = new Logs();
+        await using ConnectorAndFleet system = await ConnectorAndFleet.StartConnectorAsync(configure: services =>
+        {
+            logs.Collect(services);
+            services.AddSingleton<ICosemRequestSender>(new FixedAnswer(answer));
+        });
+        await system.AddGoldcardAsync(1);
+        await AssertTheDcuIsReadAsync(system);
+
+        Guid id = system.Requests.Add(Dcu, CosemOperation.Get, 1, "0-0:96.50.30.255", 2, standard: "goldcard-dcu");
+        InMemoryCosemRequestQueue.RowState row = await system.Requests.WaitForFinalAsync(id, wait);
+
+        Assert.Equal((stored, error is null ? null : DeviceProfileTexts.CosemSecretUnreadable.Default), (row.ResultXml, row.Error));
+        logs.AssertNever("S3cretS3cret");
+    }
+
+    private sealed class FixedAnswer(string xml) : ICosemRequestSender
+    {
+        public Task<CosemSendResult> SendAsync(DeviceConnection connection, CosemWork work, DeviceEndpoint? behindGateway, CancellationToken cancellationToken)
+            => Task.FromResult(new CosemSendResult(true, null, xml, null));
     }
 
     // Confirmed, the DCU would send the next block and forget this one, which nobody stored.

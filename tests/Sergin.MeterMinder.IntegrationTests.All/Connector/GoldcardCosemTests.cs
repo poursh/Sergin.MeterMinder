@@ -16,6 +16,7 @@ public sealed class GoldcardCosemTests(SerginWebApiFactory<Program> factory)
     [Theory]
     [InlineData("goldcard.apn.set", "0-0:96.50.25.255", 2, true)]
     [InlineData("goldcard.gprs-user.set", "0-0:96.50.29.255", 2, true)]
+    [InlineData("goldcard.gprs-password.set", "0-0:96.50.30.255", 2, true)]
     [InlineData("goldcard.heartbeat.set", "0-0:96.50.37.255", 2, false)]
     [InlineData("goldcard.hes-address.set", "0-0:96.50.23.255", 2, true)]
     [InlineData("goldcard.hes-port.set", "0-0:96.50.24.255", 2, true)]

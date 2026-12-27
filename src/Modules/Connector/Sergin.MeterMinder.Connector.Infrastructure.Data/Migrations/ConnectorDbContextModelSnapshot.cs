@@ -237,6 +237,12 @@ namespace Sergin.MeterMinder.Connector.Infrastructure.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("task_run_item_id");
 
+                    b.Property<bool>("ValueProtected")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("value_protected");
+
                     b.Property<string>("ValueXml")
                         .HasColumnType("text")
                         .HasColumnName("value_xml");

@@ -7,3 +7,4 @@ using System.Runtime.InteropServices;
 
 // A migration's backfill, run on rows a test wrote.
 [assembly: InternalsVisibleTo("Sergin.MeterMinder.IntegrationTests.All")]
+[assembly: InternalsVisibleTo("Sergin.MeterMinder.Connector.IntegrationTests")]

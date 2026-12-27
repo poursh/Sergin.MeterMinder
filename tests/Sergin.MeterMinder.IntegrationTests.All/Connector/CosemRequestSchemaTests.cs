@@ -44,6 +44,7 @@ public sealed class CosemRequestSchemaTests(SerginWebApiFactory<Program> factory
                 "status",
                 "task_run_id",
                 "task_run_item_id",
+                "value_protected",
                 "value_xml",
             ],
             columns.Order(StringComparer.Ordinal));
