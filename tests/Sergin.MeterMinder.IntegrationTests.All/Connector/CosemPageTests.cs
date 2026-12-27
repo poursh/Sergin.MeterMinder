@@ -585,6 +585,40 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
         Assert.Empty(page.Errors);
     }
 
+    // One code, a log object and an image object.
+    [Theory]
+    [InlineData("49", "upload_url", "image_meters")]
+    [InlineData("18", "image_meters", "upload_url")]
+    public async Task Two_objects_of_one_code_are_told_apart_by_their_class(string classId, string shown, string other)
+    {
+        (Guid profile, _) = await new GoldcardCosemTests(factory).ReadyDcuAsync();
+        HttpClient client = factory.CreateClient();
+
+        string html = WebUtility.HtmlDecode(await client.GetStringAsync(Route(await DeviceOfAsync(profile)) + $"?obis=0-0:25.8.0.255&class={classId}"));
+
+        Assert.Contains("Image transfer", html, StringComparison.Ordinal);
+        Assert.Contains("Log upload", html, StringComparison.Ordinal);
+        Assert.Contains(shown, html, StringComparison.Ordinal);
+        Assert.DoesNotContain(other, html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_read_meter_list_is_not_spelled_out_on_its_row()
+    {
+        (Guid profile, _) = await new GoldcardCosemTests(factory).ReadyDcuAsync();
+        Guid device = await DeviceOfAsync(profile);
+        await InsertFinishedAsync(
+            profile, device, string.Empty, 1, "0-0:96.54.1.255", 2, DateTime.UtcNow.AddMinutes(-1),
+            """<Array Qty="01"><Structure Qty="05"><OctetString Value="313735383030303036343231" /><UInt32 Value="00000006" /><Enum Value="0A" /><Enum Value="01" /><Hidden /></Structure></Array>""");
+        HttpClient client = factory.CreateClient();
+
+        string html = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device) + "?obis=0-0:96.54.1.255"));
+
+        Assert.Contains("Meter list", html, StringComparison.Ordinal);
+        Assert.Contains("data-command=\"0-0:96.54.1.255:a2:set\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("3137353830", html, StringComparison.Ordinal);
+    }
+
     // The value typed for one command must not turn up in another.
     [Fact]
     public async Task A_closed_editor_forgets_what_was_typed()

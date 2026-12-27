@@ -154,7 +154,7 @@ public sealed class CosemRowCommandsTests
     public void A_method_the_standard_lists_runs_by_its_own_command_only()
     {
         CosemObjectDefinition dcu = GoldcardCosem.Objects.Find("0-0:96.50.0.255", 1)!;
-        CosemMethodDefinition reboot = Assert.Single(dcu.Methods!);
+        CosemMethodDefinition reboot = dcu.Methods!.Single(method => method.Index == 0x8B);
 
         CosemRowCommand run = Assert.Single(CosemRowCommands.ForMethod(dcu, reboot, GoldcardCosem.Catalog, Everything));
         Assert.Equal(("goldcard.reboot", true), (run.CatalogEntry, run.Strong));

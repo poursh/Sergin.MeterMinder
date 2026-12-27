@@ -88,9 +88,11 @@ internal sealed class FirmwareObjectListQueryRepository(IDbConnectionFactory con
                     JOIN cn.firmware_version ef ON ef.firmware_version_id = p.expected_firmware_id AND ef.removed_at_utc IS NULL
                     {ObjectListStateSql.Joins}
                     WHERE p.expected_firmware_id = f.firmware_version_id AND p.deleted_at_utc IS NULL
-                      AND ({ObjectListStateSql.State}) = 'Differs') AS devicesDiffering
+                      AND ({ObjectListStateSql.State}) = 'Differs') AS devicesDiffering,
+                   mp.standard AS standard
             FROM cn.firmware_version f
             LEFT JOIN cn.device_model m ON m.device_model_id = f.device_model_id
+            LEFT JOIN cn.device_model_profile mp ON mp.device_model_id = f.device_model_id AND mp.deleted_at_utc IS NULL
             WHERE f.firmware_version_id = @Id AND f.removed_at_utc IS NULL;
             """;
 

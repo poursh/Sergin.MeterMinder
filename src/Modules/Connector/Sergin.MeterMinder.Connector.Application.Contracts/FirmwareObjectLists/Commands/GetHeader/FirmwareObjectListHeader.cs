@@ -9,6 +9,7 @@ namespace Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists
 /// <param name="HasList">Whether the version has an object list.</param>
 /// <param name="DevicesExpecting">The live device profiles expecting the version. Not limited by scope: device profiles are unscoped.</param>
 /// <param name="DevicesDiffering">Those whose object list differs from the version's list.</param>
+/// <param name="Standard">The code of the device standard the model follows, which can name objects and classes; null while the model has no live profile.</param>
 public sealed record FirmwareObjectListHeader(
     Guid FirmwareVersionId,
     string Version,
@@ -17,7 +18,8 @@ public sealed record FirmwareObjectListHeader(
     Guid? ManufacturerId,
     bool HasList,
     int DevicesExpecting,
-    int DevicesDiffering)
+    int DevicesDiffering,
+    string? Standard)
 {
     /// <summary>How many objects the model's device standard lists: what a new list may start from. 0 when the version has a list.</summary>
     public int StandardObjectCount { get; init; }

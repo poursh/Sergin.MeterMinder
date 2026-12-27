@@ -158,6 +158,10 @@ public sealed class FirmwareObjectListPageTests(SerginWebApiFactory<Program> fac
 
         Assert.DoesNotContain(button, page.Html(), StringComparison.Ordinal);
         Assert.Contains("0-0:96.50.0.255", page.Html(), StringComparison.Ordinal);
+
+        // The standard names the classes the page has no name for.
+        Assert.Contains("18 Image transfer", page.Html(), StringComparison.Ordinal);
+        Assert.Contains("49 Log upload", page.Html(), StringComparison.Ordinal);
     }
 
     [Fact]

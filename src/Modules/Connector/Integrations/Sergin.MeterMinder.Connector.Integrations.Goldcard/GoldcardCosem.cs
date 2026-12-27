@@ -12,11 +12,22 @@ namespace Sergin.MeterMinder.Connector.Integrations.Goldcard;
 public static class GoldcardCosem
 {
     private const ushort DataClass = 1;
+    private const ushort BufferClass = 7;
+    private const ushort ImageClass = 18;
+    private const ushort LogClass = 49;
     private const string VisibleString = "visible-string";
 
     /// <summary>The object whose methods act on the DCU as a whole.</summary>
     private const string CommandsObis = "0-0:96.50.0.255";
     private const byte RebootMethod = 0x8B;
+    private const byte DeleteMetersMethod = 0x81;
+
+    private const string MeterListObis = "0-0:96.54.1.255";
+    private const string ImageTypeObis = "0-128:96.60.0.255";
+    private const string ImageObis = "0-128:44.0.0.255";
+
+    // One code for two objects: a log upload of class 49 and the image targets of class 18.
+    private const string LogAndTargetsObis = "0-0:25.8.0.255";
 
     // The document gives a length to the mobile settings only; the others take the same.
     private static readonly CosemScalar mobile = new(VisibleString, MaxLength: 48);
@@ -40,8 +51,56 @@ public static class GoldcardCosem
         Data("heartbeat", "0-0:96.50.37.255", GoldcardTexts.Heartbeat, "utf8-string", isStatic: true),
         new(
             "goldcard.commands", DataClass, 0, CommandsObis, GoldcardTexts.Commands.Key.Value, [],
-            [new CosemMethodDefinition(RebootMethod, "reboot", GoldcardTexts.RebootHelp.Key.Value)]),
+            [
+                Method(DeleteMetersMethod, "delete_meters", GoldcardTexts.MeterDeleteHelp),
+                Method(RebootMethod, "reboot", GoldcardTexts.RebootHelp),
+            ]),
+        Data("meters", MeterListObis, GoldcardTexts.MeterList, "array", isStatic: true, GoldcardShapes.MeterList),
+        Data("topology", "0-1:96.1.187.255", GoldcardTexts.Topology, "array", isStatic: false, GoldcardShapes.Topology),
+        Data("image-type", ImageTypeObis, GoldcardTexts.ImageType, "structure", isStatic: true, GoldcardShapes.ImageType),
+        Buffer("load-profile-1", "1-0:99.1.0.255", GoldcardTexts.LoadProfile1),
+        Buffer("load-profile-2", "1-0:99.2.0.255", GoldcardTexts.LoadProfile2),
+        Buffer("load-profile-3", "1-0:99.1.1.255", GoldcardTexts.LoadProfile3),
+        Buffer("load-profile-4", "1-0:99.1.2.255", GoldcardTexts.LoadProfile4),
+        Buffer("load-profile-5", "1-0:99.1.3.255", GoldcardTexts.LoadProfile5),
+        Buffer("monthly-billing", "0-0:98.1.0.255", GoldcardTexts.MonthlyBilling),
+        Buffer("standard-events", "0-0:99.98.0.255", GoldcardTexts.StandardEvents),
+        Buffer("fraud-events", "0-0:99.98.1.255", GoldcardTexts.FraudEvents),
+        Buffer("relay-events", "0-0:99.98.2.255", GoldcardTexts.RelayEvents),
+        Buffer("grid-events", "0-0:99.98.4.255", GoldcardTexts.GridEvents),
+        new(
+            "goldcard.image", ImageClass, 0, ImageObis, GoldcardTexts.ImageTransfer.Key.Value,
+            [
+                new CosemAttributeDefinition(2, "image_block_size", "double-long-unsigned", true),
+                new CosemAttributeDefinition(3, "image_transferred_blocks_status", "bit-string", false),
+                new CosemAttributeDefinition(5, "image_transfer_enabled", "boolean", true),
+                new CosemAttributeDefinition(6, "image_transfer_status", "enum", false, Shape: GoldcardShapes.ImageStatus),
+                new CosemAttributeDefinition(7, "image_to_activate_info", "array", false),
+            ],
+            [
+                Method(1, "image_transfer_initiate", GoldcardTexts.ImageStartHelp),
+                Method(2, "image_block_transfer", GoldcardTexts.ImageBlockHelp),
+                Method(3, "image_verify", GoldcardTexts.ImageVerifyHelp),
+                Method(4, "image_activate", GoldcardTexts.ImageActivateHelp),
+            ]),
+        new(
+            "goldcard.image-targets", ImageClass, 0, LogAndTargetsObis, GoldcardTexts.ImageTargets.Key.Value,
+            [
+                new CosemAttributeDefinition(3, "image_types", "array", true, Shape: GoldcardShapes.ImageTypes),
+                new CosemAttributeDefinition(4, "image_meters", "array", true, Shape: GoldcardShapes.MeterNumbers),
+            ]),
+        new(
+            "goldcard.log", LogClass, 0, LogAndTargetsObis, GoldcardTexts.LogUpload.Key.Value,
+            [new CosemAttributeDefinition(6, "upload_url", VisibleString, true)],
+            [Method(1, "upload", GoldcardTexts.LogUploadHelp)]),
     ]);
+
+    /// <summary>The names of the classes the page has none for.</summary>
+    public static IReadOnlyDictionary<ushort, string> ClassNameKeys { get; } = new Dictionary<ushort, string>
+    {
+        [ImageClass] = GoldcardTexts.ImageTransferClass.Key.Value,
+        [LogClass] = GoldcardTexts.LogUploadClass.Key.Value,
+    };
 
     public static CosemCatalog Catalog { get; } = new(
     [
@@ -54,17 +113,39 @@ public static class GoldcardCosem
         Set("gprs-user", "0-0:96.50.29.255", GoldcardTexts.GprsUserSet, GoldcardTexts.GprsUserConfirm, mobile, strong: true),
         Set("gprs-password", "0-0:96.50.30.255", GoldcardTexts.GprsPasswordSet, GoldcardTexts.GprsPasswordConfirm, mobileSecret, strong: true),
         Set("heartbeat", "0-0:96.50.37.255", GoldcardTexts.HeartbeatSet, GoldcardTexts.HeartbeatConfirm, heartbeat, strong: false),
-        Run("reboot", CommandsObis, RebootMethod, GoldcardTexts.Reboot, GoldcardTexts.RebootConfirm, new CosemNull(), strong: true),
+        Run("reboot", DataClass, CommandsObis, RebootMethod, GoldcardTexts.Reboot, GoldcardTexts.RebootConfirm, new CosemNull(), strong: true),
+        Set("meters", MeterListObis, GoldcardTexts.MeterListSet, GoldcardTexts.MeterListConfirm, GoldcardShapes.MeterList, strong: false),
+        Run("meters.delete", DataClass, CommandsObis, DeleteMetersMethod, GoldcardTexts.MeterDelete, GoldcardTexts.MeterDeleteConfirm, GoldcardShapes.MetersToDelete, strong: true),
+        Set("log-url", LogAndTargetsObis, GoldcardTexts.LogUrlSet, GoldcardTexts.LogUrlConfirm, GoldcardShapes.LogUrl, strong: false, LogClass, 6),
+        Run("log.upload", LogClass, LogAndTargetsObis, 1, GoldcardTexts.LogUploadRun, GoldcardTexts.LogUploadConfirm, GoldcardShapes.LogFile, strong: false),
+        Set("image-type", ImageTypeObis, GoldcardTexts.ImageTypeSet, GoldcardTexts.ImageTypeConfirm, GoldcardShapes.ImageType, strong: false),
+        Run("image.start", ImageClass, ImageObis, 1, GoldcardTexts.ImageStart, GoldcardTexts.ImageStartConfirm, GoldcardShapes.ImageStart, strong: false),
+        Run("image.verify", ImageClass, ImageObis, 3, GoldcardTexts.ImageVerify, GoldcardTexts.ImageVerifyConfirm, null, strong: false),
+        Run("image.activate", ImageClass, ImageObis, 4, GoldcardTexts.ImageActivate, GoldcardTexts.ImageActivateConfirm, null, strong: true),
+        Set("image-types", LogAndTargetsObis, GoldcardTexts.ImageTypesSet, GoldcardTexts.ImageTypesConfirm, GoldcardShapes.ImageTypes, strong: false, ImageClass, 3),
+        Set("image-meters", LogAndTargetsObis, GoldcardTexts.ImageMetersSet, GoldcardTexts.ImageMetersConfirm, GoldcardShapes.MeterNumbers, strong: false, ImageClass, 4),
     ]);
 
     // A data object with its value alone.
     private static CosemObjectDefinition Data(string key, string obis, TextDefinition name, string dataType, bool isStatic, CosemShape? shape = null) =>
         new($"goldcard.{key}", DataClass, 0, obis, name.Key.Value, [new CosemAttributeDefinition(2, "value", dataType, isStatic, Shape: shape)]);
 
-    // Writes the value of a data object.
-    private static CosemCatalogEntry Set(string key, string obis, TextDefinition label, TextDefinition confirm, CosemShape shape, bool strong) =>
-        new($"goldcard.{key}.set", DataClass, obis, CosemOperation.Set, 2, CosemValueKind.Shaped, true, label.Key.Value, confirm.Key.Value, shape, strong);
+    // Rows of many meters, read by meter and date alone.
+    private static CosemObjectDefinition Buffer(string key, string obis, TextDefinition name) =>
+        new(
+            $"goldcard.{key}", BufferClass, 1, obis, name.Key.Value,
+            [new CosemAttributeDefinition(2, "buffer", "array", false, Shape: GoldcardShapes.StoredRows, ByMeter: true)]);
 
-    private static CosemCatalogEntry Run(string key, string obis, byte method, TextDefinition label, TextDefinition confirm, CosemShape shape, bool strong) =>
-        new($"goldcard.{key}", DataClass, obis, CosemOperation.Action, method, CosemValueKind.Shaped, true, label.Key.Value, confirm.Key.Value, shape, strong);
+    private static CosemMethodDefinition Method(byte index, string name, TextDefinition help) => new(index, name, help.Key.Value);
+
+    // Writes an attribute, the value of a data object unless it says otherwise.
+    private static CosemCatalogEntry Set(
+        string key, string obis, TextDefinition label, TextDefinition confirm, CosemShape shape, bool strong, ushort classId = DataClass, byte index = 2) =>
+        new($"goldcard.{key}.set", classId, obis, CosemOperation.Set, index, CosemValueKind.Shaped, true, label.Key.Value, confirm.Key.Value, shape, strong);
+
+    // Runs a method; one without a shape takes integer 0, as the Blue Book has it.
+    private static CosemCatalogEntry Run(string key, ushort classId, string obis, byte method, TextDefinition label, TextDefinition confirm, CosemShape? shape, bool strong) =>
+        new(
+            $"goldcard.{key}", classId, obis, CosemOperation.Action, method, shape is null ? CosemValueKind.ActionZero : CosemValueKind.Shaped, true,
+            label.Key.Value, confirm.Key.Value, shape, strong);
 }

@@ -10,6 +10,7 @@ using Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists.Com
 using Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists.Commands.GetOne;
 using Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists.Commands.Remove;
 using Sergin.MeterMinder.Connector.Domain.Devices;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.FirmwareObjectLists.Components;
@@ -80,6 +81,12 @@ public sealed partial class FirmwareObjectListPage : IDisposable
     [Inject]
     private SerginUiModuleCatalog Modules { get; set; } = default!;
 
+    [Inject]
+    private DeviceStandardRegistry Standards { get; set; } = default!;
+
+    [Inject]
+    private TextCatalog Texts { get; set; } = default!;
+
     /// <summary>The filter box: part of a class's id or name, or of an OBIS code.</summary>
     internal string? Filter { get; set; }
 
@@ -112,6 +119,9 @@ public sealed partial class FirmwareObjectListPage : IDisposable
             return steps;
         }
     }
+
+    private CosemNames Names =>
+        new(Texts, header?.Standard is { } code && Standards.TryGet(new DeviceStandardCode(code), out IDeviceStandard? standard) ? standard : null);
 
     // Sorted by class, then OBIS code, as the list is read; the filter keeps the rows whose class id or name, or OBIS code, hold it.
     private IReadOnlyList<CosemObjectRow> Rows => list is null || string.IsNullOrWhiteSpace(Filter)
@@ -435,7 +445,7 @@ public sealed partial class FirmwareObjectListPage : IDisposable
             || ClassText(row.ClassId).Contains(term, StringComparison.CurrentCultureIgnoreCase);
     }
 
-    private string ClassText(ushort classId) => CosemUiTexts.ClassName(classId) is { } name
+    private string ClassText(ushort classId) => Names.ClassName(classId) is { } name
         ? $"{classId.ToString(CultureInfo.InvariantCulture)} {Localizer.Text(name)}"
         : Localizer.Text(CosemUiTexts.UnknownClass, new { ClassId = classId });
 

@@ -27,6 +27,8 @@ public sealed class GoldcardDcuStandard : IDeviceStandard
 
     public CosemObjectList Objects => GoldcardCosem.Objects;
 
+    public IReadOnlyDictionary<ushort, string> ClassNameKeys => GoldcardCosem.ClassNameKeys;
+
     public string FirmwareObis => FirmwareVersionObis;
 
     public DeviceSignIn SignIn => DeviceSignIn.Password;
