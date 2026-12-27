@@ -70,11 +70,11 @@ public sealed class SimulatedGoldcardGatewayTests : IDisposable
     /// <summary>Right lengths and no heartbeat in the way, for the tests that are about neither.</summary>
     private static SimulatorGoldcardOptions Quiet() => new() { ShortLengths = false, HeartbeatSeconds = 60 };
 
-    private async Task DialAsync(SimulatorGoldcardOptions options)
+    private async Task DialAsync(SimulatorGoldcardOptions options, bool withMeters = true)
     {
         static MeterState NewState() => MeterState.CreateNew(1, 1000, TimeProvider.System);
         gateway = new SimulatedGoldcardGateway(
-            Number, NewState(), [(FirstMeter, NewState()), (SecondMeter, NewState())], options, record, TimeProvider.System, NullLogger.Instance);
+            Number, NewState(), withMeters ? [(FirstMeter, NewState()), (SecondMeter, NewState())] : [], options, record, TimeProvider.System, NullLogger.Instance);
         await ConnectAsync();
     }
 
@@ -85,9 +85,9 @@ public sealed class SimulatedGoldcardGatewayTests : IDisposable
         peer.NoDelay = true;
     }
 
-    private async Task LogInAsync(SimulatorGoldcardOptions options)
+    private async Task LogInAsync(SimulatorGoldcardOptions options, bool withMeters = true)
     {
-        await DialAsync(options);
+        await DialAsync(options, withMeters);
         await ReadBytesAsync(LoginFrameLength);
         await SendAsync(LoginAnswer);
     }
@@ -485,5 +485,203 @@ public sealed class SimulatedGoldcardGatewayTests : IDisposable
 
         // The meters keep their own clocks.
         Assert.DoesNotContain("090C07EE", await AskAsync(ReadMeterClock), StringComparison.Ordinal);
+    }
+
+    // From here on: the objects only a Goldcard DCU has. "Section" is a section of the vendor document.
+    private const string MeterOne = "0205090C313735383030303036343231" + "0600000006160A1601" + "09083132333435363738";
+    private const string MeterTwo = "0205090C313735313030303030363131" + "0600000002160A1602" + "0103"
+        + "020216000910000102030405060708090A0B0C0D0E0F" + "020216020910D0D1D2D3D4D5D6D7D8D9DADBDCDDDEDF" + "0202160109100F0E0D0C0B0A09080706050403020100";
+    private const string SetMeters = "C1014900010000603601FF02000102" + MeterOne + MeterTwo;
+    private const string GetMeters = "C0014100010000603601FF0200";
+    private const string DeleteMeters = "C3014300010000603200FF810102020A0C3137353830303030363432310A0C313735313030303030363131";
+    private const string GetTopology = "C00142000100016001BBFF0200";
+    private const string Reboot = "C3014500010000603200FF8B0100";
+
+    /// <summary>Signed in to a DCU whose meter list is empty.</summary>
+    private async Task StartEmptyAsync()
+    {
+        await LogInAsync(Quiet(), withMeters: false);
+        await SignInAsync();
+    }
+
+    // Sections 5.2.3.2 to 5.2.3.4.
+    [Fact]
+    public async Task Meter_list_is_written_read_and_deleted()
+    {
+        await StartEmptyAsync();
+        Assert.Equal("C40141000100", await AskAsync(Frame(GetMeters)));
+
+        Assert.Equal("C5014900", await AskAsync(Frame(SetMeters)));
+        Assert.Equal("C40141000102" + MeterOne + MeterTwo, await AskAsync(Frame(GetMeters)));
+
+        // The same meters again are not two more.
+        Assert.Equal("C5014900", await AskAsync(Frame(SetMeters)));
+        Assert.Equal("C40141000102" + MeterOne + MeterTwo, await AskAsync(Frame(GetMeters)));
+
+        Assert.Equal("C7014300", await AskAsync(Frame(DeleteMeters)));
+        Assert.Equal("C40141000100", await AskAsync(Frame(GetMeters)));
+
+        // Both are unknown now.
+        Assert.NotEqual("C7014300", await AskAsync(Frame(DeleteMeters)));
+    }
+
+    [Fact]
+    public async Task Meter_list_starts_with_the_meters_behind_it()
+    {
+        await LogInAsync(Quiet());
+        await SignInAsync();
+
+        string list = await AskAsync(Frame(GetMeters));
+
+        Assert.StartsWith("C40141000102", list, StringComparison.Ordinal);
+        Assert.Contains(Ascii(FirstMeter), list, StringComparison.Ordinal);
+        Assert.Contains(Ascii(SecondMeter), list, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("01020205")]
+    [InlineData("0101020109083132333435363738")]
+    [InlineData("0A0131")]
+    [InlineData("")]
+    public async Task Malformed_meter_list_is_refused_and_changes_nothing(string value)
+    {
+        await StartEmptyAsync();
+
+        Assert.Equal("C501490C", await AskAsync(Frame("C1014900010000603601FF0200" + value)));
+
+        Assert.Equal("C40141000100", await AskAsync(Frame(GetMeters)));
+    }
+
+    // Section 5.2.6.2.
+    [Fact]
+    public async Task Topology_is_the_documents()
+    {
+        await StartEmptyAsync();
+
+        Assert.Equal(
+            "C40142000103"
+            + "02080A0B39323130303031363132371202000A08313030303033373011C0110117FFFFFFFF17FFFFFFFF1100"
+            + "02080A0B39323130303031363133351203000A08313030303033373011B5110117FFFFFFFF17FFFFFFFF1100"
+            + "02080A0B39323130303032333437391204000A0B393231303030313631333511CE110117FFFFFFFF17FFFFFFFF1100",
+            await AskAsync(Frame(GetTopology)));
+    }
+
+    // Sections 5.2.7.3 and 5.2.7.4.
+    [Fact]
+    public async Task Log_url_is_kept_and_an_upload_recorded()
+    {
+        const string url = "0A17687474703A2F2F31302E3130312E312E38323A38303830";
+        await StartEmptyAsync();
+
+        Assert.Equal("C5014600", await AskAsync(Frame("C1014600310000190800FF0600" + url)));
+        Assert.Equal("C4014600" + url, await AskAsync(Frame("C0014600310000190800FF0600")));
+        Assert.Equal("C701440000", await AskAsync(Frame("C3014400310000190800FF01011101")));
+
+        Assert.Equal([1], record.LogUploads);
+        Assert.NotEqual("C701440000", await AskAsync(Frame("C3014400310000190800FF01011110")));
+        Assert.Single(record.LogUploads);
+    }
+
+    // Section 5.2.8.1.
+    [Fact]
+    public async Task Stored_rows_are_those_of_one_meter_within_the_range()
+    {
+        await LogInAsync(Quiet());
+        await SignInAsync();
+        DateTime today = DateTime.UtcNow.Date;
+
+        string all = await AskAsync(Frame(Rows(FirstMeter, today.AddDays(-5), today.AddDays(2))));
+        string yesterday = await AskAsync(Frame(Rows(FirstMeter, today.AddDays(-1), today.AddSeconds(-1))));
+        string future = await AskAsync(Frame(Rows(FirstMeter, today.AddDays(5), today.AddDays(6))));
+        string unknown = await AskAsync(Frame(Rows("64601013", today.AddDays(-5), today.AddDays(2))));
+
+        Assert.StartsWith("C4018100010C0203", all, StringComparison.Ordinal);
+        Assert.Contains(Ascii(FirstMeter), all, StringComparison.Ordinal);
+        Assert.DoesNotContain(Ascii(SecondMeter), all, StringComparison.Ordinal);
+        Assert.StartsWith("C401810001060203", yesterday, StringComparison.Ordinal);
+        Assert.Equal(("C40181000100", "C40181000100"), (future, unknown));
+        Assert.InRange(all.Length / 2, 1, 1024);
+    }
+
+    [Fact]
+    public async Task Stored_rows_need_the_selection()
+    {
+        await StartEmptyAsync();
+
+        Assert.Equal("C401810103", await AskAsync(Frame("C0018100070100630100FF0200")));
+    }
+
+    private static string Rows(string meter, DateTime from, DateTime to)
+        => $"C0018100070100630100FF0201030204{Of(from)}{Of(to)}".Replace("[meter]", $"0A{meter.Length:X2}{Ascii(meter)}", StringComparison.Ordinal);
+
+    private static string Of(DateTime at)
+        => $"[meter]090C{at.Year:X4}{at.Month:X2}{at.Day:X2}FF{at.Hour:X2}{at.Minute:X2}{at.Second:X2}008000FF";
+
+    [Fact]
+    public async Task Image_moves_from_started_to_verified_to_activated()
+    {
+        const string image = "001200802C0000FF";
+        await StartEmptyAsync();
+        async Task<string> StatusAsync() => (await AskAsync(Frame($"C00147{image}0600")))[8..];
+
+        Assert.Equal("1600", await StatusAsync());
+        Assert.NotEqual("C701470000", await AskAsync(Frame($"C30147{image}03010F00")));
+        Assert.Equal("C701470000", await AskAsync(Frame($"C30147{image}010102020905312E312E300600010000")));
+        Assert.Equal("1601", await StatusAsync());
+        Assert.Equal("C701470000", await AskAsync(Frame($"C30147{image}03010F00")));
+        Assert.Equal("1603", await StatusAsync());
+        Assert.Equal("C701470000", await AskAsync(Frame($"C30147{image}04010F00")));
+        Assert.Equal("1606", await StatusAsync());
+    }
+
+    [Fact]
+    public async Task Reboot_hangs_up_and_the_dcu_keeps_its_meter_list()
+    {
+        await StartEmptyAsync();
+        await AskAsync(Frame(SetMeters));
+
+        Assert.Equal("C701450000", await AskAsync(Frame(Reboot)));
+
+        Assert.Equal(0, await peer!.GetStream().ReadAsync(new byte[1], stop.Token));
+        await running!.WaitAsync(patience, stop.Token);
+        Assert.Equal(1, record.Reboots);
+
+        peer.Dispose();
+        await ConnectAsync();
+        await ReadBytesAsync(LoginFrameLength);
+        await SendAsync(LoginAnswer);
+        Assert.Equal(Refusal, await AskAsync(Frame(GetMeters)));
+        await SignInAsync();
+        Assert.Equal("C40141000102" + MeterOne + MeterTwo, await AskAsync(Frame(GetMeters)));
+    }
+
+    [Theory]
+    [InlineData(SetMeters)]
+    [InlineData(GetMeters)]
+    [InlineData(DeleteMeters)]
+    [InlineData(GetTopology)]
+    [InlineData(Reboot)]
+    [InlineData("C3014400310000190800FF01011101")]
+    public async Task Goldcard_objects_need_a_sign_in(string apdu)
+    {
+        await LogInAsync(Quiet());
+
+        Assert.Equal(Refusal, await AskAsync(Frame(apdu)));
+
+        Assert.Equal((1, 0, 0), (record.RefusedRequests, record.Reboots, record.LogUploads.Count));
+    }
+
+    // The document gives deleting by type two numbers, so the simulator takes neither.
+    [Theory]
+    [InlineData("86")]
+    [InlineData("88")]
+    public async Task Delete_by_type_is_refused(string method)
+    {
+        await StartEmptyAsync();
+        await AskAsync(Frame(SetMeters));
+
+        Assert.DoesNotMatch("^C7014400", await AskAsync(Frame($"C3014400010000603200FF{method}01160A")));
+
+        Assert.StartsWith("C40141000102", await AskAsync(Frame(GetMeters)), StringComparison.Ordinal);
     }
 }
