@@ -1,0 +1,66 @@
+@* The fields of a value with a shape. A structure's parts are drawn with this same component, each at its own path. *@
+@switch (Shape)
+{
+    case CosemScalar { Choices: { } choices }:
+        <MudSelect T="string" Value="@Text" ValueChanged="SetTextAsync" Label="@LabelTextShown" ToStringFunc="@(value => ChoiceText(choices, value))"
+                   Variant="Variant.Outlined" Margin="Margin.Dense" data-field="@Field">
+            @foreach (CosemChoice choice in choices)
+            {
+                <MudSelectItem T="string" Value="@ValueOf(choice)">@TextOf(choice.LabelKey)</MudSelectItem>
+            }
+        </MudSelect>
+        break;
+    case CosemScalar scalar:
+        <MudTextField T="string" Value="@Text" ValueChanged="SetTextAsync" Label="@LabelTextShown" HelperText="@LimitsOf(scalar)"
+                      Error="@Wrong" ErrorText="@(LimitsOf(scalar) ?? Localizer.Text(DeviceProfileTexts.CosemValueShape))"
+                      InputType="@(scalar.Secret ? InputType.Password : InputType.Text)" autocomplete="@(scalar.Secret ? "new-password" : "off")"
+                      Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" data-field="@Field" />
+        break;
+    case CosemStructure structure:
+        <MudGrid Spacing="3">
+            @foreach (CosemField field in structure.Fields)
+            {
+                @if (ShapeOf(field) is { } shape && Drawn(shape))
+                {
+                    <MudItem xs="12" sm="@(shape is CosemKeyed ? 12 : 6)">
+                        <CosemShapeEditor @key="shape" Names="Names" Shape="shape" LabelText="@Names.Text(field.LabelKey)" LabelKey="@field.LabelKey" Path="@PathOf(field.Key)" Errors="Errors"
+                                          Value="@Member(field.Key)" ValueChanged="@(value => SetFieldAsync(structure, field.Key, value))" />
+                    </MudItem>
+                }
+            }
+        </MudGrid>
+        break;
+    case CosemKeyed keyed:
+        <MudGrid Spacing="3">
+            @foreach (CosemKeyedItem item in keyed.Items)
+            {
+                <MudItem @key="item.Id" xs="12" sm="6">
+                    <CosemShapeEditor Names="Names" Shape="item.Shape" LabelText="@Names.Text(item.LabelKey)" LabelKey="@item.LabelKey" Path="@PathOf(KeyOf(item))" Errors="Errors"
+                                      Value="@Member(KeyOf(item))" ValueChanged="@(value => SetItemAsync(item, value))" />
+                </MudItem>
+            }
+        </MudGrid>
+        break;
+    case CosemList { Item: CosemScalar { Secret: false } line }:
+        <MudTextField T="string" Value="@lines" ValueChanged="SetLinesAsync" Label="@LabelTextShown" HelperText="@Localizer.Text(CosemUiTexts.OnePerLine)" Lines="5"
+                      Error="@(WrongLine is not null)" ErrorText="@LineErrorText(line)" Immediate="true" Variant="Variant.Outlined" Margin="Margin.Dense" data-field="@Field" />
+        break;
+    case CosemList list:
+        @for (int i = 0; i < Items.Count; i++)
+        {
+            int index = i;
+            <MudPaper @key="KeyOf(index)" Outlined="true" Class="pa-3 mb-2 cosem-shape-row">
+                <CosemShapeEditor Names="Names" Shape="list.Item" Path="@ItemPath(index)" Errors="Errors" Value="@Items[index]" ValueChanged="@(value => SetRowAsync(index, value))" />
+                <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.Delete" Class="mt-1" OnClick="() => RemoveRowAsync(index)"
+                           data-command="@($"{FieldOf(ItemPath(index))}:remove")">
+                    @Localizer.Text(CommonTexts.Remove)
+                </MudButton>
+            </MudPaper>
+        }
+        <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.Add" OnClick="() => AddRowAsync(list)" data-command="@($"{Field}:add")">
+            @Localizer.Text(CommonTexts.Add)
+        </MudButton>
+        break;
+    default:
+        break;
+}

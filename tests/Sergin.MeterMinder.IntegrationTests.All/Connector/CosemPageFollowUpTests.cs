@@ -180,6 +180,22 @@ public sealed class CosemPageFollowUpTests(SerginWebApiFactory<Program> factory)
         }
     }
 
+    // The gateway's own times: the page's time zone must not move them.
+    [Fact]
+    public void Request_text_describes_a_read_by_meter()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        CosemRequestItem item = Item(CosemRequestStatus.Succeeded) with
+        {
+            MeterSelection = new CosemMeterSelection("64601013", new DateTime(2026, 12, 14, 0, 0, 0, DateTimeKind.Unspecified), new DateTime(2026, 12, 15, 10, 30, 0, DateTimeKind.Unspecified)),
+        };
+
+        string label = CosemRequestText.Label(
+            scope.ServiceProvider.GetRequiredService<IStringLocalizer>(), item, scope.ServiceProvider.GetRequiredService<ICultureFormatter>(), TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran"));
+
+        Assert.EndsWith("meter 64601013, 14 Dec 2026 00:00 – 15 Dec 2026 10:30", label, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Request_text_describes_rows()
     {

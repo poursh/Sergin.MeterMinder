@@ -62,6 +62,18 @@ public static class CosemAccessSelection
             """);
     }
 
+    /// <summary>True when the selection may be sent: a meter number of printable ASCII, and a range within <see cref="MaxRangeDays"/>, oldest first.</summary>
+    public static bool IsValid(CosemMeterSelection selection)
+    {
+        ArgumentNullException.ThrowIfNull(selection);
+
+        return !string.IsNullOrWhiteSpace(selection.MeterNumber)
+            && selection.MeterNumber.Length <= MaxMeterNumberLength
+            && selection.MeterNumber.All(character => character is >= ' ' and <= '~')
+            && selection.From < selection.To
+            && selection.To - selection.From <= TimeSpan.FromDays(MaxRangeDays);
+    }
+
     /// <summary>The access selector and the parameters XML for <paramref name="selection"/>: the meter and the time to read from, then to.</summary>
     public static (byte Selector, string ParametersXml) Build(CosemMeterSelection selection)
     {

@@ -1,7 +1,8 @@
-using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Microsoft.AspNetCore.Components;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Shapes;
 using Sergin.SharedKernel.Presentation.Localizations;
 
 namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
@@ -59,6 +60,10 @@ public sealed partial class CosemAttributeRow
     [Parameter]
     public EventCallback<CosemValueView> OnView { get; set; }
 
+    /// <summary>The device's own name, typed to confirm a strong command.</summary>
+    [Parameter]
+    public string? DeviceName { get; set; }
+
     /// <summary>The names of objects, classes, methods and commands.</summary>
     [Parameter]
     public CosemNames Names { get; set; } = CosemNames.BuiltIn;
@@ -102,8 +107,8 @@ public sealed partial class CosemAttributeRow
     protected override void OnParametersSet()
     {
         commands = CosemRowCommands.ForAttribute(CosemObject, Attribute, Catalog, Rights, MeterAllowsRead);
-        view = Value is { } latest ? CosemValueFormatter.Format(CosemObject.ClassId, Attribute.Index, latest.ResultXml, Localizer) : null;
-
+        CosemShape? shape = Attribute.Shape ?? Names.ShapeOf(CosemObject.ClassId, CosemObject.Obis, Attribute.Index);
+        view = Value is { } latest ? CosemValueFormatter.Format(CosemObject.ClassId, Attribute.Index, latest.ResultXml, Localizer, shape, Names) : null;
 
         // The editor closes when its command is no longer offered (the object changed).
         if (open is { } editing && !commands.Any(command => command.Key == editing.Key))

@@ -1,9 +1,11 @@
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using System.Globalization;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Components;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Shapes;
 
 namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 
@@ -11,8 +13,10 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 /// The editor that opens under a row for a command that needs a value or a confirmation: the clock date-time and deviation
 /// (the deviation shows as a UTC offset while typed; Blue Book sign: UTC = local + deviation), a typed value checked with
 /// <see cref="CosemTypedValue"/>, the raw XML of a free-form Set, a buffer's date range (From and To in <see cref="TimeZone"/>,
-/// yesterday 00:00 to today 00:00 at first, sent in UTC) or the number of its newest rows. A command that asks first shows
-/// what it asks (the catalog entry's own text with the value filled in, else the free-form text); Send is the confirmation.
+/// yesterday 00:00 to today 00:00 at first, sent in UTC), the number of its newest rows, a meter and the gateway's own times, or a
+/// value with a shape (<see cref="CosemShapeEditor"/>). A command that asks first shows
+/// what it asks (the catalog entry's own text with the value filled in, else the free-form text); Send is the confirmation. A
+/// strong one waits until the device's name is typed. What was typed goes with the editor.
 /// </summary>
 public sealed partial class CosemRowEditor
 {
@@ -31,6 +35,10 @@ public sealed partial class CosemRowEditor
     private int deviation;
     private bool notSpecified;
     private string? valueText;
+    private string? meterText;
+    private string? confirmedName;
+    private JsonNode? shaped;
+    private IReadOnlySet<string> shapeErrors = new HashSet<string>();
 
     [Parameter]
     [EditorRequired]
@@ -43,6 +51,10 @@ public sealed partial class CosemRowEditor
     /// <summary>The Blue Book data type of the attribute; the typed value is built as this type. Null for a method.</summary>
     [Parameter]
     public string? DataType { get; set; }
+
+    /// <summary>The device's own name, typed to confirm a strong command; null when it has none, and then no such command can be sent.</summary>
+    [Parameter]
+    public string? DeviceName { get; set; }
 
     /// <summary>True while a send is under way: Send is disabled.</summary>
     [Parameter]
@@ -71,8 +83,8 @@ public sealed partial class CosemRowEditor
         ArgumentNullException.ThrowIfNull(command);
 
         return command.Confirm
-            || command.Sends is CosemSendKind.ReadByDate or CosemSendKind.ReadLastRows
-            || command.ValueKind is CosemValueKind.ClockValue or CosemValueKind.TypedValue
+            || command.Sends is CosemSendKind.ReadByDate or CosemSendKind.ReadLastRows or CosemSendKind.ReadByMeter
+            || command.ValueKind is CosemValueKind.ClockValue or CosemValueKind.TypedValue or CosemValueKind.Shaped
             || IsFreeFormSet(command);
     }
 
@@ -91,6 +103,9 @@ public sealed partial class CosemRowEditor
 
     private static bool IsFreeFormSet(CosemRowCommand command) =>
         command is { Sends: CosemSendKind.FreeForm, Operation: CosemOperation.Set, ValueKind: CosemValueKind.None };
+
+    // Null when there is nothing to enter.
+    private CosemShape? Shape => Command is { ValueKind: CosemValueKind.Shaped, Shape: { } shape and not (CosemNull or CosemEmptyArray) } ? shape : null;
 
     private bool TakesXml => IsFreeFormSet(Command);
 
@@ -120,14 +135,37 @@ public sealed partial class CosemRowEditor
         }
     }
 
-    private bool CanSend => Command.Sends switch
+    private bool MeterValid => TryTime(RangePlaceholder, out DateTime time) && CosemAccessSelection.IsValid(new CosemMeterSelection(meterText?.Trim() ?? string.Empty, time, time.AddDays(1)));
+
+    private string? MeterToError
     {
+        get
+        {
+            if (!TryTime(toText, out DateTime to))
+            {
+                return Localizer.Text(CosemUiTexts.RangeFormat);
+            }
+
+            return TryTime(fromText, out DateTime from) && (from >= to || to - from > TimeSpan.FromDays(CosemAccessSelection.MaxRangeDays))
+                ? Localizer.Text(CosemUiTexts.RangeOrder)
+                : null;
+        }
+    }
+
+    private bool Confirmed => !Command.Strong || DeviceName is { } name && string.Equals(confirmedName?.Trim(), name, StringComparison.Ordinal);
+
+    private bool CanSend => Confirmed && ValueReady;
+
+    private bool ValueReady => Command.Sends switch
+    {
+        CosemSendKind.ReadByMeter => MeterRange() is not null,
         CosemSendKind.ReadByDate => RangeValid,
         CosemSendKind.ReadLastRows => rows is >= 1 and <= MaxRows,
         _ => Command.ValueKind switch
         {
             CosemValueKind.ClockValue => ClockValid,
             CosemValueKind.TypedValue => TypedValid,
+            CosemValueKind.Shaped => shapeErrors.Count == 0,
             _ => !TakesXml || !string.IsNullOrWhiteSpace(valueText),
         },
     };
@@ -168,6 +206,17 @@ public sealed partial class CosemRowEditor
         DateTime today = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, TimeZone).Date;
         fromText = today.AddDays(-1).ToString(RangeFormat, CultureInfo.InvariantCulture);
         toText = today.ToString(RangeFormat, CultureInfo.InvariantCulture);
+
+        if (Shape is { } shape)
+        {
+            SetShaped(CosemShapeEditor.Start(shape));
+        }
+    }
+
+    private void SetShaped(JsonNode? value)
+    {
+        shaped = value;
+        shapeErrors = CosemShapeEditor.ErrorsOf(Shape!, value);
     }
 
     private string EntryLabel(string key) => Names.EntryLabel(key) is { } label ? Localizer.Text(label) : key;
@@ -175,12 +224,21 @@ public sealed partial class CosemRowEditor
     private bool TryClock(out DateTime value) =>
         DateTime.TryParseExact(clockText?.Trim(), ClockFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out value);
 
+    private static bool TryTime(string? text, out DateTime time) =>
+        DateTime.TryParseExact(text?.Trim(), RangeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out time);
+
+    // The gateway's own times, sent as typed. The range is the server's rule too.
+    private CosemMeterSelection? MeterRange() =>
+        TryTime(fromText, out DateTime from) && TryTime(toText, out DateTime to) && new CosemMeterSelection(meterText?.Trim() ?? string.Empty, from, to) is var selection
+        && CosemAccessSelection.IsValid(selection)
+            ? selection
+            : null;
+
     // A From or To typed in the page's time zone, in UTC; false for a text that does not read or a time the zone skips.
     private bool TryUtc(string? text, out DateTime utc)
     {
         utc = default;
-        if (!DateTime.TryParseExact(text?.Trim(), RangeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime local)
-            || TimeZone.IsInvalidTime(local))
+        if (!TryTime(text, out DateTime local) || TimeZone.IsInvalidTime(local))
         {
             return false;
         }
@@ -234,6 +292,12 @@ public sealed partial class CosemRowEditor
             return;
         }
 
+        if (Command.Sends == CosemSendKind.ReadByMeter)
+        {
+            await OnSend.InvokeAsync(new CosemRowSend(Command, CosemObject, null, null, MeterSelection: MeterRange()));
+            return;
+        }
+
         CosemClockValue? clock = null;
         string? value = null;
 
@@ -246,11 +310,14 @@ public sealed partial class CosemRowEditor
                 // A curated entry takes the text and builds the value itself; a free-form request sends the built element.
                 value = Command.Sends == CosemSendKind.FreeForm ? Typed.Value : valueText?.Trim();
                 break;
+            case CosemValueKind.Shaped:
+                value = shaped?.ToJsonString();
+                break;
             default:
                 value = TakesXml ? valueText?.Trim() : null;
                 break;
         }
 
-        await OnSend.InvokeAsync(new CosemRowSend(Command, CosemObject, value, clock));
+        await OnSend.InvokeAsync(new CosemRowSend(Command, CosemObject, value, clock, ConfirmedName: Command.Strong ? DeviceName : null));
     }
 }

@@ -54,6 +54,10 @@ public sealed partial class CosemObjectPanel
     [Parameter]
     public EventCallback OnGetAll { get; set; }
 
+    /// <summary>The device's own name, typed to confirm a strong command.</summary>
+    [Parameter]
+    public string? DeviceName { get; set; }
+
     /// <summary>The names of objects, classes, methods and commands.</summary>
     [Parameter]
     public CosemNames Names { get; set; } = CosemNames.BuiltIn;

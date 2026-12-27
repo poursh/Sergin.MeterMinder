@@ -46,6 +46,32 @@ public static class CosemUiTexts
     /// <summary>A profile buffer row's read of the newest rows.</summary>
     public static readonly TextDefinition LastRows = category.Text("LastRows", "Last rows");
 
+    /// <summary>The read of one meter's rows from what a gateway stores for its meters.</summary>
+    public static readonly TextDefinition ByMeter = category.Text("ByMeter", "By meter and date");
+
+    public static readonly TextDefinition MeterNumber = category.Text("MeterNumber", "Meter number");
+
+    public static readonly TextDefinition MeterNumberFormat = category.Text(
+        "MeterNumberFormat", "Enter a meter number of at most 32 Latin letters, digits and signs.");
+
+    public static readonly TextDefinition GatewayTimeHint = category.Text(
+        "GatewayTimeHint", "The DCU's own clock time.", "Under From and To of a read by meter: these times are not in the page's time zone.");
+
+    /// <summary>The label of the field that confirms a command which can cut a device off.</summary>
+    public static readonly TextDefinition TypeToConfirm = category.Text("TypeToConfirm", "Type {Name} to confirm", "{Name} is the device's own name.");
+
+    public static readonly TextDefinition OnePerLine = category.Text("OnePerLine", "One per line.");
+
+    public static readonly TextDefinition LineInvalid = category.Text("LineInvalid", "Line {Line} is not valid.");
+
+    public static readonly TextDefinition NumberLimits = category.Text("NumberLimits", "A number from {Min} to {Max}.");
+
+    public static readonly TextDefinition TextLimits = category.Text("TextLimits", "{Min} to {Max} characters.");
+
+    public static readonly TextDefinition HexLimits = category.Text("HexLimits", "{Digits} hexadecimal digits.");
+
+    public static readonly TextDefinition UrlLimits = category.Text("UrlLimits", "An address that starts with http:// or https://.");
+
     public static readonly TextDefinition From = category.Text("From", "From");
 
     public static readonly TextDefinition To = category.Text("To", "To");
@@ -62,6 +88,9 @@ public static class CosemUiTexts
 
     /// <summary>The header of a value nobody named (<c>CosemShapeTextKeys.ValueColumn</c>).</summary>
     public static readonly TextDefinition ValueColumn = category.Text("ValueColumn", "Value");
+
+    /// <summary>As <see cref="ValueColumn"/>, where a table has more than one.</summary>
+    public static readonly TextDefinition ValueColumnNumbered = category.Text("ValueColumnNumbered", "Value {Number}");
 
     public static readonly TextDefinition EntriesUnreadable = category.Text("EntriesUnreadable", "The number of rows could not be read.");
 
@@ -301,6 +330,9 @@ public static class CosemUiTexts
     /// <summary>A free-form request's name: its operation, object and index.</summary>
     public static readonly TextDefinition FreeFormLabel = category.Text(
         "FreeFormLabel", "{Operation} {Obis}, class {ClassId}, index {Index}");
+
+    public static readonly TextDefinition HistoryByMeter = category.Text(
+        "HistoryByMeter", "meter {Meter}, {From} – {To}", "A read of one meter's stored rows, after the attribute; {From} and {To} are the gateway's own clock times.");
 
     public static readonly TextDefinition HistoryByDate = category.Text(
         "HistoryByDate", "by date {From} – {To}", "A profile buffer read by date range, after the attribute; {From} and {To} are dates and times in the viewer time zone.");

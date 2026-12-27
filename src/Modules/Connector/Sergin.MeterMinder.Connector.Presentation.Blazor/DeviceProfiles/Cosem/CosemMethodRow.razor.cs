@@ -35,6 +35,10 @@ public sealed partial class CosemMethodRow
     [Parameter]
     public Func<CosemRowSend, Task<bool>> OnSend { get; set; } = _ => Task.FromResult(false);
 
+    /// <summary>The device's own name, typed to confirm a strong command.</summary>
+    [Parameter]
+    public string? DeviceName { get; set; }
+
     /// <summary>The names of objects, classes, methods and commands.</summary>
     [Parameter]
     public CosemNames Names { get; set; } = CosemNames.BuiltIn;

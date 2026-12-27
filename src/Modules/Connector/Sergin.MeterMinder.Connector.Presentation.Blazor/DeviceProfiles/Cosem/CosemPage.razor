@@ -72,7 +72,7 @@
                         <MudStack Spacing="3">
                             @if (Selected is { } selected && Catalog is { } catalog)
                             {
-                                <CosemObjectPanel @key="IdentityOf(selected)" Names="Names" CosemObject="selected" Source="source" Catalog="catalog" Rights="Rights" Values="values" SendingKey="@(sendingObject == IdentityOf(selected) ? sendingKey : null)"
+                                <CosemObjectPanel @key="IdentityOf(selected)" Names="Names" DeviceName="@header.LogicalDeviceName" CosemObject="selected" Source="source" Catalog="catalog" Rights="Rights" Values="values" SendingKey="@(sendingObject == IdentityOf(selected) ? sendingKey : null)"
                                                   Busy="Working" TimeZone="timeZone" OnSend="SendRowAsync" OnView="ViewAsync" OnGetAll="GetAllAsync" />
                             }
                             <CosemHistory @key="DeviceId" Names="Names" Items="history" TotalCount="total" TimeZone="timeZone" ThroughGateway="ThroughGateway"

@@ -3,6 +3,7 @@ using System.Text;
 using System.Xml.Linq;
 using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Shapes;
 
 namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 
@@ -28,16 +29,27 @@ internal static class CosemValueFormatter
     private const ushort ProfileClass = 7;
     private const ushort DisconnectClass = 70;
     private const int LogicalNameLength = 6;
+    private const string HiddenXml = "<Hidden />";
 
-    public static CosemValueView Format(ushort classId, byte index, string resultXml, IStringLocalizer localizer)
+    /// <param name="shape">What the answer is made of, when the device's standard says so: a table under its names, or one text.</param>
+    /// <param name="names">The texts the shape names.</param>
+    public static CosemValueView Format(
+        ushort classId, byte index, string resultXml, IStringLocalizer localizer, CosemShape? shape = null, CosemNames? names = null)
     {
         ArgumentNullException.ThrowIfNull(resultXml);
         ArgumentNullException.ThrowIfNull(localizer);
 
+        if (shape is not null && Shaped(shape, resultXml, localizer, names ?? CosemNames.BuiltIn) is { } shaped)
+        {
+            return shaped;
+        }
+
         ErrorOr<XElement> parsed = CosemData.ParseSingle(resultXml);
         if (parsed.IsError)
         {
-            return new CosemValueView(resultXml, null, resultXml);
+            // The placeholder of a secret is not a COSEM element.
+            return new CosemValueView(
+                resultXml.Trim() == HiddenXml ? localizer.Text(CosemUiTexts.Hidden) : resultXml, null, resultXml);
         }
 
         XElement data = parsed.Value;
@@ -110,6 +122,43 @@ internal static class CosemValueFormatter
         string unit = CosemUnits.Name(pair.Unit);
 
         return pair.Unit == 255 ? text : text + " " + unit;
+    }
+
+    // Null when the answer is not of the shape. One with a secret somewhere in it is then not shown at all.
+    private static CosemValueView? Shaped(CosemShape shape, string resultXml, IStringLocalizer localizer, CosemNames names)
+    {
+        ErrorOr<string> hidden = CosemShapeSecrets.Hide(shape, resultXml);
+        ErrorOr<CosemShapeTable> read = hidden.IsError ? hidden.Errors : CosemShapeReader.ToTable(shape, hidden.Value);
+        if (read.IsError)
+        {
+            return CosemShapeSecrets.Has(shape) ? new CosemValueView(localizer.Text(CosemUiTexts.Hidden), null, string.Empty) : null;
+        }
+
+        List<IReadOnlyList<string>> rows = [.. read.Value.Rows.Select(row => (IReadOnlyList<string>)[.. row.Select(Shown)])];
+        if (shape is CosemScalar && rows is [[{ } only]])
+        {
+            return new CosemValueView(only, null, hidden.Value);
+        }
+
+        int unnamed = read.Value.HeaderKeys.Count(key => key == CosemShapeTextKeys.ValueColumn);
+        int number = 0;
+        string[] headers =
+        [
+            .. read.Value.HeaderKeys.Select(key => key == CosemShapeTextKeys.ValueColumn && unnamed > 1
+                ? localizer.Text(CosemUiTexts.ValueColumnNumbered, new { Number = ++number })
+                : TextOf(key)),
+        ];
+
+        return new CosemValueView(localizer.Text(CosemUiTexts.RowCount, new { rows.Count }), new CosemValueTable(headers, rows), hidden.Value);
+
+        string TextOf(string key) => names.Text(key) is { } text ? localizer.Text(text) : key;
+
+        string Shown(CosemCell cell) => cell switch
+        {
+            { Hidden: true } => localizer.Text(CosemUiTexts.Hidden),
+            { TextKey: { } key } => TextOf(key),
+            _ => cell.Text ?? string.Empty,
+        };
     }
 
     private static string? Curated(ushort classId, byte index, string resultXml, IStringLocalizer localizer)
@@ -241,7 +290,8 @@ internal static class CosemValueFormatter
             "Array" => "[" + string.Join(", ", item.Elements().Select(e => Cell(e, false, localizer))) + "]",
             "Boolean" => Boolean(value),
             "OctetString" => OctetString(value, logicalName, localizer),
-            "String" => value ?? string.Empty,
+            "String" or "StringUTF8" => value ?? string.Empty,
+            "Hidden" => localizer.Text(CosemUiTexts.Hidden),
             _ when Integer(item) is { } number => number.ToString(CultureInfo.InvariantCulture),
             _ when element.StartsWith("Int", StringComparison.Ordinal) || element.StartsWith("UInt", StringComparison.Ordinal) =>
                 item.ToString(SaveOptions.DisableFormatting),

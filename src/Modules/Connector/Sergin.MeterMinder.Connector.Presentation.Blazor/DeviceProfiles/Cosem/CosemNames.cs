@@ -1,7 +1,9 @@
+using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Shapes;
 
 namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 
@@ -40,6 +42,19 @@ public sealed class CosemNames(TextCatalog? texts, IDeviceStandard? standard)
 
     /// <summary>What the person confirms before the entry <paramref name="key"/> is sent.</summary>
     public TextDefinition? EntryConfirm(string key) => Named(standard?.Catalog.Find(key)?.ConfirmKey) ?? CosemUiTexts.EntryConfirm(key);
+
+    /// <summary>The text of a key a value's shape names; null when nobody declared it.</summary>
+    public TextDefinition? Text(string key) => key switch
+    {
+        CosemShapeTextKeys.NotSet => CosemUiTexts.NotSet,
+        CosemShapeTextKeys.Hidden => CosemUiTexts.Hidden,
+        CosemShapeTextKeys.ValueColumn => CosemUiTexts.ValueColumn,
+        _ => Named(key),
+    };
+
+    /// <summary>What the answer of a Get is made of, by the standard; null when it does not say.</summary>
+    public CosemShape? ShapeOf(ushort classId, string obis, byte index) =>
+        standard?.Objects.Find(obis, classId)?.Attributes?.FirstOrDefault(attribute => attribute.Index == index)?.Shape;
 
     private TextDefinition? Named(string? key) => texts?.CosemTextOf(key);
 }

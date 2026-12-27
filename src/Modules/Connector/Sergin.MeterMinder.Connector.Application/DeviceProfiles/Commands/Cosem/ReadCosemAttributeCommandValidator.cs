@@ -37,7 +37,7 @@ internal sealed class ReadCosemAttributeCommandValidator : AbstractValidator<Rea
                 .OverridePropertyName(CosemErrorCodes.SelectionInvalid);
 
             RuleFor(x => x)
-                .Must(x => x.Selection is null && IsValid(x.MeterSelection!))
+                .Must(x => x.Selection is null && CosemAccessSelection.IsValid(x.MeterSelection!))
                 .When(x => x.MeterSelection is not null)
                 .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.CosemMeterSelectionInvalid))
                 .OverridePropertyName(CosemErrorCodes.SelectionInvalid);
@@ -62,13 +62,6 @@ internal sealed class ReadCosemAttributeCommandValidator : AbstractValidator<Rea
                 .WithMessage(_ => ValidationTexts.Template(DeviceProfileTexts.NeedsSelectiveAccess.Detail))
                 .OverridePropertyName(CosemErrorCodes.NeedsSelectiveAccess);
         });
-
-    private static bool IsValid(CosemMeterSelection selection) =>
-        !string.IsNullOrWhiteSpace(selection.MeterNumber)
-        && selection.MeterNumber.Length <= CosemAccessSelection.MaxMeterNumberLength
-        && selection.MeterNumber.All(character => character is >= ' ' and <= '~')
-        && selection.From < selection.To
-        && selection.To - selection.From <= TimeSpan.FromDays(CosemAccessSelection.MaxRangeDays);
 
     // Exactly one pair: a range of two dates, first before last, at most MaxRangeDays; or entries from 1, first not after last,
     // at most MaxEntries.

@@ -1,4 +1,5 @@
 using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Shapes;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
@@ -125,6 +126,57 @@ public sealed class CosemResultFormatterTests
     public void Logical_name_shows_obis()
     {
         Assert.Equal("1-0:1.8.0.255", Value(3, 1, """<OctetString Value="0100010800FF" />""").Text);
+    }
+
+    private static readonly CosemList points = new(new CosemStructure(
+    [
+        new("name", "point.name", new CosemScalar("octet-string")),
+        new("key", "point.key", new CosemScalar("octet-string", Secret: true)),
+        new("height", "point.height", new CosemScalar("float32")),
+        new("rest", "point.rest", new CosemOpen()),
+    ]));
+
+    private const string Point = """
+        <Array Qty="01"><Structure Qty="04"><OctetString Value="4131" /><Hidden /><Float32 Value="FFFFFFFF" />
+        <Structure Qty="02"><UInt8 Value="05" /><UInt8 Value="06" /></Structure></Structure></Array>
+        """;
+
+    // Texts nobody declared show as their keys.
+    [Fact]
+    public void An_answer_with_a_shape_is_a_table_under_its_headers()
+    {
+        CosemValueView view = CosemValueFormatter.Format(1, 2, Point, Localizer, points);
+
+        Assert.Equal(["point.name", "point.key", "point.height", "Value 1", "Value 2"], view.Table!.Headers);
+        Assert.Equal(["A1", "Hidden", "not set", "5", "6"], Assert.Single(view.Table.Rows));
+    }
+
+    [Fact]
+    public void One_value_with_a_shape_is_a_text()
+    {
+        CosemValueView view = CosemValueFormatter.Format(1, 2, "<Hidden />", Localizer, new CosemScalar("visible-string", Secret: true));
+
+        Assert.Equal(("Hidden", null), (view.Text, view.Table));
+        Assert.Equal("Hidden", CosemValueFormatter.Format(1, 2, "<Hidden />", Localizer).Text);
+        Assert.Equal("cmnet", CosemValueFormatter.Format(1, 2, """<String Value="cmnet" />""", Localizer, new CosemScalar("visible-string")).Text);
+    }
+
+    [Fact]
+    public void An_answer_that_does_not_fit_its_shape_shows_as_today()
+        => Assert.Equal(Value(1, 2, """<UInt32 Value="0000002A" />"""), CosemValueFormatter.Format(1, 2, """<UInt32 Value="0000002A" />""", Localizer, new CosemList(new CosemScalar("enum"))));
+
+    // Only an answer stored by an older release can have one.
+    [Fact]
+    public void A_secret_in_a_stored_answer_is_not_shown()
+    {
+        string open = Point.Replace("<Hidden />", """<OctetString Value="533363726574" />""", StringComparison.Ordinal);
+
+        CosemValueView fits = CosemValueFormatter.Format(1, 2, open, Localizer, points);
+        CosemValueView odd = CosemValueFormatter.Format(1, 2, """<OctetString Value="533363726574" />""", Localizer, points);
+
+        Assert.DoesNotContain("533363726574", fits.RawXml, StringComparison.Ordinal);
+        Assert.Equal("Hidden", fits.Table!.Rows[0][1]);
+        Assert.Equal(new CosemValueView("Hidden", null, string.Empty), odd);
     }
 
     [Fact]

@@ -171,6 +171,9 @@ public sealed partial class CosemPage : IAsyncDisposable
     private TextCatalog Texts { get; set; } = default!;
 
     [Inject]
+    private ICosemValueProtector Protector { get; set; } = default!;
+
+    [Inject]
     private ILogger<CosemPage> Logger { get; set; } = default!;
 
     [Inject]
@@ -703,7 +706,7 @@ public sealed partial class CosemPage : IAsyncDisposable
     }
 
     // The task command of a row, on the page's profile (the send fills in its id).
-    private static ITaskCommand Template(CosemRowSend row)
+    private ITaskCommand Template(CosemRowSend row)
     {
         var target = new DeviceProfileId(Guid.Empty);
         CosemRowCommand command = row.Command;
@@ -713,12 +716,23 @@ public sealed partial class CosemPage : IAsyncDisposable
         {
             CosemSendKind.Read => ReadAttribute(obj, command.Index),
             CosemSendKind.ReadByDate => ReadAttribute(obj, command.Index) with { Selection = row.Selection },
+            CosemSendKind.ReadByMeter => ReadAttribute(obj, command.Index) with { MeterSelection = row.MeterSelection },
             CosemSendKind.ReadLastRows => throw new InvalidOperationException("Last rows is a sequence of reads, not one task."),
             CosemSendKind.Discover => Discover(),
-            CosemSendKind.Write => new WriteCosemObjectCommand(
-                target, command.CatalogEntry!, row.Clock, command.ValueKind == CosemValueKind.TypedValue ? row.Value : null),
+            CosemSendKind.Write => Write(row),
             _ => new SendCosemRequestCommand(target, command.Operation, obj.ClassId, obj.Obis, command.Index, FreeFormValue(row)),
         };
+    }
+
+    // The task is stored with its command, so a value with a secret leaves the page protected.
+    private WriteCosemObjectCommand Write(CosemRowSend row)
+    {
+        CosemRowCommand command = row.Command;
+        string? value = command.ValueKind is CosemValueKind.TypedValue or CosemValueKind.Shaped ? row.Value : null;
+        bool secret = value is not null && command.Shape is { } shape && CosemShapeSecrets.Has(shape);
+
+        return new WriteCosemObjectCommand(
+            new DeviceProfileId(Guid.Empty), command.CatalogEntry!, row.Clock, secret ? Protector.Protect(value!) : value, row.ConfirmedName, secret);
     }
 
     private static ReadCosemObjectListCommand Discover() => new(new DeviceProfileId(Guid.Empty));
@@ -776,7 +790,7 @@ public sealed partial class CosemPage : IAsyncDisposable
         string subtitle = Localizer.Text(CosemUiTexts.Sent, new { Time = Time(item.RequestedAtUtc) })
             + " · " + Localizer.Text(CosemUiTexts.StatusText(item.Status, ThroughGateway));
 
-        await ShowResultAsync(CosemRequestText.Label(Localizer, item, Formatter, timeZone, Names), subtitle, CosemRequestText.ResultView(Localizer, item));
+        await ShowResultAsync(CosemRequestText.Label(Localizer, item, Formatter, timeZone, Names), subtitle, CosemRequestText.ResultView(Localizer, item, Names));
     }
 
     private string Time(DateTime utc) =>

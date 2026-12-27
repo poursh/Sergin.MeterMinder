@@ -19,6 +19,7 @@ using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
 using Sergin.MeterMinder.Connector.Integrations.Fid2;
+using Sergin.MeterMinder.Connector.Integrations.Goldcard;
 using Sergin.MeterMinder.IntegrationTests.All.Authorization;
 using Sergin.SharedKernel.Application.Commands.Types;
 using Sergin.SharedKernel.Application.Securities.Authorization;
@@ -712,8 +713,8 @@ public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> fac
     }
 
     /// <summary>A host whose FID2 standard has a buffer that is read by meter: no shipped standard has one yet.</summary>
-    private WebApplicationFactory<Program> ByMeterHost() => factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(
-        services => services.AddSingleton(DeviceStandardRegistry.FromTypes([typeof(ByMeterStandard)]))));
+    internal WebApplicationFactory<Program> ByMeterHost() => factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(
+        services => services.AddSingleton(DeviceStandardRegistry.FromTypes([typeof(ByMeterStandard), typeof(GoldcardDcuStandard)]))));
 
     private async Task QueueAsync(Guid profile, Guid device, Guid runId, Guid itemId)
     {
@@ -814,7 +815,7 @@ public sealed class CosemCommandValidationTests(SerginWebApiFactory<Program> fac
     private static DeviceKey NewKey() => new(RandomNumberGenerator.GetBytes(DeviceKey.Length));
 
     /// <summary>FID2 with one more object.</summary>
-    private sealed class ByMeterStandard : IDeviceStandard
+    internal sealed class ByMeterStandard : IDeviceStandard
     {
         public const string Buffer = "1-0:99.1.9.255";
 

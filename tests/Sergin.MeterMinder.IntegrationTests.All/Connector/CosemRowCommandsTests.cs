@@ -1,6 +1,7 @@
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
 using Sergin.MeterMinder.Connector.Integrations.Fid2;
+using Sergin.MeterMinder.Connector.Integrations.Goldcard;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 
 namespace Sergin.MeterMinder.IntegrationTests.All.Connector;
@@ -119,6 +120,45 @@ public sealed class CosemRowCommandsTests
                 Assert.False(lastRows.Extra);
                 Assert.Equal(CosemUiTexts.LastRows, lastRows.Label);
             });
+    }
+
+    [Fact]
+    public void An_attribute_read_by_meter_offers_that_alone()
+    {
+        var attribute = new CosemAttributeDefinition(2, "buffer", "array", false, NeedsSelectiveAccess: true, ByMeter: true);
+        var buffer = new CosemObjectDefinition("test.buffer", 7, 1, "1-0:99.1.0.255", Attributes: [attribute]);
+
+        CosemRowCommand command = Assert.Single(CosemRowCommands.ForAttribute(buffer, attribute, CosemCatalog.Empty, Everything));
+
+        Assert.Equal(("1-0:99.1.0.255:a2:by-meter", CosemSendKind.ReadByMeter, CosemOperation.Get), (command.Key, command.Sends, command.Operation));
+        Assert.Equal(CosemUiTexts.ByMeter, command.Label);
+        Assert.Empty(CosemRowCommands.ForAttribute(buffer, attribute, CosemCatalog.Empty, WriteOnly));
+        Assert.Empty(CosemRowCommands.ForAttribute(buffer, attribute, CosemCatalog.Empty, Everything, meterAllowsRead: false));
+    }
+
+    // Its parameter is unknown, so a guessed one could do anything.
+    [Fact]
+    public void A_method_the_standard_lists_runs_by_its_own_command_only()
+    {
+        CosemObjectDefinition dcu = GoldcardCosem.Objects.Find("0-0:96.50.0.255", 1)!;
+        CosemMethodDefinition reboot = Assert.Single(dcu.Methods!);
+
+        CosemRowCommand run = Assert.Single(CosemRowCommands.ForMethod(dcu, reboot, GoldcardCosem.Catalog, Everything));
+        Assert.Equal(("goldcard.reboot", true), (run.CatalogEntry, run.Strong));
+        Assert.NotNull(run.Shape);
+        Assert.Empty(CosemRowCommands.ForMethod(dcu, reboot, CosemCatalog.Empty, Everything));
+        Assert.Empty(CosemRowCommands.ForMethod(dcu, reboot, GoldcardCosem.Catalog, new CosemRights(true, false, true)));
+    }
+
+    [Fact]
+    public void A_secret_has_no_free_form_set()
+    {
+        CosemObjectDefinition password = GoldcardCosem.Objects.Find("0-0:96.50.30.255", 1)!;
+        CosemAttributeDefinition value = Assert.Single(password.Attributes!);
+        var freeForm = new CosemRights(true, false, true);
+
+        Assert.Equal(CosemSendKind.Read, Assert.Single(CosemRowCommands.ForAttribute(password, value, GoldcardCosem.Catalog, freeForm)).Sends);
+        Assert.Contains(CosemRowCommands.ForAttribute(password, value, GoldcardCosem.Catalog, Everything), command => command is { CatalogEntry: "goldcard.gprs-password.set", Strong: true });
     }
 
     [Fact]

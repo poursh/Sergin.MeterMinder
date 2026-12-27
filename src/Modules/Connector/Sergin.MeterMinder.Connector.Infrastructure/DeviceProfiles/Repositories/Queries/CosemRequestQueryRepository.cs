@@ -42,7 +42,8 @@ internal sealed class CosemRequestQueryRepository(IDbConnectionFactory connectio
         const string query =
             $"""
             SELECT p.id, coalesce(mp.standard, 'generic') AS standard, p.status, p.pending_reason AS pendingReason,
-                   p.last_read_at_utc AS lastReadAtUtc, coalesce(m.kind, '{DeviceKindNames.Meter}') AS kind, p.gateway_device_id AS gatewayDeviceId
+                   p.last_read_at_utc AS lastReadAtUtc, coalesce(m.kind, '{DeviceKindNames.Meter}') AS kind, p.gateway_device_id AS gatewayDeviceId,
+                   p.logical_device_name AS logicalDeviceName
             FROM cn.device_profile p
             LEFT JOIN cn.device_model_profile mp ON mp.device_model_id = p.device_model_id AND mp.deleted_at_utc IS NULL
             LEFT JOIN cn.device_model m ON m.device_model_id = p.device_model_id

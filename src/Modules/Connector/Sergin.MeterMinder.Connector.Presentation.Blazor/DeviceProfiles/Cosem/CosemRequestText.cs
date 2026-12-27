@@ -3,6 +3,7 @@ using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Domain.CosemRequests;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Shapes;
 using Sergin.SharedKernel.Application.Localizations;
 using Sergin.SharedKernel.Application.Localizations.Common;
 using Sergin.SharedKernel.Presentation.Localizations;
@@ -39,6 +40,8 @@ internal static class CosemRequestText
         DeviceProfileTexts.AnswerUnreadable,
         DeviceProfileTexts.MeterTimedOut,
         DeviceProfileTexts.RequestNotSent,
+        DeviceProfileTexts.CosemRequestTooLarge,
+        DeviceProfileTexts.CosemSecretUnreadable,
     ];
 
     /// <summary>The meter's refusal, its result translated; null when the request carries no result.</summary>
@@ -116,17 +119,19 @@ internal static class CosemRequestText
     }
 
     /// <summary>
-    /// What the result dialog shows for a request: its value formatted by its data type; without a result, why it has none
+    /// What the result dialog shows for a request: its value formatted by its shape or its data type; without a result, why it has none
     /// (the meter's refusal and the failure) or that it has no result.
     /// </summary>
-    public static CosemValueView ResultView(IStringLocalizer localizer, CosemRequestItem item)
+    public static CosemValueView ResultView(IStringLocalizer localizer, CosemRequestItem item, CosemNames? names = null)
     {
         ArgumentNullException.ThrowIfNull(localizer);
         ArgumentNullException.ThrowIfNull(item);
 
         if (item.ResultXml is { } xml)
         {
-            return CosemValueFormatter.Format(item.ClassId, item.Index, xml, localizer);
+            CosemShape? shape = item.Operation == CosemOperation.Get ? names?.ShapeOf(item.ClassId, item.Obis, item.Index) : null;
+
+            return CosemValueFormatter.Format(item.ClassId, item.Index, xml, localizer, shape, names);
         }
 
         return new CosemValueView(Reason(localizer, item) ?? localizer.Text(CosemUiTexts.NoResult), null, string.Empty);
@@ -152,6 +157,11 @@ internal static class CosemRequestText
             ? localizer.Text(label)
             : FreeForm(localizer, item.Operation, item.ClassId, item.Obis, item.Index);
 
+        if (item.MeterSelection is { } meter)
+        {
+            return $"{name} {localizer.Text(CosemUiTexts.HistoryByMeter, new { Meter = meter.MeterNumber, From = OwnTime(meter.From, formatter), To = OwnTime(meter.To, formatter) })}";
+        }
+
         return item.Selection is { } selection ? $"{name} {Selection(localizer, selection, formatter, timeZone)}" : name;
     }
 
@@ -159,6 +169,9 @@ internal static class CosemRequestText
         selection.IsRange
             ? localizer.Text(CosemUiTexts.HistoryByDate, new { From = Local(selection.FromUtc!.Value, formatter, timeZone), To = Local(selection.ToUtc!.Value, formatter, timeZone) })
             : localizer.Text(CosemUiTexts.HistoryRows, new { From = selection.FromEntry, To = selection.ToEntry });
+
+    // A gateway's own time, shown as it was typed.
+    private static string OwnTime(DateTime time, ICultureFormatter formatter) => formatter.DateTime(new DateTimeOffset(time, TimeSpan.Zero), TimeZoneInfo.Utc);
 
     private static string Local(DateTime utc, ICultureFormatter formatter, TimeZoneInfo timeZone) =>
         formatter.DateTime(new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)), timeZone);

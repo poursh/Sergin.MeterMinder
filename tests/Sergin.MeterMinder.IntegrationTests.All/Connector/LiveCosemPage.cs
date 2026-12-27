@@ -1,4 +1,4 @@
-#pragma warning disable BL0006 // The render tree frames are the only way to read what a page shows without a browser.
+#pragma warning disable BL0006 // A test renderer has to read the render tree.
 using ErrorOr;
 using MediatR;
 using System.Collections.Concurrent;
@@ -6,7 +6,6 @@ using System.Net;
 using System.Reflection;
 using System.Text;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.RenderTree;
 using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,9 +15,11 @@ using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.GetPresence;
 using Sergin.MeterMinder.Connector.Domain.CosemRequests;
+using Sergin.SharedKernel.Application.Commands.Types;
 using Sergin.SharedKernel.Application.Concurrency;
 using Sergin.SharedKernel.Application.Securities.Authorization;
 using Sergin.SharedKernel.Application.Securities.Users;
+using Sergin.SharedKernel.Application.Tasks.Commands;
 using Sergin.SharedKernel.Domain;
 using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
 using Sergin.SharedKernel.Presentation.Blazor.TimeZones;
@@ -139,6 +140,13 @@ internal sealed class LiveCosemPage : IAsyncDisposable
             renderer.DispatchEventAsync(inputs[field], null, new ChangeEventArgs { Value = text }));
     }
 
+    /// <summary>Chooses <paramref name="value"/> in the select marked <c>data-field="<paramref name="field"/>"</c>.</summary>
+    public async Task ChooseAsync(string field, string value)
+    {
+        await HtmlAsync();
+        await renderer.Dispatcher.InvokeAsync(() => renderer.Selects[field].ValueChanged.InvokeAsync(value));
+    }
+
     /// <summary>What the page shows now.</summary>
     public Task<string> HtmlAsync() => renderer.Dispatcher.InvokeAsync(() =>
     {
@@ -224,6 +232,9 @@ internal sealed class LiveCosemPage : IAsyncDisposable
         /// <summary>The devices whose connection was asked for, in order.</summary>
         public ConcurrentQueue<Guid> PresenceReads { get; } = [];
 
+        /// <summary>The task commands the page started, in order, as it sent them.</summary>
+        public ConcurrentQueue<ITaskCommand> Started { get; } = [];
+
         /// <summary>In place of the presence query's own answer; it may throw.</summary>
         public Func<Error>? PresenceAnswer { get; set; }
 
@@ -245,6 +256,11 @@ internal sealed class LiveCosemPage : IAsyncDisposable
 
         public async Task<ErrorOr<TResponse>> SendAsync<TResponse>(IRequest<ErrorOr<TResponse>> request, CancellationToken cancellationToken = default)
         {
+            if (request is StartTaskCommand start)
+            {
+                Started.Enqueue(start.Template);
+            }
+
             if (request is GetDevicePresenceQueryCommand presence)
             {
                 PresenceReads.Enqueue(presence.DmDeviceId);
@@ -287,12 +303,8 @@ internal sealed class LiveCosemPage : IAsyncDisposable
         public ValueTask<TimeZoneInfo> GetTimeZoneAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult(zone);
     }
 
-    private sealed class PageRenderer(IServiceProvider services, ILoggerFactory loggers) : Renderer(services, loggers)
+    private sealed class PageRenderer(IServiceProvider services, ILoggerFactory loggers) : LiveRenderer(services, loggers)
     {
-        public override Dispatcher Dispatcher { get; } = Dispatcher.CreateDefault();
-
-        public List<Exception> Errors { get; } = [];
-
         public CosemPage Page { get; private set; } = default!;
 
         public int AddPage()
@@ -303,109 +315,5 @@ internal sealed class LiveCosemPage : IAsyncDisposable
         }
 
         public Task SetParametersAsync(int id, ParameterView parameters) => RenderRootComponentAsync(id, parameters);
-
-        // Writes the component's current tree as HTML, down through its child components; remembers each data-command
-        // button's click handler and each data-field input's input handler.
-        public void Write(StringBuilder html, int componentId, Dictionary<string, ulong> handlers, Dictionary<string, ulong> inputs)
-        {
-            ArrayRange<RenderTreeFrame> range = GetCurrentRenderTreeFrames(componentId);
-            WriteFrames(html, range.Array, 0, range.Count, handlers, inputs);
-        }
-
-        protected override void HandleException(Exception exception) => Errors.Add(exception);
-
-        protected override Task UpdateDisplayAsync(in RenderBatch renderBatch) => Task.CompletedTask;
-
-        private void WriteFrames(
-            StringBuilder html, RenderTreeFrame[] frames, int start, int end, Dictionary<string, ulong> handlers, Dictionary<string, ulong> inputs)
-        {
-            int at = start;
-            while (at < end)
-            {
-                RenderTreeFrame frame = frames[at];
-                switch (frame.FrameType)
-                {
-                    case RenderTreeFrameType.Element:
-                        int stop = at + frame.ElementSubtreeLength;
-                        int child = at + 1;
-                        string? command = null;
-                        string? field = null;
-                        string? obis = null;
-                        ulong click = 0;
-                        ulong input = 0;
-                        html.Append('<').Append(frame.ElementName);
-                        for (; child < stop && frames[child].FrameType == RenderTreeFrameType.Attribute; child++)
-                        {
-                            RenderTreeFrame attribute = frames[child];
-                            if (attribute.AttributeName == "data-command")
-                            {
-                                command = attribute.AttributeValue?.ToString();
-                            }
-
-                            // A tree item goes by its object: "select:{obis}:{class}".
-                            if (attribute.AttributeName == "data-obis")
-                            {
-                                obis = attribute.AttributeValue?.ToString();
-                            }
-
-                            if (attribute.AttributeName == "data-class" && obis is not null)
-                            {
-                                command = $"select:{obis}:{attribute.AttributeValue}";
-                            }
-
-                            if (attribute.AttributeName == "data-field")
-                            {
-                                field = attribute.AttributeValue?.ToString();
-                            }
-
-                            if (attribute.AttributeName == "onclick")
-                            {
-                                click = attribute.AttributeEventHandlerId;
-                            }
-
-                            if (attribute.AttributeName is "oninput" or "onchange" && input == 0)
-                            {
-                                input = attribute.AttributeEventHandlerId;
-                            }
-
-                            if (attribute.AttributeValue is string or bool or int)
-                            {
-                                html.Append(' ').Append(attribute.AttributeName).Append("=\"").Append(attribute.AttributeValue).Append('"');
-                            }
-                        }
-
-                        if (command is not null && click != 0)
-                        {
-                            handlers[command] = click;
-                        }
-
-                        if (field is not null && input != 0)
-                        {
-                            inputs[field] = input;
-                        }
-
-                        html.Append('>');
-                        WriteFrames(html, frames, child, stop, handlers, inputs);
-                        html.Append("</").Append(frame.ElementName).Append('>');
-                        at = stop;
-                        break;
-                    case RenderTreeFrameType.Text:
-                        html.Append(frame.TextContent);
-                        at++;
-                        break;
-                    case RenderTreeFrameType.Markup:
-                        html.Append(frame.MarkupContent);
-                        at++;
-                        break;
-                    case RenderTreeFrameType.Component:
-                        Write(html, frame.ComponentId, handlers, inputs);
-                        at += frame.ComponentSubtreeLength;
-                        break;
-                    default:
-                        at++;
-                        break;
-                }
-            }
-        }
     }
 }
