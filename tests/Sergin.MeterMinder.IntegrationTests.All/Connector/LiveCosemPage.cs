@@ -103,19 +103,20 @@ internal sealed class LiveCosemPage : IAsyncDisposable
     }
 
     /// <summary>Selects another object, as navigating to its <c>obis</c> does: the location changes and the query value follows.</summary>
-    public async Task SelectAsync(string obis)
+    public async Task SelectAsync(string obis, int? classId = null)
     {
         NavigationManager navigation = scope.ServiceProvider.GetRequiredService<NavigationManager>();
 
         await renderer.Dispatcher.InvokeAsync(() =>
         {
-            typeof(NavigationManager).GetProperty(nameof(NavigationManager.Uri))!.SetValue(navigation, Location(device, obis));
+            typeof(NavigationManager).GetProperty(nameof(NavigationManager.Uri))!.SetValue(navigation, Location(device, obis, classId));
             typeof(NavigationManager).GetMethod("NotifyLocationChanged", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(navigation, [false]);
         });
 
         // The query value reaches the page through the renderer: wait until the page shows the object.
         DateTime until = DateTime.UtcNow + TimeSpan.FromSeconds(30);
-        while (!(await HtmlAsync()).Contains($"data-command=\"{obis}:", StringComparison.Ordinal))
+        string shown = classId is null ? $"data-command=\"{obis}:" : $"data-object=\"{classId}:{obis}\"";
+        while (!(await HtmlAsync()).Contains(shown, StringComparison.Ordinal))
         {
             Assert.True(DateTime.UtcNow < until, $"The page never selected {obis}.");
             await Task.Delay(25);
@@ -181,8 +182,8 @@ internal sealed class LiveCosemPage : IAsyncDisposable
         await scope.DisposeAsync();
     }
 
-    private static string Location(Guid device, string? obis) =>
-        $"http://localhost/cn/devices/{device}/cosem{(obis is null ? string.Empty : "?obis=" + obis)}";
+    private static string Location(Guid device, string? obis, int? classId = null) =>
+        $"http://localhost/cn/devices/{device}/cosem{(obis is null ? string.Empty : "?obis=" + obis)}{(classId is null ? string.Empty : "&class=" + classId)}";
 
     private static ParameterView Parameters(Guid device) =>
         ParameterView.FromDictionary(new Dictionary<string, object?> { [nameof(CosemPage.DeviceId)] = device });
@@ -329,6 +330,7 @@ internal sealed class LiveCosemPage : IAsyncDisposable
                         int child = at + 1;
                         string? command = null;
                         string? field = null;
+                        string? obis = null;
                         ulong click = 0;
                         ulong input = 0;
                         html.Append('<').Append(frame.ElementName);
@@ -338,6 +340,17 @@ internal sealed class LiveCosemPage : IAsyncDisposable
                             if (attribute.AttributeName == "data-command")
                             {
                                 command = attribute.AttributeValue?.ToString();
+                            }
+
+                            // A tree item goes by its object: "select:{obis}:{class}".
+                            if (attribute.AttributeName == "data-obis")
+                            {
+                                obis = attribute.AttributeValue?.ToString();
+                            }
+
+                            if (attribute.AttributeName == "data-class" && obis is not null)
+                            {
+                                command = $"select:{obis}:{attribute.AttributeValue}";
                             }
 
                             if (attribute.AttributeName == "data-field")

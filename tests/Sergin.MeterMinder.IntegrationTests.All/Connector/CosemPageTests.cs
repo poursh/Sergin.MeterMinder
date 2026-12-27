@@ -39,6 +39,7 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
     private const string ClockObis = "0-0:1.0.0.255";
     private const string BufferObis = "1-0:99.1.0.255";
     private const string ByDate = BufferObis + ":a2:by-date";
+    private const string SharedObis = "0-0:25.8.0.255";
     private const string LastRows = BufferObis + ":a2:last-rows";
 
     private static readonly TimeSpan RunTimeout = TimeSpan.FromSeconds(60);
@@ -577,6 +578,92 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
         string html = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device) + "?obis=" + obis));
 
         Assert.Contains($"data-command=\"{ClockObis}:a3:get\"", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_address_with_obis_alone_still_opens_the_object()
+    {
+        (Guid profile, Guid device) = await profiles.ReadyProfileAsync();
+        await InsertObjectAsync(profile, 18, 0, SharedObis, "[]");
+        await InsertObjectAsync(profile, 49, 0, SharedObis, "[]");
+        HttpClient client = factory.CreateClient();
+
+        string alone = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device) + "?obis=" + SharedObis));
+        string withClass = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device) + $"?obis={SharedObis}&class=49"));
+        string unknownClass = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device) + $"?obis={SharedObis}&class=nope"));
+
+        Assert.Contains($"data-object=\"18:{SharedObis}\"", alone, StringComparison.Ordinal);
+        Assert.Contains($"data-object=\"49:{SharedObis}\"", withClass, StringComparison.Ordinal);
+        Assert.Contains($"data-object=\"18:{SharedObis}\"", unknownClass, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Selecting_an_object_puts_its_class_in_the_address()
+    {
+        (Guid profile, _, LiveCosemPage page) = await OpenSharedAsync();
+        await using (page)
+        {
+            await page.ClickAsync($"select:{SharedObis}:1");
+
+            // With no browser behind it, the navigation manager throws where it would go.
+            NavigationException went = Assert.IsType<NavigationException>(Assert.Single(page.Errors));
+            Assert.Contains($"obis={Uri.EscapeDataString(SharedObis)}", went.Location, StringComparison.Ordinal);
+            Assert.Contains("class=1", went.Location, StringComparison.Ordinal);
+            Assert.NotEqual(Guid.Empty, profile);
+        }
+    }
+
+    [Fact]
+    public async Task The_spinner_stays_with_the_object_that_was_sent()
+    {
+        const string get = SharedObis + ":a2:get";
+        (Guid profile, _, LiveCosemPage page) = await OpenSharedAsync();
+        using var answers = new SemaphoreSlim(0);
+        await using (page)
+        await using (var connector = FakeConnectorWorker.Gated(profile, answers))
+        {
+            await page.SelectAsync(SharedObis, 3);
+            await page.ClickAsync(get);
+            await WaitUntilAsync(async () => Spins(await page.ButtonAsync(get)), "The button never spun.");
+
+            await page.SelectAsync(SharedObis, 1);
+            Assert.False(Spins(await page.ButtonAsync(get)));
+            await page.SelectAsync(SharedObis, 3);
+            Assert.True(Spins(await page.ButtonAsync(get)));
+
+            answers.Release();
+            await WaitUntilAsync(async () => !Spins(await page.ButtonAsync(get)), "The button never stopped.");
+            Assert.Equal(1, connector.Claims);
+
+            // The value read belongs to the class it was read from.
+            Assert.DoesNotContain("Not read", ValueRow(await page.HtmlAsync()), StringComparison.Ordinal);
+            await page.SelectAsync(SharedObis, 1);
+            await WaitUntilAsync(
+                async () => ValueRow(await page.HtmlAsync()).Contains("Not read", StringComparison.Ordinal), "The other class shows the value.");
+            Assert.Empty(page.Errors);
+        }
+    }
+
+    private static bool Spins(string? button) => button?.Contains("mud-progress-circular", StringComparison.Ordinal) == true;
+
+    private static string ValueRow(string html)
+    {
+        int row = html.IndexOf("data-attribute=\"2\"", StringComparison.Ordinal);
+        Assert.True(row >= 0, "The panel has no value row.");
+
+        return html[row..html.IndexOf("</tr>", row, StringComparison.Ordinal)];
+    }
+
+    // A live page of a FID2 meter that listed a register and a data object under one OBIS code.
+    private async Task<(Guid Profile, Guid Device, LiveCosemPage Page)> OpenSharedAsync()
+    {
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid profile, Guid device) = await profiles.ReadyProfileAsync(tree.Feeder1);
+        await InsertObjectAsync(profile, 3, 0, SharedObis, """[{"index":2,"mode":1}]""");
+        await InsertObjectAsync(profile, 1, 0, SharedObis, """[{"index":2,"mode":1}]""");
+        TestCaller caller = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read, DeviceProfilePermissions.CosemRead.Permission);
+
+        return (profile, device, await LiveCosemPage.OpenAsync(factory.Services, device, caller, tree.North, SharedObis));
     }
 
     [Fact]

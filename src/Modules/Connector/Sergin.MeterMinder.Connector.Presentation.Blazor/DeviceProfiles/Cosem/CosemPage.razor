@@ -63,7 +63,7 @@
                 }
                 <MudGrid Spacing="3" Class="mb-3">
                     <MudItem xs="12" md="4">
-                        <CosemObjectTree Names="Names" Objects="Objects" Caption="@Caption" Busy="Working" SelectedObis="@Selected?.Obis" CanFreeForm="canFreeForm"
+                        <CosemObjectTree Names="Names" Objects="Objects" Caption="@Caption" Busy="Working" SelectedObject="IdentityOf(Selected)" CanFreeForm="canFreeForm"
                                          CanDiscover="@(header.ProfileId is not null)" Discovering="Discovering" OnDiscover="DiscoverAsync"
                                          OnSelect="SelectObject" OnAnyObject="OpenFreeFormAsync" PromoteText="@PromoteText" PromoteReason="@PromoteReason"
                                          Promoting="promoting" OnPromote="PromoteAsync" />
@@ -72,7 +72,7 @@
                         <MudStack Spacing="3">
                             @if (Selected is { } selected && Catalog is { } catalog)
                             {
-                                <CosemObjectPanel Names="Names" CosemObject="selected" Source="source" Catalog="catalog" Rights="Rights" Values="values" SendingKey="@sendingKey"
+                                <CosemObjectPanel @key="IdentityOf(selected)" Names="Names" CosemObject="selected" Source="source" Catalog="catalog" Rights="Rights" Values="values" SendingKey="@(sendingObject == IdentityOf(selected) ? sendingKey : null)"
                                                   Busy="Working" TimeZone="timeZone" OnSend="SendRowAsync" OnView="ViewAsync" OnGetAll="GetAllAsync" />
                             }
                             <CosemHistory @key="DeviceId" Names="Names" Items="history" TotalCount="total" TimeZone="timeZone" ThroughGateway="ThroughGateway"

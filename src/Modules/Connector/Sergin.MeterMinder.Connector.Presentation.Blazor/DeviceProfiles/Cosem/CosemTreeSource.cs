@@ -15,13 +15,13 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 /// standard's catalog alone.
 /// </summary>
 /// <param name="Objects">The tree's objects, in order.</param>
-/// <param name="Discovered">The meter's objects by OBIS code (<c>A-B:C.D.E.F</c>); empty without a stored list.</param>
+/// <param name="Discovered">The meter's objects by class and OBIS code (<c>A-B:C.D.E.F</c>); empty without a stored list.</param>
 /// <param name="AssociationVersion">The version of the association's own entry in the stored list, else 0.</param>
 /// <param name="ReadAtUtc">When the stored list was read; null without one.</param>
 /// <param name="FirmwareVersion">The firmware whose list the tree shows; null when it shows another.</param>
 public sealed record CosemTreeSource(
     IReadOnlyList<CosemObjectDefinition> Objects,
-    IReadOnlyDictionary<string, CosemDiscoveredObject> Discovered,
+    IReadOnlyDictionary<(ushort ClassId, string Obis), CosemDiscoveredObject> Discovered,
     byte AssociationVersion,
     DateTime? ReadAtUtc,
     string? FirmwareVersion = null)
@@ -31,7 +31,7 @@ public sealed record CosemTreeSource(
     {
         ArgumentNullException.ThrowIfNull(standard);
 
-        return new(standard.Objects, new Dictionary<string, CosemDiscoveredObject>(StringComparer.Ordinal), 0, null);
+        return new(standard.Objects, new Dictionary<(ushort, string), CosemDiscoveredObject>(), 0, null);
     }
 
     /// <summary>
@@ -48,18 +48,17 @@ public sealed record CosemTreeSource(
             // A read that listed nothing is a result: the meter has no objects to show, whatever the firmware's list holds.
             if (stored.ReadAtUtc is not null)
             {
-                return new([], new Dictionary<string, CosemDiscoveredObject>(StringComparer.Ordinal), 0, stored.ReadAtUtc);
+                return new([], new Dictionary<(ushort, string), CosemDiscoveredObject>(), 0, stored.ReadAtUtc);
             }
 
             return stored.Firmware is { Objects: { } rows, Version: { } version } ? FromFirmware(rows, version, standard) : Standard(standard);
         }
 
-        // One object per OBIS code: the table's key allows two classes on one code, which no meter reports.
-        var discovered = new Dictionary<string, CosemDiscoveredObject>(StringComparer.Ordinal);
+        var discovered = new Dictionary<(ushort, string), CosemDiscoveredObject>();
         var objects = new List<CosemObjectDefinition>(stored.Objects.Count);
         foreach (CosemDiscoveredObject found in stored.Objects)
         {
-            if (!discovered.TryAdd(found.Obis, found))
+            if (!discovered.TryAdd((found.ClassId, found.Obis), found))
             {
                 continue;
             }
@@ -72,20 +71,14 @@ public sealed record CosemTreeSource(
 
     private static CosemTreeSource FromFirmware(IReadOnlyList<CosemObjectRow> rows, string version, CosemObjectList standard)
     {
-        // One object per OBIS code, as for a meter's list: the first row wins (a hand edit may hold two classes on one code).
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var objects = new List<CosemObjectDefinition>(rows.Count);
-        foreach (CosemObjectRow row in rows.Where(row => seen.Add(row.Obis)))
-        {
-            objects.Add(Known(standard, row.ClassId, row.Obis, row.Version));
-        }
+        CosemObjectDefinition[] objects = [.. rows.Select(row => Known(standard, row.ClassId, row.Obis, row.Version))];
 
-        return new(objects, new Dictionary<string, CosemDiscoveredObject>(StringComparer.Ordinal), 0, null, version);
+        return new(objects, new Dictionary<(ushort, string), CosemDiscoveredObject>(), 0, null, version);
     }
 
     // The standard's own object, with its names and rows, in the version the list gives; else the object by its code alone.
     private static CosemObjectDefinition Known(CosemObjectList standard, ushort classId, string obis, byte version) =>
-        standard.Find(obis) is { } known && known.ClassId == classId
+        standard.Find(obis, classId) is { } known
             ? known with { Version = version }
             : new CosemObjectDefinition(obis, classId, version, obis);
 
@@ -96,9 +89,14 @@ public sealed record CosemTreeSource(
         return parsed.IsError ? null : Obis.Format(parsed.Value);
     }
 
-    /// <summary>The object with <paramref name="obis"/> (dashed or dotted), or null.</summary>
-    public CosemObjectDefinition? Find(string obis) =>
-        Normalize(obis) is { } code ? Objects.FirstOrDefault(item => string.Equals(item.Obis, code, StringComparison.Ordinal)) : null;
+    /// <summary>
+    /// The object of <paramref name="classId"/> with <paramref name="obis"/> (dashed or dotted), or null; without a class, the
+    /// first one listed with the code.
+    /// </summary>
+    public CosemObjectDefinition? Find(string obis, ushort? classId = null) =>
+        Normalize(obis) is { } code
+            ? Objects.FirstOrDefault(item => (classId is null || item.ClassId == classId) && string.Equals(item.Obis, code, StringComparison.Ordinal))
+            : null;
 
     /// <summary>The object's own rows when it lists any, else its interface class: the known one, else numbered attributes up to the highest the meter listed.</summary>
     public CosemInterfaceClass ClassFor(CosemObjectDefinition obj)
@@ -115,7 +113,7 @@ public sealed record CosemTreeSource(
             return known;
         }
 
-        byte count = Discovered.TryGetValue(obj.Obis, out CosemDiscoveredObject? found) && found.Attributes.Count > 0
+        byte count = Discovered.TryGetValue((obj.ClassId, obj.Obis), out CosemDiscoveredObject? found) && found.Attributes.Count > 0
             ? found.Attributes.Max(item => item.Index)
             : (byte)0;
 
@@ -130,7 +128,7 @@ public sealed record CosemTreeSource(
     {
         ArgumentNullException.ThrowIfNull(obj);
 
-        if (!Discovered.TryGetValue(obj.Obis, out CosemDiscoveredObject? found)
+        if (!Discovered.TryGetValue((obj.ClassId, obj.Obis), out CosemDiscoveredObject? found)
             || found.Attributes.FirstOrDefault(item => item.Index == index) is not { } access)
         {
             return true;

@@ -75,11 +75,25 @@ public class CosemCatalogTests
         => Assert.Equal("register.voltage-l1", TestStandards.Fid2.Objects.Find("1.0.32.7.0.255")?.Key);
 
     [Fact]
-    public void Duplicate_obis_throws()
+    public void Duplicate_object_throws()
     {
         var definition = new CosemObjectDefinition("a", 1, 0, "1-0:0.8.0.255");
 
         Assert.Throws<ArgumentException>(() => new CosemObjectList([definition, definition with { Key = "b" }]));
+    }
+
+    [Fact]
+    public void Two_classes_may_share_an_obis_code()
+    {
+        var image = new CosemObjectDefinition("image", 18, 0, "0-0:25.8.0.255");
+        var log = new CosemObjectDefinition("log", 49, 0, "0-0:25.8.0.255");
+        var objects = new CosemObjectList([image, log]);
+
+        Assert.Same(image, objects.Find("0-0:25.8.0.255", 18));
+        Assert.Same(log, objects.Find("0.0.25.8.0.255", 49));
+        Assert.Null(objects.Find("0-0:25.8.0.255", 1));
+        Assert.Same(image, objects.Find("0-0:25.8.0.255"));
+        Assert.Throws<ArgumentException>(() => new CosemObjectList([image, log, log with { Key = "other" }]));
     }
 
     [Fact]

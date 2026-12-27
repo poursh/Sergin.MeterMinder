@@ -48,7 +48,7 @@ public sealed class CosemReadScopeTests(SerginWebApiFactory<Program> factory)
     {
         (RbacScenario tree, Guid profile, Guid _, TestCaller caller) = await WithoutRightAsync();
 
-        AssertRefused(await SendAsync(new GetCosemObjectValuesQueryCommand(new DeviceProfileId(profile), Obis), caller, tree.North));
+        AssertRefused(await SendAsync(new GetCosemObjectValuesQueryCommand(new DeviceProfileId(profile), 3, Obis), caller, tree.North));
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public sealed class CosemReadScopeTests(SerginWebApiFactory<Program> factory)
         (RbacScenario tree, Guid profile, Guid _, TestCaller caller) = await WithRightAsync();
 
         ErrorOr<CosemObjectValuesResponse> result =
-            await SendAsync(new GetCosemObjectValuesQueryCommand(new DeviceProfileId(profile), Obis), caller, tree.North);
+            await SendAsync(new GetCosemObjectValuesQueryCommand(new DeviceProfileId(profile), 3, Obis), caller, tree.North);
 
         Assert.False(result.IsError, result.IsError ? result.FirstError.Code : null);
     }

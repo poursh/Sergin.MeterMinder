@@ -32,7 +32,7 @@ public sealed class CosemObjectValuesTests(SerginWebApiFactory<Program> factory)
         await InsertAsync(profile, device, Obis, 2, "get", "succeeded", "<New />", now.AddMinutes(-1));
         await InsertAsync(profile, device, Obis, 3, "get", "succeeded", "<Scaler />", now.AddMinutes(-5));
 
-        ErrorOr<CosemObjectValuesResponse> result = await SendAsync(new GetCosemObjectValuesQueryCommand(new DeviceProfileId(profile), Obis));
+        ErrorOr<CosemObjectValuesResponse> result = await SendAsync(new GetCosemObjectValuesQueryCommand(new DeviceProfileId(profile), 3, Obis));
 
         Assert.False(result.IsError, result.IsError ? result.FirstError.Description : null);
         Assert.Collection(
@@ -59,7 +59,7 @@ public sealed class CosemObjectValuesTests(SerginWebApiFactory<Program> factory)
         await InsertAsync(profile, device, Obis, 2, "set", "succeeded", "<Set />", now.AddMinutes(-2));
         await InsertAsync(profile, device, Obis, 3, "get", "succeeded", null, now.AddMinutes(-2));
 
-        ErrorOr<CosemObjectValuesResponse> result = await SendAsync(new GetCosemObjectValuesQueryCommand(new DeviceProfileId(profile), Obis));
+        ErrorOr<CosemObjectValuesResponse> result = await SendAsync(new GetCosemObjectValuesQueryCommand(new DeviceProfileId(profile), 3, Obis));
 
         Assert.False(result.IsError, result.IsError ? result.FirstError.Description : null);
         CosemAttributeValue only = Assert.Single(result.Value.Values);
@@ -74,10 +74,26 @@ public sealed class CosemObjectValuesTests(SerginWebApiFactory<Program> factory)
         await InsertAsync(profile, device, DottedObis, 2, "get", "succeeded", "<Dotted />", DateTime.UtcNow.AddMinutes(-3));
         await InsertAsync(profile, device, "1-0:2.8.0.255", 2, "get", "succeeded", "<Other />", DateTime.UtcNow.AddMinutes(-3));
 
-        ErrorOr<CosemObjectValuesResponse> result = await SendAsync(new GetCosemObjectValuesQueryCommand(new DeviceProfileId(profile), DottedObis));
+        ErrorOr<CosemObjectValuesResponse> result = await SendAsync(new GetCosemObjectValuesQueryCommand(new DeviceProfileId(profile), 3, DottedObis));
 
         Assert.False(result.IsError, result.IsError ? result.FirstError.Description : null);
         Assert.Equal("<Dotted />", Assert.Single(result.Value.Values).ResultXml);
+    }
+
+    [Fact]
+    public async Task Values_of_another_class_on_the_same_code_are_not_returned()
+    {
+        const string shared = "0-0:25.8.0.255";
+        (Guid profile, Guid device) = await profiles.ReadyProfileAsync();
+        await InsertAsync(profile, device, shared, 3, "get", "succeeded", "<Image />", DateTime.UtcNow, classId: 18);
+        await InsertAsync(profile, device, shared, 6, "get", "succeeded", "<Url />", DateTime.UtcNow, classId: 49);
+
+        ErrorOr<CosemObjectValuesResponse> result = await SendAsync(new GetCosemObjectValuesQueryCommand(new DeviceProfileId(profile), 49, shared));
+
+        Assert.False(result.IsError, result.IsError ? result.FirstError.Description : null);
+        CosemAttributeValue only = Assert.Single(result.Value.Values);
+        Assert.Equal(6, only.Index);
+        Assert.Equal("<Url />", only.ResultXml);
     }
 
     [Fact]
@@ -91,9 +107,9 @@ public sealed class CosemObjectValuesTests(SerginWebApiFactory<Program> factory)
         TestCaller caller = await tree.CreateGrantedCallerAsync(tree.North, RbacScenario.Read, DeviceProfilePermissions.CosemRead.Permission);
 
         ErrorOr<CosemObjectValuesResponse> refused =
-            await SendAsync(new GetCosemObjectValuesQueryCommand(new DeviceProfileId(outOfReach), Obis), caller, tree.North);
+            await SendAsync(new GetCosemObjectValuesQueryCommand(new DeviceProfileId(outOfReach), 3, Obis), caller, tree.North);
         ErrorOr<CosemObjectValuesResponse> reached =
-            await SendAsync(new GetCosemObjectValuesQueryCommand(new DeviceProfileId(inReach), Obis), caller, tree.North);
+            await SendAsync(new GetCosemObjectValuesQueryCommand(new DeviceProfileId(inReach), 3, Obis), caller, tree.North);
 
         Assert.True(refused.IsError);
         Assert.Equal(ErrorType.NotFound, refused.FirstError.Type);
@@ -120,7 +136,7 @@ public sealed class CosemObjectValuesTests(SerginWebApiFactory<Program> factory)
     }
 
     private async Task InsertAsync(
-        Guid profile, Guid device, string obis, int index, string operation, string status, string? resultXml, DateTime completedAtUtc)
+        Guid profile, Guid device, string obis, int index, string operation, string status, string? resultXml, DateTime completedAtUtc, int classId = 3)
     {
         (Guid runId, Guid itemId) = await CosemTestRuns.CreateItemAsync(factory.Services);
 
@@ -133,7 +149,7 @@ public sealed class CosemObjectValuesTests(SerginWebApiFactory<Program> factory)
                 (id, device_profile_id, dm_device_id, logical_device_name, task_run_id, task_run_item_id, operation, class_id,
                  obis, "index", status, result_xml, requested_by_user_id, requested_at_utc, completed_at_utc)
             VALUES
-                (@Id, @Profile, @Device, 'LDN-1', @RunId, @ItemId, @Operation, 3, @Obis, @Index, @Status, @ResultXml, @User,
+                (@Id, @Profile, @Device, 'LDN-1', @RunId, @ItemId, @Operation, @ClassId, @Obis, @Index, @Status, @ResultXml, @User,
                  @CompletedAt, @CompletedAt);
             """,
             new
@@ -144,6 +160,7 @@ public sealed class CosemObjectValuesTests(SerginWebApiFactory<Program> factory)
                 RunId = runId,
                 ItemId = itemId,
                 Operation = operation,
+                ClassId = classId,
                 Obis = obis,
                 Index = index,
                 Status = status,

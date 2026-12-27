@@ -75,7 +75,7 @@ public sealed class CosemPageObjectListTests(SerginWebApiFactory<Program> factor
         Assert.DoesNotContain(ObjectListCases.Energy.Obis, Table(html), StringComparison.Ordinal);
     }
 
-    // Two classes on one OBIS code: the tree lists the code once, the panel still shows both rows.
+    // Two classes on one OBIS code: the tree and the panel show both.
     [Fact]
     public async Task Two_classes_on_one_obis_render()
     {
@@ -86,7 +86,8 @@ public sealed class CosemPageObjectListTests(SerginWebApiFactory<Program> factor
         string treeHtml = await tree.Page.HtmlAsync();
         string panelHtml = await panel.Page.HtmlAsync();
 
-        Assert.Equal(1, treeHtml.Split($"data-obis=\"{twin.Obis}\"").Length - 1);
+        Assert.Contains($"data-obis=\"{twin.Obis}\" data-class=\"3\"", treeHtml, StringComparison.Ordinal);
+        Assert.Contains($"data-obis=\"{twin.Obis}\" data-class=\"1\"", treeHtml, StringComparison.Ordinal);
         Assert.Equal(2, Table(panelHtml).Split(twin.Obis).Length - 1);
         Assert.Empty(tree.Page.Errors);
         Assert.Empty(panel.Page.Errors);

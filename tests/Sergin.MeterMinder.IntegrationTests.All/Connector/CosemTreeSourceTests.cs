@@ -30,7 +30,7 @@ public sealed class CosemTreeSourceTests
         Assert.Equal(found.Obis, only.Obis);
         Assert.Equal(readAt, source.ReadAtUtc);
         Assert.Null(source.FirmwareVersion);
-        Assert.Contains(found.Obis, source.Discovered.Keys);
+        Assert.Contains((found.ClassId, found.Obis), source.Discovered.Keys);
     }
 
     [Fact]
@@ -67,18 +67,24 @@ public sealed class CosemTreeSourceTests
         }
     }
 
-    // A hand-edited firmware list may hold two classes on one OBIS code: the tree keeps the first, as for a meter's list.
-    [Fact]
-    public void Firmware_list_keeps_one_object_per_obis()
+    [Theory]
+    [InlineData("firmware")]
+    [InlineData("discovered")]
+    public void Both_classes_of_one_code_are_listed(string origin)
     {
-        CosemObjectRow[] rows = [ObjectListCases.Energy, ObjectListCases.Energy with { ClassId = 1 }, ObjectListCases.Clock];
+        CosemObjectRow twin = ObjectListCases.Energy with { ClassId = 1 };
+        CosemObjectRow[] rows = [ObjectListCases.Energy, twin];
 
-        var source = CosemTreeSource.From(Response(null, [], rows), standard);
+        var source = CosemTreeSource.From(
+            origin == "firmware" ? Response(null, [], rows) : Response(readAt, [.. rows.Select(Discovered)], null), standard);
 
-        Assert.Equal(2, source.Objects.Count);
-        CosemObjectDefinition energy = Assert.Single(source.Objects, item => item.Obis == ObjectListCases.Energy.Obis);
-        Assert.Equal(ObjectListCases.Energy.ClassId, energy.ClassId);
-        Assert.Same(energy, source.Find(ObjectListCases.Energy.Obis));
+        Assert.Equal([ObjectListCases.Energy.ClassId, 1], source.Objects.Select(item => item.ClassId));
+        Assert.Same(source.Objects[0], source.Find(twin.Obis));
+        Assert.Same(source.Objects[1], source.Find(twin.Obis, 1));
+
+        // Only the class the standard lists has the standard's name.
+        Assert.NotEqual(twin.Obis, source.Objects[0].Key);
+        Assert.Equal(twin.Obis, source.Objects[1].Key);
     }
 
     [Fact]

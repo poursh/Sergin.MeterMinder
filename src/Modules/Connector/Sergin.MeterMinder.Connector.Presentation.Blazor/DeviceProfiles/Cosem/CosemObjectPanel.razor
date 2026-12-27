@@ -1,6 +1,6 @@
 @using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes
 @* The right panel: the selected object's header, its attributes with their latest values and commands, and its methods. *@
-<MudPaper Outlined="true" Class="pa-3 cosem-object-panel">
+<MudPaper Outlined="true" Class="pa-3 cosem-object-panel" data-object="@($"{CosemObject.ClassId}:{CosemObject.Obis}")">
     <div class="d-flex justify-space-between align-center mb-2">
         <div>
             <MudText Typo="Typo.h6">@ObjectText</MudText>

@@ -108,7 +108,7 @@ internal sealed class CosemRequestQueryRepository(IDbConnectionFactory connectio
     }
 
     public async Task<IReadOnlyList<CosemAttributeValue>> GetLatestValuesAsync(
-        DeviceProfileId id, string obis, CancellationToken cancellationToken = default)
+        DeviceProfileId id, ushort classId, string obis, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(id);
 
@@ -122,14 +122,14 @@ internal sealed class CosemRequestQueryRepository(IDbConnectionFactory connectio
             SELECT DISTINCT ON (r."index") r."index" AS index, r.result_xml AS resultXml, r.completed_at_utc AS completedAtUtc
             FROM cn.cosem_request r
             JOIN cn.device_profile p ON p.id = r.device_profile_id AND p.deleted_at_utc IS NULL
-            WHERE r.device_profile_id = @Id AND r.obis = ANY(@Obis) AND r.operation = 'get'
+            WHERE r.device_profile_id = @Id AND r.class_id = @ClassId AND r.obis = ANY(@Obis) AND r.operation = 'get'
               AND r.status = 'succeeded' AND r.result_xml IS NOT NULL
             ORDER BY r."index", r.completed_at_utc DESC, r.id DESC;
             """;
 
         // The index column is an integer; the contract's index is a byte.
         IEnumerable<ValueRow> rows = await connection.QueryAsync<ValueRow>(
-            new CommandDefinition(query, new { Id = id.Value, Obis = spellings }, cancellationToken: cancellationToken));
+            new CommandDefinition(query, new { Id = id.Value, ClassId = (int)classId, Obis = spellings }, cancellationToken: cancellationToken));
 
         return [.. rows.Select(row => new CosemAttributeValue((byte)row.Index, row.ResultXml, row.CompletedAtUtc))];
     }
