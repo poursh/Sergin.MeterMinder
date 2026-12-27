@@ -146,7 +146,7 @@ public static class GoldcardTexts
         "Reboot", "Reboot the DCU? The connection ends, and its meters are out of reach until it is back. The answer can get lost: check the DCU afterwards.");
 
     public static readonly TextDefinition MeterListConfirm = confirms.Text(
-        "MeterListSet", "Write the meter list? It may replace the DCU's present list: the vendor does not say. Read the list first.");
+        "MeterListSet", "Write the meter list? It may replace the DCU's present list: the vendor does not say. Enter every meter the DCU must keep, each with its password or keys: a read does not show them.");
 
     public static readonly TextDefinition MeterDeleteConfirm = confirms.Text(
         "MeterDelete", "Delete these meters from the DCU? It stops reading them, and they are out of reach until they are written to its meter list again.");

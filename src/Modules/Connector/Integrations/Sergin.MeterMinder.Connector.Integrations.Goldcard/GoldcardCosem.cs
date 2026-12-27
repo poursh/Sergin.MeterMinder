@@ -64,10 +64,10 @@ public static class GoldcardCosem
         Buffer("load-profile-4", "1-0:99.1.2.255", GoldcardTexts.LoadProfile4),
         Buffer("load-profile-5", "1-0:99.1.3.255", GoldcardTexts.LoadProfile5),
         Buffer("monthly-billing", "0-0:98.1.0.255", GoldcardTexts.MonthlyBilling),
-        Buffer("standard-events", "0-0:99.98.0.255", GoldcardTexts.StandardEvents),
-        Buffer("fraud-events", "0-0:99.98.1.255", GoldcardTexts.FraudEvents),
-        Buffer("relay-events", "0-0:99.98.2.255", GoldcardTexts.RelayEvents),
-        Buffer("grid-events", "0-0:99.98.4.255", GoldcardTexts.GridEvents),
+        Buffer("standard-events", "0-0:99.98.0.255", GoldcardTexts.StandardEvents, GoldcardShapes.StoredEvents),
+        Buffer("fraud-events", "0-0:99.98.1.255", GoldcardTexts.FraudEvents, GoldcardShapes.StoredEvents),
+        Buffer("relay-events", "0-0:99.98.2.255", GoldcardTexts.RelayEvents, GoldcardShapes.StoredEvents),
+        Buffer("grid-events", "0-0:99.98.4.255", GoldcardTexts.GridEvents, GoldcardShapes.StoredEvents),
         new(
             "goldcard.image", ImageClass, 0, ImageObis, GoldcardTexts.ImageTransfer.Key.Value,
             [
@@ -114,7 +114,7 @@ public static class GoldcardCosem
         Set("gprs-password", "0-0:96.50.30.255", GoldcardTexts.GprsPasswordSet, GoldcardTexts.GprsPasswordConfirm, mobileSecret, strong: true),
         Set("heartbeat", "0-0:96.50.37.255", GoldcardTexts.HeartbeatSet, GoldcardTexts.HeartbeatConfirm, heartbeat, strong: false),
         Run("reboot", DataClass, CommandsObis, RebootMethod, GoldcardTexts.Reboot, GoldcardTexts.RebootConfirm, new CosemNull(), strong: true),
-        Set("meters", MeterListObis, GoldcardTexts.MeterListSet, GoldcardTexts.MeterListConfirm, GoldcardShapes.MeterList, strong: false),
+        Set("meters", MeterListObis, GoldcardTexts.MeterListSet, GoldcardTexts.MeterListConfirm, GoldcardShapes.MeterList, strong: true),
         Run("meters.delete", DataClass, CommandsObis, DeleteMetersMethod, GoldcardTexts.MeterDelete, GoldcardTexts.MeterDeleteConfirm, GoldcardShapes.MetersToDelete, strong: true),
         Set("log-url", LogAndTargetsObis, GoldcardTexts.LogUrlSet, GoldcardTexts.LogUrlConfirm, GoldcardShapes.LogUrl, strong: false, LogClass, 6),
         Run("log.upload", LogClass, LogAndTargetsObis, 1, GoldcardTexts.LogUploadRun, GoldcardTexts.LogUploadConfirm, GoldcardShapes.LogFile, strong: false),
@@ -131,10 +131,10 @@ public static class GoldcardCosem
         new($"goldcard.{key}", DataClass, 0, obis, name.Key.Value, [new CosemAttributeDefinition(2, "value", dataType, isStatic, Shape: shape)]);
 
     // Rows of many meters, read by meter and date alone.
-    private static CosemObjectDefinition Buffer(string key, string obis, TextDefinition name) =>
+    private static CosemObjectDefinition Buffer(string key, string obis, TextDefinition name, CosemShape? shape = null) =>
         new(
             $"goldcard.{key}", BufferClass, 1, obis, name.Key.Value,
-            [new CosemAttributeDefinition(2, "buffer", "array", false, Shape: GoldcardShapes.StoredRows, ByMeter: true)]);
+            [new CosemAttributeDefinition(2, "buffer", "array", false, Shape: shape ?? GoldcardShapes.StoredRows, ByMeter: true)]);
 
     private static CosemMethodDefinition Method(byte index, string name, TextDefinition help) => new(index, name, help.Key.Value);
 

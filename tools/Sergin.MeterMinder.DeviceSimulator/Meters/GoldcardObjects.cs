@@ -303,8 +303,8 @@ internal sealed class GoldcardObjects(IReadOnlyList<string> meters, GoldcardReco
         }
     }
 
-    /// <summary>What a stored buffer holds: when each row was stored, newest first, and the values after its time.</summary>
-    private sealed record StoredBuffer(Func<DateTime, int, DateTime> StoredAt, byte[] Values);
+    /// <summary>What a stored buffer holds: when each row was stored, newest first, and the values after its time. A reading holds its time and values in a structure of their own, an event does not.</summary>
+    private sealed record StoredBuffer(Func<DateTime, int, DateTime> StoredAt, byte[] Values, bool IsEvents = false);
 
     private static StoredBuffer? Buffer(string target)
     {
@@ -316,7 +316,7 @@ internal sealed class GoldcardObjects(IReadOnlyList<string> meters, GoldcardReco
                 => new StoredBuffer((now, i) => now.Date.AddHours(now.Hour / 4 * 4 - 4 * i), readings),
             "0000620100FF" => new StoredBuffer((now, i) => new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Unspecified).AddMonths(-i), readings),
             "0000636200FF" or "0000636201FF" or "0000636202FF" or "0000636204FF"
-                => new StoredBuffer((now, i) => now.Date.AddHours(9 - 6 * i), [UnsignedTag, 1]),
+                => new StoredBuffer((now, i) => now.Date.AddHours(9 - 6 * i), [DoubleLongUnsignedTag, 0, 0, 0, 0x55], IsEvents: true),
             _ => null,
         };
     }
@@ -337,10 +337,11 @@ internal sealed class GoldcardObjects(IReadOnlyList<string> meters, GoldcardReco
 
                 byte[] recordNumber = new byte[sizeof(long)];
                 BinaryPrimitives.WriteInt64BigEndian(recordNumber, StoredRows - i);
+                byte[] group = buffer.IsEvents ? [] : [StructureTag, (byte)(1 + CountOf(buffer.Values))];
                 rows.Add(
                 [
-                    StructureTag, 3, 0x14, .. recordNumber, .. Text(VisibleStringTag, number),
-                    StructureTag, (byte)(1 + CountOf(buffer.Values)), OctetStringTag, DateTimeLength, .. DateTimeBytes(at), .. buffer.Values,
+                    StructureTag, (byte)(buffer.IsEvents ? 4 : 3), 0x14, .. recordNumber, .. Text(VisibleStringTag, number),
+                    .. group, OctetStringTag, DateTimeLength, .. DateTimeBytes(at), .. buffer.Values,
                 ]);
             }
         }

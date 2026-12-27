@@ -1060,6 +1060,8 @@ connector.device-standards.goldcard.fields.authentication-key
 connector.device-standards.goldcard.fields.broadcast-key
 connector.device-standards.goldcard.fields.communication-type
 connector.device-standards.goldcard.fields.encryption-key
+connector.device-standards.goldcard.fields.event-code
+connector.device-standards.goldcard.fields.event-time
 connector.device-standards.goldcard.fields.image-id
 connector.device-standards.goldcard.fields.image-kind
 connector.device-standards.goldcard.fields.image-size

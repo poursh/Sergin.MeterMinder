@@ -280,6 +280,7 @@ What a firmware version lacks is not said in code: it is removed from that versi
 - Whether writing the meter list adds to the present one or replaces it. The confirmation says so. The simulator adds.
 - The unit of the heartbeat.
 - That the event, billing and other load profile buffers are read as load profile 1 is, the only one with an example.
+- That stored events have the form of pushed ones: four values side by side. Only a push of grid events has an example.
 - The element type of the two lists of the image targets (`visible-string`).
 - What a reboot answers, and that it takes null-data.
 

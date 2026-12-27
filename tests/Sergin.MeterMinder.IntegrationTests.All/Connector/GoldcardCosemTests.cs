@@ -38,7 +38,7 @@ public sealed class GoldcardCosemTests(SerginWebApiFactory<Program> factory)
         "goldcard.hes-port.set Set 1 0-0:96.50.24.255 2 strong",
         "goldcard.backup-address.set Set 1 0-0:96.50.21.255 2 strong",
         "goldcard.backup-port.set Set 1 0-0:96.50.22.255 2 strong",
-        "goldcard.meters.set Set 1 0-0:96.54.1.255 2",
+        "goldcard.meters.set Set 1 0-0:96.54.1.255 2 strong",
         "goldcard.log-url.set Set 49 0-0:25.8.0.255 6",
         "goldcard.image-type.set Set 1 0-128:96.60.0.255 2",
         "goldcard.image-types.set Set 18 0-0:25.8.0.255 3",
@@ -61,7 +61,7 @@ public sealed class GoldcardCosemTests(SerginWebApiFactory<Program> factory)
     [Fact]
     public void The_commands_are_those_of_the_document()
     {
-        Assert.Equal(10, offered.Count(command => command.EndsWith(" strong", StringComparison.Ordinal)));
+        Assert.Equal(11, offered.Count(command => command.EndsWith(" strong", StringComparison.Ordinal)));
         Assert.Equal(
             offered.Order(StringComparer.Ordinal),
             Own.Select(entry => $"{entry.Key} {entry.Operation} {entry.ClassId} {entry.Obis} {entry.Index}{(entry.Strong ? " strong" : string.Empty)}").Order(StringComparer.Ordinal));

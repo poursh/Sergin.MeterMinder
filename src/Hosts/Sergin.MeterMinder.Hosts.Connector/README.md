@@ -225,7 +225,8 @@ The gateway drops, without an answer, a request for an address it does not know 
 Each DCU answers the objects of its vendor document:
 
 - The meter list starts with the meters behind the DCU. A write adds to it or changes it, a delete removes from it. Passwords and keys in it are test values.
-- The topology and the stored readings are made up from the meters behind it. A meter has 12 rows in each reading buffer.
+- The topology is always the three nodes of the document's example.
+- Stored readings and events are made up for the meters behind the DCU: 12 rows a meter in each buffer.
 - A restart closes the connection and the DCU dials again. A log upload is counted and sends nothing. A firmware image is never applied.
 
 The state of these DCUs and their meters is not kept across a restart.

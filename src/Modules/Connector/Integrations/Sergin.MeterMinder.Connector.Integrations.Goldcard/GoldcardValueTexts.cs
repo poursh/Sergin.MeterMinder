@@ -45,6 +45,10 @@ public static class GoldcardValueTexts
 
     public static readonly TextDefinition RecordNumber = fields.Text("RecordNumber", "Record number");
 
+    public static readonly TextDefinition EventTime = fields.Text("EventTime", "Event time");
+
+    public static readonly TextDefinition EventCode = fields.Text("EventCode", "Event code");
+
     public static readonly TextDefinition Values = fields.Text("Values", "Values");
 
     public static readonly TextDefinition ImageKind = fields.Text("ImageKind", "For");

@@ -130,6 +130,27 @@ public sealed class GoldcardCosemBytesTests
         Assert.Equal([Text("14999"), Text("64601013"), Text("2023-04-27 10:00:00"), .. Enumerable.Repeat(Text("0"), 4)], table.Rows[10].Select(Short));
     }
 
+    // Section 7.2.3, the only bytes of an event: the rows of its push, as the answer of the buffer they come from.
+    [Theory]
+    [InlineData("0-0:99.98.0.255")]
+    [InlineData("0-0:99.98.1.255")]
+    [InlineData("0-0:99.98.2.255")]
+    [InlineData("0-0:99.98.4.255")]
+    public void An_event_answer_is_a_row_per_event(string obis)
+    {
+        const string meter = "0A0B3932313030333136313437";
+        CosemShapeTable table = CosemShapeReader.ToTable(ShapeOf(obis), DataOf(
+            "C40181000103"
+            + "02041400000000000000D1" + meter + "090C07E60A0B020D0A31008000FF0600000055"
+            + "02041400000000000000D2" + meter + "090C07E60A0B020D0B15008000FF060000004F"
+            + "02041400000000000000D3" + meter + "090C07E60A0B020D300F008000FF0600000055")).Value;
+
+        Assert.Equal(["record-number", "meter-number", "event-time", "event-code"], table.HeaderKeys.Select(Last));
+        Assert.Equal([Text("209"), Text("92100316147"), Text("2022-10-11 13:10:49"), Text("85")], table.Rows[0].Select(Short));
+        Assert.Equal([Text("210"), Text("92100316147"), Text("2022-10-11 13:11:21"), Text("79")], table.Rows[1].Select(Short));
+        Assert.Equal([Text("211"), Text("92100316147"), Text("2022-10-11 13:48:15"), Text("85")], table.Rows[2].Select(Short));
+    }
+
     private static CosemShape ShapeOf(string obis) => GoldcardCosem.Objects.Objects.Single(item => item.Obis == obis).Attributes!.Single().Shape!;
 
     /// <summary>The value in a Get response, read as the Connector reads it from the wire.</summary>

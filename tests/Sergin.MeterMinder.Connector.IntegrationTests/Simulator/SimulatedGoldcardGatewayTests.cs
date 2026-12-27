@@ -603,6 +603,22 @@ public sealed class SimulatedGoldcardGatewayTests : IDisposable
         Assert.InRange(all.Length / 2, 1, 1024);
     }
 
+    // Section 7.2.2: record, meter, time and event code side by side.
+    [Fact]
+    public async Task Stored_events_are_flat_rows_of_four_values()
+    {
+        await LogInAsync(Quiet());
+        await SignInAsync();
+        DateTime today = DateTime.UtcNow.Date;
+
+        string events = await AskAsync(Frame(
+            Rows(FirstMeter, today.AddDays(-5), today.AddDays(2)).Replace("0100630100FF", "0000636204FF", StringComparison.Ordinal)));
+
+        string row = $"02041400000000000000010A{FirstMeter.Length:X2}{Ascii(FirstMeter)}090C";
+        Assert.StartsWith("C4018100010C" + row, events, StringComparison.Ordinal);
+        Assert.Equal("06", events.Substring("C4018100010C".Length + row.Length + 24, 2));
+    }
+
     [Fact]
     public async Task Stored_rows_need_the_selection()
     {

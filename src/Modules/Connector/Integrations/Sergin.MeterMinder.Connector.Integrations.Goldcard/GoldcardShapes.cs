@@ -73,12 +73,21 @@ internal static class GoldcardShapes
         ])),
     ]));
 
-    /// <summary>The rows of a stored buffer. The document names none of their values.</summary>
+    /// <summary>The rows of a stored reading buffer. The document names none of their values.</summary>
     public static CosemList StoredRows { get; } = new(new CosemStructure(
     [
         Field("record", GoldcardValueTexts.RecordNumber, new CosemScalar("long64")),
         Field("meter", GoldcardValueTexts.MeterNumber, new CosemScalar(VisibleString)),
         Field("values", GoldcardValueTexts.Values, new CosemOpen()),
+    ]));
+
+    /// <summary>The rows of an event buffer, as the document gives an event: four values side by side.</summary>
+    public static CosemList StoredEvents { get; } = new(new CosemStructure(
+    [
+        Field("record", GoldcardValueTexts.RecordNumber, new CosemScalar("long64")),
+        Field("meter", GoldcardValueTexts.MeterNumber, new CosemScalar(VisibleString)),
+        Field("time", GoldcardValueTexts.EventTime, new CosemScalar("octet-string")),
+        Field("code", GoldcardValueTexts.EventCode, new CosemScalar("double-long-unsigned")),
     ]));
 
     public static CosemScalar LogUrl { get; } = new(VisibleString, CosemTextForm.HttpUrl, 1, 128);
