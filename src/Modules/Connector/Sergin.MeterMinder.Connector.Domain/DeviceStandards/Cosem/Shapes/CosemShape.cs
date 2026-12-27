@@ -1,10 +1,12 @@
+using Sergin.SharedKernel.Domain;
+
 namespace Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Shapes;
 
 /// <summary>
 /// What a COSEM value is made of. From it alone the value is entered, checked, written, read as a table and freed of its
 /// secrets, so a device standard adds a value without code of its own. Texts go by key: the domain cannot see <c>TextDefinition</c>.
 /// </summary>
-public abstract record CosemShape;
+public abstract record CosemShape : IValueObject;
 
 /// <summary>One value.</summary>
 /// <param name="DataType">The Blue Book data type, for example <c>visible-string</c> or <c>long-unsigned</c>.</param>
@@ -44,13 +46,13 @@ public enum CosemTextForm
 }
 
 /// <summary>A number with a name.</summary>
-public sealed record CosemChoice(long Value, string LabelKey);
+public sealed record CosemChoice(long Value, string LabelKey) : IValueObject;
 
 /// <summary>A part of a <see cref="CosemStructure"/>.</summary>
 /// <param name="Key">Its name in the entered value.</param>
 /// <param name="LabelKey">The key of the text that names it to a person.</param>
 /// <param name="Shape">What it is made of.</param>
-public sealed record CosemField(string Key, string LabelKey, CosemShape Shape);
+public sealed record CosemField(string Key, string LabelKey, CosemShape Shape) : IValueObject;
 
 /// <summary>A fixed number of parts, in order.</summary>
 public sealed record CosemStructure(IReadOnlyList<CosemField> Fields) : CosemShape;
@@ -73,7 +75,7 @@ public sealed record CosemKeyed(IReadOnlyList<CosemKeyedItem> Items) : CosemShap
 /// <param name="LabelKey">The key of the text that names it to a person.</param>
 /// <param name="Shape">What it is made of.</param>
 /// <param name="Required">True when it must be entered. A device may leave out or empty any.</param>
-public sealed record CosemKeyedItem(long Id, string LabelKey, CosemShape Shape, bool Required);
+public sealed record CosemKeyedItem(long Id, string LabelKey, CosemShape Shape, bool Required) : IValueObject;
 
 /// <summary>A structure of any values, for answers only: nobody documented what they mean.</summary>
 public sealed record CosemOpen : CosemShape;
