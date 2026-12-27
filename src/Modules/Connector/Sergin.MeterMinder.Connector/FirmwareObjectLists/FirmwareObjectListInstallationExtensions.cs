@@ -14,6 +14,7 @@ internal static class FirmwareObjectListInstallationExtensions
         services.AddTransient<IFirmwareObjectListQueryRepository, FirmwareObjectListQueryRepository>();
         services.AddTransient<IDeviceObjectListReader, FirmwareObjectListQueryRepository>();
         services.AddScoped<PromoteCheck>();
+        services.AddScoped<StandardObjects>();
 
         return services;
     }

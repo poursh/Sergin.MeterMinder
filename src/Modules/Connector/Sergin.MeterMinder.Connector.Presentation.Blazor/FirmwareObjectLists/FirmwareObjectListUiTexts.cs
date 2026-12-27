@@ -46,6 +46,8 @@ public static class FirmwareObjectListUiTexts
 
     public static readonly TextDefinition CreateList = category.Text("CreateList", "Create list");
 
+    public static readonly TextDefinition CreateFromStandard = category.Text("CreateFromStandard", "Create from the standard's list");
+
     public static readonly TextDefinition AddObject = category.Text("AddObject", "Add object");
 
     public static readonly TextDefinition ChangeVersion = category.Text("ChangeVersion", "Change version");

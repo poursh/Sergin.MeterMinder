@@ -25,8 +25,10 @@ using Sergin.MeterMinder.Connector.Application;
 using Sergin.MeterMinder.Connector.Application.Configurations.DeviceModelProfiles;
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Domain.Devices;
+using Sergin.MeterMinder.Connector.Domain.DeviceStandards;
 using Sergin.MeterMinder.Connector.Domain.FirmwareObjectLists;
 using Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Pages;
+using Sergin.MeterMinder.Connector.Integrations.Goldcard;
 using Sergin.MeterMinder.IntegrationTests.All.Authorization;
 using Sergin.SharedKernel.Domain.Securities;
 using Sergin.SharedKernel.Application.Securities.Users;
@@ -131,6 +133,31 @@ public sealed class FirmwareObjectListPageTests(SerginWebApiFactory<Program> fac
         Assert.DoesNotContain("data-command=\"add-object\"", html, StringComparison.Ordinal);
         Assert.DoesNotContain("data-command=\"clear-list\"", html, StringComparison.Ordinal);
         Assert.DoesNotContain("data-command=\"delete-list\"", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task No_list_offers_the_standards_list_when_it_has_objects()
+    {
+        const string button = "data-command=\"create-from-standard\"";
+        Seed goldcard = await SeedAsync();
+        Seed generic = await SeedAsync();
+        await FirmwareStandardSeed.UseStandardAsync(factory.Services, goldcard.Firmware, GoldcardDcuStandard.StandardCode, "gateway");
+        await FirmwareStandardSeed.UseStandardAsync(factory.Services, generic.Firmware, DeviceStandardCode.Generic, "gateway");
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        TestCaller reader = await tree.CreateGrantedCallerAsync(AuthorizationScope.RootId, DeviceModelProfilePermissions.Read.Permission);
+
+        string html = await GetAsync(goldcard.Firmware);
+        Assert.Contains(button, html, StringComparison.Ordinal);
+        Assert.Contains("Create from the standard's list", html, StringComparison.Ordinal);
+        Assert.DoesNotContain(button, await GetAsync(generic.Firmware), StringComparison.Ordinal);
+        Assert.DoesNotContain(button, await GetAsync(goldcard.Firmware, reader), StringComparison.Ordinal);
+
+        await using AsyncServiceScope scope = factory.Services.CreateAsyncScope();
+        await using LivePage page = await LivePage.OpenAsync(scope, goldcard.Firmware, null);
+        await page.InvokeAsync(host => host.CreateFromStandardAsync());
+
+        Assert.DoesNotContain(button, page.Html(), StringComparison.Ordinal);
+        Assert.Contains("0-0:96.50.0.255", page.Html(), StringComparison.Ordinal);
     }
 
     [Fact]

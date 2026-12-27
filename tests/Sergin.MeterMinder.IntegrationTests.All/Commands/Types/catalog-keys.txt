@@ -1015,6 +1015,7 @@ connector.firmware-object-lists.clear-confirm-title
 connector.firmware-object-lists.clear-list
 connector.firmware-object-lists.cleared
 connector.firmware-object-lists.count-and-source
+connector.firmware-object-lists.create-from-standard
 connector.firmware-object-lists.create-list
 connector.firmware-object-lists.created
 connector.firmware-object-lists.dash
@@ -1035,6 +1036,8 @@ connector.firmware-object-lists.errors.not-discovered
 connector.firmware-object-lists.errors.obis-invalid
 connector.firmware-object-lists.errors.object-exists
 connector.firmware-object-lists.errors.object-not-in-list
+connector.firmware-object-lists.errors.one-source-only
+connector.firmware-object-lists.errors.standard-lists-nothing
 connector.firmware-object-lists.fields.class-id.label
 connector.firmware-object-lists.fields.obis.label
 connector.firmware-object-lists.fields.version.label

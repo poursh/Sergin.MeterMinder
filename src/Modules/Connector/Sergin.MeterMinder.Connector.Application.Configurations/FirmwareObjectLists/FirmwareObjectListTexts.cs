@@ -49,6 +49,13 @@ public static class FirmwareObjectListTexts
     /// <summary>The version already has a list: a list is created once, then edited or replaced.</summary>
     public static readonly TextDefinition ListExists = errors.Text("ListExists", "This firmware version already has an object list.");
 
+    /// <summary>A list was to start from a device's objects and from the standard's.</summary>
+    public static readonly TextDefinition OneSourceOnly = errors.Text(
+        "OneSourceOnly", "Take the objects from a device or from the standard, not from both.");
+
+    public static readonly TextDefinition StandardListsNothing = errors.Text(
+        "StandardListsNothing", "The model's device standard lists no objects.");
+
     public static readonly TextDefinition ObisInvalid = errors.Text(
         "ObisInvalid", "An OBIS code has six groups of 0 to 255, like 1-0:1.8.0.255.");
 
