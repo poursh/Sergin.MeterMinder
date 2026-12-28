@@ -63,6 +63,17 @@ public sealed class DevelopmentSettingsTests
         Assert.Equal((2, 2), (simulator.Gateways.SilentMeters, simulator.GoldcardGateways.SilentMeters));
     }
 
+    // The demanding meters are the first after the mismatching ones; they take local time only.
+    [Fact]
+    public void Connector_seeds_a_time_zone_for_the_demanding_meters()
+    {
+        int mismatching = (int)Math.Round(simulator.Meters.Count * simulator.MismatchShare);
+
+        Assert.Equal(
+            ((int)Math.Round(simulator.Meters.Count * simulator.DemandingShare), simulator.Meters.FirstSerial + (uint)mismatching, "Asia/Tehran"),
+            (seed.LocalTime.Count, seed.LocalTime.FirstSerial, seed.LocalTime.TimeZone));
+    }
+
     // The fleet is set in the two files above only.
     [Fact]
     public void Compose_does_not_override_the_fleet()

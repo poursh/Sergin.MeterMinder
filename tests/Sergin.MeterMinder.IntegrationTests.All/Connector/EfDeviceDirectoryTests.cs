@@ -261,6 +261,23 @@ public sealed class EfDeviceDirectoryTests(SerginWebApiFactory<Program> factory)
         Assert.Null(endpoint.Route);
     }
 
+    // Its gateway may stand in another zone.
+    [Fact]
+    public async Task Endpoint_carries_the_time_zone_of_the_devices_own_connection_profile()
+    {
+        (DeviceProfile dcu, _) = await SaveGoldcardAsync(zone: "Asia/Tokyo");
+        DeviceProfile meter = await SaveMeterBehindGoldcardAsync(dcu.DeviceId, zone: "Asia/Tehran");
+        DeviceProfile without = await SaveMeterBehindGoldcardAsync(dcu.DeviceId, address: "175800006422");
+
+        var zones = new List<string?>();
+        foreach (DeviceProfile profile in new[] { dcu, meter, without })
+        {
+            zones.Add((await Directory().FindByProfileAsync(profile.Id.Value, CancellationToken.None))!.ClockTimeZone);
+        }
+
+        Assert.Equal(["Asia/Tokyo", "Asia/Tehran", null], zones);
+    }
+
     [Fact]
     public async Task Meters_to_read_are_the_gateways_ready_ones_not_read_lately_oldest_first()
     {
@@ -606,9 +623,9 @@ public sealed class EfDeviceDirectoryTests(SerginWebApiFactory<Program> factory)
     /// <summary>A Goldcard DCU as stored, with client SAP 21, on a model of its own whose copy has not arrived.</summary>
     private async Task<(DeviceProfile Profile, DeviceModelReference Model)> SaveGoldcardAsync(
         string? ownPassword = null, string? modelPassword = GoldcardModelPassword, int maxParallel = 1, LogicalDeviceName? name = null,
-        Action<DeviceProfile>? prepare = null)
+        Action<DeviceProfile>? prepare = null, string? zone = null)
     {
-        Guid settings = await CreateSettingsAsync(21, isDefault: false, maxParallel);
+        Guid settings = await CreateSettingsAsync(21, isDefault: false, maxParallel, zone: zone);
         var modelId = new DeviceModelReference(Guid.CreateVersion7());
         var model = DeviceModelProfile.Open(modelId, GoldcardDcuStandard.StandardCode);
         if (modelPassword is not null)
@@ -635,13 +652,13 @@ public sealed class EfDeviceDirectoryTests(SerginWebApiFactory<Program> factory)
     }
 
     /// <summary>A meter without keys at address 175800006421 under a Goldcard DCU, with a connection profile of its own.</summary>
-    private async Task<DeviceProfile> SaveMeterBehindGoldcardAsync(DeviceReference gateway, ushort clientSap = 7, int timeoutSeconds = 45)
+    private async Task<DeviceProfile> SaveMeterBehindGoldcardAsync(DeviceReference gateway, ushort clientSap = 7, int timeoutSeconds = 45, string? zone = null, string address = "175800006421")
     {
-        Guid settings = await CreateSettingsAsync(clientSap, isDefault: false, timeoutSeconds: timeoutSeconds);
+        Guid settings = await CreateSettingsAsync(clientSap, isDefault: false, timeoutSeconds: timeoutSeconds, zone: zone);
         var profile = DeviceProfile.Open(new DeviceReference(Guid.CreateVersion7()), deviceModelId: null, new LogicalDeviceName(UniqueName()));
         profile.UseConnectionProfile(new ConnectionProfileId(settings));
         profile.ApplyGateway(gateway, DateTime.UtcNow);
-        profile.SetGatewayAddress(new GatewayNetworkId(0), new GatewayPhysicalAddress(Encoding.ASCII.GetBytes("175800006421")));
+        profile.SetGatewayAddress(new GatewayNetworkId(0), new GatewayPhysicalAddress(Encoding.ASCII.GetBytes(address)));
         await InsertAsync(services => services.GetRequiredService<IDeviceProfileRepository>().Insert(profile));
 
         return await LoadAsync(profile.Id);
@@ -693,13 +710,13 @@ public sealed class EfDeviceDirectoryTests(SerginWebApiFactory<Program> factory)
         }
     }
 
-    private async Task<Guid> CreateSettingsAsync(ushort clientSap, bool isDefault, int maxParallel = 1, int timeoutSeconds = 45)
+    private async Task<Guid> CreateSettingsAsync(ushort clientSap, bool isDefault, int maxParallel = 1, int timeoutSeconds = 45, string? zone = null)
     {
         using IServiceScope scope = factory.Services.CreateScope();
         ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
         ErrorOr<CreateConnectionProfileCommandResponse> settings = await dispatcher.SendAsync(new CreateConnectionProfileCommand(
             new ConnectionProfileName($"profile-{Guid.CreateVersion7()}"), new ClientSap(clientSap), new ClientSystemTitle("SRGHES01"),
-            new SecurityPolicy(3), new TimeoutSeconds(timeoutSeconds), new MaxPduSize(1024), isDefault, maxParallel));
+            new SecurityPolicy(3), new TimeoutSeconds(timeoutSeconds), new MaxPduSize(1024), isDefault, maxParallel, zone));
         Assert.False(settings.IsError, settings.IsError ? settings.FirstError.Description : string.Empty);
         return settings.Value.Id;
     }

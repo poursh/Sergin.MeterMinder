@@ -21,7 +21,8 @@ internal class UpdateConnectionProfileEndpoint : IEndpoint
                 new TimeoutSeconds(settings.ResponseTimeout),
                 new MaxPduSize(settings.MaxPduSize),
                 settings.IsDefault,
-                settings.MaxParallelAssociations));
+                settings.MaxParallelAssociations,
+                settings.ClockTimeZone));
 
             return res.ToApiResult();
         });

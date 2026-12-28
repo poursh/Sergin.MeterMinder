@@ -5,6 +5,7 @@ namespace Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.
 
 /// <param name="MaxParallelAssociations">A plain number, not the domain's value object, so that it can have a default: a caller that
 /// names none gets 1, and the create form starts from it.</param>
+/// <param name="ClockTimeZone">A time zone id, such as <c>Asia/Tehran</c>; blank for none.</param>
 public sealed record CreateConnectionProfileCommand(
     ConnectionProfileName Name,
     ClientSap ClientSap,
@@ -13,5 +14,6 @@ public sealed record CreateConnectionProfileCommand(
     TimeoutSeconds ResponseTimeout,
     MaxPduSize MaxPduSize,
     bool IsDefault,
-    int MaxParallelAssociations = 1)
+    int MaxParallelAssociations = 1,
+    string? ClockTimeZone = null)
     : ICommand<CreateConnectionProfileCommandResponse>, ICreateCommand<ConnectionProfile, ConnectionProfileId>;

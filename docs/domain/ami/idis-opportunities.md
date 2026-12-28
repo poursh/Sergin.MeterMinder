@@ -5,7 +5,7 @@ Written 2026-12-28. It compares two new sources with the code on `main`
 [IDIS Package 2 IP profile](notes/idis-package2-ip-profile.md).
 
 **How this was checked:** by reading the documents and the code. Nothing was run. No test,
-simulator or real meter confirms a finding yet, except items 1, 3 and 4, which are fixed
+simulator or real meter confirms a finding yet, except items 1 to 4, which are fixed
 and tested without a real meter.
 
 ## Conclusion
@@ -14,7 +14,7 @@ and tested without a real meter.
    starting point we have for FID2 events, alarms and profiles, until the FID2 annexes are
    in the library.
 2. **Four places in the Connector do not fit what IDIS or our own Generic standard
-   allows.** They are small and should be checked first. All but the second are fixed.
+   allows.** They are small and should be checked first. All are fixed.
 3. **The documents remove the main blocker for three features**: alarms, event decoding
    and load-profile collection.
 
@@ -45,16 +45,16 @@ FID2 scheme, although the Generic standard allows any name and an entered title.
 confirmed it. Fixed on 2026-12-28 in PR 118: the name must be that of the profile which
 the title found. No real Generic device has been tried yet.
 
-### 2. "Set to HES time" uses the form that is optional in IDIS
+### 2. "Set to HES time" used the form that is optional in IDIS (fixed)
 
-We send UTC with deviation 0 and status 0
-([CosemRequestSender.cs](../../../src/Modules/Connector/Sergin.MeterMinder.Connector.Infrastructure/Dlms/Cosem/CosemRequestSender.cs#L315-L319)).
-IDIS makes local time with an unspecified deviation and status mandatory, and our form
-optional (page 34). A meter that ignores the deviation would run on UTC. For Tehran that is
-3.5 hours wrong, which puts energy in the wrong tariff.
+We sent UTC with deviation 0 and status 0. IDIS makes local time with an unspecified deviation
+and status mandatory, and our form optional (page 34). A meter that ignores the deviation would
+run on UTC. For Tehran that is 3.5 hours wrong, which puts energy in the wrong tariff.
 
-- **Do:** check what FID2 asks for. Then let each standard choose the form. The mandatory
-  form needs the meter's time zone.
+Fixed on 2026-12-28: a connection profile can name a time zone. Its meters then get the
+mandatory form, for the clock and for the limits of "By date". Without a zone nothing changes.
+What FID2 asks for is still not known, so an operator must set the zone. "Set to a value"
+without a deviation now leaves the clock status unspecified too.
 
 ### 3. "Last rows" used access that a meter may not have (fixed)
 
@@ -96,7 +96,7 @@ Push setup 2, still shows numbered attributes. No real meter confirms them yet.
 | E | **Firmware update** | The full transfer process, with continue after a break | Vendor images and their signatures |
 | F | **IDIS as a third standard** | Identity, clients, objects and events. Most of it is reuse of FID2 code. | P2-OBJ, a real IDIS meter, and a European customer |
 | G | **Tariff calendar, limiter, gas and water submeters** | Objects and limits for each | A product decision |
-| H | **A more real simulator** (partly done) | Done on 2026-12-28 with `Simulator:DemandingShare`: null-data rows, meters without by-entry access, a reconnect that waits for the button | Status bytes and alarms, which need the FID2 annexes |
+| H | **A more real simulator** (partly done) | Done on 2026-12-28 with `Simulator:DemandingShare`: null-data rows, meters without by-entry access, a reconnect that waits for the button, and meters that take local time only | Status bytes and alarms, which need the FID2 annexes |
 
 **Net metering:** event 91 and bit 10 of alarm register 2 mean that energy flows out. For a
 customer with solar panels this is normal. Feature A must not show it as fraud.
@@ -104,8 +104,8 @@ customer with solar panels this is normal. Feature A must not show it as fraud.
 ## Recommended order
 
 1. Put the FID2 specification and its Annexes 12 and 13 in `sources/`. This confirms or
-   corrects items 2, A and B.
-2. Fix item 2, with a test. Items 1, 3 and 4 are done. Extend the simulator (H) as needed.
+   corrects items A and B, and says which form of the clock FID2 meters need.
+2. Items 1 to 4 are done. Extend the simulator (H) as needed.
 3. Items 5 to 7 are done.
 4. Build A, then B. Events and alarms are the largest gain for an operator, and A is mostly
    tables.

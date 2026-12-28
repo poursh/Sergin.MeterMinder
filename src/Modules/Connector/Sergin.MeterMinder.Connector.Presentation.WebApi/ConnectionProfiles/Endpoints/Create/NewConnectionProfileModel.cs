@@ -2,4 +2,4 @@ namespace Sergin.MeterMinder.Connector.Presentation.WebApi.ConnectionProfiles.En
 
 public record NewConnectionProfileModel(
     string Name, ushort ClientSap, string ClientSystemTitle, byte SecurityPolicy, int ResponseTimeout, ushort MaxPduSize, bool IsDefault,
-    int MaxParallelAssociations = 1);
+    int MaxParallelAssociations = 1, string? ClockTimeZone = null);

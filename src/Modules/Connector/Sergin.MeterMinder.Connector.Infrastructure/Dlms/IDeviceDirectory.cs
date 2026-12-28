@@ -69,6 +69,7 @@ public interface IDeviceDirectory
 /// ASCII bytes. When set, the sign-in is by password and both keys are empty. With a <paramref name="Route"/> the sign-in is the
 /// gateway's: the password and <paramref name="ClientSap"/> are the gateway's too.
 /// </param>
+/// <param name="ClockTimeZone">The zone of the meter's local time, from its own connection profile; null sends and takes UTC.</param>
 public sealed record DeviceEndpoint(
     Guid ProfileId,
     string LogicalDeviceName,
@@ -84,8 +85,17 @@ public sealed record DeviceEndpoint(
     bool IsGateway = false,
     int MaxParallelAssociations = 1,
     GatewayRoute? Route = null,
-    byte[]? Password = null)
+    byte[]? Password = null,
+    string? ClockTimeZone = null)
 {
+    /// <summary>The zone of <see cref="ClockTimeZone"/>, or null when it names none. False when this machine does not know the one it names.</summary>
+    public bool TryGetClockZone(out TimeZoneInfo? zone)
+    {
+        zone = null;
+
+        return ClockTimeZone is null || TimeZoneInfo.TryFindSystemTimeZoneById(ClockTimeZone, out zone);
+    }
+
     // The compiler's printer would list the key bytes' type only, but a record's ToString is too easy to log: name the meter alone.
     public override string ToString()
         => string.Create(CultureInfo.InvariantCulture, $"DeviceEndpoint {{ ProfileId = {ProfileId}, LogicalDeviceName = {LogicalDeviceName} }}");

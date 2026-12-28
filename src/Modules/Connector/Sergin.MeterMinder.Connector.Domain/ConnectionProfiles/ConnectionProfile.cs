@@ -28,6 +28,9 @@ public class ConnectionProfile : AggregateRoot<ConnectionProfileId>
     /// <summary>How many of a gateway's meters may have an association open at once. It matters only for a gateway.</summary>
     public MaxParallelAssociations MaxParallelAssociations { get; private set; }
 
+    /// <summary>The zone its meters keep their clocks in: they are sent local time. Null: they are sent UTC, with its deviation.</summary>
+    public ClockTimeZone? ClockTimeZone { get; private set; }
+
     public static ConnectionProfile Create(
         ConnectionProfileName name,
         ClientSap clientSap,
@@ -36,7 +39,8 @@ public class ConnectionProfile : AggregateRoot<ConnectionProfileId>
         TimeoutSeconds responseTimeout,
         MaxPduSize maxPduSize,
         bool isDefault,
-        MaxParallelAssociations maxParallelAssociations)
+        MaxParallelAssociations maxParallelAssociations,
+        ClockTimeZone? clockTimeZone = null)
     {
         var settings = new ConnectionProfile
         {
@@ -48,6 +52,7 @@ public class ConnectionProfile : AggregateRoot<ConnectionProfileId>
             ResponseTimeout = responseTimeout,
             MaxPduSize = maxPduSize,
             MaxParallelAssociations = maxParallelAssociations,
+            ClockTimeZone = clockTimeZone,
         };
 
         if (isDefault)
@@ -66,7 +71,8 @@ public class ConnectionProfile : AggregateRoot<ConnectionProfileId>
         TimeoutSeconds responseTimeout,
         MaxPduSize maxPduSize,
         bool isDefault,
-        MaxParallelAssociations maxParallelAssociations)
+        MaxParallelAssociations maxParallelAssociations,
+        ClockTimeZone? clockTimeZone = null)
     {
         Name = name;
         ClientSap = clientSap;
@@ -75,6 +81,7 @@ public class ConnectionProfile : AggregateRoot<ConnectionProfileId>
         ResponseTimeout = responseTimeout;
         MaxPduSize = maxPduSize;
         MaxParallelAssociations = maxParallelAssociations;
+        ClockTimeZone = clockTimeZone;
 
         if (isDefault)
         {
@@ -149,4 +156,16 @@ public sealed record MaxParallelAssociations(int Value) : IValueObject<int>
     public const int Min = 1;
 
     public const int Max = 16;
+}
+
+/// <summary>An IANA time zone id, such as <c>Asia/Tehran</c>. A Windows id is taken too.</summary>
+public sealed record ClockTimeZone(string Value) : IValueObject<string>
+{
+    public const int MaxLength = 64;
+
+    /// <summary>The zone a person entered, without the white space around it; null for a blank text.</summary>
+    public static ClockTimeZone? From(string? text) => string.IsNullOrWhiteSpace(text) ? null : new ClockTimeZone(text.Trim());
+
+    /// <summary>True when this machine knows the zone.</summary>
+    public bool IsKnown => TimeZoneInfo.TryFindSystemTimeZoneById(Value, out _);
 }

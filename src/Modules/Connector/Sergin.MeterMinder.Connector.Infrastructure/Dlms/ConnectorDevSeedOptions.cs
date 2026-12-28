@@ -40,6 +40,8 @@ public sealed class ConnectorDevSeedOptions
 
     public ConnectorDevSeedGoldcardOptions Goldcard { get; set; } = new();
 
+    public ConnectorDevSeedLocalTimeOptions LocalTime { get; set; } = new();
+
     /// <summary>
     /// The names of the copied DeviceManagement models (<c>cn.device_model</c>) the seed opens FID2 model profiles for, with
     /// the three keys above as their defaults. Null, as unconfigured, is <see cref="DefaultModelNames"/>, the simulator's
@@ -105,6 +107,22 @@ public sealed class ConnectorDevSeedGatewayOptions
 
         return address;
     }
+}
+
+/// <summary>
+/// The seeded meters that take local time only, as <c>Simulator:DemandingShare</c> plays them: they get a connection profile of
+/// their own with <see cref="TimeZone"/>. Off (<see cref="Count"/> 0) by default.
+/// </summary>
+public sealed class ConnectorDevSeedLocalTimeOptions
+{
+    public int Count { get; set; }
+
+    /// <summary>The serial of the first of them, one of the seeded direct meters.</summary>
+    public uint FirstSerial { get; set; } = 1;
+
+    public string TimeZone { get; set; } = "Asia/Tehran";
+
+    public string ConnectionProfileName { get; set; } = "FID2 local time";
 }
 
 /// <summary>
@@ -177,6 +195,7 @@ internal sealed class ConnectorDevSeedOptionsValidator(DeviceStandardRegistry st
 
         AddGatewayFailures(failures, options.Gateways, fid2);
         AddGoldcardFailures(failures, options.Goldcard);
+        AddLocalTimeFailures(failures, options);
 
         if (!new ClientSystemTitle(options.ClientSystemTitle ?? string.Empty).IsEightAscii)
         {
@@ -267,6 +286,33 @@ internal sealed class ConnectorDevSeedOptionsValidator(DeviceStandardRegistry st
         if (string.IsNullOrWhiteSpace(goldcard.MeterModelName))
         {
             failures.Add($"{section}:MeterModelName is required.");
+        }
+    }
+
+    private static void AddLocalTimeFailures(List<string> failures, ConnectorDevSeedOptions options)
+    {
+        ConnectorDevSeedLocalTimeOptions localTime = options.LocalTime;
+        if (localTime.Count <= 0)
+        {
+            return;
+        }
+
+        const string section = $"{ConnectorDevSeedOptions.SectionName}:LocalTime";
+
+        if (localTime.FirstSerial < options.FirstSerial
+            || (long)localTime.FirstSerial + localTime.Count > (long)options.FirstSerial + options.Count)
+        {
+            failures.Add($"{section}:FirstSerial and Count must stay within the seeded meters.");
+        }
+
+        if (ClockTimeZone.From(localTime.TimeZone) is not { IsKnown: true })
+        {
+            failures.Add($"{section}:TimeZone must be a time zone id such as Asia/Tehran.");
+        }
+
+        if (string.IsNullOrWhiteSpace(localTime.ConnectionProfileName))
+        {
+            failures.Add($"{section}:ConnectionProfileName is required.");
         }
     }
 

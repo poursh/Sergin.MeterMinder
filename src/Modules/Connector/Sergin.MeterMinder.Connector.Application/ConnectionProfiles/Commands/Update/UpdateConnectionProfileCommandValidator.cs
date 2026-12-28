@@ -52,6 +52,10 @@ internal sealed class UpdateConnectionProfileCommandValidator : AbstractValidato
 
         RuleFor(x => x.MaxParallelAssociations)
             .InclusiveBetween(MaxParallelAssociations.Min, MaxParallelAssociations.Max);
+
+        RuleFor(x => x.ClockTimeZone)
+            .Must(zone => ClockTimeZone.From(zone) is not { } entered || entered is { Value.Length: <= ClockTimeZone.MaxLength, IsKnown: true })
+            .WithMessage(_ => ValidationTexts.Template(ConnectionProfileTexts.ClockTimeZoneUnknown));
     }
 
     private static bool IsNameShaped(ConnectionProfileName name) =>

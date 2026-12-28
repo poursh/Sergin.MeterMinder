@@ -77,6 +77,28 @@ public class CosemRequestSenderTests
             Encode(CosemRequestSender.BuildRequest(work, SentAt)));
     }
 
+    // The same moment in Tehran, 13:50:30: deviation 8000 and clock status FF, both "not specified".
+    [Fact]
+    public void Set_to_hes_time_with_a_zone_sends_local_time()
+    {
+        var work = new CosemWork(Guid.CreateVersion7(), Guid.CreateVersion7(), "M", CosemOperation.Set, 8, "0-0:1.0.0.255", 2, CosemData.HesTimeNowMarker);
+
+        Assert.Equal(
+            "C101C100080000010000FF0200090C07EA0C0D070D321E008000FF",
+            Encode(CosemRequestSender.BuildRequest(work, SentAt, zone: TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran"))));
+    }
+
+    [Fact]
+    public void Range_read_with_a_zone_sends_local_limits()
+    {
+        (byte selector, string parameters) = CosemAccessSelection.Build(CosemSelection.ByRange(SentAt.AddHours(-1), SentAt));
+        var work = new CosemWork(Guid.CreateVersion7(), Guid.CreateVersion7(), "M", CosemOperation.Get, 7, "1-0:99.1.0.255", 2, null, selector, parameters);
+
+        string sent = Encode(CosemRequestSender.BuildRequest(work, SentAt, zone: TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran")));
+
+        Assert.Contains("090C07EA0C0D070C321E008000FF090C07EA0C0D070D321E008000FF", sent, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Set_sends_the_value_as_given()
     {

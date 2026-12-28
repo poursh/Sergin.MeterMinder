@@ -108,6 +108,15 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
         }
     }
 
+    /// <summary>The time zone of this device's connection profile, from its next request on.</summary>
+    public void SetClockTimeZone(string logicalDeviceName, string? zone)
+    {
+        lock (gate)
+        {
+            Change(logicalDeviceName, endpoint => endpoint with { ClockTimeZone = zone });
+        }
+    }
+
     /// <summary>A Goldcard DCU, which signs in with this password; <paramref name="ready"/> false leaves it Pending.</summary>
     public Guid AddGoldcardGateway(string name, string password, bool ready = true)
         => AddGoldcard(name, password, ready, isGateway: true, route: null);

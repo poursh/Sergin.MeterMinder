@@ -137,4 +137,31 @@ public sealed class CosemAccessSelectionTests
         Assert.Equal("02", e.Element("AccessSelector")!.Attribute("Value")!.Value);
         Assert.Equal("Structure", e.Element("AccessParameters")!.Elements().Single().Name.LocalName);
     }
+
+    [Fact]
+    public void In_zone_gives_the_range_in_local_time()
+    {
+        (byte selector, string parameters) = CosemAccessSelection.Build(CosemSelection.ByRange(from, to));
+        var tehran = TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran");
+
+        XElement[] parts = [.. XElement.Parse(CosemAccessSelection.InZone(selector, parameters, tehran)).Elements()];
+
+        Assert.Equal(4, parts.Length);
+        Assert.True(XNode.DeepEquals(XElement.Parse(parameters).Elements().First(), parts[0]));
+        Assert.Equal(Convert.ToHexString(CosemDateTime.LocalAt(from, tehran).ToBytes()), parts[1].Attribute("Value")!.Value);
+        Assert.Equal(Convert.ToHexString(CosemDateTime.LocalAt(to, tehran).ToBytes()), parts[2].Attribute("Value")!.Value);
+        Assert.EndsWith("8000FF", parts[1].Attribute("Value")!.Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void In_zone_leaves_other_selections_as_they_are()
+    {
+        var tehran = TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran");
+        (byte entry, string entryXml) = CosemAccessSelection.Build(CosemSelection.ByEntry(1, 2));
+        (byte byMeter, string meterXml) = CosemAccessSelection.Build(meter);
+
+        Assert.Equal(entryXml, CosemAccessSelection.InZone(entry, entryXml, tehran));
+        Assert.Equal(meterXml, CosemAccessSelection.InZone(byMeter, meterXml, tehran));
+        Assert.Equal("<Null />", CosemAccessSelection.InZone(CosemAccessSelection.Range, "<Null />", tehran));
+    }
 }

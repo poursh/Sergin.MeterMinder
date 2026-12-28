@@ -346,6 +346,19 @@ public sealed class CosemTaskTests(SerginWebApiFactory<Program> factory)
         Assert.Equal("<OctetString Value=\"07EA0C0D070E0C0300FF2E00\" />", row.ValueXml);
     }
 
+    // Not specified comes as a pair: deviation 8000 and clock status FF.
+    [Fact]
+    public async Task Clock_value_without_a_deviation_has_no_clock_status_either()
+    {
+        (Guid profile, _) = await ReadyProfileAsync();
+        await using var connector = FakeConnectorWorker.Succeeding(profile);
+        var value = new CosemClockValue(new DateTime(2026, 12, 13, 14, 12, 3, DateTimeKind.Unspecified), null);
+
+        await RunAsync(new WriteCosemObjectCommand(Target, ClockSet, value), profile);
+
+        Assert.Equal("<OctetString Value=\"07EA0C0D070E0C03008000FF\" />", Assert.Single(await RowsAsync(profile)).ValueXml);
+    }
+
     [Fact]
     public async Task Time_zone_set_stores_int16()
     {

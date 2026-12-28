@@ -513,6 +513,52 @@ public sealed class ConnectorDevSeederTests(SerginWebApiFactory<Program> factory
     }
 
     [Fact]
+    public async Task Local_time_meters_get_a_connection_profile_with_the_zone()
+    {
+        ConnectorDevSeedOptions options = LocalTimeOptions();
+        await ArrangeCopyAsync(options);
+
+        await Seeder(options).StartAsync(CancellationToken.None);
+
+        ConnectionProfileId?[] ids = await ConnectionsOfAsync(options);
+        Assert.Equal((null, null), (ids[0], ids[3]));
+        Assert.Equal(ids[1], ids[2]);
+        ConnectionProfile connection = await ConnectionProfileAsync(ids[1]!);
+        Assert.Equal((options.LocalTime.ConnectionProfileName, "Asia/Tehran", false), (connection.Name.Value, connection.ClockTimeZone?.Value, connection.IsDefault));
+        Assert.Equal(DeviceProfileStatus.Ready, (await ProfileNamedAsync(NameOf(options, 1)))!.Status);
+    }
+
+    // Once: what someone changes later stays.
+    [Fact]
+    public async Task Local_time_connection_profile_is_given_once()
+    {
+        ConnectorDevSeedOptions options = LocalTimeOptions();
+        await ArrangeCopyAsync(options);
+        await Seeder(options).StartAsync(CancellationToken.None);
+        await EditAsync(async (_, profiles) => (await profiles.GetByDeviceAsync(DeviceOf(NameOf(options, 1))))!.UseConnectionProfile(null));
+
+        await Seeder(options).StartAsync(CancellationToken.None);
+
+        ConnectionProfileId?[] ids = await ConnectionsOfAsync(options);
+        Assert.Null(ids[1]);
+        Assert.NotNull(ids[2]);
+    }
+
+    [Theory]
+    [InlineData("TimeZone", "No/Where")]
+    [InlineData("FirstSerial", "10000004")]
+    [InlineData("FirstSerial", "10000000")]
+    public void Bad_local_time_seed_value_is_refused_naming_the_key(string key, string value)
+    {
+        ConnectorDevSeedOptions options = LocalTimeOptions();
+        new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [key] = value }).Build().Bind(options.LocalTime);
+
+        ValidateOptionsResult result = new ConnectorDevSeedOptionsValidator(TestStandards.Registry).Validate(null, options);
+
+        Assert.StartsWith($"Sergin:Connector:DevSeed:LocalTime:{key}", Assert.Single(result.Failures!), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Count_0_seeds_none()
     {
         (ConnectorDevSeedOptions options, Guid dcuModel, Guid meterModel) = await ArrangeGoldcardAsync();
@@ -557,6 +603,31 @@ public sealed class ConnectorDevSeederTests(SerginWebApiFactory<Program> factory
                 "Sergin:Connector:DevSeed needs the device standard 'goldcard-dcu', which is not loaded.",
             ],
             result.Failures);
+    }
+
+    /// <summary>Four direct meters; the second and the third take local time.</summary>
+    private static ConnectorDevSeedOptions LocalTimeOptions()
+    {
+        ConnectorDevSeedOptions options = Options(UniquePrefix(), count: 4);
+        options.LocalTime = new ConnectorDevSeedLocalTimeOptions
+        {
+            Count = 2,
+            FirstSerial = options.FirstSerial + 1,
+            ConnectionProfileName = $"{options.NamePrefix} local time",
+        };
+
+        return options;
+    }
+
+    private async Task<ConnectionProfileId?[]> ConnectionsOfAsync(ConnectorDevSeedOptions options)
+    {
+        var ids = new List<ConnectionProfileId?>();
+        for (int index = 0; index < options.Count; index++)
+        {
+            ids.Add((await ProfileNamedAsync(NameOf(options, index)))!.ConnectionProfileId);
+        }
+
+        return [.. ids];
     }
 
     /// <summary>A Goldcard DCU with three meters, beside one direct FID2 meter, all unknown to the copy.</summary>

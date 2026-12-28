@@ -29,6 +29,10 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
     private const byte ByRangeAccess = 1 << 1;
     private const byte ByEntryAccess = 1 << ByEntrySelector;
     private const int ByEntrySelector = 2;
+    private const int ByRangeSelector = 1;
+
+    // A demanding meter's zone, UTC+03:30 in minutes (Blue Book sign). It goes by this whatever deviation it is sent.
+    private const short DemandingDeviation = -210;
     private const string CurrentAssociation = "0.0.40.0.0.255";
 
     // FID2 §2.2.3: at least 1024 bytes on the IP port.
@@ -233,6 +237,17 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
             [PublicClient] = new SimulatedMeterServer(identity, state, security, time, firmwareVersion, objectListDiffers, demanding),
         };
 
+    // The time as the meter's buffers write it: a demanding meter's in its own zone, any other's in UTC.
+    private DateTimeOffset OwnTime(DateTimeOffset instant) =>
+        instant.ToOffset(demanding ? TimeSpan.FromMinutes(-DemandingDeviation) : TimeSpan.Zero);
+
+    private DateTimeOffset Midnight(DateTimeOffset instant)
+    {
+        DateTimeOffset own = OwnTime(instant);
+
+        return own - own.TimeOfDay;
+    }
+
     // FID2 load profile: 15-minute intervals, one row per interval of the previous day by the meter's own clock.
     private GXDLMSProfileGeneric BuildLoadProfile()
     {
@@ -249,11 +264,11 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
         profile.CaptureObjects.Add(new(activeEnergyImport, new GXDLMSCaptureObject(2, 0)));
         profile.CaptureObjects.Add(new(activeEnergyExport, new GXDLMSCaptureObject(2, 0)));
 
-        DateTime midnight = state.ClockAt(time.GetUtcNow()).UtcDateTime.Date;
-        DateTime start = midnight.AddDays(-1);
+        DateTimeOffset midnight = Midnight(state.ClockAt(time.GetUtcNow()));
+        DateTimeOffset start = midnight.AddDays(-1);
         for (int i = 0; i < 96; i++)
         {
-            DateTime at = start.AddMinutes(15 * i);
+            DateTimeOffset at = start.AddMinutes(15 * i);
             double hours = (at - midnight).TotalHours;
             uint imported = (uint)Math.Max(0, Math.Floor(state.StartEnergyWh + state.LoadWatts * hours));
             profile.Buffer.Add([new GXDateTime(at), imported, 0U]);
@@ -276,7 +291,7 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
         profile.CaptureObjects.Add(new(clock, new GXDLMSCaptureObject(2, 0)));
         profile.CaptureObjects.Add(new(eventCode, new GXDLMSCaptureObject(2, 0)));
 
-        DateTime now = state.ClockAt(time.GetUtcNow()).UtcDateTime;
+        DateTimeOffset now = OwnTime(state.ClockAt(time.GetUtcNow()));
         for (int i = 0; i < 10; i++)
         {
             profile.Buffer.Add([new GXDateTime(now.AddHours(i - 10)), (ushort)(i + 1)]);
@@ -363,7 +378,7 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
 
             if (e.Target == clock && e.Index == 3)
             {
-                e.Value = state.ClockTimeZoneMinutes;
+                e.Value = demanding ? DemandingDeviation : state.ClockTimeZoneMinutes;
                 e.Handled = true;
                 continue;
             }
@@ -403,11 +418,32 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
             e.Error = ErrorCode.AccessViolated;
             e.Handled = true;
         }
-        else if (profile == loadProfile)
+        else
+        {
+            TakeLimitsAsLocal(e);
+        }
+
+        if (!e.Handled && profile == loadProfile)
         {
             e.Value = CompressedRows.From((byte[])((IGXDLMSBase)profile).GetValue(Settings, e), profile.CapturePeriod);
             e.ByteArray = true;
             e.Handled = true;
+        }
+    }
+
+    // A range's limits are its second and third parameters, each a date-time that ends in the deviation and the clock status.
+    private static void TakeLimitsAsLocal(ValueEventArgs e)
+    {
+        if (e.Selector != ByRangeSelector)
+        {
+            return;
+        }
+
+        IEnumerable<object> parameters = e.Parameters as List<object> ?? (IEnumerable<object>?)(e.Parameters as object[]) ?? [];
+        foreach (byte[] limit in parameters.Skip(1).Take(2).OfType<byte[]>())
+        {
+            limit[^3] = unchecked((byte)(DemandingDeviation >> 8));
+            limit[^2] = unchecked((byte)DemandingDeviation);
         }
     }
 
@@ -439,7 +475,7 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
 
     private bool IsClockTime(ValueEventArgs arg) => arg.Target == clock && arg.Index == 2 && AssignedAssociation == management;
 
-    private bool IsClockTimeZone(ValueEventArgs arg) => arg.Target == clock && arg.Index == 3 && AssignedAssociation == management;
+    private bool IsClockTimeZone(ValueEventArgs arg) => !demanding && arg.Target == clock && arg.Index == 3 && AssignedAssociation == management;
 
     // The clock's time and time zone are the attributes the management association may write.
     private bool IsWritable(ValueEventArgs arg) => IsClockTime(arg) || IsClockTimeZone(arg);
@@ -469,6 +505,13 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
         {
             if (IsClockTime(e) && TryReadClock(e.Value, out DateTimeOffset utc, out short? deviation))
             {
+                if (demanding)
+                {
+                    // Whatever deviation came with it, the date and time are the meter's own.
+                    utc = utc.AddMinutes(DemandingDeviation - (deviation ?? 0));
+                    deviation = DemandingDeviation;
+                }
+
                 state.ClockOffset = utc - time.GetUtcNow();
                 state.ClockDeviationMinutes = deviation;
                 e.Handled = true;
@@ -530,7 +573,7 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
     {
         DateTimeOffset now = time.GetUtcNow();
         uint imported = (uint)Math.Max(0, Math.Floor(state.EnergyWhAt(now)));
-        loadProfile.Buffer.Add([new GXDateTime(state.ClockAt(now).UtcDateTime), imported, 0U]);
+        loadProfile.Buffer.Add([new GXDateTime(OwnTime(state.ClockAt(now))), imported, 0U]);
         while (loadProfile.Buffer.Count > loadProfile.ProfileEntries)
         {
             loadProfile.Buffer.RemoveAt(0);
@@ -543,7 +586,7 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
     private GXDateTime ClockValue(DateTimeOffset now)
     {
         DateTime utc = state.ClockAt(now).UtcDateTime;
-        short? deviation = state.ClockDeviationMinutes;
+        short? deviation = demanding ? DemandingDeviation : state.ClockDeviationMinutes;
         DateTime local = utc.AddMinutes(-(deviation ?? 0));
         byte[] bytes = new byte[12];
         bytes[0] = (byte)(local.Year >> 8);

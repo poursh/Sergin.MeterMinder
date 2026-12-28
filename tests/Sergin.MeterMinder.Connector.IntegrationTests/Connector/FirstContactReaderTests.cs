@@ -93,4 +93,32 @@ public sealed class FirstContactReaderTests : IDisposable
         Assert.False(deviationKnown);
         Assert.Equal(new DateTime(2026, 12, 14, 1, 30, 0, DateTimeKind.Unspecified), clock.DateTime);
     }
+
+    // With a zone the wall time has an offset, so the instant is known.
+    [Fact]
+    public void ParseClock_without_a_deviation_takes_the_zone()
+    {
+        (DateTimeOffset clock, bool deviationKnown) = MeterReader.ParseClock("07EA0C0E07011E0000800000", TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran"));
+
+        Assert.True(deviationKnown);
+        Assert.Equal(new DateTimeOffset(2026, 12, 13, 22, 0, 0, TimeSpan.Zero), clock.ToUniversalTime());
+    }
+
+    [Fact]
+    public void ParseClock_with_a_deviation_ignores_the_zone()
+    {
+        (DateTimeOffset clock, _) = MeterReader.ParseClock("07EA0C0E07011E0000000000", TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran"));
+
+        Assert.Equal(new DateTimeOffset(2026, 12, 14, 1, 30, 0, TimeSpan.Zero), clock);
+    }
+
+    // 2026-03-29 02:30 does not exist in Berlin: a meter that says so is still read.
+    [Fact]
+    public void ParseClock_takes_a_time_that_daylight_saving_skips()
+    {
+        (DateTimeOffset clock, bool deviationKnown) = MeterReader.ParseClock("07EA031D07021E0000800000", TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin"));
+
+        Assert.True(deviationKnown);
+        Assert.Equal(new DateTimeOffset(2026, 3, 29, 1, 30, 0, TimeSpan.Zero), clock.ToUniversalTime());
+    }
 }

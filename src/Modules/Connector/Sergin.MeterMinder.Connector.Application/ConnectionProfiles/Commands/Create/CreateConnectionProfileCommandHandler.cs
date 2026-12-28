@@ -19,7 +19,8 @@ internal sealed class CreateConnectionProfileCommandHandler(
             request.ResponseTimeout,
             request.MaxPduSize,
             request.IsDefault,
-            new MaxParallelAssociations(request.MaxParallelAssociations));
+            new MaxParallelAssociations(request.MaxParallelAssociations),
+            ClockTimeZone.From(request.ClockTimeZone));
 
         repository.Insert(settings);
 

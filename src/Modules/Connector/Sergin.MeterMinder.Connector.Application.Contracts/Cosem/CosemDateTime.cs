@@ -19,6 +19,13 @@ public readonly record struct CosemDateTime(DateTime DateTime, short? DeviationM
     /// <summary>The HES's time: UTC, deviation 0, clock status 0x00.</summary>
     public static CosemDateTime UtcNow(DateTime utc) => new(utc, 0, 0x00);
 
+    /// <summary>
+    /// <paramref name="utc"/> as a meter's own local time: deviation and clock status not specified (<c>0x8000</c>, <c>0xFF</c>).
+    /// IDIS makes every meter take this form; one with a deviation is optional.
+    /// </summary>
+    public static CosemDateTime LocalAt(DateTime utc, TimeZoneInfo zone) =>
+        new(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone), null, 0xFF);
+
     /// <summary>The 12 wire bytes. Hundredths are written as 0x00.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The deviation is outside -720..+840 and not null.</exception>
     public byte[] ToBytes()

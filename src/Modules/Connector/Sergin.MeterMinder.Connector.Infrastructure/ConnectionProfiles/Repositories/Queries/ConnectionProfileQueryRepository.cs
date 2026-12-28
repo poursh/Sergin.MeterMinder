@@ -33,7 +33,8 @@ internal sealed class ConnectionProfileQueryRepository(IDbConnectionFactory conn
             """
             SELECT id, name, client_sap AS clientSap, client_system_title AS clientSystemTitle,
                    security_policy::int AS securityPolicy, response_timeout AS responseTimeout, max_pdu_size AS maxPduSize,
-                   is_default AS isDefault, max_parallel_associations AS maxParallelAssociations, row_version AS rowVersion
+                   is_default AS isDefault, max_parallel_associations AS maxParallelAssociations,
+                   clock_time_zone AS clockTimeZone, row_version AS rowVersion
             FROM cn.connection_profile
             WHERE id = @Id AND deleted_at_utc IS NULL;
             """;
@@ -45,7 +46,7 @@ internal sealed class ConnectionProfileQueryRepository(IDbConnectionFactory conn
             : new Versioned<ConnectionProfileQueryResponse>(
                 new ConnectionProfileQueryResponse(
                     row.Id, row.Name, row.ClientSap, row.ClientSystemTitle, row.SecurityPolicy, row.ResponseTimeout, row.MaxPduSize,
-                    row.IsDefault, row.MaxParallelAssociations),
+                    row.IsDefault, row.MaxParallelAssociations, row.ClockTimeZone),
                 RowVersion.Create(row.RowVersion));
     }
 
@@ -97,5 +98,5 @@ internal sealed class ConnectionProfileQueryRepository(IDbConnectionFactory conn
     // The detail's columns as read; the response adds the model ids from the second statement.
     private sealed record SettingsRow(
         Guid Id, string Name, int ClientSap, string ClientSystemTitle, int SecurityPolicy, int ResponseTimeout, int MaxPduSize,
-        bool IsDefault, int MaxParallelAssociations, Guid RowVersion);
+        bool IsDefault, int MaxParallelAssociations, string? ClockTimeZone, Guid RowVersion);
 }

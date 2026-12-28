@@ -88,6 +88,12 @@ internal sealed partial class ConnectorDevSeeder(
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
+        if (seed.LocalTime.Count > 0)
+        {
+            await SeedLocalTimeAsync(scope, seed, settings, cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+
         if (seed.Gateways.Count > 0)
         {
             int addressed = await EnsureGatewayAddressesAsync(scope, GatewayMeters(seed), cancellationToken);
@@ -377,6 +383,44 @@ internal sealed partial class ConnectorDevSeeder(
             && profile.Standard == DeviceStandardCode.Generic
             && profile is { ConnectionProfileId: null, Password: null, FirmwareConnections.Count: 0 }
             && keyKinds.All(kind => profile.DefaultKey(kind) is null);
+
+    /// <summary>
+    /// Creates the connection profile with the time zone and gives it to its meters, but for one that has another of its own. Once:
+    /// while a live record has the name, nothing is touched.
+    /// </summary>
+    private static async Task SeedLocalTimeAsync(
+        IServiceScope scope, ConnectorDevSeedOptions seed, ConnectionProfile settings, CancellationToken cancellationToken)
+    {
+        DbSet<ConnectionProfile> stored = scope.ServiceProvider.GetRequiredService<IConnectorDbContext>().Set<ConnectionProfile>();
+        var name = new ConnectionProfileName(seed.LocalTime.ConnectionProfileName);
+        if (await stored.AnyAsync(c => c.Name == name, cancellationToken))
+        {
+            return;
+        }
+
+        var connection = ConnectionProfile.Create(
+            name,
+            settings.ClientSap,
+            settings.ClientSystemTitle,
+            settings.SecurityPolicy,
+            settings.ResponseTimeout,
+            settings.MaxPduSize,
+            isDefault: false,
+            settings.MaxParallelAssociations,
+            ClockTimeZone.From(seed.LocalTime.TimeZone));
+        stored.Add(connection);
+
+        IDeviceProfileRepository profiles = scope.ServiceProvider.GetRequiredService<IDeviceProfileRepository>();
+        for (int index = 0; index < seed.LocalTime.Count; index++)
+        {
+            var device = new DeviceReference(ConnectorDevSeedOptions.DeviceIdOf(seed.NameOf(seed.LocalTime.FirstSerial + (uint)index)));
+            if (await profiles.GetByDeviceAsync(device, cancellationToken) is { } profile
+                && (profile.ConnectionProfileId is null || profile.ConnectionProfileId == settings.Id))
+            {
+                profile.UseConnectionProfile(connection.Id);
+            }
+        }
+    }
 
     /// <summary>The live connection profile of that name, whatever it holds, else a new one.</summary>
     private static async Task<ConnectionProfile> EnsureGoldcardConnectionProfileAsync(

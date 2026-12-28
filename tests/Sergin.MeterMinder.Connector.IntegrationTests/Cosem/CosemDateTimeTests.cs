@@ -103,4 +103,26 @@ public sealed class CosemDateTimeTests
 
         Assert.Equal(value, CosemDateTime.FromBytes(value.ToBytes()).Value);
     }
+
+    // Sunday 2026-12-13 10:20:30 UTC is 13:50:30 in Tehran.
+    [Fact]
+    public void Local_time_has_no_deviation_and_no_status()
+    {
+        var utc = new DateTime(2026, 12, 13, 10, 20, 30, DateTimeKind.Utc);
+
+        Assert.Equal(
+            "07EA0C0D070D321E008000FF",
+            Convert.ToHexString(CosemDateTime.LocalAt(utc, TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran")).ToBytes()));
+    }
+
+    // The day of week is that of the local date.
+    [Fact]
+    public void Local_time_after_midnight_is_the_next_day()
+    {
+        var utc = new DateTime(2026, 12, 13, 22, 0, 0, DateTimeKind.Unspecified);
+
+        Assert.Equal(
+            "07EA0C0E01011E00008000FF",
+            Convert.ToHexString(CosemDateTime.LocalAt(utc, TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran")).ToBytes()));
+    }
 }

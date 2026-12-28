@@ -397,6 +397,22 @@ public class GoldcardRequestTests
         Assert.Equal((1, 2, 1), (system.Requests.Releases, rows[0].Claims, rows[1].Claims));
     }
 
+    // A device that signs in with a password takes another way to the socket; the zone counts there too.
+    [Fact]
+    public async Task Dcu_with_a_time_zone_gets_local_time()
+    {
+        await using ConnectorAndFleet system = await ConnectorAndFleet.StartConnectorAsync();
+        await system.AddGoldcardAsync(meters: 1);
+        system.Profiles.SetClockTimeZone(Dcu, "Asia/Tehran");
+
+        AssertSucceeded(await ResultAsync(system, system.Requests.Add(Dcu, CosemOperation.Set, 8, Clock, 2, CosemData.HesTimeNowMarker)));
+        RowState read = await ResultAsync(system, ClockOf(system, Dcu));
+
+        CosemDateTime clock = CosemDateTime.FromBytes(Convert.FromHexString(ValueOf(read))).Value;
+        Assert.Null(clock.DeviationMinutes);
+        Assert.Equal(210, Math.Round((clock.DateTime - DateTime.UtcNow).TotalMinutes));
+    }
+
     private static string Meter(int index) => $"{175_800_006_421 + index}";
 
     private static Guid Serial(ConnectorAndFleet system, string name) => system.Requests.Add(name, CosemOperation.Get, 1, SerialNumber, 2);

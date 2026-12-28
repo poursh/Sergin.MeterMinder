@@ -62,7 +62,7 @@ internal sealed class WriteCosemObjectCommandHandler(CosemRequestRunner runner, 
         string? value = entry.ValueKind switch
         {
             CosemValueKind.ClockValue when request.Clock is { } clock =>
-                CosemData.OctetString(new CosemDateTime(clock.DateTime, clock.DeviationMinutes, 0).ToBytes()),
+                CosemData.OctetString(new CosemDateTime(clock.DateTime, clock.DeviationMinutes, clock.DeviationMinutes is null ? (byte)0xFF : (byte)0x00).ToBytes()),
             CosemValueKind.ClockValue => null,
             CosemValueKind.HesTimeNow => CosemRequestRunner.HesTimeNowMarker,
             CosemValueKind.ActionZero => CosemData.Integer(0),
