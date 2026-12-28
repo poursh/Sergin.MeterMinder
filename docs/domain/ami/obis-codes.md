@@ -170,7 +170,7 @@ L1 = C + 20, L2 = C + 40, L3 = C + 60.
 | 0-b:96.8.0 / 96.8.e | 3 | Operating time, total / per tariff rate |
 | 0-b:96.9.0 | 3 | Ambient temperature |
 | 0-b:96.10.1 … 96.10.10 | 1 | Status registers 1–10 |
-| 0-b:96.11.0 … 96.11.99 | 1/3/4 | **Event code objects** (last event per category; values come from the companion spec or the vendor) |
+| 0-b:96.11.0 … 96.11.99 | 1/3/4 | **Event code objects** (last event per category; values come from the companion spec or the vendor; [IDIS codes](notes/idis-package2-ip-profile.md#event-codes-table-47-pages-105115)) |
 | 0-b:96.12.1 / 96.12.5 | 1 | Number of connections / GSM field strength |
 | 0-b:96.12.6 | 1 | Telephone number or communication address |
 | 0-b:96.13.0 / 96.13.1 | 1 | Consumer message (local port / display) |
@@ -178,7 +178,7 @@ L1 = C + 20, L2 = C + 40, L3 = C + 60.
 | 0-b:96.15.0 … 96.15.99 | 3 | Event counters |
 | 0-b:96.20.**e** | 1/3 | Tamper events, in groups of five E values: counter, time stamp, duration, cumulative duration, reserved. E = 0 meter cover, 5 terminal cover, 10 tilt, 15 strong DC magnetic field, 20 supply switch or valve, 25 metrology, 30 communication. |
 | 0-b:97.97.0 … 97.97.9 | 1 | Error registers 1–10 |
-| 0-b:97.98.0 … 97.98.9 | 1 | Alarm registers 1–10 |
+| 0-b:97.98.0 … 97.98.9 | 1 | Alarm registers 1–10 ([IDIS bits](notes/idis-package2-ip-profile.md#alarms-732-pages-5661)) |
 | 0-b:97.98.10 … 97.98.19 | 1 | Alarm filters 1–10 |
 | 0-b:97.98.20 … 97.98.29 | 1 | Alarm descriptors 1–10 |
 

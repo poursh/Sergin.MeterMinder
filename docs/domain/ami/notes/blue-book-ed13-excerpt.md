@@ -194,7 +194,11 @@ There is one Account object per supply. A site with micro-generation can have a
 **second Account for exported energy**, reachable through the same association or
 a different one. This is relevant if prepaid customers become prosumers.
 
-## Not in this excerpt (get the full Blue Book Ed. 15 or a companion specification)
+## Not in this excerpt
+
+The library now holds the full Ed. 12.1, which has the first four items below. See
+[blue-book-ed12-1.md](blue-book-ed12-1.md). For event codes, see
+[idis-package2-ip-profile.md](idis-package2-ip-profile.md).
 
 - The attribute and method tables of each class. For a Register, the HES reads
   `value` with `scaler_unit` (value × 10^scaler, plus a unit enum). The Green Book,
