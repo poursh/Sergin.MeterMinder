@@ -73,6 +73,10 @@ rates. Treat these points as leads, not facts.
   and **GPRS** from the concentrator to the head end.
 - **The FAHAM technical specifications themselves were not found publicly.** They
   are the most important missing document for an Iranian deployment.
+- The team has the FID2 Package 1 set (see
+  [the simulator design](../../../superpowers/specs/2026-12-02-device-simulator-and-connector-design.md)),
+  but no copy is in this library. FID2 follows the scheme of
+  [IDIS Package 2](idis-package2-ip-profile.md), which is.
 
 ## Still to obtain (someone in Iran, or through Tavanir or SATBA contacts)
 

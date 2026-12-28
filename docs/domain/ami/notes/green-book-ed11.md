@@ -191,10 +191,11 @@ them, find the separate DLMS UA or IEC documents that define them.
 | Protect prosumer data | 9.2 suites, policy, access rights | Key management in the HES |
 
 ## Gaps (documents still needed)
-- The **full Blue Book** (DLMS UA 1000-1, Ed. 15 to match this edition). The
-  library has the Ed. 13 public excerpt only, without the class attribute tables or
-  the selective-access descriptors.
-- The **IDIS** or national companion specification that our meters follow. For
-  Iran, that is Tavanir's AMI (FAHAM) specification, if it applies.
+- The **full Blue Book** Ed. 15, to match this edition. The library has the full
+  [Ed. 12.1](blue-book-ed12-1.md), which covers the class attribute tables and the
+  selective-access descriptors, and the newer Ed. 13 excerpt.
+- The national companion specification that our meters follow. For Iran, that is
+  Tavanir's FAHAM FID2 specification. The library has a close relative, the
+  [IDIS Package 2 IP profile](idis-package2-ip-profile.md).
 - The G3-PLC and PRIME profile documents, if the meters use them.
 - The object lists and event code tables of each meter vendor.
