@@ -166,8 +166,8 @@ internal static class CosemRowCommands
             return [new(key, CosemOperation.Action, method.Index, CosemSendKind.Write, curated.Key, curated.ValueKind, curated.Confirm, false, CosemUiTexts.Run, curated.Shape, curated.Strong)];
         }
 
-        // A method the standard lists itself takes what its own command sends: integer 0 would be a guess.
-        if (rights.FreeForm && obj.Methods is null)
+        // A method the standard lists itself takes what its own command sends, and some take data of their own: integer 0 would be a guess.
+        if (rights.FreeForm && obj.Methods is null && !method.NeedsData)
         {
             return [new(key, CosemOperation.Action, method.Index, CosemSendKind.FreeForm, null, CosemValueKind.ActionZero, true, false, CosemUiTexts.Run)];
         }

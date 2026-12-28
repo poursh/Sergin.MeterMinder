@@ -94,6 +94,12 @@ public static class CosemUiTexts
 
     public static readonly TextDefinition EntriesUnreadable = category.Text("EntriesUnreadable", "The number of rows could not be read.");
 
+    public static readonly TextDefinition SupplyConnected = category.Text("SupplyConnected", "The meter reports that the supply is connected.");
+
+    public static readonly TextDefinition SupplyDisconnected = category.Text("SupplyDisconnected", "The meter reports that the supply is still disconnected.");
+
+    public static readonly TextDefinition SupplyWaitsForButton = category.Text("SupplyWaitsForButton", "The supply is not back yet. The meter waits for a person to push its button.");
+
     public static readonly TextDefinition RangeOrder = category.Text("RangeOrder", "From must be before To, at most 31 days apart.");
 
     public static readonly TextDefinition RangeFormat = category.Text(
@@ -409,7 +415,7 @@ public static class CosemUiTexts
         "DisconnectRemoteDisconnect", "Disconnect the supply at this meter? The customer loses power.");
 
     public static readonly TextDefinition ConfirmRemoteReconnect = confirms.Text(
-        "DisconnectRemoteReconnect", "Reconnect the supply at this meter?");
+        "DisconnectRemoteReconnect", "Reconnect the supply at this meter? Some meters then wait for a person to push their button.");
 
     public static readonly TextDefinition ConfirmTimeZoneSet = confirms.Text(
         "ClockTimeZoneSet", "Set the meter's time zone to {Value}?");
@@ -522,6 +528,16 @@ public static class CosemUiTexts
 
     public static readonly TextDefinition ClassDisconnect = classNames.Text("DisconnectControl", "Disconnect control");
 
+    public static readonly TextDefinition ClassSapAssignment = classNames.Text("SapAssignment", "SAP assignment");
+
+    public static readonly TextDefinition ClassPushSetup = classNames.Text("PushSetup", "Push setup");
+
+    public static readonly TextDefinition ClassTcpUdpSetup = classNames.Text("TcpUdpSetup", "TCP-UDP setup");
+
+    public static readonly TextDefinition ClassIpv4Setup = classNames.Text("Ipv4Setup", "IPv4 setup");
+
+    public static readonly TextDefinition ClassSecuritySetup = classNames.Text("SecuritySetup", "Security setup");
+
     private static readonly Dictionary<ushort, TextDefinition> byClass = new()
     {
         [1] = ClassData,
@@ -529,6 +545,11 @@ public static class CosemUiTexts
         [7] = ClassProfile,
         [8] = ClassClock,
         [15] = ClassAssociation,
+        [17] = ClassSapAssignment,
+        [40] = ClassPushSetup,
+        [41] = ClassTcpUdpSetup,
+        [42] = ClassIpv4Setup,
+        [64] = ClassSecuritySetup,
         [70] = ClassDisconnect,
     };
 
@@ -584,9 +605,35 @@ public static class CosemUiTexts
 
     public static readonly TextDefinition HelpM15x6 = methodHelps.Text("M15x6", "Removes a user from the association.");
 
+    public static readonly TextDefinition HelpM17x1 = methodHelps.Text("M17x1", "Links a logical device to an address.");
+
+    public static readonly TextDefinition HelpM40x1 = methodHelps.Text("M40x1", "Sends the push message now.");
+
+    public static readonly TextDefinition HelpM42x1 = methodHelps.Text("M42x1", "Adds a multicast address.");
+
+    public static readonly TextDefinition HelpM42x2 = methodHelps.Text("M42x2", "Removes a multicast address.");
+
+    public static readonly TextDefinition HelpM42x3 = methodHelps.Text("M42x3", "Gives the number of multicast addresses.");
+
+    public static readonly TextDefinition HelpM64x1 = methodHelps.Text("M64x1", "Makes the security policy stricter.");
+
+    public static readonly TextDefinition HelpM64x2 = methodHelps.Text("M64x2", "Replaces one or more keys.");
+
+    public static readonly TextDefinition HelpM64x3 = methodHelps.Text("M64x3", "Agrees on new keys with the meter.");
+
+    public static readonly TextDefinition HelpM64x4 = methodHelps.Text("M64x4", "Makes the meter create a new key pair.");
+
+    public static readonly TextDefinition HelpM64x5 = methodHelps.Text("M64x5", "Asks the meter for a certificate signing request.");
+
+    public static readonly TextDefinition HelpM64x6 = methodHelps.Text("M64x6", "Stores a certificate in the meter.");
+
+    public static readonly TextDefinition HelpM64x7 = methodHelps.Text("M64x7", "Reads a certificate from the meter.");
+
+    public static readonly TextDefinition HelpM64x8 = methodHelps.Text("M64x8", "Removes a certificate from the meter.");
+
     public static readonly TextDefinition HelpM70x1 = methodHelps.Text("M70x1", "Opens the switch: the customer loses power.");
 
-    public static readonly TextDefinition HelpM70x2 = methodHelps.Text("M70x2", "Closes the switch again: the supply is back.");
+    public static readonly TextDefinition HelpM70x2 = methodHelps.Text("M70x2", "Closes the switch again, or lets a person close it at the meter.");
 
     private static readonly Dictionary<string, TextDefinition> byObject = new(StringComparer.Ordinal)
     {
@@ -620,6 +667,19 @@ public static class CosemUiTexts
         [(15, 4)] = HelpM15x4,
         [(15, 5)] = HelpM15x5,
         [(15, 6)] = HelpM15x6,
+        [(17, 1)] = HelpM17x1,
+        [(40, 1)] = HelpM40x1,
+        [(42, 1)] = HelpM42x1,
+        [(42, 2)] = HelpM42x2,
+        [(42, 3)] = HelpM42x3,
+        [(64, 1)] = HelpM64x1,
+        [(64, 2)] = HelpM64x2,
+        [(64, 3)] = HelpM64x3,
+        [(64, 4)] = HelpM64x4,
+        [(64, 5)] = HelpM64x5,
+        [(64, 6)] = HelpM64x6,
+        [(64, 7)] = HelpM64x7,
+        [(64, 8)] = HelpM64x8,
         [(70, 1)] = HelpM70x1,
         [(70, 2)] = HelpM70x2,
     };
