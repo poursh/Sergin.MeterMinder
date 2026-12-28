@@ -40,17 +40,20 @@ public sealed class SimulatorObjectListTests
     }
 
     [Theory]
-    [InlineData("1.5")]
-    [InlineData("-0.1")]
-    [InlineData("NaN")]
-    public async Task Share_outside_zero_to_one_fails_start(string share)
+    [InlineData("ObjectListMismatchShare", "1.5")]
+    [InlineData("ObjectListMismatchShare", "-0.1")]
+    [InlineData("ObjectListMismatchShare", "NaN")]
+    [InlineData("DemandingShare", "1.5")]
+    [InlineData("DemandingShare", "-0.1")]
+    [InlineData("DemandingShare", "NaN")]
+    public async Task Share_outside_zero_to_one_fails_start(string key, string share)
     {
         var settings = new Dictionary<string, string?>
         {
             ["Simulator:Security:AuthenticationKey"] = TestKeys.AuthenticationKeyHex,
             ["Simulator:Security:EncryptionKey"] = TestKeys.EncryptionKeyHex,
             ["Simulator:Security:MasterKey"] = TestKeys.MasterKeyHex,
-            ["Simulator:ObjectListMismatchShare"] = share,
+            ["Simulator:" + key] = share,
         };
         HostApplicationBuilder builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
         builder.Configuration.AddInMemoryCollection(settings);
@@ -59,6 +62,6 @@ public sealed class SimulatorObjectListTests
 
         OptionsValidationException error = await Assert.ThrowsAsync<OptionsValidationException>(() => fleet.StartAsync());
 
-        Assert.Contains("Simulator:ObjectListMismatchShare", error.Message, StringComparison.Ordinal);
+        Assert.Contains("Simulator:" + key, error.Message, StringComparison.Ordinal);
     }
 }

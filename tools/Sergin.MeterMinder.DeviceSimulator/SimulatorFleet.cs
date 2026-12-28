@@ -34,7 +34,7 @@ internal sealed partial class SimulatorFleet(
         for (int i = 0; i < settings.Meters.Count; i++)
         {
             (MeterIdentity identity, MeterState state) = Device(settings, saved, settings.Meters.Type, settings.Meters.FirstSerial + (uint)i);
-            meters.Add(new SimulatedMeter(identity, state, security, time, logger, FirmwareOf(settings, i), ObjectListDiffers(settings, i)));
+            meters.Add(new SimulatedMeter(identity, state, security, time, logger, FirmwareOf(settings, i), ObjectListDiffers(settings, i), IsDemanding(settings, i)));
         }
 
         List<SimulatedGateway> gateways = CreateGateways(settings, saved, security);
@@ -181,18 +181,22 @@ internal sealed partial class SimulatorFleet(
             return null;
         }
 
-        int mismatching = (int)Math.Round(settings.Meters.Count * settings.MismatchShare, MidpointRounding.AwayFromZero);
-
-        return index < mismatching ? settings.MismatchVersion : settings.FirmwareVersion;
+        return index < MetersIn(settings, settings.MismatchShare) ? settings.MismatchVersion : settings.FirmwareVersion;
     }
 
     /// <summary>Whether meter <paramref name="index"/> is one of the last <c>ObjectListMismatchShare</c> of the meters, which list their objects differently.</summary>
     private static bool ObjectListDiffers(SimulatorOptions settings, int index)
-    {
-        int differing = (int)Math.Round(settings.Meters.Count * settings.ObjectListMismatchShare, MidpointRounding.AwayFromZero);
+        => index >= settings.Meters.Count - MetersIn(settings, settings.ObjectListMismatchShare);
 
-        return index >= settings.Meters.Count - differing;
+    /// <summary>Whether meter <paramref name="index"/> is in the <c>DemandingShare</c> of the meters, which starts after the <c>MismatchShare</c>.</summary>
+    private static bool IsDemanding(SimulatorOptions settings, int index)
+    {
+        int first = MetersIn(settings, settings.MismatchShare);
+
+        return index >= first && index < first + MetersIn(settings, settings.DemandingShare);
     }
+
+    private static int MetersIn(SimulatorOptions settings, double share) => (int)Math.Round(settings.Meters.Count * share, MidpointRounding.AwayFromZero);
 
     private static TimeSpan RedialDelay(double seconds)
     {

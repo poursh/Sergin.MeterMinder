@@ -64,8 +64,8 @@ In IDIS only by-range access is mandatory (page 63).
 
 Fixed on 2026-12-28: the Connector keeps the selectors that the object list reports, and the
 page hides "Last rows" when the list leaves by-entry out. "By date" stays. A list that names
-no selectors changes nothing, and neither does one that counts them from 0, as the
-simulator's DLMS library does. A list stored before the fix needs a new Discover.
+no selectors changes nothing, and neither does one that counts them from 0, as the Gurux
+DLMS server does by default. A list stored before the fix needs a new Discover.
 
 ### 4. Compressed profile rows were not rebuilt (fixed)
 
@@ -96,7 +96,7 @@ Push setup 2, still shows numbered attributes. No real meter confirms them yet.
 | E | **Firmware update** | The full transfer process, with continue after a break | Vendor images and their signatures |
 | F | **IDIS as a third standard** | Identity, clients, objects and events. Most of it is reuse of FID2 code. | P2-OBJ, a real IDIS meter, and a European customer |
 | G | **Tariff calendar, limiter, gas and water submeters** | Objects and limits for each | A product decision |
-| H | **A more real simulator** | Null-data rows, status bytes, alarms, meters without by-entry access | Nothing. It is the way to test Part 1 without a meter. |
+| H | **A more real simulator** (partly done) | Done on 2026-12-28 with `Simulator:DemandingShare`: null-data rows, meters without by-entry access, a reconnect that waits for the button | Status bytes and alarms, which need the FID2 annexes |
 
 **Net metering:** event 91 and bit 10 of alarm register 2 mean that energy flows out. For a
 customer with solar panels this is normal. Feature A must not show it as fraud.

@@ -6,7 +6,8 @@ namespace Sergin.MeterMinder.DeviceSimulator.Meters;
 /// <summary>
 /// One simulated meter on one TCP connection: dials the Connector, pushes, then answers requests until the
 /// connection closes. Redialling is the fleet's job. <paramref name="firmwareVersion"/> is the firmware it reports (null: none, so
-/// a Get of the object is refused). <paramref name="objectListDiffers"/> gives it the other object list (see <see cref="SimulatedMeterServer"/>).
+/// a Get of the object is refused). <paramref name="objectListDiffers"/> gives it the other object list and
+/// <paramref name="demanding"/> the behaviour that asks more of the HES (see <see cref="SimulatedMeterServer"/>).
 /// </summary>
 public sealed partial class SimulatedMeter(
     MeterIdentity identity,
@@ -15,7 +16,8 @@ public sealed partial class SimulatedMeter(
     TimeProvider time,
     ILogger logger,
     string? firmwareVersion = SimulatedMeterServer.DefaultFirmwareVersion,
-    bool objectListDiffers = false)
+    bool objectListDiffers = false,
+    bool demanding = false)
 {
     private const int WrapperHeaderLength = 8;
 
@@ -23,7 +25,7 @@ public sealed partial class SimulatedMeter(
 
     public async Task RunAsync(string host, int port, CancellationToken cancellationToken)
     {
-        Dictionary<int, SimulatedMeterServer> servers = SimulatedMeterServer.CreatePerClient(identity, state, security, time, firmwareVersion, objectListDiffers);
+        Dictionary<int, SimulatedMeterServer> servers = SimulatedMeterServer.CreatePerClient(identity, state, security, time, firmwareVersion, objectListDiffers, demanding);
         SimulatedMeterServer management = servers[SimulatedMeterServer.ManagementClient];
         using var client = new TcpClient();
         await client.ConnectAsync(host, port, cancellationToken);

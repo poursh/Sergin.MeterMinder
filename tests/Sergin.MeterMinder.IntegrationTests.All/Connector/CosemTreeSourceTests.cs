@@ -68,7 +68,7 @@ public sealed class CosemTreeSourceTests
     }
 
     // Only a meter that names its selectors, and leaves by-entry out, has said no. IDIS makes by-range alone mandatory.
-    // A list with 0 counts from 0 (the simulator's DLMS library does), so its 1 may be by-entry.
+    // A list with 0 counts from 0 (the Gurux DLMS server does by default), so its 1 may be by-entry.
     [Theory]
     [InlineData(null, true)]
     [InlineData(new byte[] { 1 }, false)]

@@ -55,8 +55,11 @@ public sealed class DevelopmentSettingsTests
     public void Simulator_plays_the_planned_faults()
     {
         Assert.Equal(
-            (10d, 10d),
-            (Math.Round(simulator.Meters.Count * simulator.MismatchShare), Math.Round(simulator.Meters.Count * simulator.ObjectListMismatchShare)));
+            (10d, 10d, 10d),
+            (
+                Math.Round(simulator.Meters.Count * simulator.MismatchShare),
+                Math.Round(simulator.Meters.Count * simulator.ObjectListMismatchShare),
+                Math.Round(simulator.Meters.Count * simulator.DemandingShare)));
         Assert.Equal((2, 2), (simulator.Gateways.SilentMeters, simulator.GoldcardGateways.SilentMeters));
     }
 
@@ -64,7 +67,7 @@ public sealed class DevelopmentSettingsTests
     [Fact]
     public void Compose_does_not_override_the_fleet()
         => Assert.DoesNotMatch(
-            "Simulator__(Meters|Gateways|GoldcardGateways|MismatchShare|ObjectListMismatchShare)",
+            "Simulator__(Meters|Gateways|GoldcardGateways|MismatchShare|ObjectListMismatchShare|DemandingShare)",
             File.ReadAllText(PathOf("docker-compose/docker-compose.yml")));
 
     private static T Read<T>(string section, params string[] files)
