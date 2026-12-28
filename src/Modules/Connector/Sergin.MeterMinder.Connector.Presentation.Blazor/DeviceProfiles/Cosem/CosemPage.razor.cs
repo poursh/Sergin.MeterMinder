@@ -68,6 +68,11 @@ public sealed partial class CosemPage : IAsyncDisposable
     // A profile generic's entries_in_use (class 7): how many rows its buffer holds.
     private const byte EntriesInUseIndex = 7;
 
+    // The disconnect control: its remote_reconnect method and its control_state attribute.
+    private const ushort DisconnectClass = 70;
+    private const byte RemoteReconnectIndex = 2;
+    private const byte ControlStateIndex = 3;
+
     private static readonly TimeSpan pollInterval = TimeSpan.FromSeconds(2);
 
     private CosemPageResponse? header;
@@ -425,6 +430,11 @@ public sealed partial class CosemPage : IAsyncDisposable
                 return true;
             }
 
+            if (IsReconnect(row))
+            {
+                return await SendSequenceAsync(obj, row.Command.Key, ReconnectSteps(row));
+            }
+
             bool started = await StartRunAsync(new CosemSend(Template(row), null));
 
             // A send that did not start (busy, refused) leaves nothing to follow.
@@ -585,9 +595,11 @@ public sealed partial class CosemPage : IAsyncDisposable
 
     // The steps run one after another under one key: the key is cleared only when the whole sequence ends, never between steps.
     // The next step is asked for only once the one before it succeeded, so a step may be worked out from what that one read.
-    private async Task SendSequenceAsync(CosemObjectDefinition obj, string key, IAsyncEnumerable<ITaskCommand> steps)
+    // True when at least one step started.
+    private async Task<bool> SendSequenceAsync(CosemObjectDefinition obj, string key, IAsyncEnumerable<ITaskCommand> steps)
     {
         Guid device = loadedDevice ?? Guid.Empty;
+        bool started = false;
         sequence = true;
         sendingKey = key;
         sendingObject = IdentityOf(obj);
@@ -596,11 +608,19 @@ public sealed partial class CosemPage : IAsyncDisposable
         {
             await foreach (ITaskCommand step in steps)
             {
-                if (disposed || loadedDevice != device || !await StartRunAsync(new CosemSend(step, null)) || !await runEnd!.Task)
+                if (disposed || loadedDevice != device || !await StartRunAsync(new CosemSend(step, null)))
                 {
-                    return;
+                    return started;
+                }
+
+                started = true;
+                if (!await runEnd!.Task)
+                {
+                    return started;
                 }
             }
+
+            return started;
         }
         finally
         {
@@ -616,24 +636,12 @@ public sealed partial class CosemPage : IAsyncDisposable
         Guid? device = loadedDevice;
         yield return ReadAttribute(obj, EntriesInUseIndex);
 
-        if (header?.ProfileId is not { } profileId)
+        if (await ValuesReadAsync(obj, device) is not { } read)
         {
             yield break;
         }
 
-        ErrorOr<CosemObjectValuesResponse> read = await Dispatcher.SendAsync(new GetCosemObjectValuesQueryCommand(profileId, obj.ClassId, obj.Obis));
-        if (disposed || loadedDevice != device)
-        {
-            yield break;
-        }
-
-        if (read.IsError)
-        {
-            ErrorPresenter.Notify(read.FirstError);
-            yield break;
-        }
-
-        if (read.Value.Values.FirstOrDefault(value => value.Index == EntriesInUseIndex) is not { } entries
+        if (read.FirstOrDefault(value => value.Index == EntriesInUseIndex) is not { } entries
             || CosemValueFormatter.UInt32(entries.ResultXml) is not { } inUse)
         {
             Snackbar.Add(Localizer.Text(CosemUiTexts.EntriesUnreadable), Severity.Warning);
@@ -649,6 +657,61 @@ public sealed partial class CosemPage : IAsyncDisposable
         uint wanted = (uint)Math.Clamp(rows, 1, CosemAccessSelection.MaxEntries);
         uint from = inUse > wanted ? inUse - wanted + 1 : 1;
         yield return ReadAttribute(obj, index) with { Selection = CosemSelection.ByEntry(from, inUse) };
+    }
+
+    // The object's latest values, for a step worked out from what the one before it read; null when the page moved on or they
+    // could not be read (said to the person).
+    private async Task<IReadOnlyList<CosemAttributeValue>?> ValuesReadAsync(CosemObjectDefinition obj, Guid? device)
+    {
+        if (header?.ProfileId is not { } profileId)
+        {
+            return null;
+        }
+
+        ErrorOr<CosemObjectValuesResponse> read = await Dispatcher.SendAsync(new GetCosemObjectValuesQueryCommand(profileId, obj.ClassId, obj.Obis));
+        if (disposed || loadedDevice != device)
+        {
+            return null;
+        }
+
+        if (read.IsError)
+        {
+            ErrorPresenter.Notify(read.FirstError);
+            return null;
+        }
+
+        return read.Value.Values;
+    }
+
+    private static bool IsReconnect(CosemRowSend row) =>
+        row.CosemObject.ClassId == DisconnectClass && row.Command is { Operation: CosemOperation.Action, Index: RemoteReconnectIndex };
+
+    // A reconnect that succeeded may only have armed the meter (control modes 1, 3, 5 and 6: a person must push its button), so
+    // the control state is read after it and said. A state that does not read shows in its row as it came.
+    private async IAsyncEnumerable<ITaskCommand> ReconnectSteps(CosemRowSend row)
+    {
+        Guid? device = loadedDevice;
+        yield return Template(row);
+        yield return ReadAttribute(row.CosemObject, ControlStateIndex);
+
+        IReadOnlyList<CosemAttributeValue>? read = await ValuesReadAsync(row.CosemObject, device);
+        if (read?.FirstOrDefault(value => value.Index == ControlStateIndex) is not { } state)
+        {
+            yield break;
+        }
+
+        (TextDefinition Text, Severity Severity)? said = CosemValueFormatter.Enum(state.ResultXml) switch
+        {
+            0 => (CosemUiTexts.SupplyDisconnected, Severity.Warning),
+            1 => (CosemUiTexts.SupplyConnected, Severity.Success),
+            2 => (CosemUiTexts.SupplyWaitsForButton, Severity.Warning),
+            _ => null,
+        };
+
+        if (said is { } message)
+        {
+            Snackbar.Add(Localizer.Text(message.Text), message.Severity);
+        }
     }
 
     // Starts the task, after the confirmation where there is one; false when nothing started. The run's end is awaited

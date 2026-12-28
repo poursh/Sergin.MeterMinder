@@ -74,7 +74,10 @@ the HES must accept this. The Connector had no handling for it, so such rows sho
 their time or value. Fixed on 2026-12-28 in PR 120: the rows are rebuilt in one shared place,
 which load-profile collection can use too.
 
-## Part 2: small improvements
+## Part 2: small improvements (done)
+
+All three were done on 2026-12-28. A version of a class that the table does not list, such as
+Push setup 2, still shows numbered attributes. No real meter confirms them yet.
 
 | # | Improvement | Why |
 |---|---|---|
@@ -103,7 +106,7 @@ customer with solar panels this is normal. Feature A must not show it as fraud.
 1. Put the FID2 specification and its Annexes 12 and 13 in `sources/`. This confirms or
    corrects items 2, A and B.
 2. Fix item 2, with a test. Items 1, 3 and 4 are done. Extend the simulator (H) as needed.
-3. Do items 5 to 7 together.
+3. Items 5 to 7 are done.
 4. Build A, then B. Events and alarms are the largest gain for an operator, and A is mostly
    tables.
 5. Design C. It is the base for billing and net metering, and needs the storage decision.

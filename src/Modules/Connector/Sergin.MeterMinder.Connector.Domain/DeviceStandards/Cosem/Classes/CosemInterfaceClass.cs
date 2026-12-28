@@ -3,16 +3,18 @@ using Sergin.SharedKernel.Domain;
 
 namespace Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
 
-/// <summary>A COSEM interface class, keyed by its class id: the attributes and methods the Blue Book defines.</summary>
+/// <summary>A COSEM interface class, keyed by its class id, and by its version where the versions differ: the attributes and methods the Blue Book defines.</summary>
 /// <param name="ClassId">The COSEM interface class id.</param>
 /// <param name="Key">The Blue Book class name, for example <c>profile-generic</c>.</param>
 /// <param name="Attributes">The attributes, by ascending index.</param>
 /// <param name="Methods">The methods, by ascending index.</param>
+/// <param name="Version">The one version these rows are of; null when they serve every version.</param>
 public sealed record CosemInterfaceClass(
     ushort ClassId,
     string Key,
     IReadOnlyList<CosemAttributeDefinition> Attributes,
-    IReadOnlyList<CosemMethodDefinition> Methods) : IValueObject;
+    IReadOnlyList<CosemMethodDefinition> Methods,
+    byte? Version = null) : IValueObject;
 
 /// <summary>An attribute of an interface class.</summary>
 /// <param name="Index">The attribute index.</param>
@@ -35,4 +37,5 @@ public sealed record CosemAttributeDefinition(
 /// <param name="Index">The method index.</param>
 /// <param name="Name">The Blue Book method name.</param>
 /// <param name="HelpKey">The key of the text that says what the method does; null when the page's own table says it.</param>
-public sealed record CosemMethodDefinition(byte Index, string Name, string? HelpKey = null) : IValueObject;
+/// <param name="NeedsData">True when the method takes data of its own, so integer 0 would be a guess: the page does not run it.</param>
+public sealed record CosemMethodDefinition(byte Index, string Name, string? HelpKey = null, bool NeedsData = false) : IValueObject;

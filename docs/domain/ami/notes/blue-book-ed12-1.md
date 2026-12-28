@@ -181,7 +181,7 @@ supply is back.
 ## Units (Table 4, pages 58–60)
 
 Units 57 (Ah), 60 (Wh/m³), 61 (J/m³), 62 (Mol %), 63 (g/m³), 64 (Pa·s), 65 (J/kg), 70
-(dBm), 71 (dBµV) and 72 (dB) are in the table and missing from our `CosemUnits`. 254 means
+(dBm), 71 (dBµV) and 72 (dB) are in our `CosemUnits` since 2026-12-28. 254 means
 "other unit" and 255 means "no unit".
 
 ## OBIS points this book settles

@@ -478,6 +478,31 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
         }
     }
 
+    // In most control modes the command only arms the meter, so "succeeded" does not mean that the supply is back.
+    [Theory]
+    [InlineData(0, "The meter reports that the supply is still disconnected.", "Disconnected")]
+    [InlineData(1, "The meter reports that the supply is connected.", "Connected")]
+    [InlineData(2, "The supply is not back yet. The meter waits for a person to push its button.", "Ready for reconnection")]
+    public async Task Reconnect_reads_the_control_state_and_says_it(int state, string message, string shown)
+    {
+        (IReadOnlyList<int> sent, IReadOnlyList<string> said, string html) =
+            await ReconnectAsync(profile => FakeConnectorWorker.Answering(profile, index => index == 3 ? $"<Enum Value=\"{state:X2}\" />" : "<None />"));
+
+        Assert.Equal([2, 3], sent);
+        Assert.Equal(message, Assert.Single(said));
+        Assert.Contains(shown, html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_refused_reconnect_reads_nothing_after_it()
+    {
+        (IReadOnlyList<int> sent, IReadOnlyList<string> said, _) =
+            await ReconnectAsync(profile => FakeConnectorWorker.Refusing(profile, "read-write-denied"));
+
+        Assert.Equal([2], sent);
+        Assert.Empty(said);
+    }
+
     [Fact]
     public async Task Last_rows_clamps_to_one()
     {
@@ -1110,6 +1135,28 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
         LiveCosemPage page = await LiveCosemPage.OpenAsync(factory.Services, device, caller, tree.North, BufferObis, zone);
 
         return (profile, page, connector);
+    }
+
+    private async Task<(IReadOnlyList<int> Sent, IReadOnlyList<string> Said, string Html)> ReconnectAsync(Func<Guid, FakeConnectorWorker> meter)
+    {
+        const string reconnect = "0-0:96.3.10.255:m2:run";
+        RbacScenario tree = await RbacScenario.BuildAsync(factory);
+        (Guid profile, Guid device) = await profiles.ReadyProfileAsync(tree.Feeder1);
+        TestCaller caller = await tree.CreateGrantedCallerAsync(
+            tree.North, RbacScenario.Read, DeviceProfilePermissions.CosemRead.Permission, DeviceProfilePermissions.CosemWrite.Permission);
+        await using FakeConnectorWorker connector = meter(profile);
+        await using LiveCosemPage page = await LiveCosemPage.OpenAsync(factory.Services, device, caller, tree.North, "0-0:96.3.10.255");
+
+        await page.ClickAsync(reconnect);
+        await (await page.ClickAsync(reconnect + ":send")).WaitAsync(RunTimeout);
+
+        // Without a second request the click ends when the first is queued.
+        await WaitUntilAsync(async () => (await SelectionsAsync(profile)).Count > 0, "The command was never queued.");
+        await WaitUntilAsync(async () => !(await page.ButtonAsync(reconnect) ?? string.Empty).Contains("mud-progress-circular", StringComparison.Ordinal), "The command never ended.");
+        Assert.Empty(page.Errors);
+        string[] said = [.. page.Services.GetRequiredService<ISnackbar>().ShownSnackbars.Select(item => item.Message ?? string.Empty)];
+
+        return ([.. (await SelectionsAsync(profile)).Select(item => item.Index)], said, await page.HtmlAsync());
     }
 
     // "Last rows" with the default row count, on a meter whose entries_in_use is n: what was sent, and what the page said.

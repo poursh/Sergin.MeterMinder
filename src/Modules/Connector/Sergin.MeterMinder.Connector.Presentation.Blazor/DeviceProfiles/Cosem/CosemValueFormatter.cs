@@ -84,6 +84,14 @@ internal static class CosemValueFormatter
         return !parsed.IsError && parsed.Value.Name.LocalName == "UInt32" && Integer(parsed.Value) is { } value ? (uint)value : null;
     }
 
+    /// <summary>The value of an <c>Enum</c> element (such as the disconnect control's control_state), or null for anything else.</summary>
+    public static byte? Enum(string resultXml)
+    {
+        ErrorOr<XElement> parsed = CosemData.ParseSingle(resultXml);
+
+        return !parsed.IsError && parsed.Value.Name.LocalName == "Enum" && Integer(parsed.Value) is { } value ? (byte)value : null;
+    }
+
     /// <summary>The register's value with its scaler applied and its unit, for example <c>12483.902 Wh</c>, or null when either does not read.</summary>
     public static string? Scaled(string valueXml, string scalerUnitXml, IStringLocalizer localizer)
     {

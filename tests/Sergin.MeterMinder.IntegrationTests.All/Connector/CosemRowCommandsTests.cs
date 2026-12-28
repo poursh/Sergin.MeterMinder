@@ -174,6 +174,20 @@ public sealed class CosemRowCommandsTests
         Assert.Empty(CosemRowCommands.ForMethod(dcu, reboot, GoldcardCosem.Catalog, new CosemRights(true, false, true)));
     }
 
+    // Integer 0 to security_activate asks for no security at all; a push takes just that.
+    [Theory]
+    [InlineData(64, "0-0:43.0.0.255", 1)]
+    [InlineData(40, "0-0:25.9.0.255", 0)]
+    public void A_method_that_needs_data_does_not_run_from_its_row(int classId, string obis, int version)
+    {
+        var obj = new CosemObjectDefinition("test", (ushort)classId, (byte)version, obis);
+        CosemMethodDefinition method = CosemInterfaceClasses.Find(obj.ClassId, obj.Version)!.Methods[0];
+
+        IReadOnlyList<CosemRowCommand> commands = CosemRowCommands.ForMethod(obj, method, CosemCatalog.Empty, new CosemRights(true, true, true));
+
+        Assert.Equal(classId == 40, commands.Count == 1);
+    }
+
     [Fact]
     public void A_secret_has_no_free_form_set()
     {

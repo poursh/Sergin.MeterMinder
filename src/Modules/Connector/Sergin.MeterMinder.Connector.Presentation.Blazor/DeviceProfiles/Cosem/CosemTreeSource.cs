@@ -101,7 +101,7 @@ public sealed record CosemTreeSource(
             ? Objects.FirstOrDefault(item => (classId is null || item.ClassId == classId) && string.Equals(item.Obis, code, StringComparison.Ordinal))
             : null;
 
-    /// <summary>The object's own rows when it lists any, else its interface class: the known one, else numbered attributes up to the highest the meter listed.</summary>
+    /// <summary>The object's own rows when it lists any, else its interface class: the known one in the object's version, else numbered attributes up to the highest the meter listed.</summary>
     public CosemInterfaceClass ClassFor(CosemObjectDefinition obj)
     {
         ArgumentNullException.ThrowIfNull(obj);
@@ -111,7 +111,7 @@ public sealed record CosemTreeSource(
             return new CosemInterfaceClass(obj.ClassId, obj.Key, obj.Attributes ?? [], obj.Methods ?? []);
         }
 
-        if (CosemInterfaceClasses.Find(obj.ClassId) is { } known)
+        if (CosemInterfaceClasses.Find(obj.ClassId, obj.Version) is { } known)
         {
             return known;
         }

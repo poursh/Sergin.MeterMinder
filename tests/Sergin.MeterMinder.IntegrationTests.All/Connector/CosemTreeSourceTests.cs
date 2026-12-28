@@ -143,6 +143,20 @@ public sealed class CosemTreeSourceTests
         Assert.Equal([139], rows.Methods.Select(item => (int)item.Index));
     }
 
+    [Theory]
+    [InlineData(1, "certificates")]
+    [InlineData(2, "")]
+    public void An_objects_rows_follow_its_version(int version, string sixth)
+    {
+        var listed = new CosemDiscoveredObject(64, (byte)version, "0-0:43.0.0.255", [.. Enumerable.Range(1, 6).Select(index => new CosemAccessItem((byte)index, 1))], []);
+        var source = CosemTreeSource.From(Response(readAt, [listed], null), standard);
+
+        CosemInterfaceClass rows = source.ClassFor(Assert.Single(source.Objects));
+
+        Assert.Equal(6, rows.Attributes.Count);
+        Assert.Equal(sixth, rows.Attributes[5].Name);
+    }
+
     private static CosemDiscoveredObject Discovered(CosemObjectRow row) =>
         new(row.ClassId, row.Version, row.Obis, [new CosemAccessItem(2, 1)], []);
 
