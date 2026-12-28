@@ -72,12 +72,14 @@ internal static class CosemRowCommands
 
     /// <summary>
     /// The attribute row's buttons. <paramref name="meterAllowsRead"/> false (the meter's association grants no read) removes
-    /// Get, "Get scaled", "By date" and "Last rows", and so the attribute from "Get all"; writes follow the catalog and the
+    /// Get, "Get scaled", "By date" and "Last rows", and so the attribute from "Get all"; <paramref name="meterReadsByEntry"/>
+    /// false (the meter's list names selectors without by-entry) removes "Last rows" alone. Writes follow the catalog and the
     /// rights alone. An attribute that needs selective access has "By date" and "Last rows" in place of Get; one read by meter has "By meter and date" and nothing else. A secret, and
     /// what needs the typed name, is written by its own command only, never free-form.
     /// </summary>
     public static IReadOnlyList<CosemRowCommand> ForAttribute(
-        CosemObjectDefinition obj, CosemAttributeDefinition attribute, CosemCatalog catalog, CosemRights rights, bool meterAllowsRead = true)
+        CosemObjectDefinition obj, CosemAttributeDefinition attribute, CosemCatalog catalog, CosemRights rights, bool meterAllowsRead = true,
+        bool meterReadsByEntry = true)
     {
         ArgumentNullException.ThrowIfNull(obj);
         ArgumentNullException.ThrowIfNull(attribute);
@@ -104,7 +106,10 @@ internal static class CosemRowCommands
         if (rights.Read && meterAllowsRead && attribute.NeedsSelectiveAccess)
         {
             commands.Add(new($"{prefix}:by-date", CosemOperation.Get, index, CosemSendKind.ReadByDate, null, CosemValueKind.None, false, false, CosemUiTexts.ByDate));
-            commands.Add(new($"{prefix}:last-rows", CosemOperation.Get, index, CosemSendKind.ReadLastRows, null, CosemValueKind.None, false, false, CosemUiTexts.LastRows));
+            if (meterReadsByEntry)
+            {
+                commands.Add(new($"{prefix}:last-rows", CosemOperation.Get, index, CosemSendKind.ReadLastRows, null, CosemValueKind.None, false, false, CosemUiTexts.LastRows));
+            }
         }
 
         if (index != 1)

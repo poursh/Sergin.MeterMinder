@@ -5,7 +5,8 @@ Written 2026-12-28. It compares two new sources with the code on `main`
 [IDIS Package 2 IP profile](notes/idis-package2-ip-profile.md).
 
 **How this was checked:** by reading the documents and the code. Nothing was run. No test,
-simulator or real meter confirms a finding yet, except item 1, which is fixed.
+simulator or real meter confirms a finding yet, except items 1, 3 and 4, which are fixed
+and tested without a real meter.
 
 ## Conclusion
 
@@ -13,7 +14,7 @@ simulator or real meter confirms a finding yet, except item 1, which is fixed.
    starting point we have for FID2 events, alarms and profiles, until the FID2 annexes are
    in the library.
 2. **Four places in the Connector do not fit what IDIS or our own Generic standard
-   allows.** They are small and should be checked first. The first is fixed.
+   allows.** They are small and should be checked first. All but the second are fixed.
 3. **The documents remove the main blocker for three features**: alarms, event decoding
    and load-profile collection.
 
@@ -55,22 +56,23 @@ optional (page 34). A meter that ignores the deviation would run on UTC. For Teh
 - **Do:** check what FID2 asks for. Then let each standard choose the form. The mandatory
   form needs the meter's time zone.
 
-### 3. "Last rows" uses access that a meter may not have
+### 3. "Last rows" used access that a meter may not have (fixed)
 
 "Last rows" reads by entry
 ([CosemPage.razor.cs](../../../src/Modules/Connector/Sergin.MeterMinder.Connector.Presentation.Blazor/DeviceProfiles/Cosem/CosemPage.razor.cs#L612-L652)).
 In IDIS only by-range access is mandatory (page 63).
 
-- **Do:** read the selectors that the object list reports for the buffer. Hide "Last rows"
-  when by-entry is missing, or build it from a date range.
+Fixed on 2026-12-28: the Connector keeps the selectors that the object list reports, and the
+page hides "Last rows" when the list leaves by-entry out. "By date" stays. A list that names
+no selectors changes nothing, and neither does one that counts them from 0, as the
+simulator's DLMS library does. A list stored before the fix needs a new Discover.
 
-### 4. Compressed profile rows are not rebuilt
+### 4. Compressed profile rows were not rebuilt (fixed)
 
 A meter may send null-data for a time or value that follows from the row before. IDIS says
-the HES must accept this. The Connector has no handling for it, so such rows would show
-without their time or value.
-
-- **Do:** rebuild the rows in one shared place. Load-profile collection needs the same code.
+the HES must accept this. The Connector had no handling for it, so such rows showed without
+their time or value. Fixed on 2026-12-28 in PR 120: the rows are rebuilt in one shared place,
+which load-profile collection can use too.
 
 ## Part 2: small improvements
 
@@ -100,7 +102,7 @@ customer with solar panels this is normal. Feature A must not show it as fraud.
 
 1. Put the FID2 specification and its Annexes 12 and 13 in `sources/`. This confirms or
    corrects items 2, A and B.
-2. Fix items 2 to 4, each with a test. Item 1 is done. Extend the simulator (H) as needed.
+2. Fix item 2, with a test. Items 1, 3 and 4 are done. Extend the simulator (H) as needed.
 3. Do items 5 to 7 together.
 4. Build A, then B. Events and alarms are the largest gain for an operator, and A is mostly
    tables.

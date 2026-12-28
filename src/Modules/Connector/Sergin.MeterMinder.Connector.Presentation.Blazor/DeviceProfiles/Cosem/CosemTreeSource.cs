@@ -26,6 +26,9 @@ public sealed record CosemTreeSource(
     DateTime? ReadAtUtc,
     string? FirmwareVersion = null)
 {
+    // Profile generic's entry_descriptor (Blue Book, class 7, selective access to the buffer).
+    private const byte ByEntrySelector = 2;
+
     /// <summary>The standard's list alone, for a page that has read no stored list (yet).</summary>
     public static CosemTreeSource Standard(CosemObjectList standard)
     {
@@ -124,16 +127,24 @@ public sealed record CosemTreeSource(
     /// False only when the meter listed the object and gave the attribute an access mode without read; an object or index it
     /// did not list is not refused here (the meter answers for itself).
     /// </summary>
-    public bool MeterAllowsRead(CosemObjectDefinition obj, byte index)
+    public bool MeterAllowsRead(CosemObjectDefinition obj, byte index) =>
+        AccessOf(obj, index) is not { } access || CosemAccess.CanRead(AssociationVersion, access.Mode);
+
+    /// <summary>
+    /// False only when the meter named the attribute's access selectors and by-entry is not among them (IDIS makes by-range
+    /// alone mandatory); a meter that named none is not refused here (it answers for itself). A list with 0 says nothing:
+    /// the buffer has no selector 0, and a DLMS library in use lists its by-range and by-entry as 0 and 1.
+    /// </summary>
+    public bool MeterReadsByEntry(CosemObjectDefinition obj, byte index) =>
+        AccessOf(obj, index)?.Selectors is not { } selectors || selectors.Contains(ByEntrySelector) || selectors.Contains((byte)0);
+
+    // Null when the meter did not list the object or the index.
+    private CosemAccessItem? AccessOf(CosemObjectDefinition obj, byte index)
     {
         ArgumentNullException.ThrowIfNull(obj);
 
-        if (!Discovered.TryGetValue((obj.ClassId, obj.Obis), out CosemDiscoveredObject? found)
-            || found.Attributes.FirstOrDefault(item => item.Index == index) is not { } access)
-        {
-            return true;
-        }
-
-        return CosemAccess.CanRead(AssociationVersion, access.Mode);
+        return Discovered.TryGetValue((obj.ClassId, obj.Obis), out CosemDiscoveredObject? found)
+            ? found.Attributes.FirstOrDefault(item => item.Index == index)
+            : null;
     }
 }

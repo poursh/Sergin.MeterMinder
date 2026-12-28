@@ -25,18 +25,25 @@ public sealed class CosemObjectListParserTests
         Assert.Equal([new CosemAccessItem(1, 1)], only.Methods);
     }
 
-    [Fact]
-    public void Reads_first_two_elements_of_attribute_item_with_selectors()
+    // A selector list that cannot be read counts as not given: it must not cost the whole object list.
+    [Theory]
+    [InlineData("<Array Qty=\"01\"><Int8 Value=\"01\" /></Array>", new byte[] { 1 })]
+    [InlineData("<Array Qty=\"02\"><Int8 Value=\"01\" /><Int8 Value=\"02\" /></Array>", new byte[] { 1, 2 })]
+    [InlineData("<None />", null)]
+    [InlineData("<Array Qty=\"00\" />", null)]
+    [InlineData("<Array Qty=\"01\"><Int8 /></Array>", null)]
+    [InlineData("<Array Qty=\"01\"><OctetString Value=\"0102\" /></Array>", null)]
+    public void Keeps_the_selectors_of_an_attribute(string selectors, byte[]? expected)
     {
-        const string xml = """
+        string xml = $"""
             <Array Qty="01"><Structure Qty="04"><UInt16 Value="0003" /><UInt8 Value="00" /><OctetString Value="0100010800FF" />
-            <Structure Qty="02"><Array Qty="01"><Structure Qty="03"><Int8 Value="02" /><Enum Value="01" /><Array Qty="01"><Int8 Value="01" /></Array></Structure></Array>
+            <Structure Qty="02"><Array Qty="01"><Structure Qty="03"><Int8 Value="02" /><Enum Value="01" />{selectors}</Structure></Array>
             <Array Qty="00" /></Structure></Structure></Array>
             """;
 
         CosemDiscoveredObject only = Assert.Single(CosemObjectListParser.Parse(xml).Value);
 
-        Assert.Equal([new CosemAccessItem(2, 1)], only.Attributes);
+        Assert.Equal([new CosemAccessItem(2, 1, expected)], only.Attributes);
         Assert.Empty(only.Methods);
     }
 

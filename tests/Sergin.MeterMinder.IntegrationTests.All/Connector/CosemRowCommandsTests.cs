@@ -136,6 +136,17 @@ public sealed class CosemRowCommandsTests
     }
 
     [Fact]
+    public void Buffer_row_of_a_meter_without_by_entry_has_by_date_alone()
+    {
+        CosemObjectDefinition obj = Object("profile.load-profile-1");
+        CosemAttributeDefinition buffer = CosemInterfaceClasses.Find(obj.ClassId)!.Attributes.Single(a => a.Index == 2);
+
+        CosemRowCommand only = Assert.Single(CosemRowCommands.ForAttribute(obj, buffer, Catalog, ReadOnly, meterReadsByEntry: false));
+
+        Assert.Equal(CosemSendKind.ReadByDate, only.Sends);
+    }
+
+    [Fact]
     public void An_attribute_read_by_meter_offers_that_alone()
     {
         var attribute = new CosemAttributeDefinition(2, "buffer", "array", false, NeedsSelectiveAccess: true, ByMeter: true);

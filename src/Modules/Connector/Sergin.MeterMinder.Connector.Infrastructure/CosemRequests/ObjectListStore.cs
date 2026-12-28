@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using ErrorOr;
 using Npgsql;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Discovery;
@@ -14,6 +15,9 @@ internal sealed class ObjectListStore(string connectionString) : IObjectListStor
 {
     /// <summary>A failed automatic read is tried again after this long, under the same firmware.</summary>
     internal static readonly TimeSpan RetryAfterFailure = TimeSpan.FromHours(24);
+
+    // [{"index":1,"mode":1},{"index":2,"mode":1,"selectors":[1]}]
+    private static readonly JsonSerializerOptions accessJson = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
     // The firmware counts only when it was reported on this very connection: the subquery is null otherwise, and so is the stamp.
     private const string UpsertRecord =
@@ -140,8 +144,7 @@ internal sealed class ObjectListStore(string connectionString) : IObjectListStor
         return Result.Success;
     }
 
-    private static string AccessJson(IReadOnlyList<CosemAccessItem> items) =>
-        JsonSerializer.Serialize(items.Select(i => new { index = i.Index, mode = i.Mode }));
+    private static string AccessJson(IReadOnlyList<CosemAccessItem> items) => JsonSerializer.Serialize(items, accessJson);
 
     private async Task<NpgsqlConnection> OpenAsync(CancellationToken cancellationToken)
     {

@@ -401,6 +401,21 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
         Assert.Contains("1-0:99.1.0.255:a3:get", html, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("[1]", false)]
+    [InlineData("[1,2]", true)]
+    public async Task Last_rows_follows_the_selectors_the_meter_listed(string selectors, bool offered)
+    {
+        (Guid profile, Guid device) = await profiles.ReadyProfileAsync();
+        await InsertObjectAsync(profile, 7, 1, BufferObis, $$"""[{"index":1,"mode":1},{"index":2,"mode":1,"selectors":{{selectors}}}]""");
+        HttpClient client = factory.CreateClient();
+
+        string html = WebUtility.HtmlDecode(await client.GetStringAsync(Route(device) + "?obis=" + BufferObis));
+
+        Assert.Contains($"data-command=\"{ByDate}\"", html, StringComparison.Ordinal);
+        Assert.Equal(offered, html.Contains($"data-command=\"{LastRows}\"", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task By_date_sends_range_in_utc()
     {
