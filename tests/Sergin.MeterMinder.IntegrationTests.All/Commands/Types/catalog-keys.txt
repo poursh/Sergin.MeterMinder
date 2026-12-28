@@ -724,6 +724,7 @@ connector.device-profiles.cosem.result-codes.unknown
 connector.device-profiles.cosem.result-codes.unmatched-type
 connector.device-profiles.cosem.result-table
 connector.device-profiles.cosem.results.access-rights-count
+connector.device-profiles.cosem.results.cells-filled
 connector.device-profiles.cosem.results.clock
 connector.device-profiles.cosem.results.clock-not-specified
 connector.device-profiles.cosem.results.clock-utc
@@ -735,9 +736,11 @@ connector.device-profiles.cosem.results.header-class-id
 connector.device-profiles.cosem.results.header-data-index
 connector.device-profiles.cosem.results.header-logical-name
 connector.device-profiles.cosem.results.header-version
+connector.device-profiles.cosem.results.not-sent
 connector.device-profiles.cosem.results.ready-for-reconnection
 connector.device-profiles.cosem.results.row-count
 connector.device-profiles.cosem.results.scaler-unit
+connector.device-profiles.cosem.results.times-not-sent
 connector.device-profiles.cosem.rows
 connector.device-profiles.cosem.run
 connector.device-profiles.cosem.send

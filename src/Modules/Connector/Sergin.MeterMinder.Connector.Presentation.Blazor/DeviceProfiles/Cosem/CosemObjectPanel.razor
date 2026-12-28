@@ -28,7 +28,7 @@
             @foreach (CosemAttributeDefinition attribute in Class.Attributes)
             {
                 <CosemAttributeRow Names="Names" DeviceName="@DeviceName" @key="attribute.Index" CosemObject="CosemObject" Attribute="attribute" Catalog="Catalog" Rights="Rights"
-                                   Value="@ValueOf(attribute.Index)" ScalerUnit="@ValueOf(3)" MeterAllowsRead="@Source.MeterAllowsRead(CosemObject, attribute.Index)"
+                                   Value="@ValueOf(attribute.Index)" ScalerUnit="@ValueOf(3)" ProfileLayout="ProfileLayout" MeterAllowsRead="@Source.MeterAllowsRead(CosemObject, attribute.Index)"
                                    SendingKey="@SendingKey" Busy="Busy" TimeZone="TimeZone" OnSend="OnSend" OnView="OnView" />
             }
         </tbody>

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
@@ -40,6 +41,10 @@ public sealed partial class CosemAttributeRow
     /// <summary>The latest scaler and unit of the object (attribute 3); a register's value shows scaled with it.</summary>
     [Parameter]
     public CosemAttributeValue? ScalerUnit { get; set; }
+
+    /// <summary>For a profile's buffer: what its rows hold, once the meter was asked; cells it left out are filled in with it.</summary>
+    [Parameter]
+    public CosemProfileLayout? ProfileLayout { get; set; }
 
     /// <summary>False when the meter's association lists this attribute without read access: no Get is offered.</summary>
     [Parameter]
@@ -108,7 +113,7 @@ public sealed partial class CosemAttributeRow
     {
         commands = CosemRowCommands.ForAttribute(CosemObject, Attribute, Catalog, Rights, MeterAllowsRead);
         CosemShape? shape = Attribute.Shape ?? Names.ShapeOf(CosemObject.ClassId, CosemObject.Obis, Attribute.Index);
-        view = Value is { } latest ? CosemValueFormatter.Format(CosemObject.ClassId, Attribute.Index, latest.ResultXml, Localizer, shape, Names) : null;
+        view = Value is { } latest ? CosemValueFormatter.Format(CosemObject.ClassId, Attribute.Index, latest.ResultXml, Localizer, shape, Names, ProfileLayout) : null;
 
         // The editor closes when its command is no longer offered (the object changed).
         if (open is { } editing && !commands.Any(command => command.Key == editing.Key))

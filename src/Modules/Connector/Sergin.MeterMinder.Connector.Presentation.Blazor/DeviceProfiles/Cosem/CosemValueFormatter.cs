@@ -11,7 +11,8 @@ namespace Sergin.MeterMinder.Connector.Presentation.Blazor.DeviceProfiles.Cosem;
 public sealed record CosemValueTable(IReadOnlyList<string> Headers, IReadOnlyList<IReadOnlyList<string>> Rows);
 
 /// <summary>A value the way the page shows it: a text, a table when the value is a list of structures, and the XML as stored.</summary>
-public sealed record CosemValueView(string Text, CosemValueTable? Table, string RawXml)
+/// <param name="Note">What the reader must know of the table: cells the meter left out of a profile's rows, filled in or not.</param>
+public sealed record CosemValueView(string Text, CosemValueTable? Table, string RawXml, string? Note = null)
 {
     /// <summary>True when the value needs a block of its own, not a line.</summary>
     public bool Large => Table is not null || Text.Length > 40;
@@ -33,8 +34,9 @@ internal static class CosemValueFormatter
 
     /// <param name="shape">What the answer is made of, when the device's standard says so: a table under its names, or one text.</param>
     /// <param name="names">The texts the shape names.</param>
+    /// <param name="layout">For a profile's buffer: what its rows hold, when the meter was asked. See <see cref="CosemProfileRows"/>.</param>
     public static CosemValueView Format(
-        ushort classId, byte index, string resultXml, IStringLocalizer localizer, CosemShape? shape = null, CosemNames? names = null)
+        ushort classId, byte index, string resultXml, IStringLocalizer localizer, CosemShape? shape = null, CosemNames? names = null, CosemProfileLayout? layout = null)
     {
         ArgumentNullException.ThrowIfNull(resultXml);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -64,9 +66,11 @@ internal static class CosemValueFormatter
             return new CosemValueView(scalerUnit, null, resultXml);
         }
 
-        if (Table(classId, index, data, localizer) is { } table)
+        CosemProfileRows? rows = IsBuffer(classId, index) ? CosemProfileRows.Rebuild(data, layout) : null;
+        if (Table(classId, index, rows?.Buffer ?? data, localizer) is { } table)
         {
-            return new CosemValueView(localizer.Text(CosemUiTexts.RowCount, new { table.Rows.Count }), table, resultXml);
+            return new CosemValueView(
+                localizer.Text(CosemUiTexts.RowCount, new { table.Rows.Count }), table, resultXml, rows is null ? null : LeftOut(rows, localizer));
         }
 
         return new CosemValueView(Cell(data, index == 1, localizer), null, resultXml);
@@ -161,6 +165,24 @@ internal static class CosemValueFormatter
         };
     }
 
+    private static bool IsBuffer(ushort classId, byte index) => classId == ProfileClass && index == 2;
+
+    private static string? LeftOut(CosemProfileRows rows, IStringLocalizer localizer)
+    {
+        List<string> notes = [];
+        if (rows.Filled > 0)
+        {
+            notes.Add(localizer.Text(CosemUiTexts.CellsFilled, new { Count = rows.Filled }));
+        }
+
+        if (rows.TimesWithoutLayout > 0)
+        {
+            notes.Add(localizer.Text(CosemUiTexts.TimesNotSent, new { Count = rows.TimesWithoutLayout }));
+        }
+
+        return notes.Count > 0 ? string.Join(' ', notes) : null;
+    }
+
     private static string? Curated(ushort classId, byte index, string resultXml, IStringLocalizer localizer)
     {
         string? entry = (classId, index) switch
@@ -253,7 +275,13 @@ internal static class CosemValueFormatter
             {
                 bool isName = useNames && named![column] == CosemUiTexts.HeaderLogicalName;
                 bool isRights = useNames && named![column] == CosemUiTexts.HeaderAccessRights;
-                cells.Add(isRights ? AccessRights(item, localizer) : Cell(item, isName, localizer));
+                bool isLeftOut = IsBuffer(classId, index) && item.Name.LocalName == "None";
+                cells.Add((isLeftOut, isRights) switch
+                {
+                    (true, _) => localizer.Text(CosemUiTexts.NotSent),
+                    (_, true) => AccessRights(item, localizer),
+                    _ => Cell(item, isName, localizer),
+                });
                 column++;
             }
 

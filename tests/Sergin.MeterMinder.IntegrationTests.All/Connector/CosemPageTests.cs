@@ -435,6 +435,34 @@ public sealed class CosemPageTests(SerginWebApiFactory<Program> factory)
             second => AssertSent(2, CosemSelection.ByEntry(97, 192), second));
     }
 
+    // The row says what to read; once read, the same rows show their times.
+    [Fact]
+    public async Task Rows_with_times_left_out_are_completed_once_the_layout_is_read()
+    {
+        const string clock = """<Structure Qty="04"><UInt16 Value="0008" /><OctetString Value="0000010000FF" /><Int8 Value="02" /><UInt16 Value="0000" /></Structure>""";
+        (_, LiveCosemPage page, FakeConnectorWorker connector) = await OpenBufferAsync(index => index switch
+        {
+            2 => """<Array Qty="02"><Structure Qty="01"><OctetString Value="07EA0C0D07171E0000800000" /></Structure><Structure Qty="01"><None /></Structure></Array>""",
+            3 => $"""<Array Qty="01">{clock}</Array>""",
+            4 => """<UInt32 Value="00000384" />""",
+            _ => """<UInt32 Value="00000002" />""",
+        });
+        await using (page)
+        await using (connector)
+        {
+            await page.ClickAsync(LastRows);
+            await (await page.ClickAsync(LastRows + ":send")).WaitAsync(RunTimeout);
+            Assert.Contains("1 times the meter left out are not known", await page.HtmlAsync(), StringComparison.Ordinal);
+
+            await (await page.ClickAsync(CosemRowCommands.AllKey(BufferObis))).WaitAsync(RunTimeout);
+
+            string html = await page.HtmlAsync();
+            Assert.DoesNotContain("are not known", html, StringComparison.Ordinal);
+            Assert.Contains("1 cells the meter left out are filled in", html, StringComparison.Ordinal);
+            Assert.Empty(page.Errors);
+        }
+    }
+
     [Fact]
     public async Task Last_rows_clamps_to_one()
     {

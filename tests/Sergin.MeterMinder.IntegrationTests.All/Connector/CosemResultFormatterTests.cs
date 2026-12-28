@@ -122,6 +122,42 @@ public sealed class CosemResultFormatterTests
         Assert.Equal(["8", "0-0:1.0.0.255", "2", "0"], view.Table.Rows[0]);
     }
 
+    private const string CompressedRows = """
+        <Array Qty="02"><Structure Qty="02"><OctetString Value="07EA0C0D07171E0000800000" /><UInt32 Value="00000007" /></Structure><Structure Qty="02"><None /><None /></Structure></Array>
+        """;
+
+    [Fact]
+    public void A_profiles_left_out_cells_are_filled_in()
+    {
+        CosemValueView view = CosemValueFormatter.Format(7, 2, CompressedRows, Localizer, layout: new CosemProfileLayout([true, false], 900));
+
+        Assert.Equal(["2026-12-13 23:45:00, deviation not specified, status 0x00", "7"], view.Table!.Rows[1]);
+        Assert.Equal("2 cells the meter left out are filled in from the row before.", view.Note);
+        Assert.Equal(CompressedRows, view.RawXml);
+    }
+
+    [Fact]
+    public void A_time_that_cannot_be_worked_out_reads_not_sent_and_says_why()
+    {
+        CosemValueView view = Value(7, 2, CompressedRows);
+
+        Assert.Equal(["not sent", "7"], view.Table!.Rows[1]);
+        Assert.Equal(
+            "1 cells the meter left out are filled in from the row before. "
+            + "1 times the meter left out are not known. Read capture_objects and capture_period of this profile: its newest rows then show them.",
+            view.Note);
+    }
+
+    // Nothing says that null-data means "as before" anywhere but in a profile's buffer.
+    [Fact]
+    public void Null_in_another_list_is_not_filled_in()
+    {
+        CosemValueView view = Value(1, 2, CompressedRows);
+
+        Assert.Equal(["<None />", "<None />"], view.Table!.Rows[1]);
+        Assert.Null(view.Note);
+    }
+
     [Fact]
     public void Logical_name_shows_obis()
     {

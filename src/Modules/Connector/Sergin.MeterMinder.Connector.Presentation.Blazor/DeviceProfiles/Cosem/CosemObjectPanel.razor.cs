@@ -1,5 +1,6 @@
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Microsoft.AspNetCore.Components;
+using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Application.Contracts.DeviceProfiles.Commands.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Classes;
 
@@ -74,6 +75,11 @@ public sealed partial class CosemObjectPanel
         : Localizer.Text(CosemUiTexts.UnknownClass, new { CosemObject.ClassId });
 
     private string ClassLine => Localizer.Text(CosemUiTexts.ClassVersion, new { Class = ClassText, CosemObject.Version });
+
+    // A profile (class 7): its capture_objects (attribute 3) and capture_period (attribute 4), once read.
+    private CosemProfileLayout? ProfileLayout => CosemObject.ClassId == 7
+        ? CosemProfileLayout.Read(ValueOf(3)?.ResultXml, ValueOf(4)?.ResultXml)
+        : null;
 
     private CosemAttributeValue? ValueOf(byte index) => Values.FirstOrDefault(value => value.Index == index);
 }
