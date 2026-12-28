@@ -5,6 +5,10 @@
         {
             <MudText Typo="Typo.caption" Class="mb-2">@Subtitle</MudText>
         }
+        @if (View.Note is { } note)
+        {
+            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true" Class="mb-2 cosem-value-note">@note</MudAlert>
+        }
         @if (View.Table is { } table)
         {
             <MudTabs Elevation="0" Class="cosem-result-tabs">

@@ -206,6 +206,16 @@ public static class CosemUiTexts
 
     public static readonly TextDefinition RowCount = results.Text("RowCount", "{Count} rows");
 
+    /// <summary>A cell the meter left out of a profile's row, whose value does not follow from the rows before.</summary>
+    public static readonly TextDefinition NotSent = results.Text("NotSent", "not sent");
+
+    public static readonly TextDefinition CellsFilled = results.Text(
+        "CellsFilled", "{Count} cells the meter left out are filled in from the row before.", "Shown with the rows of a profile.");
+
+    public static readonly TextDefinition TimesNotSent = results.Text(
+        "TimesNotSent", "{Count} times the meter left out are not known. Read capture_objects and capture_period of this profile: its newest rows then show them.",
+        "Shown with the rows of a profile.");
+
     public static readonly TextDefinition AccessRightsCount = results.Text(
         "AccessRightsCount", "{Attributes} attributes, {Methods} methods");
 

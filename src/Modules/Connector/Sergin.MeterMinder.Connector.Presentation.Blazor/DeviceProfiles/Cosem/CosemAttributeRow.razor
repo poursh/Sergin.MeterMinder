@@ -27,6 +27,10 @@
             }
             <MudText Typo="Typo.caption" Class="d-block">@ReadText</MudText>
             </MudStack>
+            @if (view.Note is { } note)
+            {
+                <MudText Typo="Typo.caption" Class="d-block cosem-value-note">@note</MudText>
+            }
         }
     </td>
     <td>
