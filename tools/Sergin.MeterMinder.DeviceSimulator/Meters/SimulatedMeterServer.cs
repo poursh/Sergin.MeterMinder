@@ -24,6 +24,11 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
     private const int ManagementLogicalDevice = 1;
     private const short MinDeviation = -720;
     private const short MaxDeviation = 840;
+
+    // The selectors an attribute lists, as Gurux takes them: bit n is selector n. Its own default for a buffer sets bits 0 and 1.
+    private const byte ByRangeAccess = 1 << 1;
+    private const byte ByEntryAccess = 1 << ByEntrySelector;
+    private const int ByEntrySelector = 2;
     private const string CurrentAssociation = "0.0.40.0.0.255";
 
     // FID2 §2.2.3: at least 1024 bytes on the IP port.
@@ -39,6 +44,8 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
     private readonly TimeProvider time;
     private readonly BlockTransferGuard blocks;
 
+    private readonly bool demanding;
+
     // Set in the password mode only.
     private readonly byte[]? password;
     private readonly GXDLMSAssociationLogicalName management;
@@ -53,11 +60,17 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
     private readonly GXDLMSPushSetup installationPush = new("0.7.25.9.0.255");
 
     /// <param name="objectListDiffers">Lists <c>0.0.96.1.4.255</c> in version 1 and leaves out <c>0.0.96.1.5.255</c>, so the object list differs from every other meter's by one object and one version.</param>
+    /// <param name="demanding">
+    /// Uses the freedom the standards give a meter: its buffers take by-range access only (IDIS makes no other mandatory), its load
+    /// profile leaves out what follows from the row before, and a remote reconnect only arms it (control mode 1).
+    /// </param>
     /// <param name="firmwareVersion">The text the meter answers for its active firmware identifier (class 1, <c>1-0:0.2.0.255</c>); null leaves the object out, so the meter refuses a Get of it.</param>
-    public SimulatedMeterServer(MeterIdentity identity, MeterState state, MeterSecurity security, TimeProvider time, string? firmwareVersion = DefaultFirmwareVersion, bool objectListDiffers = false)
+    public SimulatedMeterServer(
+        MeterIdentity identity, MeterState state, MeterSecurity security, TimeProvider time, string? firmwareVersion = DefaultFirmwareVersion, bool objectListDiffers = false,
+        bool demanding = false)
         : this(
             new GivenNames(identity.LogicalDeviceName, identity.SerialNumber, identity.UtilityDeviceId), identity.Type == MeterType.Gateway,
-            state, new Ciphers(identity.SystemTitle, security), password: null, time, firmwareVersion, objectListDiffers)
+            state, new Ciphers(identity.SystemTitle, security), password: null, time, firmwareVersion, objectListDiffers, demanding)
     {
     }
 
@@ -65,17 +78,18 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
     /// <param name="firmwareVersion">As for a FID2 meter, but a DCU answers it for <c>0-0:96.1.9.255</c>.</param>
     public SimulatedMeterServer(string number, bool isGateway, MeterState state, string password, TimeProvider time, string? firmwareVersion = DefaultFirmwareVersion)
         : this(
-            new GivenNames(number, number, number), isGateway, state, ciphers: null, Encoding.ASCII.GetBytes(password), time, firmwareVersion, objectListDiffers: false)
+            new GivenNames(number, number, number), isGateway, state, ciphers: null, Encoding.ASCII.GetBytes(password), time, firmwareVersion, objectListDiffers: false, demanding: false)
     {
     }
 
     private SimulatedMeterServer(
-        GivenNames names, bool isGateway, MeterState state, Ciphers? ciphers, byte[]? password, TimeProvider time, string? firmwareVersion, bool objectListDiffers)
+        GivenNames names, bool isGateway, MeterState state, Ciphers? ciphers, byte[]? password, TimeProvider time, string? firmwareVersion, bool objectListDiffers, bool demanding)
         : base(true, InterfaceType.WRAPPER)
     {
         this.state = state;
         this.time = time;
         this.password = password;
+        this.demanding = demanding;
         blocks = new BlockTransferGuard(ciphers?.Keys);
 
         if (ciphers is not null)
@@ -114,6 +128,12 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
         var eventCode = new GXDLMSData("0.0.96.11.0.255") { Value = (ushort)0 };
         loadProfile = BuildLoadProfile();
         GXDLMSProfileGeneric eventLog = BuildEventLog(eventCode);
+        foreach (GXDLMSProfileGeneric profile in new[] { loadProfile, eventLog })
+        {
+            profile.SetAccessSelector(2, demanding ? ByRangeAccess : (byte)(ByRangeAccess | ByEntryAccess));
+        }
+
+        disconnectControl.ControlMode = demanding ? ControlMode.Mode1 : ControlMode.Mode2;
         receiveFrameCounter.Value = state.ReceivedInvocationCounter;
 
         installationPush.PushObjectList.Add(new(logicalDeviceName, new GXDLMSCaptureObject(2, 0)));
@@ -206,11 +226,11 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
     /// client's association stays open after a counter read, for example.
     /// </summary>
     public static Dictionary<int, SimulatedMeterServer> CreatePerClient(
-        MeterIdentity identity, MeterState state, MeterSecurity security, TimeProvider time, string? firmwareVersion, bool objectListDiffers = false)
+        MeterIdentity identity, MeterState state, MeterSecurity security, TimeProvider time, string? firmwareVersion, bool objectListDiffers = false, bool demanding = false)
         => new()
         {
-            [ManagementClient] = new SimulatedMeterServer(identity, state, security, time, firmwareVersion, objectListDiffers),
-            [PublicClient] = new SimulatedMeterServer(identity, state, security, time, firmwareVersion, objectListDiffers),
+            [ManagementClient] = new SimulatedMeterServer(identity, state, security, time, firmwareVersion, objectListDiffers, demanding),
+            [PublicClient] = new SimulatedMeterServer(identity, state, security, time, firmwareVersion, objectListDiffers, demanding),
         };
 
     // FID2 load profile: 15-minute intervals, one row per interval of the previous day by the meter's own clock.
@@ -353,7 +373,11 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
                 continue;
             }
 
-            if (e.Target == clock)
+            if (demanding && e.Target is GXDLMSProfileGeneric profile)
+            {
+                ReadBuffer(profile, e);
+            }
+            else if (e.Target == clock)
             {
                 e.Value = ClockValue(now);
                 e.Handled = true;
@@ -368,6 +392,22 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
                 e.Value = state.ReceivedInvocationCounter;
                 e.Handled = true;
             }
+        }
+    }
+
+    // A demanding meter's buffer. Gurux selects the rows and encodes them; only the load profile, captured by time, is compressed.
+    private void ReadBuffer(GXDLMSProfileGeneric profile, ValueEventArgs e)
+    {
+        if (e.Selector == ByEntrySelector)
+        {
+            e.Error = ErrorCode.AccessViolated;
+            e.Handled = true;
+        }
+        else if (profile == loadProfile)
+        {
+            e.Value = CompressedRows.From((byte[])((IGXDLMSBase)profile).GetValue(Settings, e), profile.CapturePeriod);
+            e.ByteArray = true;
+            e.Handled = true;
         }
     }
 
@@ -467,11 +507,22 @@ internal sealed class SimulatedMeterServer : GXDLMSSecureServer
                 continue;
             }
 
-            bool connect = e.Index == 2;
-            state.OutputState = connect;
-            state.ControlState = connect ? (byte)1 : (byte)0;
+            Switch(connect: e.Index == 2);
             e.Handled = true;
         }
+    }
+
+    // In control mode 1 a remote reconnect only makes a disconnected meter ready: a person at the meter would have to push its button.
+    private void Switch(bool connect)
+    {
+        if (connect && demanding && !state.OutputState)
+        {
+            state.ControlState = 2;
+            return;
+        }
+
+        state.OutputState = connect;
+        state.ControlState = connect ? (byte)1 : (byte)0;
     }
 
     // The load profile's capture method: one row now, the way the interval rows are built, dropping the oldest when it is full.

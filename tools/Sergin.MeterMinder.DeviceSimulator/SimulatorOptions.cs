@@ -42,6 +42,13 @@ public sealed class SimulatorOptions
     /// </summary>
     public double ObjectListMismatchShare { get; set; }
 
+    /// <summary>
+    /// The share (0 to 1) of meters that use the freedom the standards give them, the first ones after <see cref="MismatchShare"/>:
+    /// their buffers take by-range access only, their load profile leaves out what follows from the row before, and a remote
+    /// reconnect only arms them (control mode 1). Nobody pushes their button, so they stay disconnected.
+    /// </summary>
+    public double DemandingShare { get; set; }
+
     public SimulatorSecurityOptions Security { get; set; } = new();
     public SimulatorMeterOptions Meters { get; set; } = new();
     public SimulatorGatewayOptions Gateways { get; set; } = new();
@@ -187,6 +194,11 @@ internal sealed class SimulatorOptionsValidator : IValidateOptions<SimulatorOpti
         if (options.ObjectListMismatchShare is < 0 or > 1 || double.IsNaN(options.ObjectListMismatchShare))
         {
             failures.Add("Simulator:ObjectListMismatchShare must be between 0 and 1.");
+        }
+
+        if (options.DemandingShare is < 0 or > 1 || double.IsNaN(options.DemandingShare))
+        {
+            failures.Add("Simulator:DemandingShare must be between 0 and 1.");
         }
 
         if (options.Meters.Count < (options.Gateways.Count > 0 || options.GoldcardGateways.Count > 0 ? 0 : 1))

@@ -22,7 +22,7 @@ public sealed class MeterState
     /// <summary>The disconnect control's output state: true when the supply is connected.</summary>
     public bool OutputState { get; set; } = true;
 
-    /// <summary>The disconnect control's control state: 1 connected, 0 disconnected.</summary>
+    /// <summary>The disconnect control's control state: 0 disconnected, 1 connected, 2 ready for reconnection.</summary>
     public byte ControlState { get; set; } = 1;
 
     /// <summary>
