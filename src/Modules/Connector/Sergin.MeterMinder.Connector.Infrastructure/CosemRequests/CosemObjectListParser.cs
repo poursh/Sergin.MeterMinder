@@ -86,7 +86,7 @@ internal static class CosemObjectListParser
             methods);
     }
 
-    // An item is (id, mode) or, for attributes, (id, mode, access_selectors): only the first two matter.
+    // An item is (id, mode) or, for attributes, (id, mode, access_selectors).
     private static List<CosemAccessItem>? ReadAccess(XElement array)
     {
         if (array.Name.LocalName != "Array")
@@ -109,10 +109,30 @@ internal static class CosemObjectListParser
                 return null;
             }
 
-            items.Add(new CosemAccessItem(byte.Parse(HexValue(parts[0]), NumberStyles.HexNumber, CultureInfo.InvariantCulture), mode.Value));
+            items.Add(new CosemAccessItem(
+                byte.Parse(HexValue(parts[0]), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
+                mode.Value,
+                parts.Length > 2 ? ReadSelectors(parts[2]) : null));
         }
 
         return items;
+    }
+
+    // Null-data, an empty array and a list that cannot be read all count as not given: none is a reason to refuse the object list.
+    private static List<byte>? ReadSelectors(XElement element)
+    {
+        var selectors = new List<byte>();
+        foreach (XElement selector in element.Elements())
+        {
+            if (!byte.TryParse(selector.Attribute("Value")?.Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out byte value))
+            {
+                return null;
+            }
+
+            selectors.Add(value);
+        }
+
+        return selectors.Count > 0 ? selectors : null;
     }
 
     private static byte? ReadMode(XElement element) => element.Name.LocalName switch

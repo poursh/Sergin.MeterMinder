@@ -275,6 +275,27 @@ public sealed class ObjectListStoreTests(SerginWebApiFactory<Program> factory) :
         Assert.Equal("2.0.0", await DueAsync(profile, Connected.AddMinutes(2)));
     }
 
+    // An attribute without selectors has no key for them, so what the meter did not say stays unsaid.
+    [Fact]
+    public async Task Stores_the_selectors_the_meter_listed()
+    {
+        const string buffer = """
+            <Array Qty="01"><Structure Qty="04"><UInt16 Value="0007" /><UInt8 Value="01" /><OctetString Value="0100630100FF" />
+            <Structure Qty="02"><Array Qty="02"><Structure Qty="03"><Int8 Value="01" /><Enum Value="01" /><None /></Structure>
+            <Structure Qty="03"><Int8 Value="02" /><Enum Value="01" /><Array Qty="01"><Int8 Value="01" /></Array></Structure></Array><Array Qty="00" /></Structure></Structure></Array>
+            """;
+        Guid profile = await ProfileAsync();
+
+        Assert.True(await store.StoreAsync(profile, buffer, Connected, Connected.AddMinutes(2), CancellationToken.None));
+
+        Assert.True(await QueryOneAsync<bool>(
+            """
+            SELECT attribute_access = '[{"index":1,"mode":1},{"index":2,"mode":1,"selectors":[1]}]'::jsonb
+            FROM cn.cosem_object WHERE device_profile_id = @profile;
+            """,
+            new { profile }));
+    }
+
     // The operator's read (CompleteAsync) and the automatic one (StoreAsync) must leave the same rows and record.
     [Fact]
     public async Task Operator_and_automatic_paths_write_the_same()

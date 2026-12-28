@@ -8,7 +8,19 @@ namespace Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Discovery;
 /// </summary>
 /// <param name="Index">The attribute or method index.</param>
 /// <param name="Mode">The access mode number the meter reported.</param>
-public sealed record CosemAccessItem(byte Index, byte Mode) : IValueObject;
+/// <param name="Selectors">
+/// The attribute's <c>access_selectors</c>, as the meter listed them; null when it listed none, or when the list was stored
+/// before they were kept. Null says nothing about what the meter accepts.
+/// </param>
+public sealed record CosemAccessItem(byte Index, byte Mode, IReadOnlyList<byte>? Selectors = null) : IValueObject
+{
+    // A list compares by reference, which would make two equal rights differ.
+    public bool Equals(CosemAccessItem? other) =>
+        other is not null && Index == other.Index && Mode == other.Mode
+        && (Selectors is null ? other.Selectors is null : other.Selectors is not null && Selectors.SequenceEqual(other.Selectors));
+
+    public override int GetHashCode() => HashCode.Combine(Index, Mode, Selectors?.Count);
+}
 
 /// <summary>
 /// An object the meter listed in its association's <c>object_list</c> (Blue Book, Association LN, <c>object_list_element</c>).

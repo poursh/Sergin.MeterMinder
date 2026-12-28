@@ -142,7 +142,7 @@ internal sealed class CosemRequestQueryRepository(IDbConnectionFactory connectio
         using DbConnection connection = await connectionFactory.CreateConnectionAsync();
 
         // One statement, so one snapshot: a Discover or a promote that commits meanwhile cannot split a list from its read record
-        // or from the other list. Both lists come as json; the access lists are jsonb already, [{"index":1,"mode":1}].
+        // or from the other list. Both lists come as json; the access lists are jsonb already, [{"index":1,"mode":1,"selectors":[1]}].
         const string query =
             $"""
             SELECT rr.read_at_utc AS readAtUtc, rr.firmware AS readFirmware, p.reported_firmware AS reportedFirmware,

@@ -67,6 +67,26 @@ public sealed class CosemTreeSourceTests
         }
     }
 
+    // Only a meter that names its selectors, and leaves by-entry out, has said no. IDIS makes by-range alone mandatory.
+    // A list with 0 counts from 0 (the simulator's DLMS library does), so its 1 may be by-entry.
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(new byte[] { 1 }, false)]
+    [InlineData(new byte[] { 2 }, true)]
+    [InlineData(new byte[] { 1, 2 }, true)]
+    [InlineData(new byte[] { 0, 1 }, true)]
+    public void By_entry_is_refused_only_when_the_meter_lists_other_selectors(byte[]? selectors, bool expected)
+    {
+        CosemObjectDefinition profile = standard.Find("1-0:99.1.0.255")!;
+        var listed = new CosemDiscoveredObject(profile.ClassId, 1, profile.Obis, [new CosemAccessItem(2, 1, selectors)], []);
+
+        var source = CosemTreeSource.From(Response(readAt, [listed], null), standard);
+
+        Assert.Equal(expected, source.MeterReadsByEntry(profile, 2));
+        Assert.True(source.MeterReadsByEntry(profile, 3));
+        Assert.True(CosemTreeSource.Standard(standard).MeterReadsByEntry(profile, 2));
+    }
+
     [Theory]
     [InlineData("firmware")]
     [InlineData("discovered")]

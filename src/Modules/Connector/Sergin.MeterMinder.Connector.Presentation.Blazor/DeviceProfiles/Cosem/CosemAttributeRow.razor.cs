@@ -50,6 +50,10 @@ public sealed partial class CosemAttributeRow
     [Parameter]
     public bool MeterAllowsRead { get; set; } = true;
 
+    /// <summary>False when the meter's list names the attribute's selectors without by-entry: "Last rows" is not offered.</summary>
+    [Parameter]
+    public bool MeterReadsByEntry { get; set; } = true;
+
     [Parameter]
     public string? SendingKey { get; set; }
 
@@ -111,7 +115,7 @@ public sealed partial class CosemAttributeRow
 
     protected override void OnParametersSet()
     {
-        commands = CosemRowCommands.ForAttribute(CosemObject, Attribute, Catalog, Rights, MeterAllowsRead);
+        commands = CosemRowCommands.ForAttribute(CosemObject, Attribute, Catalog, Rights, MeterAllowsRead, MeterReadsByEntry);
         CosemShape? shape = Attribute.Shape ?? Names.ShapeOf(CosemObject.ClassId, CosemObject.Obis, Attribute.Index);
         view = Value is { } latest ? CosemValueFormatter.Format(CosemObject.ClassId, Attribute.Index, latest.ResultXml, Localizer, shape, Names, ProfileLayout) : null;
 

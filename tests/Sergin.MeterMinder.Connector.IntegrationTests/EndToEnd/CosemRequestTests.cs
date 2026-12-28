@@ -69,6 +69,10 @@ public class CosemRequestTests
         Assert.Contains(objects, o => o.ClassId == 8 && o.Obis == "0-0:1.0.0.255");
         Assert.Contains(objects, o => o.ClassId == 15 && o.Obis == "0-0:40.0.0.255");
         Assert.All(objects, o => Assert.NotEmpty(o.Attributes));
+
+        // The simulator's DLMS library counts the buffer's two selectors from 0; the COSEM page has to know such a list.
+        CosemDiscoveredObject profile = Assert.Single(objects, o => o.Obis == "1-0:99.1.0.255");
+        Assert.Equal([0, 1], Assert.Single(profile.Attributes, a => a.Index == 2).Selectors!);
     }
 
     [Fact]
