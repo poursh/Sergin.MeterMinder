@@ -1,7 +1,6 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Security.Cryptography;
-using System.Text;
 
 namespace Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
@@ -78,31 +77,6 @@ internal static class PushAuthenticator
         gcm.Decrypt(nonce, cipherText, tag, plain, associatedData);
 
         return new AuthenticPush(systemTitle, invocationCounter, plain);
-    }
-
-    /// <summary>
-    /// A FID2 system title (§4.1) and logical device name (§4.2) say the same thing: manufacturer, device type,
-    /// function type and serial. A push whose title and name disagree is refused.
-    /// </summary>
-    public static bool TitleMatchesName(byte[] systemTitle, string logicalDeviceName)
-    {
-        ArgumentNullException.ThrowIfNull(systemTitle);
-        ArgumentNullException.ThrowIfNull(logicalDeviceName);
-
-        if (systemTitle.Length != SystemTitleLength || logicalDeviceName.Length != 16
-            || !int.TryParse(logicalDeviceName.AsSpan(3, 3), NumberStyles.None, CultureInfo.InvariantCulture, out int deviceType)
-            || !int.TryParse(logicalDeviceName.AsSpan(6, 2), NumberStyles.None, CultureInfo.InvariantCulture, out int functionType)
-            || !uint.TryParse(logicalDeviceName.AsSpan(8, 8), NumberStyles.None, CultureInfo.InvariantCulture, out uint serial))
-        {
-            return false;
-        }
-
-        uint titleSerial = ((uint)(systemTitle[4] & 0x0F) << 24) | ((uint)systemTitle[5] << 16) | ((uint)systemTitle[6] << 8) | systemTitle[7];
-
-        return Encoding.ASCII.GetString(systemTitle, 0, 3) == logicalDeviceName[..3]
-            && systemTitle[3] == deviceType
-            && systemTitle[4] >> 4 == functionType
-            && titleSerial == serial;
     }
 
     private static int ReadLength(ReadOnlySpan<byte> apdu, ref int p)

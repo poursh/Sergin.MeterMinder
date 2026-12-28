@@ -17,6 +17,8 @@ public sealed class IdentificationTests : IDisposable
 {
     private static readonly MeterIdentity identity = new("SRG", 90, MeterType.SinglePhase, 7, 2026, 10000001);
 
+    private static readonly byte[] genericTitle = [0x4D, 0x4D, 0x4D, 0xFF, 0x00, 0x00, 0x00, 0x2A];
+
     private readonly TcpListener listener = new(IPAddress.Loopback, 0);
     private readonly CancellationTokenSource stop = new(TimeSpan.FromSeconds(20));
     private readonly List<IDisposable> owned = [];
@@ -203,6 +205,55 @@ public sealed class IdentificationTests : IDisposable
 
         Assert.True(result.IsSuccessfull, result.ErrorReason?.ErrorMessage);
         Assert.Equal(0u, directory.HighestPushCounter(identity.LogicalDeviceName));
+    }
+
+    // A Generic device's name and title are entered by hand and need not say the same thing, unlike FID2's.
+    [Theory]
+    [InlineData("M-42")]
+    [InlineData("GENERIC-METER-42")]
+    public async Task GenericDevice_IsIdentifiedByItsStoredNameAndTitle(string name)
+    {
+        directory.AddReadyGeneric(name, genericTitle);
+
+        Result<string> result = await IdentifyAsync(PushFrames.Connectivity(name, genericTitle, invocationCounter: 5));
+
+        Assert.True(result.IsSuccessfull, result.ErrorReason?.ErrorMessage);
+        Assert.Equal(name, result.Data);
+        Assert.Equal(5u, directory.HighestPushCounter(name));
+    }
+
+    // The keys are right, but the name is not the one stored for the title.
+    [Fact]
+    public async Task GenericDevice_ThatNamesAnother_IsRefused()
+    {
+        directory.AddReadyGeneric("M-42", genericTitle);
+
+        Result<string> result = await IdentifyAsync(PushFrames.Connectivity("M-43", genericTitle, invocationCounter: 5));
+
+        Assert.False(result.IsSuccessfull);
+        Assert.Null(directory.HighestPushCounter("M-42"));
+    }
+
+    [Fact]
+    public async Task Fid2Meter_ThatNamesAnother_IsRefused()
+    {
+        directory.AddReady(identity.LogicalDeviceName);
+
+        Result<string> result = await IdentifyAsync(PushFrames.Connectivity("SRG0010710000002", identity.SystemTitle, invocationCounter: 5));
+
+        Assert.False(result.IsSuccessfull);
+        Assert.Contains("SRG0010710000002", result.ErrorReason.ErrorMessage, StringComparison.Ordinal);
+        Assert.Null(directory.HighestPushCounter(identity.LogicalDeviceName));
+    }
+
+    private async Task<Result<string>> IdentifyAsync(byte[] push)
+    {
+        using var meter = new TcpClient();
+        await meter.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, stop.Token);
+        ClientConnection connection = await AcceptAsync();
+        await meter.GetStream().WriteAsync(push, stop.Token);
+
+        return await Provider(Options()).GetDeviceIdentifier(connection);
     }
 
     [Fact]

@@ -73,6 +73,10 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
     public Guid AddReady(string logicalDeviceName, string encryptionKeyHex = TestKeys.EncryptionKeyHex, string authenticationKeyHex = TestKeys.AuthenticationKeyHex, ushort maxPduSize = 1024)
         => Add(logicalDeviceName, Status.Ready, encryptionKeyHex, authenticationKeyHex, maxPduSize);
 
+    /// <summary>A Ready profile of the Generic standard: any name, and the system title someone entered. It has the FID2 test keys.</summary>
+    public Guid AddReadyGeneric(string logicalDeviceName, byte[] systemTitle)
+        => Add(logicalDeviceName, Status.Ready, TestKeys.EncryptionKeyHex, TestKeys.AuthenticationKeyHex, maxPduSize: 1024, systemTitle: systemTitle);
+
     /// <summary>A Ready gateway (DCU).</summary>
     public Guid AddGateway(string logicalDeviceName, int maxParallel = 1)
         => Add(logicalDeviceName, Status.Ready, TestKeys.EncryptionKeyHex, TestKeys.AuthenticationKeyHex, 1024, isGateway: true, maxParallel);
@@ -289,14 +293,14 @@ internal sealed class InMemoryDeviceDirectory : IDeviceDirectory
 
     private Guid Add(
         string logicalDeviceName, Status status, string encryptionKeyHex, string authenticationKeyHex, ushort maxPduSize,
-        bool isGateway = false, int maxParallel = 1, GatewayRoute? route = null)
+        bool isGateway = false, int maxParallel = 1, GatewayRoute? route = null, byte[]? systemTitle = null)
     {
         var endpoint = new DeviceEndpoint(
             Guid.CreateVersion7(), logicalDeviceName, Convert.FromHexString(encryptionKeyHex), Convert.FromHexString(authenticationKeyHex),
             ClientSap: 1, TestKeys.HesSystemTitle, SecurityPolicy: 3, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5), MaxPduSize: maxPduSize,
             FirmwareObis: "1-0:0.2.0.255", isGateway, maxParallel, route);
 
-        return Store(endpoint, Fid2Standard.Derive(new LogicalDeviceName(logicalDeviceName)).Value, status);
+        return Store(endpoint, systemTitle ?? Fid2Standard.Derive(new LogicalDeviceName(logicalDeviceName)).Value, status);
     }
 
     // Without a system title: no push finds it.

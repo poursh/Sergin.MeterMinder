@@ -1,27 +1,23 @@
 using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
 using Sergin.MeterMinder.DeviceSimulator.Meters;
 using Sergin.MeterMinder.Connector.Integrations.Fid2;
-using Sergin.MeterMinder.Connector.Infrastructure.Dlms;
 
 namespace Sergin.MeterMinder.Connector.IntegrationTests.Connector;
 
 /// <summary>
-/// <see cref="Fid2Standard.Derive"/> (FID2 §4.1) is the inverse of the listener's <see cref="PushAuthenticator.TitleMatchesName"/>
+/// <see cref="Fid2Standard.Derive"/> (FID2 §4.1) packs the four parts of the name into the title
 /// and builds the title a simulated meter sends; <see cref="Fid2Standard.IsFid2Name"/> accepts only FID2 §4.2 names.
 /// </summary>
 public class SystemTitleTests
 {
     [Theory]
-    [InlineData("SRG0010710000001")]
-    [InlineData("ABC2551599999999")]
-    [InlineData("XYZ0000000000000")]
-    [InlineData("SRG0010726843545")]
-    public void From_IsTheInverseOfTitleMatchesName(string name)
+    [InlineData("SRG0010710000001", "5352470170989681")]
+    [InlineData("ABC2551599999999", "414243FFF5F5E0FF")]
+    [InlineData("XYZ0000000000000", "58595A0000000000")]
+    [InlineData("SRG0010726843545", "5352470171999999")]
+    public void From_PacksTheManufacturerTypesAndSerial(string name, string titleHex)
     {
-        SystemTitle title = Fid2Standard.Derive(new LogicalDeviceName(name));
-
-        Assert.Equal(SystemTitle.Length, title.Value.Length);
-        Assert.True(PushAuthenticator.TitleMatchesName(title.Value, name));
+        Assert.Equal(titleHex, Convert.ToHexString(Fid2Standard.Derive(new LogicalDeviceName(name)).Value));
     }
 
     [Fact]

@@ -36,12 +36,4 @@ public class PushAuthenticationTests
     [Fact]
     public void PushMadeWithAnotherAuthenticationKey_IsRefused()
         => Assert.ThrowsAny<CryptographicException>(() => PushAuthenticator.Open(ConnectivityPush(TestKeys.OtherKey), TestKeys.EncryptionKey, TestKeys.AuthenticationKey));
-
-    [Fact]
-    public void SystemTitle_MustMatchTheLogicalDeviceName()
-    {
-        Assert.True(PushAuthenticator.TitleMatchesName(identity.SystemTitle, "SRG0010710000001"));
-        Assert.False(PushAuthenticator.TitleMatchesName(identity.SystemTitle, "SRG0010710000002"));
-        Assert.False(PushAuthenticator.TitleMatchesName(identity.SystemTitle, "FAR0010710000001"));
-    }
 }
