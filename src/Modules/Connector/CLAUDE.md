@@ -17,8 +17,12 @@ All three aggregates are `Audited().SoftDeletable().Versioned()` and unscoped.
 
 `ConnectionProfiles/`, routes `/cn/connection-profiles`.
 
-- Holds: name, client SAP, client system title (8 ASCII), security policy, response timeout, max PDU size, `IsDefault`, `MaxParallelAssociations`.
+- Holds: name, client SAP, client system title (8 ASCII), security policy, response timeout, max PDU size, `IsDefault`, `MaxParallelAssociations`, `ClockTimeZone`.
 - `MaxParallelAssociations` (1 to 16; a create that omits it gets 1, an update that omits it keeps the stored one) is how many meters behind a gateway may have an association open at once. A device that is no gateway ignores it, and so does a Goldcard DCU, which takes one request at a time.
+- `ClockTimeZone` (optional time zone id): with one, "Set to HES time" and the limits of a "By date" read go as the meter's local time, deviation `0x8000`, clock status `0xFF`, the only form IDIS makes every meter take. Without one they go in UTC with deviation 0. Null or blank clears it in an update too: the generated form sends an emptied box as null.
+  - `CosemRequestSender` converts as a request leaves. Stored requests stay in UTC, so the history does too. For a direct meter it looks the profile up again, so a corrected zone counts without a reconnect.
+  - A meter behind a gateway goes by its own connection profile's zone. A zone the Connector's machine does not know sends nothing.
+  - In a zone with daylight saving the repeated autumn hour is ambiguous: the meter goes by its own daylight saving state.
 - Delete is refused while a live device profile or model profile uses it, as its own or as a firmware version's override.
 - The **default** profile is also used implicitly by every device that names none on a model that names none. While any device inherits it, deleting it or clearing `IsDefault` is refused (`ConnectionProfileTexts.DefaultInherited`). To move the default, make another profile the default.
 - The identification timeout is a listener option (`Sergin:Connector:IdentificationTimeoutSeconds`), not a profile field. Before the push names the meter there is no profile.
@@ -224,6 +228,7 @@ It is in `Integrations.Goldcard`. A Goldcard DCU dials a listener of its own: `S
 5. Open the profiles of `DevSeed:Gateways` (the DCU and the meters behind it), only for devices the copy knows. Save.
 6. Put each of these meters under its DCU, unless DeviceManagement already said something about its gateway, and give it its address (the serial, 4 bytes, network 0) when it has none and no other meter holds it. An address set by hand stays. A meter unregistered by hand stays so only once the Connector has opened its profile: a profile that the seed itself opens knows nothing of its gateway yet, so the seed links it again. Save.
 7. With `DevSeed:Goldcard`: set up the model profile of `GC-DCU-100` (standard, the connection profile "Goldcard LLS", the password), only while it is missing or still as Sync opens it (never modified, `modified_at_utc` null). What someone changes or clears there stays. The meter model `GC-1P-100` stays Generic. Then open the profiles of the DCU and its meters as in steps 5 and 6; a meter's address is the ASCII bytes of its number.
+8. With `DevSeed:LocalTime` (it runs right after step 5): create the connection profile "FID2 local time" with a `ClockTimeZone` and give it to those direct meters, the simulator's demanding ones. Once: while a profile of that name is live, nothing is touched.
 
 The first two saves are two on purpose. One save would make the fan-out see cleared keys as a change and forget the counter.
 It writes no firmware data (DM's tables are not its to write): `dev-seed.sql` adds versions `1.0.0` and `1.1.0` to the models, expects `1.0.0` on the simulator's FID2 devices, and writes their `cn` copies. A profile the DevSeed opens after the script has no expected firmware yet: run the script again after the first Connector start, or run Sync.
@@ -250,7 +255,7 @@ Design: `docs/superpowers/specs/2026-12-13-cosem-object-commands-design.md`.
 - **Catalog**: a device standard's `Catalog` (types in `Domain/DeviceStandards/Cosem/`; the clock requests that standards share are `ClockCosem`). FID2 offers the clock (read, set to HES
   time, set to a value) and disconnect control (read output and control state, remote disconnect, remote reconnect).
   Generic offers none. A Goldcard DCU offers the clock and everything in its vendor document (`GoldcardCosem`, see "The Goldcard objects"). Ask `DeviceStandardRegistry.CatalogOf` and `ObjectsOf` with the device's kind: a gateway has the clock only, unless its standard is `ForGatewaysOnly`, whose catalog is offered whole. Clock writes send a COSEM `date-time` with clock status `0x00` and the day of week from the date; HES
-  time is UTC, deviation 0; an entered deviation is −720…+840 or `0x8000` (not specified), Blue Book sign (UTC = local +
+  time is UTC, deviation 0, or local time with a `ClockTimeZone`; an entered deviation is −720…+840 or `0x8000` (not specified, which sends clock status `0xFF` too), Blue Book sign (UTC = local +
   deviation). Disconnect methods send `integer 0`.
 - **An object is (class id, OBIS)**, in the standard's list, the tree, the page's address and every lookup: two classes may share a code (a Goldcard DCU has a log and an image object on one).
 - **Own rows**: an object of a standard may list its own `Attributes` and `Methods`, which stand in place of its class's. A standard names its objects, methods and classes by text keys (`NameKey`, `HelpKey`, `ClassNameKeys`); `CosemNames` finds them, then falls back to the page's own.
@@ -428,7 +433,7 @@ finds its row and waits for it again: a request is queued and sent once. At most
 - A multi-block GET answer is joined into one (`Sergin.Dlms` `GetResponseBlocks.ToNormal`), so `object_list` works. A Data array of more than one element still fails the request.
 - `Sergin.Dlms` `ClientConnection` joins a wrapper frame split across socket reads. A frame that never completes is dropped after the receive timeout.
 - **First-contact clock**: read as `CosemDateTime` (UTC = local + deviation). Deviation `0x8000` (not specified) is not
-  UTC: the read event still needs an instant, so the meter's wall time is recorded at offset zero and a warning is logged.
+  UTC: the read event still needs an instant, so the meter's wall time is recorded at offset zero and a warning is logged. With a `ClockTimeZone` on the connection profile it is converted from that zone, without the warning.
 
 ### Discover and `cn.cosem_object`
 
@@ -454,7 +459,7 @@ per-method access modes) for the page.
 - **Rights**: a holder of `permission.cn.devices.cosem-read` sees the expected firmware's list and the comparison on the COSEM page, without `permission.cn.device-model-profiles.read` (which the firmware page and Promote need). The tree and the Differences panel sort by class id, then OBIS, ordinal, and keep one tree object per class and OBIS.
 - **Deploy order**: migrate with `Hosts.All` before a Connector of this version starts. The migration adds the three tables and backfills a read record for every profile that already has `cn.cosem_object` rows (firmware NULL); `ConnectorSchemaCheck` stops a Connector started first, because the column it looks for came with a later migration.
 - Dev: `dev-seed.sql` seeds a `Manual` list for firmware `1.0.0` of every model with an `SRG00107%` device (see `docker-compose/CLAUDE.md`). The simulator's `Simulator:ObjectListMismatchShare` makes the last share of its meters differ from it by one object and one version.
-- Demanding meters: `Simulator:DemandingShare`, the first meters after the `MismatchShare`. Their buffers take by-range only (by-entry answers `AccessViolated`), their load profile leaves out what follows from the row before, and Reconnect only arms them (control mode 1). Nobody pushes their button, so they stay disconnected. `DemandingMeterTests` covers them end to end. No list of theirs differs: selectors are not part of the fingerprint.
+- Demanding meters: `Simulator:DemandingShare`, the first meters after the `MismatchShare`. Their buffers take by-range only (by-entry answers `AccessViolated`), their load profile leaves out what follows from the row before, and Reconnect only arms them (control mode 1). Nobody pushes their button, so they stay disconnected. They are at UTC+03:30 and take any date and time as local, whatever deviation comes with it. `DemandingMeterTests` covers them end to end. No list of theirs differs: selectors are not part of the fingerprint.
 
 ### The page
 
@@ -487,7 +492,7 @@ Route `/cn/devices/{deviceId}/cosem`; `?obis=` selects an object, with `&class=`
   - The history's result dialog has no layout, because the profile may have been changed since. The raw XML is always what the meter sent. An answer that fits a standard's shape is not touched: there null can mean "not set".
   - It takes rows as oldest first (sort methods fifo and smallest). `sort_method` is not checked.
 - **Selective access** (`ReadCosemAttributeCommand` with a `CosemSelection`, built by `CosemAccessSelection` in Application.Contracts; same task `cn.device-profile.read-cosem-attribute`, `cosem-read`):
-  - **By date**: selector 1. The range restricting object is always the clock `{8, 0-0:1.0.0.255, attribute 2, data_index 0}` (FID2's load profile and event log capture the clock first). Bounds are COSEM date-time in UTC, deviation 0, clock status `00` (the form "Sync to HES" sends); `selected_values` is empty, so all columns. The operator types `yyyy-MM-dd HH:mm` in the page's UI time zone and the page converts to UTC. The range is inclusive at both ends.
+  - **By date**: selector 1. The range restricting object is always the clock `{8, 0-0:1.0.0.255, attribute 2, data_index 0}` (FID2's load profile and event log capture the clock first). Bounds are COSEM date-time in UTC, deviation 0, clock status `00` (the form "Set to HES time" sends), or local time when the connection profile has a `ClockTimeZone`; `selected_values` is empty, so all columns. The operator types `yyyy-MM-dd HH:mm` in the page's UI time zone and the page converts to UTC. The range is inclusive at both ends.
   - **By entry**: selector 2, `from_entry`, `to_entry` (UInt32, 1-based, oldest first), `from_selected_value` 1, `to_selected_value` 0 (all columns).
   - **Last rows N** is two reads, like "Get scaled": a Get of attribute 7 (`entries_in_use`) = n, then an entry read from `max(1, n − N + 1)` to `n`. n = 0 sends no second read and the page says "The profile has no rows." A row captured between the two reads shifts the window by one. The Connector needs nothing new for it. It is not offered when the meter's object list names the buffer's selectors without 2 (`CosemTreeSource.MeterReadsByEntry`; IDIS makes only by-range mandatory). The selectors are kept as `selectors` in `cn.cosem_object.attribute_access`. Not known, so still offered: no key (null-data, or a list stored before 2026-12-28, until the next Discover), and a list with 0, which a meter built on the Gurux DLMS server sends by default (`0, 1` for range and entry).
   - **Limits** (`CosemAccessSelection`): `MaxRangeDays` 31, `MaxEntries` 1000, `DefaultLastRows` 96 (a day of 15-minute rows). "By date" opens on yesterday 00:00 to today 00:00 in the UI time zone. The validator enforces the limits too.

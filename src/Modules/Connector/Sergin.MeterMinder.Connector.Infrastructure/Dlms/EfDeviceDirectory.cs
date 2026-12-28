@@ -177,7 +177,8 @@ internal sealed partial class EfDeviceDirectory(
             // A DCU that signs in for its meters has one sign-in for them all, so one request at a time.
             credentials.Password is null ? settings.MaxParallelAssociations.Value : 1,
             route,
-            credentials.Password);
+            credentials.Password,
+            settings.ClockTimeZone?.Value);
     }
 
     private static async Task<DeviceModelProfile?> FindModelAsync(IConnectorDbContext context, DeviceProfile profile, CancellationToken cancellationToken)

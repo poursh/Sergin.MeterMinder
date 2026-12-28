@@ -406,7 +406,7 @@ public static class CosemUiTexts
     public static readonly TextDefinition LoadProfileCapture = entries.Text("ProfileLoadProfile1Capture", "Load profile 1 — capture now");
 
     public static readonly TextDefinition ConfirmClockSetNow = confirms.Text(
-        "ClockTimeSetNow", "Set the meter's clock to the HES time (UTC, deviation 0)?");
+        "ClockTimeSetNow", "Set the meter's clock to the HES time?");
 
     public static readonly TextDefinition ConfirmClockSet = confirms.Text(
         "ClockTimeSet", "Set the meter's clock to {Value}?");

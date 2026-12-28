@@ -38,7 +38,7 @@ public sealed record CosemSendResult(bool Succeeded, string? ResultCode, string?
 /// </summary>
 internal sealed partial class CosemRequestSender(
     IDeviceConfigurationProvider configurations, IdentifiedDevices identified, GatewayInvokeIds invokeIds, CosemWorkSecrets secrets,
-    IDateTimeProvider clock, ILogger<CosemRequestSender> logger)
+    IDeviceDirectory directory, IDateTimeProvider clock, ILogger<CosemRequestSender> logger)
     : ICosemRequestSender
 {
     private const int WrapperHeaderLength = 8;
@@ -64,10 +64,19 @@ internal sealed partial class CosemRequestSender(
         }
 
         work = opened;
+        TimeZoneInfo? zone = null;
+        if (CarriesTime(work))
+        {
+            (zone, string? refusal) = await FindZoneAsync(work, behindGateway, cancellationToken);
+            if (refusal is not null)
+            {
+                return new CosemSendResult(false, null, null, refusal);
+            }
+        }
 
         if (behindGateway is not null)
         {
-            return await SendCheckedAsync(connection, work, () => ConnectorDeviceConfiguration.For(behindGateway), behindGateway, maxPduSize: null, cancellationToken);
+            return await SendCheckedAsync(connection, work, () => ConnectorDeviceConfiguration.For(behindGateway), behindGateway, maxPduSize: null, zone, cancellationToken);
         }
 
         DeviceConfiguration? configuration;
@@ -93,15 +102,52 @@ internal sealed partial class CosemRequestSender(
             // The provider has just looked the endpoint up again, so this is the size as it is now.
             int? maxPduSize = identified.TryGet(work.LogicalDeviceName, out DeviceEndpoint? endpoint) ? endpoint.MaxPduSize : null;
 
-            return await SendCheckedAsync(connection, work, () => configuration, behindGateway: null, maxPduSize, cancellationToken);
+            return await SendCheckedAsync(connection, work, () => configuration, behindGateway: null, maxPduSize, zone, cancellationToken);
         }
 
         using var device = new DeviceContext(configuration, connection, logger);
 
         // The HES time is the time the request leaves, not when it was queued.
-        Result<ResponseResult[]> sent = await device.SendRequestAsync(BuildRequest(work, clock.UtcNow), cancellationToken);
+        Result<ResponseResult[]> sent = await device.SendRequestAsync(BuildRequest(work, clock.UtcNow, zone: zone), cancellationToken);
 
         return sent.IsSuccessfull ? Interpret(work.Operation, ResponsesOf(sent)) : new CosemSendResult(false, null, null, sent.ErrorReason.ErrorMessage);
+    }
+
+    // The times the Connector converts. One that an operator typed for a clock goes as it was typed.
+    private static bool CarriesTime(CosemWork work) =>
+        work.ValueXml == CosemData.HesTimeNowMarker || work.AccessSelector == CosemAccessSelection.Range;
+
+    /// <summary>
+    /// The zone of the meter's local time, null for UTC, or why nothing may be sent. A direct meter's connection profile is looked up
+    /// again: its endpoint is from when it connected, and a zone corrected since must count.
+    /// </summary>
+    private async Task<(TimeZoneInfo? Zone, string? Refusal)> FindZoneAsync(CosemWork work, DeviceEndpoint? behindGateway, CancellationToken cancellationToken)
+    {
+        DeviceEndpoint? endpoint;
+        try
+        {
+            endpoint = behindGateway ?? await directory.FindByProfileAsync(work.DeviceProfileId, cancellationToken);
+        }
+#pragma warning disable CA1031 // a profile that cannot be read fails this request only; nothing was sent
+        catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            LogConfigurationUnreadable(logger, ex, work.Id, work.LogicalDeviceName);
+            return (null, DeviceProfileTexts.RequestNotSent.Default);
+        }
+
+        if (endpoint is null)
+        {
+            return (null, DeviceProfileTexts.MeterNotReady.Default);
+        }
+
+        if (!endpoint.TryGetClockZone(out TimeZoneInfo? zone))
+        {
+            LogNotSent(logger, work.Id, work.LogicalDeviceName, $"this machine does not know the clock time zone '{endpoint.ClockTimeZone}'");
+            return (null, DeviceProfileTexts.RequestNotSent.Default);
+        }
+
+        return (zone, null);
     }
 
     /// <summary>
@@ -112,10 +158,10 @@ internal sealed partial class CosemRequestSender(
     /// </summary>
     private async Task<CosemSendResult> SendCheckedAsync(
         DeviceConnection connection, CosemWork work, Func<DeviceConfiguration> configure, DeviceEndpoint? behindGateway, int? maxPduSize,
-        CancellationToken cancellationToken)
+        TimeZoneInfo? zone, CancellationToken cancellationToken)
     {
         string invokeId = invokeIds.Next(work.DeviceProfileId);
-        if (Prepare(work, configure, invokeId) is not var (configuration, request, apduLength))
+        if (Prepare(work, configure, invokeId, zone) is not var (configuration, request, apduLength))
         {
             return new CosemSendResult(false, null, null, DeviceProfileTexts.RequestNotSent.Default);
         }
@@ -169,12 +215,12 @@ internal sealed partial class CosemRequestSender(
     /// Null when the request cannot be built or encoded. The library encodes it only once the device is associated, where a failure
     /// looks like an unreadable answer, so it is encoded here once before, without ciphering and only to see that it can be.
     /// </summary>
-    private (DeviceConfiguration Configuration, string Request, int ApduLength)? Prepare(CosemWork work, Func<DeviceConfiguration> configure, string invokeId)
+    private (DeviceConfiguration Configuration, string Request, int ApduLength)? Prepare(CosemWork work, Func<DeviceConfiguration> configure, string invokeId, TimeZoneInfo? zone)
     {
         try
         {
             DeviceConfiguration configuration = configure();
-            string request = BuildRequest(work, clock.UtcNow, invokeId);
+            string request = BuildRequest(work, clock.UtcNow, invokeId, zone);
             byte[] frame = new WrapperMessageBuilder(configuration.WrapperSettings, configuration.GatewaySettings).Build(request);
 
             return (configuration, request, frame.Length - WrapperHeaderLength);
@@ -239,10 +285,11 @@ internal sealed partial class CosemRequestSender(
     /// <summary>
     /// The request XML: <c>GetRequestNormal</c>, <c>SetRequestNormal</c> or <c>ActionRequestNormal</c>, invoke id and priority
     /// <paramref name="invokeIdAndPriority"/>. A Set or Action value goes as stored, except <see cref="CosemData.HesTimeNowMarker"/>, which becomes
-    /// <paramref name="utcNow"/> as a COSEM date-time (deviation 0, clock status 0x00). A Get with an access selector carries
+    /// <paramref name="utcNow"/> as a COSEM date-time (deviation 0, clock status 0x00). With a <paramref name="zone"/>, that time and
+    /// the limits of a range are the meter's local time instead (<see cref="CosemDateTime.LocalAt"/>). A Get with an access selector carries
     /// its <c>AccessSelection</c>; a selector on a Set or Action throws <see cref="InvalidOperationException"/>.
     /// </summary>
-    internal static string BuildRequest(CosemWork work, DateTime utcNow, string invokeIdAndPriority = GatewayInvokeIds.Direct)
+    internal static string BuildRequest(CosemWork work, DateTime utcNow, string invokeIdAndPriority = GatewayInvokeIds.Direct, TimeZoneInfo? zone = null)
     {
         ArgumentNullException.ThrowIfNull(work);
 
@@ -258,27 +305,27 @@ internal sealed partial class CosemRequestSender(
 
         return work.Operation switch
         {
-            CosemOperation.Get => Get(new GetRequestNormal(invokeId, new CosemAttributeDescriptor(classId, instance, index)).ToXml(), work),
+            CosemOperation.Get => Get(new GetRequestNormal(invokeId, new CosemAttributeDescriptor(classId, instance, index)).ToXml(), work, zone),
             CosemOperation.Set => new XElement(
                 "SetRequest",
                 new XElement(
                     "SetRequestNormal",
                     XElement.Parse(invokeId.ToXml("InvokeIdAndPriority")),
                     XElement.Parse(new CosemAttributeDescriptor(classId, instance, index).ToXml()),
-                    new XElement("Data", Value(work, utcNow)))).ToString(),
+                    new XElement("Data", Value(work, utcNow, zone)))).ToString(),
             CosemOperation.Action => new XElement(
                 "ActionRequest",
                 new XElement(
                     "ActionRequestNormal",
                     XElement.Parse(invokeId.ToXml("InvokeIdAndPriority")),
                     XElement.Parse(new MethodDescriptor(classId, instance, index).ToXml()),
-                    work.ValueXml is null ? null : new XElement("MethodInvocationParameters", Value(work, utcNow)))).ToString(),
+                    work.ValueXml is null ? null : new XElement("MethodInvocationParameters", Value(work, utcNow, zone)))).ToString(),
             _ => throw new ArgumentOutOfRangeException(nameof(work), work.Operation, "Unknown COSEM operation."),
         };
     }
 
     // The selection goes after the attribute descriptor, as the selective-access GetRequestNormal has it.
-    private static string Get(string requestXml, CosemWork work)
+    private static string Get(string requestXml, CosemWork work, TimeZoneInfo? zone)
     {
         if (work.AccessSelector is not { } selector)
         {
@@ -289,6 +336,7 @@ internal sealed partial class CosemRequestSender(
         XElement descriptor = request.Element("GetRequestNormal")?.Element("AttributeDescriptor")
             ?? throw new InvalidOperationException("The Get request has no attribute descriptor.");
         string parameters = work.AccessXml ?? throw new InvalidOperationException("A COSEM access selection needs its parameters.");
+        parameters = zone is null ? parameters : CosemAccessSelection.InZone(selector, parameters, zone);
         descriptor.AddAfterSelf(XElement.Parse(CosemAccessSelection.ToXml(selector, parameters)));
 
         return request.ToString();
@@ -312,10 +360,11 @@ internal sealed partial class CosemRequestSender(
     [LoggerMessage(Level = LogLevel.Warning, Message = "What came for COSEM request {RequestId} to device {LogicalDeviceName} could not be read ({Failure}).")]
     private static partial void LogUnreadable(ILogger logger, Guid requestId, string logicalDeviceName, string failure);
 
-    private static XElement Value(CosemWork work, DateTime utcNow)
+    private static XElement Value(CosemWork work, DateTime utcNow, TimeZoneInfo? zone)
     {
+        CosemDateTime hesTime = zone is null ? CosemDateTime.UtcNow(utcNow) : CosemDateTime.LocalAt(utcNow, zone);
         string xml = work.ValueXml == CosemData.HesTimeNowMarker
-            ? CosemData.OctetString(CosemDateTime.UtcNow(utcNow).ToBytes())
+            ? CosemData.OctetString(hesTime.ToBytes())
             : work.ValueXml ?? throw new InvalidOperationException($"A COSEM {work.Operation} request needs a value.");
 
         ErrorOr<XElement> element = CosemData.ParseSingle(xml);

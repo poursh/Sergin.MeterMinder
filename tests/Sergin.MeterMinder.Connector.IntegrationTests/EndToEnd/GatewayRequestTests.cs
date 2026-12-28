@@ -428,6 +428,23 @@ public class GatewayRequestTests
         Assert.Equal(1, system.Requests.Releases);
     }
 
+    // The gateway may stand elsewhere, or speak UTC: the zone is that of the meter's own connection profile.
+    [Fact]
+    public async Task Meter_gets_the_local_time_of_its_own_zone_not_of_its_gateways()
+    {
+        await using ConnectorAndFleet system = await StartAsync(meters: 1);
+        system.Profiles.SetClockTimeZone(gateway, "Asia/Tokyo");
+        system.Profiles.SetClockTimeZone(Meter(0), "Asia/Tehran");
+
+        Guid set = system.Requests.Add(Meter(0), CosemOperation.Set, 8, Clock, 2, CosemData.HesTimeNowMarker);
+        Assert.Equal(Status.Succeeded, (await system.Requests.WaitForFinalAsync(set, wait)).Status);
+        RowState read = await system.Requests.WaitForFinalAsync(system.Requests.Add(Meter(0), CosemOperation.Get, 8, Clock, 2), wait);
+
+        CosemDateTime clock = CosemDateTime.FromBytes(Convert.FromHexString(XElement.Parse(read.ResultXml!).Attribute("Value")!.Value)).Value;
+        Assert.Null(clock.DeviationMinutes);
+        Assert.Equal(210, Math.Round((clock.DateTime - DateTime.UtcNow).TotalMinutes));
+    }
+
     // The task side counts on this: a request that waits for a slot, or is being sent, is not given up while the gateway is here.
     [Fact]
     public async Task Worker_gives_waiting_and_running_requests_a_sign_of_life()

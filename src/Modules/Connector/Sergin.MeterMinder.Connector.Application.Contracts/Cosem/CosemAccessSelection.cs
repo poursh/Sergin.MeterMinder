@@ -40,16 +40,7 @@ public static class CosemAccessSelection
         ArgumentNullException.ThrowIfNull(selection);
         if (selection.IsRange)
         {
-            string from = CosemData.OctetString(CosemDateTime.UtcNow(selection.FromUtc!.Value).ToBytes());
-            string to = CosemData.OctetString(CosemDateTime.UtcNow(selection.ToUtc!.Value).ToBytes());
-            return (Range, $"""
-                <Structure Qty="04">
-                {ClockDescriptor}
-                {from}
-                {to}
-                <Array Qty="00" />
-                </Structure>
-                """);
+            return (Range, RangeXml(CosemDateTime.UtcNow(selection.FromUtc!.Value), CosemDateTime.UtcNow(selection.ToUtc!.Value)));
         }
 
         return (Entry, $"""
@@ -61,6 +52,15 @@ public static class CosemAccessSelection
             </Structure>
             """);
     }
+
+    /// <summary>
+    /// A range built by <see cref="Build(CosemSelection)"/>, with its limits as the meter's own local time in
+    /// <paramref name="zone"/>. Anything else comes back as given.
+    /// </summary>
+    public static string InZone(byte selector, string parametersXml, TimeZoneInfo zone)
+        => Read(selector, parametersXml) is { IsRange: true } range
+            ? RangeXml(CosemDateTime.LocalAt(range.FromUtc!.Value, zone), CosemDateTime.LocalAt(range.ToUtc!.Value, zone))
+            : parametersXml;
 
     /// <summary>True when the selection may be sent: a meter number of printable ASCII, and a range within <see cref="MaxRangeDays"/>, oldest first.</summary>
     public static bool IsValid(CosemMeterSelection selection)
@@ -162,6 +162,15 @@ public static class CosemAccessSelection
             </AccessSelection>
             """;
     }
+
+    private static string RangeXml(CosemDateTime from, CosemDateTime to) => $"""
+        <Structure Qty="04">
+        {ClockDescriptor}
+        {CosemData.OctetString(from.ToBytes())}
+        {CosemData.OctetString(to.ToBytes())}
+        <Array Qty="00" />
+        </Structure>
+        """;
 
     private static string UInt32(uint value)
         => string.Create(CultureInfo.InvariantCulture, $"""<UInt32 Value="{value:X8}" />""");

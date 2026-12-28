@@ -114,6 +114,50 @@ public sealed class ConnectionProfileTests(SerginWebApiFactory<Program> factory)
         Assert.Equal((renamed, 8), (stored.Name, stored.MaxParallelAssociations));
     }
 
+    [Fact]
+    public async Task Time_zone_is_stored_trimmed_changed_and_cleared()
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        string name = UniqueName();
+        ErrorOr<CreateConnectionProfileCommandResponse> created =
+            await dispatcher.SendAsync(Command(name) with { ClockTimeZone = " Asia/Tehran " });
+        Assert.False(created.IsError, created.IsError ? created.FirstError.Description : string.Empty);
+        Guid id = created.Value.Id;
+
+        var stored = new List<string?> { (await LoadAsync(dispatcher, id)).Value.ClockTimeZone };
+        foreach (string? zone in new[] { "Europe/Berlin", null, "UTC", "  " })
+        {
+            ErrorOr<Versioned<UpdateConnectionProfileCommandResponse>> updated = await dispatcher.SendVersionedAsync(
+                Update(id, name, limit: null) with { ClockTimeZone = zone }, (await LoadAsync(dispatcher, id)).Version);
+            Assert.False(updated.IsError, updated.IsError ? updated.FirstError.Description : string.Empty);
+            stored.Add((await LoadAsync(dispatcher, id)).Value.ClockTimeZone);
+        }
+
+        Assert.Equal(["Asia/Tehran", "Europe/Berlin", null, "UTC", null], stored);
+    }
+
+    [Theory]
+    [InlineData("Asia/Teheran")]
+    [InlineData("+03:30")]
+    public async Task Time_zone_nobody_knows_is_refused(string zone)
+    {
+        using IServiceScope scope = factory.Services.CreateScope();
+        ISerginDispatcher dispatcher = scope.ServiceProvider.GetRequiredService<ISerginDispatcher>();
+        string name = UniqueName();
+        Guid id = await CreateAsync(dispatcher, name);
+
+        ErrorOr<CreateConnectionProfileCommandResponse> created = await dispatcher.SendAsync(Command(UniqueName()) with { ClockTimeZone = zone });
+        ErrorOr<Versioned<UpdateConnectionProfileCommandResponse>> updated = await dispatcher.SendVersionedAsync(
+            Update(id, name, limit: null) with { ClockTimeZone = zone }, (await LoadAsync(dispatcher, id)).Version);
+
+        foreach (Error error in new[] { Assert.Single(created.ErrorsOrEmptyList), Assert.Single(updated.ErrorsOrEmptyList) })
+        {
+            Assert.Equal((ErrorType.Validation, nameof(CreateConnectionProfileCommand.ClockTimeZone)), (error.Type, error.Code));
+            Assert.Equal("There is no time zone with this id. Enter one such as Asia/Tehran.", error.Description);
+        }
+    }
+
     // A record from before the limit existed, or written without naming it, serves one meter at a time.
     [Fact]
     public async Task Limit_of_a_row_written_without_one_is_1()

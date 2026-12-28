@@ -9,4 +9,5 @@ public sealed record ConnectionProfileQueryResponse(
     int ResponseTimeout,
     int MaxPduSize,
     bool IsDefault,
-    int MaxParallelAssociations);
+    int MaxParallelAssociations,
+    string? ClockTimeZone = null);

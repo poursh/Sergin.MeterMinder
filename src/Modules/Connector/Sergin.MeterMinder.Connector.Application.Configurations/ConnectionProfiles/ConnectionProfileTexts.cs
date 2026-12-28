@@ -34,11 +34,20 @@ public static class ConnectionProfileTexts
         hint: "1 serves meters one after another. More interleaves them: use it only for a gateway that supports it. "
             + "Applies at the gateway's next connection.");
 
+    public static readonly FieldText ClockTimeZone = Category.Field(
+        "ClockTimeZone",
+        "Clock time zone",
+        hint: "Such as Asia/Tehran. Meters get their local time. Leave empty to send UTC.");
+
     public static readonly TextDefinition Singular = Category.Text("Singular", "Connection profile");
 
     /// <summary><c>Create/UpdateConnectionProfileCommandValidator</c>: the client system title is not eight ASCII characters.</summary>
     public static readonly TextDefinition ClientSystemTitleFormat =
         errors.Text("ClientSystemTitleFormat", "The client system title must be exactly eight ASCII characters.");
+
+    /// <summary><c>Create/UpdateConnectionProfileCommandValidator</c>: this machine knows no time zone with the id.</summary>
+    public static readonly TextDefinition ClockTimeZoneUnknown =
+        errors.Text("ClockTimeZoneUnknown", "There is no time zone with this id. Enter one such as Asia/Tehran.");
 
     /// <summary><c>DeleteConnectionProfileCommandValidator</c>: a live device profile or device model profile still uses the record.</summary>
     public static readonly TextDefinition InUse =

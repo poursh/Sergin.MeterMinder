@@ -43,6 +43,8 @@ internal sealed class ConnectionProfileEntityTypeConfiguration : IEntityTypeConf
             .HasDefaultValue(new MaxParallelAssociations(MaxParallelAssociations.Min))
             .IsRequired();
 
+        builder.Property(s => s.ClockTimeZone).HasConversion<ClockTimeZoneConverter>().HasMaxLength(ClockTimeZone.MaxLength);
+
         // Backs IUniqueKeyRepository<ConnectionProfileName>; soft deletion makes it partial over live rows.
         builder.HasIndex(s => s.Name).IsUnique().HasDatabaseName("ix_connection_profile_name");
 

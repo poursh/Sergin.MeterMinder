@@ -57,6 +57,28 @@ public sealed class ConnectionProfileFormTests(SerginWebApiFactory<Program> fact
         Assert.Equal(8, await StoredLimitAsync(id));
     }
 
+    [Fact]
+    public async Task Edit_form_shows_and_sends_the_stored_time_zone()
+    {
+        Guid id = await CreateAsync(limit: 1, zone: "Asia/Tehran");
+
+        UpdateConnectionProfileCommand sent = await SaveAsync(id, (html, _) =>
+            Assert.Contains("value=\"Asia/Tehran\"", InputOf(html, "Clock time zone"), StringComparison.Ordinal));
+
+        Assert.Equal("Asia/Tehran", sent.ClockTimeZone);
+        Assert.Equal("Asia/Tehran", (await StoredAsync(id)).ClockTimeZone);
+    }
+
+    [Fact]
+    public async Task Edit_form_with_an_emptied_time_zone_clears_it()
+    {
+        Guid id = await CreateAsync(limit: 1, zone: "Asia/Tehran");
+
+        await SaveAsync(id, (_, values) => values.Set(nameof(UpdateConnectionProfileCommand.ClockTimeZone), string.Empty));
+
+        Assert.Null((await StoredAsync(id)).ClockTimeZone);
+    }
+
     // The markup of the field with the label, from the end of the field before it.
     private static string InputOf(string html, string label)
     {
@@ -95,26 +117,28 @@ public sealed class ConnectionProfileFormTests(SerginWebApiFactory<Program> fact
         return Assert.IsType<UpdateConnectionProfileCommand>(Assert.Single(dispatcher.Commands));
     }
 
-    private async Task<Guid> CreateAsync(int limit)
+    private async Task<Guid> CreateAsync(int limit, string? zone = null)
     {
         using IServiceScope scope = factory.Services.CreateScope();
         ErrorOr<CreateConnectionProfileCommandResponse> created = await scope.ServiceProvider.GetRequiredService<ISerginDispatcher>()
             .SendAsync(new CreateConnectionProfileCommand(
                 new ConnectionProfileName($"form-{Guid.CreateVersion7()}"), new ClientSap(1), new ClientSystemTitle("SRG00001"),
-                new SecurityPolicy(3), new TimeoutSeconds(30), new MaxPduSize(1024), IsDefault: false, limit));
+                new SecurityPolicy(3), new TimeoutSeconds(30), new MaxPduSize(1024), IsDefault: false, limit, zone));
         Assert.False(created.IsError, created.IsError ? created.FirstError.Description : string.Empty);
 
         return created.Value.Id;
     }
 
-    private async Task<int> StoredLimitAsync(Guid id)
+    private async Task<int> StoredLimitAsync(Guid id) => (await StoredAsync(id)).MaxParallelAssociations;
+
+    private async Task<ConnectionProfileQueryResponse> StoredAsync(Guid id)
     {
         using IServiceScope scope = factory.Services.CreateScope();
         ErrorOr<ConnectionProfileQueryResponse> loaded = await scope.ServiceProvider.GetRequiredService<ISerginDispatcher>()
             .SendAsync(new GetConnectionProfileByIdQueryCommand(new ConnectionProfileId(id)));
         Assert.False(loaded.IsError, loaded.IsError ? loaded.FirstError.Description : string.Empty);
 
-        return loaded.Value.MaxParallelAssociations;
+        return loaded.Value;
     }
 
     private sealed class FormServices(IServiceProvider inner, ISerginDispatcher dispatcher) : IServiceProvider

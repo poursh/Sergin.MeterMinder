@@ -100,7 +100,9 @@ internal sealed partial class MeterReader(
             using var device = new DeviceContext(ConnectorDeviceConfiguration.For(endpoint), view ?? connection, logger);
             ResponseResult[] answers = await GetAsync(endpoint, device, endpoint.IsGateway ? gatewayReads : meterReads, cancellationToken);
 
-            (DateTimeOffset meterClock, bool deviationKnown) = ParseClock(DataOf(answers[0]).Hex);
+            // A zone this machine does not know leaves the deviation unknown, which is logged below.
+            _ = endpoint.TryGetClockZone(out TimeZoneInfo? zone);
+            (DateTimeOffset meterClock, bool deviationKnown) = ParseClock(DataOf(answers[0]).Hex, zone);
             if (!deviationKnown)
             {
                 LogDeviationNotSpecified(logger, id, meterClock.DateTime);
@@ -359,11 +361,12 @@ internal sealed partial class MeterReader(
 
     /// <summary>
     /// The meter's clock, read as <see cref="CosemDateTime"/> reads it (Blue Book: UTC = local + deviation). A deviation of
-    /// <c>0x8000</c> is "not specified": the local time has no known offset, so it is not UTC. The read event still needs an
+    /// <c>0x8000</c> is "not specified": the local time is then in <paramref name="zone"/>, that of the connection profile. Without
+    /// one it has no known offset, so it is not UTC. The read event still needs an
     /// instant, so the clock is then the meter's wall time at offset zero, and <c>DeviationKnown</c> is false for the caller
     /// to say so. A date-time <see cref="CosemDateTime"/> refuses (an unspecified date, say) fails the read.
     /// </summary>
-    internal static (DateTimeOffset Clock, bool DeviationKnown) ParseClock(string hex)
+    internal static (DateTimeOffset Clock, bool DeviationKnown) ParseClock(string hex, TimeZoneInfo? zone = null)
     {
         ErrorOr<CosemDateTime> parsed = CosemDateTime.FromBytes(Convert.FromHexString(hex));
         if (parsed.IsError)
@@ -375,7 +378,7 @@ internal sealed partial class MeterReader(
 
         return clock.DeviationMinutes is { } deviation
             ? (new DateTimeOffset(clock.DateTime, TimeSpan.FromMinutes(-deviation)), true)
-            : (new DateTimeOffset(clock.DateTime, TimeSpan.Zero), false);
+            : (new DateTimeOffset(clock.DateTime, zone?.GetUtcOffset(clock.DateTime) ?? TimeSpan.Zero), zone is not null);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Meter {LogicalDeviceName} read: clock {Clock:O}, serial {SerialNumber}, active energy import {EnergyWh} Wh.")]

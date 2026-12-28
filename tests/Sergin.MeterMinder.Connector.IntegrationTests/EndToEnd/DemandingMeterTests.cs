@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Sergin.MeterMinder.Connector.Application.Configurations.DeviceProfiles;
 using Sergin.MeterMinder.Connector.Application.Contracts.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem;
 using Sergin.MeterMinder.Connector.Domain.DeviceStandards.Cosem.Discovery;
@@ -88,6 +89,63 @@ public sealed class DemandingMeterTests
         Assert.Equal("01", Value(await GetAsync(system, 70, DisconnectControl, 4)));
     }
 
+    // It is at UTC+03:30 and takes the date and time as its own, whatever deviation comes with them.
+    [Fact]
+    public async Task It_takes_a_time_sent_in_utc_as_its_own_local_time()
+    {
+        await using ConnectorAndFleet system = await StartAsync();
+
+        Assert.Equal(Status.Succeeded, (await SetToHesTimeAsync(system)).Status);
+
+        Assert.Equal(-210, Math.Round((await ClockAsync(system) - DateTime.UtcNow).TotalMinutes));
+    }
+
+    // The zone is set while the meter is connected, as an operator who saw the wrong time does.
+    [Fact]
+    public async Task With_a_time_zone_on_its_connection_profile_its_clock_is_right()
+    {
+        await using ConnectorAndFleet system = await StartAsync();
+        await SetToHesTimeAsync(system);
+        system.Profiles.SetClockTimeZone(Meter, "Asia/Tehran");
+
+        Assert.Equal(Status.Succeeded, (await SetToHesTimeAsync(system)).Status);
+
+        Assert.InRange(await ClockAsync(system), DateTime.UtcNow.AddSeconds(-10), DateTime.UtcNow.AddSeconds(10));
+    }
+
+    [Fact]
+    public async Task By_date_returns_the_rows_asked_for_only_with_the_time_zone()
+    {
+        await using ConnectorAndFleet system = await StartAsync();
+        // 10:00 of the meter's yesterday, which its load profile holds.
+        var from = DateTime.SpecifyKind(DateTime.UtcNow.AddMinutes(210).Date.AddDays(-1).AddHours(10).AddMinutes(-210), DateTimeKind.Utc);
+        var range = CosemSelection.ByRange(from, from.AddHours(1));
+
+        DateTime[] without = await TimesAsync(system, range);
+        system.Profiles.SetClockTimeZone(Meter, "Asia/Tehran");
+        DateTime[] with = await TimesAsync(system, range);
+
+        Assert.Equal(from.AddMinutes(-210), without[0]);
+        Assert.Equal([from, from.AddMinutes(15), from.AddMinutes(30), from.AddMinutes(45), from.AddMinutes(60)], with);
+    }
+
+    // Never UTC in its place: that is the wrong time this setting is for.
+    [Fact]
+    public async Task A_time_zone_the_connector_does_not_know_sends_no_time()
+    {
+        await using ConnectorAndFleet system = await StartAsync();
+        DateTime before = await ClockAsync(system);
+        system.Profiles.SetClockTimeZone(Meter, "No/Where");
+
+        RowState set = await SetToHesTimeAsync(system);
+        RowState range = await ReadBufferAsync(system, LoadProfile, LastDays());
+        RowState noTime = await SendAsync(system, CosemOperation.Get, 70, DisconnectControl, 2);
+
+        Assert.All([set, range], row => Assert.Equal((Status.Failed, DeviceProfileTexts.RequestNotSent.Default), (row.Status, row.Error)));
+        Assert.Equal(Status.Succeeded, noTime.Status);
+        Assert.InRange(await ClockAsync(system), before, before.AddMinutes(1));
+    }
+
     // The mismatching meters come first, so that a meter shows one thing at a time.
     [Fact]
     public async Task The_share_starts_after_the_mismatching_meters()
@@ -112,6 +170,21 @@ public sealed class DemandingMeterTests
         await system.WaitForAsync(online => online.LastReadings.Count == 1, Wait);
 
         return system;
+    }
+
+    private static Task<RowState> SetToHesTimeAsync(ConnectorAndFleet system) =>
+        SendAsync(system, CosemOperation.Set, 8, "0-0:1.0.0.255", 2, CosemData.HesTimeNowMarker);
+
+    // In UTC, by the deviation the meter reports.
+    private static async Task<DateTime> ClockAsync(ConnectorAndFleet system) =>
+        Time(XElement.Parse(await GetAsync(system, 8, "0-0:1.0.0.255", 2)));
+
+    private static async Task<DateTime[]> TimesAsync(ConnectorAndFleet system, CosemSelection range)
+    {
+        var sent = XElement.Parse((await ReadBufferAsync(system, LoadProfile, range)).ResultXml!);
+        var layout = CosemProfileLayout.Read(await GetAsync(system, 7, LoadProfile, 3), await GetAsync(system, 7, LoadProfile, 4));
+
+        return [.. CosemProfileRows.Rebuild(sent, layout).Buffer.Elements().Select(row => Time(row.Elements().First()))];
     }
 
     private static CosemSelection LastDays() => CosemSelection.ByRange(DateTime.UtcNow.Date.AddDays(-2), DateTime.UtcNow.Date.AddDays(2));
