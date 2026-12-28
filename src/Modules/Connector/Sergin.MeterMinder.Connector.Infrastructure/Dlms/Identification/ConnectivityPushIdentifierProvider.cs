@@ -25,8 +25,6 @@ internal sealed partial class ConnectivityPushIdentifierProvider(
     IOptions<ConnectorListenerOptions> options,
     ILogger<ConnectivityPushIdentifierProvider> logger) : IDeviceIdentifierProvider
 {
-    private const int LogicalDeviceNameLength = 16;
-
     public async Task<Result<string>> GetDeviceIdentifier(ClientConnection connection)
     {
         ArgumentNullException.ThrowIfNull(connection);
@@ -112,12 +110,9 @@ internal sealed partial class ConnectivityPushIdentifierProvider(
             ?? throw new InvalidDataException("The push carries no logical device name.");
         string name = Encoding.ASCII.GetString(Convert.FromHexString(hex));
 
-        if (name.Length != LogicalDeviceNameLength)
-        {
-            throw new InvalidDataException($"'{name}' is not a {LogicalDeviceNameLength}-character logical device name.");
-        }
-
-        if (!PushAuthenticator.TitleMatchesName(authentic.SystemTitle, name) || name != endpoint.LogicalDeviceName)
+        // The title found the profile, and its keys verified the push, so the name must be that profile's. What a name looks like,
+        // and whether the title follows from it, is for the device's standard, which settled both when the profile became Ready.
+        if (name != endpoint.LogicalDeviceName)
         {
             throw new InvalidDataException($"The push names '{name}' but was sent under system title {Convert.ToHexString(authentic.SystemTitle)}.");
         }

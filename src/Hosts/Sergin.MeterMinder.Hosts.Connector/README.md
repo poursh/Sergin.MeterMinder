@@ -12,7 +12,7 @@ the listener with `AddConnectorListener(listeners => listeners.AddGoldcard())`. 
    (`connector.identification.unknown-title`, `connector.keys.unreadable`). An installation push sent before it is
    logged and skipped. So is a push of a meter registered under a gateway (DCU), Ready or Pending: it is not verified, its
    counter is not stored (`connector.identification.behind-gateway`), and the next push must arrive within the same timeout;
-2. verifies the push's AES-GCM tag with the profile's effective keys (its own, else its device model profile's), checks the title against the name, and accepts the push
+2. verifies the push's AES-GCM tag with the profile's effective keys (its own, else its device model profile's), checks that it names that same profile, and accepts the push
    counter only if the profile's `HighestPushCounter` is none yet or below it, saving the new value before going on
    (one conditional `UPDATE`, so a replay is refused even across restarts and between connections);
 3. logs in as the management client with the profile's effective connection profile (its own, else its device model profile's, else the default one; client SAP, client system title, security
