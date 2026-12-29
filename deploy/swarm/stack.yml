@@ -1,0 +1,203 @@
+# The demo at https://meters.sergin-stack.ir, deployed by Portainer to Docker Swarm. Read README.md in this folder first.
+# Every ${...} is a stack variable in Portainer. No secret belongs in this file: this repo is public.
+version: "3.8"
+
+x-deploy: &deploy
+  replicas: 1
+  # Not the default virtual address: that one drops a TCP connection which is idle for 15 minutes, and meters keep theirs open.
+  endpoint_mode: dnsrr
+  # Swarm has no start order. A service that starts before its dependency fails and is started again until it works.
+  restart_policy:
+    condition: any
+    delay: 10s
+  update_config:
+    order: stop-first
+
+x-connection-string: &connection-string Host=meterminder-database;Port=5432;Database=Sergin_DB;Username=sergin_app;Password=${APP_DB_PASSWORD:?APP_DB_PASSWORD is not set}
+
+services:
+  app:
+    image: ghcr.io/poursh/sergin.meter-minder.hosts-all:${IMAGE_TAG:?IMAGE_TAG is not set}
+    environment:
+      # Only Development applies the migrations at start.
+      ASPNETCORE_ENVIRONMENT: Development
+      # Trusts nginx about HTTPS. Without it the login sends Keycloak an http:// return address, which Keycloak refuses.
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      Sergin__ConnectionStrings__Database: *connection-string
+      # Never DevUser: that mode has no login.
+      Sergin__Auth__Mode: Keycloak
+      # Authority is the address the browser uses. MetadataAddress is the address this container uses.
+      Sergin__Auth__Authority: https://auth.sergin-stack.ir/realms/sergin
+      Sergin__Auth__MetadataAddress: http://meterminder-identity:8080/realms/sergin/.well-known/openid-configuration
+      Sergin__Auth__RequireHttpsMetadata: "false"
+      Sergin__Auth__ClientId: sergin-meterminder
+      Sergin__Auth__ClientSecret: ${OIDC_CLIENT_SECRET:?OIDC_CLIENT_SECRET is not set}
+      # Empty: saved schedules do not fire. For example /run/tickerq/<file>, with the licence in the tickerq volume.
+      Sergin__Tasks__TickerQ__LicensePath: ${TICKERQ_LICENSE_PATH:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://meterminder-dashboard:18889
+    volumes:
+      - tickerq:/run/tickerq:ro
+    networks:
+      internal:
+        aliases: [meterminder-app]
+      edge:
+        aliases: [meterminder-app]
+    healthcheck:
+      # The app opens its port only after the migrations. The image has no curl.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 300s
+    deploy:
+      <<: *deploy
+      resources:
+        limits:
+          memory: 512M
+
+  # No health check: a probe of its port would look like a meter that dials in.
+  connector:
+    image: ghcr.io/poursh/sergin.meter-minder.hosts-connector:${IMAGE_TAG:?IMAGE_TAG is not set}
+    environment:
+      # Only Development opens the device profiles with the test keys, and the Goldcard listener.
+      DOTNET_ENVIRONMENT: Development
+      Sergin__ConnectionStrings__Database: *connection-string
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://meterminder-dashboard:18889
+    networks: [internal]
+    deploy:
+      <<: *deploy
+      resources:
+        limits:
+          memory: 320M
+
+  simulator:
+    image: ghcr.io/poursh/sergin.meter-minder.device-simulator:${IMAGE_TAG:?IMAGE_TAG is not set}
+    environment:
+      DOTNET_ENVIRONMENT: Development
+      Simulator__ConnectorHost: connector
+      Simulator__ConnectorPort: "4056"
+      # The frame counters. The Connector refuses a push whose counter is not higher than the last one.
+      Simulator__StateFile: /var/simulator/simulator-state.json
+    volumes:
+      - simulator-state:/var/simulator
+    networks: [internal]
+    deploy:
+      <<: *deploy
+      resources:
+        limits:
+          memory: 192M
+
+  database:
+    image: postgres:17-alpine
+    environment:
+      # These three count only while the volume is empty. README.md tells how to change one later.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD is not set}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?KEYCLOAK_DB_PASSWORD is not set}
+    configs:
+      - source: init-databases
+        target: /docker-entrypoint-initdb.d/init-databases.sh
+    volumes:
+      - database-data:/var/lib/postgresql/data
+    networks:
+      internal:
+        # The app and Keycloak are also on nginx's network, where another stack may have a service called "database".
+        aliases: [meterminder-database]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    deploy:
+      <<: *deploy
+      resources:
+        limits:
+          memory: 384M
+
+  identity:
+    image: quay.io/keycloak/keycloak:26.7.4
+    command: ["start", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?KEYCLOAK_ADMIN_PASSWORD is not set}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://meterminder-database:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?KEYCLOAK_DB_PASSWORD is not set}
+      KC_HOSTNAME: https://auth.sergin-stack.ir
+      # The app fetches keys and tokens over the internal address, and the browser uses the public one.
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      # The default share, 70 %, leaves too little of the memory limit for the rest of Java.
+      JAVA_OPTS_KC_HEAP: -XX:MaxRAMPercentage=50 -XX:InitialRAMPercentage=20
+      # The realm file takes these three. Keycloak reads it once, and skips it when the realm exists.
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?OIDC_CLIENT_SECRET is not set}
+      ADMIN_ROOT_PASSWORD: ${ADMIN_ROOT_PASSWORD:?ADMIN_ROOT_PASSWORD is not set}
+      DEMO_USERS_PASSWORD: ${DEMO_USERS_PASSWORD:?DEMO_USERS_PASSWORD is not set}
+    configs:
+      - source: realm
+        target: /opt/keycloak/data/import/sergin-realm.json
+    networks:
+      internal:
+        aliases: [meterminder-identity]
+      edge:
+        aliases: [meterminder-identity]
+    healthcheck:
+      # The image has no curl or wget.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/9000 && echo -e 'GET /health/ready HTTP/1.1\\r\\nhost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 180s
+    deploy:
+      <<: *deploy
+      resources:
+        limits:
+          memory: 896M
+
+  # Do not set ASPIRE_DASHBOARD_FORWARDEDHEADERS_ENABLED. With it, 13.5.2 refuses its own login cookie behind an HTTPS proxy.
+  # nginx/meterminder.conf corrects the addresses and the cookie instead.
+  dashboard:
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:13.5.2
+    environment:
+      Dashboard__Frontend__AuthMode: BrowserToken
+      Dashboard__Frontend__BrowserToken: ${DASHBOARD_TOKEN:?DASHBOARD_TOKEN is not set}
+      # Only containers on the two networks reach this port.
+      Dashboard__Otlp__AuthMode: Unsecured
+      Dashboard__TelemetryLimits__MaxLogCount: "10000"
+      Dashboard__TelemetryLimits__MaxTraceCount: "10000"
+    networks:
+      internal:
+        aliases: [meterminder-dashboard]
+      edge:
+        aliases: [meterminder-dashboard]
+    deploy:
+      <<: *deploy
+      resources:
+        limits:
+          memory: 256M
+
+networks:
+  internal:
+    driver: overlay
+  # nginx's network, which belongs to another stack. Short names such as "identity" are not safe there: use the aliases.
+  edge:
+    external: true
+    name: ${EDGE_NETWORK:-sergin-stack_sergin-network}
+
+volumes:
+  database-data:
+  simulator-state:
+  tickerq:
+
+# Swarm cannot change a config. When you change one of these files, also raise the number in its name.
+configs:
+  realm:
+    name: meterminder_realm_v1
+    file: ./sergin-realm.json
+  init-databases:
+    name: meterminder_init_databases_v1
+    file: ./init-databases.sh

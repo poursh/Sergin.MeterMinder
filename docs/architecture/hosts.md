@@ -26,6 +26,8 @@ await app.UseSerginWebUiAsync<App>(modules);
 - Both hosts load the same Connector integrations (`ConnectorIntegrations.Assemblies`). `DeviceStandardsCheck` stops either one if a device model uses a device standard that is not loaded.
 - Usage: `src/Hosts/Sergin.MeterMinder.Hosts.Connector/README.md`. Module details: `src/Modules/Connector/CLAUDE.md`.
 
+The public demo runs both hosts and the simulator on Docker Swarm: [deploy/swarm/README.md](../../deploy/swarm/README.md).
+
 ## Adding a module to the UI host
 
 1. Add a `ProjectReference` to the module's composition root.

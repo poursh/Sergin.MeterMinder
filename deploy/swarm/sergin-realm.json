@@ -1,0 +1,149 @@
+{
+  "realm": "sergin",
+  "enabled": true,
+  "displayName": "Sergin",
+  "sslRequired": "external",
+  "bruteForceProtected": true,
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "editUsernameAllowed": false,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "clients": [
+    {
+      "clientId": "sergin-meterminder",
+      "name": "Sergin MeterMinder",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${OIDC_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "rootUrl": "https://meters.sergin-stack.ir",
+      "baseUrl": "/",
+      "redirectUris": [
+        "https://meters.sergin-stack.ir/signin-oidc"
+      ],
+      "webOrigins": [
+        "https://meters.sergin-stack.ir"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "https://meters.sergin-stack.ir/*"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "admin.root",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "admin.root@sergin.local",
+      "firstName": "Admin",
+      "lastName": "Root",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${ADMIN_ROOT_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "north.manager",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "north.manager@sergin.local",
+      "firstName": "North",
+      "lastName": "Manager",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USERS_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "tabriz.operator",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "tabriz.operator@sergin.local",
+      "firstName": "Tabriz",
+      "lastName": "Operator",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USERS_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "south.viewer",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "south.viewer@sergin.local",
+      "firstName": "South",
+      "lastName": "Viewer",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USERS_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "multi.auditor",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "multi.auditor@sergin.local",
+      "firstName": "Multi",
+      "lastName": "Auditor",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USERS_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "expired.user",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "expired.user@sergin.local",
+      "firstName": "Expired",
+      "lastName": "User",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USERS_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "inactive.user",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "inactive.user@sergin.local",
+      "firstName": "Inactive",
+      "lastName": "User",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USERS_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}
