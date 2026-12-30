@@ -13,6 +13,7 @@ merge to main -> GitHub Actions -> GHCR (private) -> Portainer, by hand -> Swarm
 | `https://meters.sergin-stack.ir` | The app |
 | `https://auth.sergin-stack.ir` | Keycloak. Its admin pages are at `/admin` |
 | `https://monitoring.sergin-stack.ir` | The Aspire dashboard: logs, traces, metrics |
+| `https://portainer.sergin-stack.ir` | Portainer |
 
 Why it is built this way: [the design](../../docs/superpowers/specs/2026-12-29-swarm-demo-deployment-design.md).
 
@@ -121,6 +122,62 @@ realm `master`:
 2. Sign in as that user and set up the two-step login.
 3. Delete the user `admin`.
 
+### 8. Portainer: behind nginx
+
+A default installation publishes Portainer on ports 8000, 9000 and 9443. Port 9000 is not encrypted, and Portainer controls
+the whole server.
+
+1. The output of this command must contain `"Target":"/data"`. Otherwise the next steps lose Portainer's settings:
+
+   ```bash
+   docker service inspect portainer_portainer --format '{{json .Spec.TaskTemplate.ContainerSpec.Mounts}}'
+   ```
+
+2. Connect Portainer to nginx's network. This restarts Portainer:
+
+   ```bash
+   docker service update --network-add sergin-stack_sergin-network portainer_portainer
+   ```
+
+3. Copy `nginx/portainer.conf` and reload nginx, as in step 5.
+4. At `https://portainer.sergin-stack.ir`, sign in and open the logs and the console of a container.
+5. Only when that works, close the ports. Keep 8000 if you use Edge agents:
+
+   ```bash
+   docker service update --publish-rm 8000 --publish-rm 9000 --publish-rm 9443 portainer_portainer
+   ```
+
+6. In the file that installed Portainer, remove the `ports:` of the service and add nginx's network as an external one.
+   Otherwise the next deployment of that file opens the ports again.
+
+If the address stops working, open a port again over SSH:
+`docker service update --publish-add 9443:9443 portainer_portainer`.
+
+### 9. Server: the firewall
+
+Keep one SSH window open until the end. The timer turns the firewall off after five minutes, in case a rule locks you out. If
+SSH does not use port 22, change that line.
+
+```bash
+systemd-run --on-active=5min --unit=ufw-undo "$(command -v ufw)" disable
+ufw default deny incoming
+ufw default allow outgoing
+ufw allow 22/tcp
+ufw allow 80/tcp
+ufw allow 443/tcp
+ufw enable
+```
+
+Open a second SSH window and check the sites. If all is well, stop the timer:
+
+```bash
+systemctl stop ufw-undo.timer
+ufw status verbose
+```
+
+This closes the ports 2377, 7946 and 4789, which Swarm needs only for other nodes. `ufw` does not cover a port that a stack
+publishes: Docker opens those itself.
+
 ## Release
 
 1. Wait until the "Images" run of the merge is green.
@@ -132,7 +189,7 @@ settings changed, also reset the demo data.
 **Going back** is the same with the older SHA. That restores code only. If the newer version changed the tables, the older
 one can fail on them: reset the demo data too.
 
-If the release changed `nginx/meterminder.conf`, repeat step 5 of the setup.
+If the release changed a file in `nginx/`, copy it and reload nginx again, as in step 5 of the setup.
 
 ## Reset the demo data
 
