@@ -1,0 +1,103 @@
+# Builds the images of the demo server and pushes them to GHCR. Nothing is deployed: see deploy/swarm/README.md.
+#
+# This repo is public, but the submodule Sergin.Dlms is private. Its code must not leave through this workflow, so:
+# - it never runs for a pull request;
+# - it uses no build cache, which a pull request from a fork could read;
+# - it uploads no build record, which anyone with a GitHub account could download;
+# - it pushes with GHCR_TOKEN, never with GITHUB_TOKEN, and sets no org.opencontainers.image.source label. Either one links a
+#   package to this public repo, whose readers and forks could then get access to it;
+# - it builds nothing until the package exists, is private and has no linked repo. README.md tells how to create it. GitHub
+#   does not let a public package become private again.
+name: Images
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOCKER_BUILD_RECORD_UPLOAD: "false"
+  DOCKER_BUILD_SUMMARY: "false"
+
+jobs:
+  image:
+    name: ${{ matrix.name }}
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: hosts-all
+            dockerfile: src/Hosts/Sergin.MeterMinder.Hosts.All/Dockerfile
+          - name: hosts-connector
+            dockerfile: src/Hosts/Sergin.MeterMinder.Hosts.Connector/Dockerfile
+          - name: device-simulator
+            dockerfile: tools/Sergin.MeterMinder.DeviceSimulator/Dockerfile
+    env:
+      PACKAGE: sergin.meter-minder.${{ matrix.name }}
+      IMAGE: ghcr.io/poursh/sergin.meter-minder.${{ matrix.name }}
+    steps:
+      - name: Check that the package is ready and private
+        env:
+          GH_TOKEN: ${{ secrets.GHCR_TOKEN }}
+        run: |
+          state=$(gh api "/users/poursh/packages/container/$PACKAGE" --jq '.visibility + " " + (.repository.full_name // "unlinked")') || {
+            echo "::error::Cannot read the package $PACKAGE. Create it first, and check GHCR_TOKEN: see deploy/swarm/README.md."
+            exit 1
+          }
+          echo "$PACKAGE: $state"
+          if [ "$state" != "private unlinked" ]; then
+            echo "::error::$PACKAGE must be private and linked to no repository, but it is: $state."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          token: ${{ secrets.SUBMODULES_TOKEN }}
+          persist-credentials: false
+
+      # .dockerignore lets .git/config into the build, so a token there would end up in a build layer.
+      - name: Check that the checkout holds no token
+        run: |
+          if find .git -name 'config*' -type f -exec grep -liE 'x-access-token|authorization' {} + | grep .; then
+            echo "::error::A Git config file holds a token."
+            exit 1
+          fi
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: poursh
+          password: ${{ secrets.GHCR_TOKEN }}
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:main
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+
+      # Only a refusal passes. A success means that everyone can read the package, and any other error proves nothing.
+      - name: Check that nobody can read the package without a login
+        run: |
+          docker logout ghcr.io
+          if answer=$(docker manifest inspect "$IMAGE:$GITHUB_SHA" 2>&1); then
+            echo "::error::PACKAGE IS PUBLIC: $IMAGE. Delete it now: it holds code of the private Sergin.Dlms."
+            exit 1
+          fi
+          echo "$answer"
+          grep -qiE 'denied|unauthorized' <<< "$answer"
