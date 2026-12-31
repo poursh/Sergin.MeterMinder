@@ -7,7 +7,7 @@ Entry point: `.claude/CLAUDE.md` (rules, commands, topic table). Topic guides: `
 
 ## Source map
 
-- `src/Hosts/`: `Hosts.All` (Blazor Server UI, all modules, runs migrations), `Hosts.Connector` (worker, Connector module only, never migrates).
+- `src/Hosts/`: `Hosts.All` (Blazor Server UI, all modules, runs migrations), `Hosts.DeviceCommunication.Connector` (worker, Device Communication module only, never migrates).
 - `src/Modules/`: business modules, one DB schema each. `src/Modules/Administration/` holds three submodules.
 - `src/SharedKernel/`: submodule, building blocks for every module and host.
 - `src/Libraries/Dlms/`: submodule, DLMS library.
@@ -29,5 +29,5 @@ Entry point: `.claude/CLAUDE.md` (rules, commands, topic table). Topic guides: `
 - Checks to run before calling a change done, live-check and git rules: `mem:task_completion`
 - Platform base types, pipeline, generated views, and where each platform feature lives: `mem:shared_kernel/core`
 - Devices, gateways (DCUs), manufacturers, models, firmware versions: `mem:device_management/core`
-- Connection and device profiles, meter listeners, manufacturer integrations: `mem:connector/core`
+- Connection and device profiles, meter listeners, manufacturer integrations: `mem:device-communication/core`
 - Users, scopes, roles, permission checks, translations, notifications: `mem:administration/core`

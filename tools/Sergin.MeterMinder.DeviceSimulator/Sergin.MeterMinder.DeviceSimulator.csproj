@@ -18,7 +18,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="Sergin.MeterMinder.Connector.IntegrationTests" />
+    <InternalsVisibleTo Include="Sergin.MeterMinder.DeviceCommunication.IntegrationTests" />
   </ItemGroup>
 
 </Project>

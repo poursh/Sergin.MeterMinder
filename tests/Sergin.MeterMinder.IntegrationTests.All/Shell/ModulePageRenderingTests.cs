@@ -72,8 +72,8 @@ public sealed partial class ModulePageRenderingTests(SerginWebApiFactory<Program
     [InlineData("/ua/scopes", "Administration")]
     [InlineData("/st/languages", "Administration")]
     [InlineData("/nt/messages", "Administration")]
-    [InlineData("/cn/connection-profiles", "Connector")]
-    [InlineData("/cn/device-model-profiles", "Connector")]
+    [InlineData("/dc/connection-profiles", "Device Communication")]
+    [InlineData("/dc/device-model-profiles", "Device Communication")]
     public async Task Drawer_GroupsEntriesByModule_AndOpensTheCurrentPagesGroup(string path, string openGroup)
     {
         HttpClient client = factory.CreateClient();
@@ -85,7 +85,7 @@ public sealed partial class ModulePageRenderingTests(SerginWebApiFactory<Program
             match => match.Groups["expanded"].Value == "true",
             StringComparer.Ordinal);
 
-        Assert.Equal(["Administration", "Connector", "Device Management"], groups.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(["Administration", "Device Communication", "Device Management"], groups.Keys.Order(StringComparer.Ordinal));
         Assert.All(groups, group => Assert.Equal(group.Key == openGroup, group.Value));
     }
 

@@ -2,7 +2,7 @@
 using Sergin.Administration.Notifications.Application.Contracts;
 using Sergin.Administration.Settings.Application.Contracts;
 using Sergin.Administration.UserAccess.Application.Contracts;
-using Sergin.MeterMinder.Connector.Application.Contracts;
+using Sergin.MeterMinder.DeviceCommunication.Application.Contracts;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts;
 using Sergin.SharedKernel.Application.Commands.Configuration;
 using Sergin.SharedKernel.Application.Localizations;
@@ -38,7 +38,7 @@ public sealed class MigrationPinTests(SerginWebApiFactory<Program> factory)
                 UserAccessApplicationContractsAssemblyReference.Assembly,
                 SettingsApplicationContractsAssemblyReference.Assembly,
                 NotificationsApplicationContractsAssemblyReference.Assembly,
-                ConnectorApplicationContractsAssemblyReference.Assembly,
+                DeviceCommunicationApplicationContractsAssemblyReference.Assembly,
             }
             .SelectMany(assembly => assembly.GetTypes())
             .Where(type => registry.For(type).RequiresExpectedVersion)

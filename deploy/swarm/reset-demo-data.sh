@@ -84,7 +84,7 @@ is_healthy() {
 }
 
 profiles_are_open() {
-    [[ $(query 'SELECT count(*), count(gateway_physical_address) FROM cn.device_profile WHERE deleted_at_utc IS NULL') == "$devices|$meters_behind_dcus" ]]
+    [[ $(query 'SELECT count(*), count(gateway_physical_address) FROM dc.device_profile WHERE deleted_at_utc IS NULL') == "$devices|$meters_behind_dcus" ]]
 }
 
 # 1. The right stack and the right seed, before anything changes.
@@ -144,11 +144,11 @@ counts=$(seed dev-seed.sql)
 
 # 6. The two sides agree.
 unmatched=$(query 'SELECT count(*) FROM (SELECT id FROM dm.device WHERE deleted_at_utc IS NULL) d
-    FULL JOIN (SELECT device_id FROM cn.device_profile WHERE deleted_at_utc IS NULL) p ON p.device_id = d.id
+    FULL JOIN (SELECT device_id FROM dc.device_profile WHERE deleted_at_utc IS NULL) p ON p.device_id = d.id
     WHERE d.id IS NULL OR p.device_id IS NULL')
 [[ $unmatched == 0 ]] || fail "$unmatched devices or device profiles have no counterpart."
 
-expecting=$(query 'SELECT count(*) FROM cn.device_profile WHERE deleted_at_utc IS NULL AND expected_firmware_id IS NOT NULL')
+expecting=$(query 'SELECT count(*) FROM dc.device_profile WHERE deleted_at_utc IS NULL AND expected_firmware_id IS NOT NULL')
 [[ $expecting == "$devices_expecting_firmware" ]] \
     || fail "$expecting device profiles expect a firmware instead of $devices_expecting_firmware."
 

@@ -1,0 +1,9 @@
+@page "/dc/device-model-profiles"
+@layout SerginPageLayout
+
+@if (ModelUnknown)
+{
+    <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true" Class="mb-3">@Localizer.Text(DeviceModelProfileUiTexts.ModelUnknown)</MudAlert>
+}
+
+<SerginGeneratedListView TRoot="Sergin.MeterMinder.DeviceCommunication.Domain.DeviceModelProfiles.DeviceModelProfile" />

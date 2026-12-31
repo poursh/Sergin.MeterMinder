@@ -23,9 +23,9 @@ Settings in `appsettings.json`:
 
 `ASPNETCORE_ENVIRONMENT=Development` stays set in Compose because migrations run at start only in Development.
 
-## Hosts.Connector
+## Hosts.DeviceCommunication.Connector
 
-See its `README.md` and `src/Modules/Connector/CLAUDE.md`.
+See its `README.md` and `src/Modules/DeviceCommunication/CLAUDE.md`.
 
-- Never migrates. `ConnectorSchemaCheck` stops start when `cn.device_profile` or its `password` column is missing.
+- Never migrates. `ConnectorSchemaCheck` stops start when `dc.device_profile` or its `password` column is missing.
 - In Development, `Sergin:Connector:DevSeed` creates FID2 model profiles with the test keys and the Ready device profiles of the simulated fleet: 200 direct meters and 20 DCUs with 40 meters each.

@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using Sergin.Administration.UserAccess.Presentation.Blazor.Roles;
-using Sergin.MeterMinder.Connector.Presentation.Blazor;
+using Sergin.MeterMinder.DeviceCommunication.Presentation.Blazor;
 using Sergin.MeterMinder.DeviceManagement.Presentation.Blazor;
 using Sergin.MeterMinder.IntegrationTests.All.Localization;
 using Sergin.SharedKernel.Application.Localizations;
@@ -80,7 +80,7 @@ public sealed class PermissionModuleLabelTests(SerginWebApiFactory<Program> fact
 
         // Drawer order: Device Management (100), Connector (110), Administration (200), then the platform's own heading.
         Assert.Equal(
-            [DeviceManagementUiTexts.MenuTitle.Default, ConnectorUiTexts.MenuTitle.Default, "Administration", RoleUiTexts.PlatformModule.Default],
+            [DeviceManagementUiTexts.MenuTitle.Default, DeviceCommunicationUiTexts.MenuTitle.Default, "Administration", RoleUiTexts.PlatformModule.Default],
             sections.Select(section => section.Title));
     }
 

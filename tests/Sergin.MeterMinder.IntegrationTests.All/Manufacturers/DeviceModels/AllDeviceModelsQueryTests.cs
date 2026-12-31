@@ -13,7 +13,7 @@ using Sergin.SharedKernel.Presentation.Blazor.Dispatching;
 namespace Sergin.MeterMinder.IntegrationTests.All.Manufacturers.DeviceModels;
 
 /// <summary>
-/// The list of every live device model across manufacturers (what the Connector's sync copies): each item names its
+/// The list of every live device model across manufacturers (what Device Communication's sync copies): each item names its
 /// manufacturer; removed models and the models of a deleted manufacturer are left out; only declared sorts pass.
 /// </summary>
 [Collection(nameof(IntegrationTestCollection))]

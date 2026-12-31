@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <!-- The meter keys' protection and its key ring, persisted in dc.data_protection_keys. -->
+    <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\SharedKernel\Sergin.SharedKernel.Infrastructure.Data.EFCore\Sergin.SharedKernel.Infrastructure.Data.EFCore.csproj" />
+    <ProjectReference Include="..\Sergin.MeterMinder.DeviceCommunication.Application\Sergin.MeterMinder.DeviceCommunication.Application.csproj" />
+    <ProjectReference Include="..\Sergin.MeterMinder.DeviceCommunication.Application.Configurations\Sergin.MeterMinder.DeviceCommunication.Application.Configurations.csproj" />
+  </ItemGroup>
+</Project>

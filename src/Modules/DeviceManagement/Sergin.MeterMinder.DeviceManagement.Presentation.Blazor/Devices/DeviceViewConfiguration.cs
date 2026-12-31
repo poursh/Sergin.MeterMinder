@@ -36,7 +36,7 @@ internal sealed class DeviceViewConfiguration : IAggregateViewConfiguration<Devi
 
         // The Connector's page for sending COSEM requests to the meter. DM names only the route; the link carries no
         // permission, so it shows to whoever sees the device and the page refuses on its own.
-        view.Link(DeviceUiTexts.CosemCommands, Icons.Material.Outlined.SettingsRemote, id => $"/cn/devices/{id}/cosem");
+        view.Link(DeviceUiTexts.CosemCommands, Icons.Material.Outlined.SettingsRemote, id => $"/dc/devices/{id}/cosem");
 
         view.Command<DeleteDeviceCommand>()
             .ConfirmDelete(DeviceUiTexts.DeleteTitle, DeviceUiTexts.DeleteConfirm)

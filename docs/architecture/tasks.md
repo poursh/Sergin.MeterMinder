@@ -37,11 +37,11 @@ Design: `docs/superpowers/specs/2026-11-20-task-commands-design.md`.
 - Add `TaskScheduleAggregateFeatureConfiguration` to `AggregateFeatures`.
 - Add a migration for `task_schedules`, `task_schedule_targets`, `task_runs`, `task_run_items` in the same PR.
 - DeviceManagement is opted in (Read profile).
-- Connector is opted in: `cn.device-profile.sync-from-device-management` (collection, schedulable), and the three COSEM
-  request tasks `cn.device-profile.read-cosem-object`, `cn.device-profile.write-cosem-object`,
-  `cn.device-profile.send-cosem-request` (one device profile each; see `src/Modules/Connector/CLAUDE.md`, "COSEM requests").
+- DeviceCommunication is opted in: `dc.device-profile.sync-from-device-management` (collection, schedulable), and the three COSEM
+  request tasks `dc.device-profile.read-cosem-object`, `dc.device-profile.write-cosem-object`,
+  `dc.device-profile.send-cosem-request` (one device profile each; see `src/Modules/DeviceCommunication/CLAUDE.md`, "COSEM requests").
 - A worker host that composes an opted-in module but runs no task must drop the task hosted services, as
-  `Hosts.Connector` does (`AddConnectorWorker()`): with no `ITaskEngine` the trigger rebuild refuses start.
+  `Hosts.DeviceCommunication.Connector` does (`AddConnectorWorker()`): with no `ITaskEngine` the trigger rebuild refuses start.
 
 ## Engine
 

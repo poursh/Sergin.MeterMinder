@@ -9,7 +9,7 @@ namespace Sergin.MeterMinder.DeviceManagement.Presentation.Blazor;
 /// The panels DeviceManagement adds to its own detail pages, found by the assembly scan that finds view configurations:
 /// the Firmware versions panel on a device model's page, and on a device's page the Firmware panel and, before it, a
 /// gateway's Meters panel or a meter's Gateway/DCU panel, of which a device shows the one that fits its kind. They all come
-/// before the Connector's panels, which sit at order 100.
+/// before the Device Communication panels, which sit at order 100.
 /// </summary>
 internal sealed class DeviceManagementPanels : IDetailPanelConfiguration
 {

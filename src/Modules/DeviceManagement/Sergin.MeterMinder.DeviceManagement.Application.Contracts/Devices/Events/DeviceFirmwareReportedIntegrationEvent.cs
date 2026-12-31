@@ -7,6 +7,6 @@ namespace Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Even
 /// because DeviceManagement consumes it and must not reference a Connector type. <paramref name="DeviceId"/> is DM's device id,
 /// <paramref name="Firmware"/> the normalized text the meter answered, and <paramref name="ReadAtUtc"/> when it was read.
 /// </summary>
-[IntegrationEventName("cn.device.firmware-reported.v1")]
+[IntegrationEventName("dc.device.firmware-reported.v1")]
 public sealed record DeviceFirmwareReportedIntegrationEvent(
     Guid Id, DateTime OccurredOnUtc, Guid DeviceId, string Firmware, DateTime ReadAtUtc) : IIntegrationEvent;

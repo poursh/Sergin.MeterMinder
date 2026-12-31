@@ -1,7 +1,7 @@
 using Sergin.Administration.Notifications;
 using Sergin.Administration.Settings;
 using Sergin.Administration.UserAccess;
-using Sergin.MeterMinder.Connector;
+using Sergin.MeterMinder.DeviceCommunication;
 using Sergin.MeterMinder.DeviceManagement;
 using Sergin.MeterMinder.Hosts.All.Components;
 using Sergin.MeterMinder.Hosts.All.Theming;
@@ -14,7 +14,7 @@ WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults("sergin-all");
 
-IReadOnlyCollection<ISerginModule> modules = [new DeviceManagementModule(), new UserAccessModule(), new SettingsModule(), new NotificationsModule(), new ConnectorModule()];
+IReadOnlyCollection<ISerginModule> modules = [new DeviceManagementModule(), new UserAccessModule(), new SettingsModule(), new NotificationsModule(), new DeviceCommunicationModule()];
 
 builder.AddSerginBlazorApp(modules, configureHome: home => home.UseComponent<MeterMinderHome>());
 

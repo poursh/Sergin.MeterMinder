@@ -1,6 +1,6 @@
 ﻿using System.Reflection;
-using Sergin.MeterMinder.Connector;
-using Sergin.MeterMinder.Connector.Application.Configurations;
+using Sergin.MeterMinder.DeviceCommunication;
+using Sergin.MeterMinder.DeviceCommunication.Application.Configurations;
 using Sergin.MeterMinder.DeviceManagement;
 using Sergin.MeterMinder.DeviceManagement.Application.Configurations;
 using Sergin.Administration.Notifications;
@@ -63,11 +63,11 @@ public sealed class ModuleConfigurationsAssemblyTests
     }
 
     [Fact]
-    public void Connector_NamesItsConfigurationsAssembly()
+    public void DeviceCommunication_NamesItsConfigurationsAssembly()
     {
-        ConnectorModule module = new();
+        DeviceCommunicationModule module = new();
 
-        Assert.Same(ConnectorApplicationConfigurationsAssemblyReference.Assembly, module.ConfigurationsAssembly);
+        Assert.Same(DeviceCommunicationApplicationConfigurationsAssemblyReference.Assembly, module.ConfigurationsAssembly);
         Assert.NotSame(module.ContractsAssembly, module.ConfigurationsAssembly);
         Assert.NotSame(module.ApplicationAssembly, module.ConfigurationsAssembly);
     }
@@ -87,7 +87,7 @@ public sealed class ModuleConfigurationsAssemblyTests
             typeof(UserAccessApplicationConfigurationsAssemblyReference),
             typeof(SettingsApplicationConfigurationsAssemblyReference),
             typeof(NotificationsApplicationConfigurationsAssemblyReference),
-            typeof(ConnectorApplicationConfigurationsAssemblyReference),
+            typeof(DeviceCommunicationApplicationConfigurationsAssemblyReference),
         ];
 
         string[] offenders =

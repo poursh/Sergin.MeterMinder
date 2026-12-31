@@ -11,7 +11,7 @@ Read the matching file before you work in that area.
 | Module | Schema | Folder | What it owns |
 |---|---|---|---|
 | DeviceManagement | `dm` | `src/Modules/DeviceManagement/` | Devices, manufacturers, device models, Read profile task |
-| Connector | `cn` | `src/Modules/Connector/` | DLMS connection profiles and one device profile per meter |
+| DeviceCommunication | `dc` | `src/Modules/DeviceCommunication/` | DLMS connection profiles and one device profile per meter |
 | UserAccess | `ua` | `src/Modules/Administration/UserAccess/` (submodule) | Users, scopes, roles, scoped RBAC |
 | Settings | `st` | `src/Modules/Administration/Settings/` (submodule) | Languages and translations |
 | Notifications | `nt` | `src/Modules/Administration/Notifications/` (submodule) | Inbox, banner, admin messages |
@@ -21,7 +21,7 @@ Each module has its own CLAUDE.md. Read it before you change that module.
 ## Hosts
 
 - `src/Hosts/Sergin.MeterMinder.Hosts.All`: the Blazor Server UI. It composes all five modules. It is the only UI host.
-- `src/Hosts/Sergin.MeterMinder.Hosts.Connector`: a worker. It composes the Connector module only and listens for meters on port 4056 and, when it is turned on, for Goldcard DCUs on port 4059. It never migrates the database.
+- `src/Hosts/Sergin.MeterMinder.Hosts.DeviceCommunication.Connector`: a worker. It composes the Device Communication module only and listens for meters on port 4056 and, when it is turned on, for Goldcard DCUs on port 4059. It never migrates the database.
 - `tools/Sergin.MeterMinder.DeviceSimulator`: a console tool that plays the development fleet for the Connector: FID2 meters, gateways (DCUs) and Goldcard DCUs, each DCU with meters behind it.
 
 There is no Web API host. The modules still ship WebApi endpoints and DeviceManagement ships gRPC projects.
@@ -56,7 +56,7 @@ dotnet build Sergin.MeterMinder.slnx
 dotnet run --project src/Hosts/Sergin.MeterMinder.Hosts.All
 
 # Run the Connector and the simulator (run Hosts.All once first: it migrates the database)
-dotnet run --project src/Hosts/Sergin.MeterMinder.Hosts.Connector
+dotnet run --project src/Hosts/Sergin.MeterMinder.Hosts.DeviceCommunication.Connector
 dotnet run --project tools/Sergin.MeterMinder.DeviceSimulator
 
 # Run everything in Docker (app, Postgres, Keycloak, Aspire dashboard, Connector, simulator)
@@ -64,7 +64,7 @@ docker compose -f docker-compose/docker-compose.yml up --build
 
 # Tests
 dotnet test tests/Sergin.MeterMinder.IntegrationTests.All/Sergin.MeterMinder.IntegrationTests.All.csproj        # needs Docker
-dotnet test tests/Sergin.MeterMinder.Connector.IntegrationTests/Sergin.MeterMinder.Connector.IntegrationTests.csproj  # no Docker
+dotnet test tests/Sergin.MeterMinder.DeviceCommunication.IntegrationTests/Sergin.MeterMinder.DeviceCommunication.IntegrationTests.csproj  # no Docker
 dotnet test tests/Sergin.Administration.UserAccess.UnitTests/Sergin.Administration.UserAccess.UnitTests.csproj  # no Docker
 dotnet test src/Libraries/Dlms/Sergin.Dlms.Tests/Sergin.Dlms.Tests.csproj                                    # no Docker
 ```

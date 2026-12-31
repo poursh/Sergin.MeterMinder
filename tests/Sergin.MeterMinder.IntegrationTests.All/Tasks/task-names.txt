@@ -1,8 +1,8 @@
-cn.device-profile.read-cosem-attribute
-cn.device-profile.read-cosem-object
-cn.device-profile.read-cosem-object-list
-cn.device-profile.read-device-firmware
-cn.device-profile.send-cosem-request
-cn.device-profile.sync-from-device-management
-cn.device-profile.write-cosem-object
+dc.device-profile.read-cosem-attribute
+dc.device-profile.read-cosem-object
+dc.device-profile.read-cosem-object-list
+dc.device-profile.read-device-firmware
+dc.device-profile.send-cosem-request
+dc.device-profile.sync-from-device-management
+dc.device-profile.write-cosem-object
 dm.device.read-device-profile

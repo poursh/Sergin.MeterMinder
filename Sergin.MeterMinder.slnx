@@ -34,7 +34,7 @@
   </Folder>
   <Folder Name="/src/Hosts/">
     <Project Path="src/Hosts/Sergin.MeterMinder.Hosts.All/Sergin.MeterMinder.Hosts.All.csproj" />
-    <Project Path="src/Hosts/Sergin.MeterMinder.Hosts.Connector/Sergin.MeterMinder.Hosts.Connector.csproj" />
+    <Project Path="src/Hosts/Sergin.MeterMinder.Hosts.DeviceCommunication.Connector/Sergin.MeterMinder.Hosts.DeviceCommunication.Connector.csproj" />
   </Folder>
   <Folder Name="/src/Modules/" />
   <Folder Name="/src/Modules/Administration/" />
@@ -77,22 +77,22 @@
     <Project Path="src/Modules/Administration/UserAccess/Sergin.Administration.UserAccess.Presentation.WebApi/Sergin.Administration.UserAccess.Presentation.WebApi.csproj" />
     <Project Path="src/Modules/Administration/UserAccess/Sergin.Administration.UserAccess.Presentation.Blazor/Sergin.Administration.UserAccess.Presentation.Blazor.csproj" />
   </Folder>
-  <Folder Name="/src/Modules/Connector/">
-    <Project Path="src/Modules/Connector/Sergin.MeterMinder.Connector.Application.Contracts/Sergin.MeterMinder.Connector.Application.Contracts.csproj" />
-    <Project Path="src/Modules/Connector/Sergin.MeterMinder.Connector.Application.Configurations/Sergin.MeterMinder.Connector.Application.Configurations.csproj" />
-    <Project Path="src/Modules/Connector/Sergin.MeterMinder.Connector.Application/Sergin.MeterMinder.Connector.Application.csproj" />
-    <Project Path="src/Modules/Connector/Sergin.MeterMinder.Connector.Domain/Sergin.MeterMinder.Connector.Domain.csproj" />
-    <Project Path="src/Modules/Connector/Sergin.MeterMinder.Connector.Infrastructure.Data/Sergin.MeterMinder.Connector.Infrastructure.Data.csproj" />
-    <Project Path="src/Modules/Connector/Sergin.MeterMinder.Connector.Infrastructure/Sergin.MeterMinder.Connector.Infrastructure.csproj" />
-    <Project Path="src/Modules/Connector/Sergin.MeterMinder.Connector/Sergin.MeterMinder.Connector.csproj" />
+  <Folder Name="/src/Modules/DeviceCommunication/">
+    <Project Path="src/Modules/DeviceCommunication/Sergin.MeterMinder.DeviceCommunication.Application.Contracts/Sergin.MeterMinder.DeviceCommunication.Application.Contracts.csproj" />
+    <Project Path="src/Modules/DeviceCommunication/Sergin.MeterMinder.DeviceCommunication.Application.Configurations/Sergin.MeterMinder.DeviceCommunication.Application.Configurations.csproj" />
+    <Project Path="src/Modules/DeviceCommunication/Sergin.MeterMinder.DeviceCommunication.Application/Sergin.MeterMinder.DeviceCommunication.Application.csproj" />
+    <Project Path="src/Modules/DeviceCommunication/Sergin.MeterMinder.DeviceCommunication.Domain/Sergin.MeterMinder.DeviceCommunication.Domain.csproj" />
+    <Project Path="src/Modules/DeviceCommunication/Sergin.MeterMinder.DeviceCommunication.Infrastructure.Data/Sergin.MeterMinder.DeviceCommunication.Infrastructure.Data.csproj" />
+    <Project Path="src/Modules/DeviceCommunication/Sergin.MeterMinder.DeviceCommunication.Infrastructure/Sergin.MeterMinder.DeviceCommunication.Infrastructure.csproj" />
+    <Project Path="src/Modules/DeviceCommunication/Sergin.MeterMinder.DeviceCommunication/Sergin.MeterMinder.DeviceCommunication.csproj" />
   </Folder>
-  <Folder Name="/src/Modules/Connector/Integrations/">
-    <Project Path="src/Modules/Connector/Integrations/Sergin.MeterMinder.Connector.Integrations.Fid2/Sergin.MeterMinder.Connector.Integrations.Fid2.csproj" />
-    <Project Path="src/Modules/Connector/Integrations/Sergin.MeterMinder.Connector.Integrations.Goldcard/Sergin.MeterMinder.Connector.Integrations.Goldcard.csproj" />
+  <Folder Name="/src/Modules/DeviceCommunication/Integrations/">
+    <Project Path="src/Modules/DeviceCommunication/Integrations/Sergin.MeterMinder.DeviceCommunication.Integrations.Fid2/Sergin.MeterMinder.DeviceCommunication.Integrations.Fid2.csproj" />
+    <Project Path="src/Modules/DeviceCommunication/Integrations/Sergin.MeterMinder.DeviceCommunication.Integrations.Goldcard/Sergin.MeterMinder.DeviceCommunication.Integrations.Goldcard.csproj" />
   </Folder>
-  <Folder Name="/src/Modules/Connector/Presentation/">
-    <Project Path="src/Modules/Connector/Sergin.MeterMinder.Connector.Presentation.WebApi/Sergin.MeterMinder.Connector.Presentation.WebApi.csproj" />
-    <Project Path="src/Modules/Connector/Sergin.MeterMinder.Connector.Presentation.Blazor/Sergin.MeterMinder.Connector.Presentation.Blazor.csproj" />
+  <Folder Name="/src/Modules/DeviceCommunication/Presentation/">
+    <Project Path="src/Modules/DeviceCommunication/Sergin.MeterMinder.DeviceCommunication.Presentation.WebApi/Sergin.MeterMinder.DeviceCommunication.Presentation.WebApi.csproj" />
+    <Project Path="src/Modules/DeviceCommunication/Sergin.MeterMinder.DeviceCommunication.Presentation.Blazor/Sergin.MeterMinder.DeviceCommunication.Presentation.Blazor.csproj" />
   </Folder>
   <Folder Name="/src/Modules/DeviceManagement/">
     <Project Path="src/Modules/DeviceManagement/Sergin.MeterMinder.DeviceManagement.Application.Contracts/Sergin.MeterMinder.DeviceManagement.Application.Contracts.csproj" />
@@ -138,7 +138,7 @@
     <Project Path="src/SharedKernel/Sergin.SharedKernel.Presentation/Sergin.SharedKernel.Presentation.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/Sergin.MeterMinder.Connector.IntegrationTests/Sergin.MeterMinder.Connector.IntegrationTests.csproj" />
+    <Project Path="tests/Sergin.MeterMinder.DeviceCommunication.IntegrationTests/Sergin.MeterMinder.DeviceCommunication.IntegrationTests.csproj" />
     <Project Path="tests/Sergin.MeterMinder.IntegrationTests.All/Sergin.MeterMinder.IntegrationTests.All.csproj" />
     <Project Path="tests/Sergin.Administration.UserAccess.UnitTests/Sergin.Administration.UserAccess.UnitTests.csproj" />
   </Folder>

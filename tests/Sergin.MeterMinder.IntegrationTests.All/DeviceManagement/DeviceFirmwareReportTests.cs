@@ -17,7 +17,7 @@ namespace Sergin.MeterMinder.IntegrationTests.All.DeviceManagement;
 
 /// <summary>
 /// DeviceManagement keeps the firmware a meter reported in dm.device_firmware_report, outside the Device aggregate, from the
-/// Connector's cn.device.firmware-reported.v1: the newest read wins, a redelivery changes nothing, an unknown device is
+/// Connector's dc.device.firmware-reported.v1: the newest read wins, a redelivery changes nothing, an unknown device is
 /// ignored, and a report never bumps the device's row version. Envelopes by hand, so the order is the test's.
 /// </summary>
 [Collection(nameof(IntegrationTestCollection))]
@@ -121,7 +121,7 @@ public sealed class DeviceFirmwareReportTests(SerginWebApiFactory<Program> facto
     {
         IIntegrationEventSerializer serializer = factory.Services.GetRequiredService<IIntegrationEventSerializer>();
         return new(
-            Guid.CreateVersion7(), "cn.device.firmware-reported.v1", serializer.Serialize(integrationEvent),
+            Guid.CreateVersion7(), "dc.device.firmware-reported.v1", serializer.Serialize(integrationEvent),
             integrationEvent.OccurredOnUtc, $"test-{Guid.CreateVersion7()}", null);
     }
 

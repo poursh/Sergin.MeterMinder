@@ -45,7 +45,7 @@ Some tests compare against a committed list. Update the list on purpose when you
 | `Authorization/` | scoped RBAC acceptance, current scope, scope picker |
 | `Commands/` | command configurations, command types and their guards |
 | `Concurrency/` | row version, 428/412, `If-Match`/`ETag` |
-| `Connector/` | Connector module against Postgres |
+| `DeviceCommunication/` | Device Communication module against Postgres |
 | `Devices/`, `Manufacturers/`, `Updates/`, `Users/` | feature slices end to end |
 | `Domain/` | value object guard (no database) |
 | `Events/` | domain events, outbox relay, transport seam |
@@ -63,7 +63,7 @@ TickerQ end-to-end tests skip unless `SERGIN_TICKERQ_LICENSE` names a licence fi
 
 ## Other test projects
 
-- `tests/Sergin.MeterMinder.Connector.IntegrationTests`: listener and simulator on loopback. No Docker. Uses an in-memory `IDeviceDirectory`.
+- `tests/Sergin.MeterMinder.DeviceCommunication.IntegrationTests`: listener and simulator on loopback. No Docker. Uses an in-memory `IDeviceDirectory`.
 - `tests/Sergin.Administration.UserAccess.UnitTests`: scoped RBAC domain rules, one test per rule. No database.
 
 ## One host per test project

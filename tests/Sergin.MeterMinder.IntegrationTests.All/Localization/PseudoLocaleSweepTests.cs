@@ -7,11 +7,11 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Create;
-using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.Delete;
-using Sergin.MeterMinder.Connector.Application.Contracts.ConnectionProfiles.Commands.GetOne;
-using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
-using Sergin.MeterMinder.Connector.Domain.DeviceProfiles;
+using Sergin.MeterMinder.DeviceCommunication.Application.Contracts.ConnectionProfiles.Commands.Create;
+using Sergin.MeterMinder.DeviceCommunication.Application.Contracts.ConnectionProfiles.Commands.Delete;
+using Sergin.MeterMinder.DeviceCommunication.Application.Contracts.ConnectionProfiles.Commands.GetOne;
+using Sergin.MeterMinder.DeviceCommunication.Domain.ConnectionProfiles;
+using Sergin.MeterMinder.DeviceCommunication.Domain.DeviceProfiles;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Devices.Commands.Delete;
 using Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturers.Commands.Delete;
 using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
@@ -21,7 +21,7 @@ using Sergin.Administration.Notifications.Application.Contracts.Notifications.Co
 using Sergin.Administration.Notifications.Domain.Notifications;
 using Sergin.MeterMinder.IntegrationTests.All.Authorization;
 using Sergin.MeterMinder.IntegrationTests.All.Concurrency;
-using Sergin.MeterMinder.IntegrationTests.All.Connector;
+using Sergin.MeterMinder.IntegrationTests.All.DeviceCommunication;
 using Sergin.MeterMinder.IntegrationTests.All.Lists;
 using Sergin.Administration.Settings.Application.Contracts.Languages.Commands.Add;
 using Sergin.Administration.Settings.Application.Contracts.Languages.Commands.Delete;
@@ -64,10 +64,10 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
     private static readonly string[] ParameterlessRoutes =
     [
         "/",
-        "/cn/connection-profiles",
-        "/cn/connection-profiles/new",
-        "/cn/device-model-profiles",
-        "/cn/device-profiles",
+        "/dc/connection-profiles",
+        "/dc/connection-profiles/new",
+        "/dc/device-model-profiles",
+        "/dc/device-profiles",
         "/dm/devices",
         "/dm/devices/new",
         "/dm/manufacturers",
@@ -116,16 +116,16 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
             string[] routes =
             [
                 .. ParameterlessRoutes,
-                $"/cn/connection-profiles/{settings}",
-                $"/cn/connection-profiles/{settings}/edit",
-                $"/cn/device-profiles/{profile}",
-                $"/cn/device-profiles/{profile}/edit",
-                $"/cn/device-model-profiles/{modelProfile}",
-                $"/cn/device-model-profiles/{modelProfile}/edit",
+                $"/dc/connection-profiles/{settings}",
+                $"/dc/connection-profiles/{settings}/edit",
+                $"/dc/device-profiles/{profile}",
+                $"/dc/device-profiles/{profile}/edit",
+                $"/dc/device-model-profiles/{modelProfile}",
+                $"/dc/device-model-profiles/{modelProfile}/edit",
                 $"/dm/devices/{device}",
                 $"/dm/devices/{device}/edit",
-                $"/cn/devices/{device}/cosem",
-                $"/cn/firmware-versions/{firmware}/objects",
+                $"/dc/devices/{device}/cosem",
+                $"/dc/firmware-versions/{firmware}/objects",
                 $"/dm/manufacturers/{manufacturer.Value}",
                 $"/dm/manufacturers/{manufacturer.Value}/edit",
                 $"/dm/manufacturers/{manufacturer.Value}/models/new",
@@ -171,8 +171,8 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
         finally
         {
             await DeleteLanguageAsync(dispatcher, language);
-            await ExecuteAsync("DELETE FROM cn.firmware_object_list WHERE firmware_version_id = @Id;", firmware);
-            await ExecuteAsync("DELETE FROM cn.device_profile WHERE id = @Id;", profile);
+            await ExecuteAsync("DELETE FROM dc.firmware_object_list WHERE firmware_version_id = @Id;", firmware);
+            await ExecuteAsync("DELETE FROM dc.device_profile WHERE id = @Id;", profile);
             await DeleteConnectionProfileAsync(dispatcher, settings);
             await DeleteCatalogRowsAsync(dispatcher, device, manufacturer);
             await ExecuteAsync("DELETE FROM ua.users WHERE id = @Id;", user);
@@ -293,39 +293,39 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
         }
 
         // The firmware page prerenders when its list last changed, spelled the same way.
-        if (route.StartsWith("/cn/firmware-versions/", StringComparison.Ordinal))
+        if (route.StartsWith("/dc/firmware-versions/", StringComparison.Ordinal))
         {
             values.AddRange(MonthNames());
         }
 
         // A device profile page, and the Connection panel on a device's page, show the profiles' names, system titles and
         // settings names: stored data, not texts.
-        if (route.StartsWith("/cn/device-profiles", StringComparison.Ordinal) || route.StartsWith("/dm/devices/", StringComparison.Ordinal))
+        if (route.StartsWith("/dc/device-profiles", StringComparison.Ordinal) || route.StartsWith("/dm/devices/", StringComparison.Ordinal))
         {
             values.AddRange(await NamesAsync("""
-                SELECT v FROM cn.device_profile p JOIN cn.connection_profile s ON s.id = p.connection_profile_id,
+                SELECT v FROM dc.device_profile p JOIN dc.connection_profile s ON s.id = p.connection_profile_id,
                     LATERAL (VALUES (p.logical_device_name), (upper(encode(p.system_title, 'hex'))), (s.name), (p.device_id::text)) AS t(v)
                 WHERE p.deleted_at_utc IS NULL AND v IS NOT NULL;
                 """));
 
             // And the device's id text, model and manufacturer, as DeviceManagement named them.
             values.AddRange(await NamesAsync("""
-                SELECT v FROM cn.device d
-                    LEFT JOIN cn.device_model m ON m.device_model_id = d.device_model_id
-                    LEFT JOIN cn.manufacturer f ON f.manufacturer_id = m.manufacturer_id,
+                SELECT v FROM dc.device d
+                    LEFT JOIN dc.device_model m ON m.device_model_id = d.device_model_id
+                    LEFT JOIN dc.manufacturer f ON f.manufacturer_id = m.manufacturer_id,
                     LATERAL (VALUES (d.device_id_text), (m.name), (f.name)) AS t(v)
                 WHERE v IS NOT NULL;
                 """));
         }
 
         // The device model profile pages show the models', manufacturers' and connection profiles' names: stored data.
-        if (route.StartsWith("/cn/device-model-profiles", StringComparison.Ordinal))
+        if (route.StartsWith("/dc/device-model-profiles", StringComparison.Ordinal))
         {
             values.AddRange(await NamesAsync("""
-                SELECT v FROM cn.device_model_profile p
-                    LEFT JOIN cn.device_model m ON m.device_model_id = p.device_model_id
-                    LEFT JOIN cn.manufacturer f ON f.manufacturer_id = m.manufacturer_id
-                    LEFT JOIN cn.connection_profile c ON c.id = p.connection_profile_id,
+                SELECT v FROM dc.device_model_profile p
+                    LEFT JOIN dc.device_model m ON m.device_model_id = p.device_model_id
+                    LEFT JOIN dc.manufacturer f ON f.manufacturer_id = m.manufacturer_id
+                    LEFT JOIN dc.connection_profile c ON c.id = p.connection_profile_id,
                     LATERAL (VALUES (m.name), (f.name), (c.name)) AS t(v)
                 WHERE p.deleted_at_utc IS NULL AND v IS NOT NULL;
                 """));
@@ -381,10 +381,10 @@ public sealed class PseudoLocaleSweepTests(SerginWebApiFactory<Program> factory)
         await Dapper.SqlMapper.ExecuteAsync(
             connection,
             """
-            INSERT INTO cn.firmware_version (firmware_version_id, device_model_id, version, source_occurred_at_utc) VALUES (@firmware, @model, @version, now());
-            INSERT INTO cn.firmware_object_list (firmware_version_id, source, created_at_utc, created_by, row_version)
+            INSERT INTO dc.firmware_version (firmware_version_id, device_model_id, version, source_occurred_at_utc) VALUES (@firmware, @model, @version, now());
+            INSERT INTO dc.firmware_object_list (firmware_version_id, source, created_at_utc, created_by, row_version)
             VALUES (@firmware, 'Manual', now(), gen_random_uuid(), gen_random_uuid());
-            INSERT INTO cn.firmware_cosem_object (firmware_version_id, class_id, obis, version, created_at_utc, created_by)
+            INSERT INTO dc.firmware_cosem_object (firmware_version_id, class_id, obis, version, created_at_utc, created_by)
             VALUES (@firmware, 8, '0-0:1.0.0.255', 0, now(), gen_random_uuid());
             """,
             new { firmware, model, version });
