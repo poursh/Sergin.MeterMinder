@@ -145,7 +145,7 @@ Invoke-Seed 'dev-seed-users.sql' | Out-Null
 Write-Host "Starting the Connector, which opens $devices device profiles..."
 Invoke-Docker 'could not start the Connector.' @('start', $connectorContainer) | Out-Null
 $seconds = Wait-Until "the Connector to open $devices device profiles. Its image may be older than the settings (up -d --build). See: docker logs $connectorContainer." {
-    (Get-Value 'SELECT count(*) || '','' || count(gateway_physical_address) FROM cn.device_profile WHERE deleted_at_utc IS NULL') -eq "$devices,$metersBehindDcus"
+    (Get-Value 'SELECT count(*) || '','' || count(gateway_physical_address) FROM dc.device_profile WHERE deleted_at_utc IS NULL') -eq "$devices,$metersBehindDcus"
 }
 Write-Host "The profiles are open after $seconds s."
 
@@ -154,12 +154,12 @@ $counts = Invoke-Seed 'dev-seed.sql'
 
 # 6. The two sides agree.
 $unmatched = Get-Value ('SELECT count(*) FROM (SELECT id FROM dm.device WHERE deleted_at_utc IS NULL) d ' +
-    'FULL JOIN (SELECT device_id FROM cn.device_profile WHERE deleted_at_utc IS NULL) p ON p.device_id = d.id WHERE d.id IS NULL OR p.device_id IS NULL')
+    'FULL JOIN (SELECT device_id FROM dc.device_profile WHERE deleted_at_utc IS NULL) p ON p.device_id = d.id WHERE d.id IS NULL OR p.device_id IS NULL')
 if ($unmatched -ne '0') {
     Stop-Reset "$unmatched devices or device profiles have no counterpart. The Connector's settings and dev-seed.sql name different devices."
 }
 
-$expecting = Get-Value 'SELECT count(*) FROM cn.device_profile WHERE deleted_at_utc IS NULL AND expected_firmware_id IS NOT NULL'
+$expecting = Get-Value 'SELECT count(*) FROM dc.device_profile WHERE deleted_at_utc IS NULL AND expected_firmware_id IS NOT NULL'
 if ($expecting -ne "$devicesExpectingFirmware") {
     Stop-Reset "$expecting device profiles expect a firmware instead of $devicesExpectingFirmware."
 }

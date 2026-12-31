@@ -4,7 +4,7 @@ namespace Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturer
 
 /// <summary>
 /// Every live device model, across manufacturers, with its manufacturer's name: what another module copies the catalog
-/// from (the Connector's sync). Untyped on purpose: the generated manufacturer views take exactly one
+/// from (Device Communication's sync). Untyped on purpose: the generated manufacturer views take exactly one
 /// <c>IListOf&lt;Manufacturer&gt;</c>, the manufacturer list. The catalog belongs to no scope.
 /// </summary>
 public sealed record GetAllDeviceModelsQueryCommand : ListQuery<GetAllDeviceModelsListItem>

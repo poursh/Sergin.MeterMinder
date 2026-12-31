@@ -42,13 +42,13 @@ public sealed record DeviceCreatedIntegrationEvent(...) : IIntegrationEvent;
 
 - The `DbContext` implements `IOutboxDbContext` and calls `modelBuilder.ApplyOutbox()`.
 - The tables are in the module's migration.
-- Today `dm`, `ua` and `cn` opt in.
+- Today `dm`, `ua` and `dc` opt in.
 
 ### Relay
 
 - `OutboxRelayService` claims rows with `FOR UPDATE SKIP LOCKED`, delivers each in a new scope, and marks it done or failed.
 - Retry backoff: `min(2^attempts, 300)` seconds. Dead after `MaxAttempts`.
-- A host that composes only one module's DbContext may write that module's rows without relaying them: `Hosts.Connector` removes `OutboxRelayService` and `Hosts.All` relays the `cn` outbox from the shared database.
+- A host that composes only one module's DbContext may write that module's rows without relaying them: `Hosts.DeviceCommunication.Connector` removes `OutboxRelayService` and `Hosts.All` relays the `dc` outbox from the shared database.
 - Settings `Sergin:Outbox`: `PollInterval` 5 s, `BatchSize` 20, `MaxAttempts` 10, `Retention` 7 d, `PurgeInterval` 1 h.
 
 ### Transport
@@ -61,11 +61,11 @@ public sealed record DeviceCreatedIntegrationEvent(...) : IIntegrationEvent;
 | Event | Producer | Consumer |
 |---|---|---|
 | `sk.scopes.moved.v1` | UserAccess | every module context: rewrites `scope_path` |
-| `dm.device.created.v1`, `updated.v1`, `deleted.v1` | DeviceManagement | Connector |
-| `dm.device.gateway-set.v1` (null gateway: unregistered) | DeviceManagement | Connector |
-| `dm.manufacturer.updated.v1` | DeviceManagement | Connector |
-| `dm.device-model.added.v1` (with the kind), `renamed.v1`, `removed.v1` | DeviceManagement | Connector |
-| `cn.device.read.v1` (no energy for a gateway) | Connector | none yet |
-| `cn.device.firmware-reported.v1` | Connector (the record is DeviceManagement's: it consumes it) | DeviceManagement |
+| `dm.device.created.v1`, `updated.v1`, `deleted.v1` | DeviceManagement | DeviceCommunication |
+| `dm.device.gateway-set.v1` (null gateway: unregistered) | DeviceManagement | DeviceCommunication |
+| `dm.manufacturer.updated.v1` | DeviceManagement | DeviceCommunication |
+| `dm.device-model.added.v1` (with the kind), `renamed.v1`, `removed.v1` | DeviceManagement | DeviceCommunication |
+| `dc.device.read.v1` (no energy for a gateway) | DeviceCommunication | none yet |
+| `dc.device.firmware-reported.v1` | DeviceCommunication (the record is DeviceManagement's: it consumes it) | DeviceManagement |
 
 Design: `docs/superpowers/specs/2026-09-13-outbox-design.md`. Read it before you add an event.

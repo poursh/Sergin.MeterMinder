@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Sergin.MeterMinder.DeviceCommunication.Application.Contracts\Sergin.MeterMinder.DeviceCommunication.Application.Contracts.csproj" />
+  </ItemGroup>
+</Project>

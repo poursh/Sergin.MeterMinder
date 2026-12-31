@@ -32,8 +32,8 @@ protected override AggregateFeatureRegistry AggregateFeatures =>
 | `Manufacturer` (dm), with child `DeviceModel` | yes | yes | no | yes |
 | `Role`, `Scope` (ua) | yes | yes | no | yes |
 | `User` (ua) | no (permissions only) | no | no | no |
-| `ConnectionProfile`, `DeviceModelProfile`, `DeviceProfile` (cn) | yes | yes | no | yes |
-| `FirmwareObjectList` (cn), with its rows | yes | no (hard delete) | no | yes |
+| `ConnectionProfile`, `DeviceModelProfile`, `DeviceProfile` (dc) | yes | yes | no | yes |
+| `FirmwareObjectList` (dc), with its rows | yes | no (hard delete) | no | yes |
 
 ## Audit
 

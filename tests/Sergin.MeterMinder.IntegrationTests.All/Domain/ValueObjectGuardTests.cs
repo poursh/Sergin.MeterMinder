@@ -2,7 +2,7 @@ using System.Reflection;
 using Sergin.Administration.Notifications.Domain.Notifications;
 using Sergin.Administration.Settings.Domain.Languages;
 using Sergin.Administration.UserAccess.Domain.Users;
-using Sergin.MeterMinder.Connector.Domain.ConnectionProfiles;
+using Sergin.MeterMinder.DeviceCommunication.Domain.ConnectionProfiles;
 using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
 using Sergin.SharedKernel.Domain;
 using Sergin.SharedKernel.Domain.Users;

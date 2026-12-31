@@ -1,0 +1,8 @@
+@page "/dc/device-profiles"
+@layout SerginPageLayout
+
+@if (ready)
+{
+    @* The key is the generation of the filters: a new query builds the list again with them; the same query keeps the list as it is. *@
+    <SerginGeneratedListView @key="generation" TRoot="Sergin.MeterMinder.DeviceCommunication.Domain.DeviceProfiles.DeviceProfile" InitialFilters="initialFilters" />
+}

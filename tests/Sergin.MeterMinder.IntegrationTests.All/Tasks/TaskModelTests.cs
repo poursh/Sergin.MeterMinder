@@ -205,7 +205,7 @@ public sealed class TaskModelTests(SerginWebApiFactory<Program> factory) : IAsyn
         Assert.Equal(3, registrations.Count);
         Assert.Contains(new TasksRegistration("tst", typeof(TasksDbContext)), registrations);
         Assert.Contains(registrations, registration => registration.Schema == "dm");
-        Assert.Contains(registrations, registration => registration.Schema == "cn");
+        Assert.Contains(registrations, registration => registration.Schema == "dc");
     }
 
     [Fact]
@@ -254,7 +254,7 @@ public sealed class TaskModelTests(SerginWebApiFactory<Program> factory) : IAsyn
         // DeviceManagement and the Connector opt in, so the real host runs the task services for both and knows the
         // task's features.
         Assert.Equal(
-            ["cn", "dm"],
+            ["dc", "dm"],
             factory.Services.GetServices<TasksRegistration>().Select(registration => registration.Schema).Order(StringComparer.Ordinal));
         Assert.Equal(
             new AggregateFeatures(Audited: true, SoftDeletable: true, Versioned: true, Scoped: true),

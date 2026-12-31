@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\tools\Sergin.MeterMinder.DeviceSimulator\Sergin.MeterMinder.DeviceSimulator.csproj" />
+    <!-- The listener, built here with an in-memory meter directory: the module's EF directory needs Postgres. -->
+    <ProjectReference Include="..\..\src\Modules\DeviceCommunication\Sergin.MeterMinder.DeviceCommunication.Infrastructure\Sergin.MeterMinder.DeviceCommunication.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\SharedKernel\Sergin.SharedKernel.Hosts.Worker\Sergin.SharedKernel.Hosts.Worker.csproj" />
+    <!-- The worker's own composition (AddConnectorWorker), as Program.cs runs it. -->
+    <ProjectReference Include="..\..\src\Hosts\Sergin.MeterMinder.Hosts.DeviceCommunication.Connector\Sergin.MeterMinder.Hosts.DeviceCommunication.Connector.csproj" />
+    <ProjectReference Include="..\..\src\Libraries\Dlms\Sergin.Dlms.Server\Sergin.Dlms.Server.csproj" />
+    <ProjectReference Include="..\..\src\Modules\DeviceCommunication\Sergin.MeterMinder.DeviceCommunication.Domain\Sergin.MeterMinder.DeviceCommunication.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

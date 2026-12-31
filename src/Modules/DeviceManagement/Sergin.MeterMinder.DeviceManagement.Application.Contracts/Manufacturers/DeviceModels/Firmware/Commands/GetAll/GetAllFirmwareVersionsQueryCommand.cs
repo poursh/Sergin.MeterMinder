@@ -4,7 +4,7 @@ namespace Sergin.MeterMinder.DeviceManagement.Application.Contracts.Manufacturer
 
 /// <summary>
 /// Every live firmware version of every live device model, with the model's id: what another module copies the versions
-/// from (the Connector's sync). Untyped on purpose, like <c>GetAllDeviceModelsQueryCommand</c>: the generated manufacturer
+/// from (Device Communication's sync). Untyped on purpose, like <c>GetAllDeviceModelsQueryCommand</c>: the generated manufacturer
 /// views take exactly one list. The catalog belongs to no scope.
 /// </summary>
 public sealed record GetAllFirmwareVersionsQueryCommand : ListQuery<GetAllFirmwareVersionsListItem>

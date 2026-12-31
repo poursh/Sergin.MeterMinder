@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\SharedKernel\Sergin.SharedKernel.Infrastructure\Sergin.SharedKernel.Infrastructure.csproj" />
+    <ProjectReference Include="..\Sergin.MeterMinder.DeviceCommunication.Application\Sergin.MeterMinder.DeviceCommunication.Application.csproj" />
+    <ProjectReference Include="..\Sergin.MeterMinder.DeviceCommunication.Infrastructure.Data\Sergin.MeterMinder.DeviceCommunication.Infrastructure.Data.csproj" />
+    <!-- The listener meters dial into (Dlms/): the only project that references Sergin.Dlms. -->
+    <ProjectReference Include="..\..\..\Libraries\Dlms\Sergin.Dlms.Server\Sergin.Dlms.Server.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The listener's options binding and hosting (AddConnectorListener), as the composition root has it. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+</Project>

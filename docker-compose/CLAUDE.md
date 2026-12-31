@@ -63,7 +63,7 @@ docker cp docker-compose/.files/seed/dev-seed.sql Sergin.Database:/tmp/dev-seed.
 docker exec Sergin.Database psql -U postgres -d Sergin_DB -v ON_ERROR_STOP=1 -f /tmp/dev-seed.sql
 ```
 
-Run `dev-seed.sql` first, then `dev-seed-users.sql`. A rerun adds what is missing and keeps what you changed: a deleted device stays deleted, an unregistered meter stays so. One exception: an FID2 device whose expected firmware you cleared gets `1.0.0` again. `dev-seed.sql` refuses a database with the older `MTR-<n>` devices. It also writes the Connector's copy rows. SQL cannot write protected keys, so start the Connector after it, then run it once more for the expected firmware of the profiles.
+Run `dev-seed.sql` first, then `dev-seed-users.sql`. A rerun adds what is missing and keeps what you changed: a deleted device stays deleted, an unregistered meter stays so. One exception: an FID2 device whose expected firmware you cleared gets `1.0.0` again. `dev-seed.sql` refuses a database with the older `MTR-<n>` devices. It also writes Device Communication's copy rows. SQL cannot write protected keys, so start the Connector after it, then run it once more for the expected firmware of the profiles.
 
 ### Users
 
@@ -71,7 +71,7 @@ Run `dev-seed.sql` first, then `dev-seed-users.sql`. A rerun adds what is missin
 
 - Users matching the Keycloak realm, password = username: `admin.root`, `north.manager`, `tabriz.operator`, `south.viewer`, `multi.auditor`, `expired.user`, `inactive.user`. Each sees a different part of the tree.
 - 40 local demo users `demo.user.001`..`040` and demo roles and assignments.
-- `permission.cn.firmware-object-lists.update` for every role that holds `permission.cn.devices.cosem-write`.
+- `permission.dc.firmware-object-lists.update` for every role that holds `permission.dc.devices.cosem-write`.
 - Extra grants and one "Planned maintenance on Friday" banner message for North Region.
 
 The realm's original `dev`/`dev` user still exists.
@@ -88,7 +88,7 @@ psql -U postgres -c 'DROP DATABASE "Sergin_DB";' -c 'CREATE DATABASE "Sergin_DB"
 
 Reset when start fails with Postgres `42P07` ("relation ... already exists"). That happens on a database older than the 2026-11-06 migration reset.
 
-An older database without the password columns needs no reset: `Hosts.All` applies the `cn` migration `AddDevicePassword` when it starts. Until then the Connector waits at start (`SchemaWaitSeconds`, 120 in Development), then stops with a message that says the `cn` schema is missing or out of date. Compose restarts it until the migration is there.
+An older database without the password columns needs no reset: `Hosts.All` applies the `dc` migration `AddDevicePassword` when it starts. Until then the Connector waits at start (`SchemaWaitSeconds`, 120 in Development), then stops with a message that says the `dc` schema is missing or out of date. Compose restarts it until the migration is there.
 
 ## TickerQ licence
 

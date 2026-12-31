@@ -35,7 +35,7 @@ jobs:
           - name: hosts-all
             dockerfile: src/Hosts/Sergin.MeterMinder.Hosts.All/Dockerfile
           - name: hosts-connector
-            dockerfile: src/Hosts/Sergin.MeterMinder.Hosts.Connector/Dockerfile
+            dockerfile: src/Hosts/Sergin.MeterMinder.Hosts.DeviceCommunication.Connector/Dockerfile
           - name: device-simulator
             dockerfile: tools/Sergin.MeterMinder.DeviceSimulator/Dockerfile
     env:

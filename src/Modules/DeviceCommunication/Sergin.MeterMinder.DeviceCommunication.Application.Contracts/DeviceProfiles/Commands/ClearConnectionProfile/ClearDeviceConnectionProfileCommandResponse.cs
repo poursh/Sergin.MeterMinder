@@ -1,0 +1,3 @@
+namespace Sergin.MeterMinder.DeviceCommunication.Application.Contracts.DeviceProfiles.Commands.ClearConnectionProfile;
+
+public sealed record ClearDeviceConnectionProfileCommandResponse(Guid Id);

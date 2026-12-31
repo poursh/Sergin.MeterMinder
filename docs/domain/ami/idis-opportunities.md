@@ -59,7 +59,7 @@ without a deviation now leaves the clock status unspecified too.
 ### 3. "Last rows" used access that a meter may not have (fixed)
 
 "Last rows" reads by entry
-([CosemPage.razor.cs](../../../src/Modules/Connector/Sergin.MeterMinder.Connector.Presentation.Blazor/DeviceProfiles/Cosem/CosemPage.razor.cs#L612-L652)).
+([CosemPage.razor.cs](../../../src/Modules/DeviceCommunication/Sergin.MeterMinder.DeviceCommunication.Presentation.Blazor/DeviceProfiles/Cosem/CosemPage.razor.cs#L612-L652)).
 In IDIS only by-range access is mandatory (page 63).
 
 Fixed on 2026-12-28: the Connector keeps the selectors that the object list reports, and the
@@ -82,8 +82,8 @@ Push setup 2, still shows numbered attributes. No real meter confirms them yet.
 | # | Improvement | Why |
 |---|---|---|
 | 5 | After "Reconnect", read the control state and show it | In control modes 1, 3, 5 and 6 the command only arms the meter. A person must still push the button. Our confirm text says "Reconnect the supply at this meter?". |
-| 6 | Add more classes to [CosemInterfaceClasses.cs](../../../src/Modules/Connector/Sergin.MeterMinder.Connector.Domain/DeviceStandards/Cosem/Classes/CosemInterfaceClasses.cs) | It knows 6 classes (1, 3, 7, 8, 15, 70). The seeded FID2 list also has 17, 40, 41, 42 and 64, which show without attribute names. Class 64 differs by version, so the table needs the version as part of its key. |
-| 7 | Add 10 missing units to [CosemUnits.cs](../../../src/Modules/Connector/Sergin.MeterMinder.Connector.Presentation.Blazor/DeviceProfiles/Cosem/CosemUnits.cs) | 57, 60–65 and 70–72, among them g/m³, dBm and dB, for gas and signal strength |
+| 6 | Add more classes to [CosemInterfaceClasses.cs](../../../src/Modules/DeviceCommunication/Sergin.MeterMinder.DeviceCommunication.Domain/DeviceStandards/Cosem/Classes/CosemInterfaceClasses.cs) | It knows 6 classes (1, 3, 7, 8, 15, 70). The seeded FID2 list also has 17, 40, 41, 42 and 64, which show without attribute names. Class 64 differs by version, so the table needs the version as part of its key. |
+| 7 | Add 10 missing units to [CosemUnits.cs](../../../src/Modules/DeviceCommunication/Sergin.MeterMinder.DeviceCommunication.Presentation.Blazor/DeviceProfiles/Cosem/CosemUnits.cs) | 57, 60–65 and 70–72, among them g/m³, dBm and dB, for gas and signal strength |
 
 ## Part 3: features the documents make possible
 

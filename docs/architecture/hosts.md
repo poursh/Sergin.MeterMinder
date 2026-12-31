@@ -6,7 +6,7 @@
 
 ```csharp
 IReadOnlyCollection<ISerginModule> modules =
-    [new DeviceManagementModule(), new UserAccessModule(), new SettingsModule(), new NotificationsModule(), new ConnectorModule()];
+    [new DeviceManagementModule(), new UserAccessModule(), new SettingsModule(), new NotificationsModule(), new DeviceCommunicationModule()];
 builder.AddSerginBlazorApp(modules, configureHome: home => home.UseComponent<MeterMinderHome>());
 ...
 await app.UseSerginWebUiAsync<App>(modules);
@@ -16,15 +16,15 @@ await app.UseSerginWebUiAsync<App>(modules);
 - `UseSerginWebUiAsync` checks routes, migrates every module (Development only), and maps the Razor components.
 - Host details (home page, RCL references, settings): [src/Hosts/CLAUDE.md](../../src/Hosts/CLAUDE.md).
 
-**`Sergin.MeterMinder.Hosts.Connector`** is a worker. It calls `AddSerginWorker([new ConnectorModule()], "connector")` and `AddConnectorListener(listeners => listeners.AddGoldcard())`.
+**`Sergin.MeterMinder.Hosts.DeviceCommunication.Connector`** is a worker. It calls `AddSerginWorker([new DeviceCommunicationModule()], "connector")` and `AddConnectorListener(listeners => listeners.AddGoldcard())`.
 
 - It listens for meters on port 4056. A second listener for Goldcard DCUs, port 4059, is off unless `Sergin:Connector:Goldcard:Enabled` is `true`. Development turns it on.
-- The callback picks the listeners that the integrations bring. How to write one: "A listener of an integration" in `src/Modules/Connector/CLAUDE.md`.
+- The callback picks the listeners that the integrations bring. How to write one: "A listener of an integration" in `src/Modules/DeviceCommunication/CLAUDE.md`.
 - No UI, no HTTP pipeline.
 - Every send and save runs as one system user. Its id is `SystemActor.Id`, the same as the outbox relay's.
-- It never migrates. `ConnectorSchemaCheck` stops start if `cn.device_profile` or its `password` column is missing. Run Hosts.All once to migrate.
-- Both hosts load the same Connector integrations (`ConnectorIntegrations.Assemblies`). `DeviceStandardsCheck` stops either one if a device model uses a device standard that is not loaded.
-- Usage: `src/Hosts/Sergin.MeterMinder.Hosts.Connector/README.md`. Module details: `src/Modules/Connector/CLAUDE.md`.
+- It never migrates. `ConnectorSchemaCheck` stops start if `dc.device_profile` or its `password` column is missing. Run Hosts.All once to migrate.
+- Both hosts load the same device integrations (`DeviceCommunicationIntegrations.Assemblies`). `DeviceStandardsCheck` stops either one if a device model uses a device standard that is not loaded.
+- Usage: `src/Hosts/Sergin.MeterMinder.Hosts.DeviceCommunication.Connector/README.md`. Module details: `src/Modules/DeviceCommunication/CLAUDE.md`.
 
 The public demo runs both hosts and the simulator on Docker Swarm: [deploy/swarm/README.md](../../deploy/swarm/README.md).
 

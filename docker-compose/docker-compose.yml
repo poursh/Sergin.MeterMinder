@@ -101,9 +101,9 @@ services:
       - 127.0.0.1:18888:18888
       - 127.0.0.1:4317:18889
 
-  # The Connector: the listener meters dial into, composing the Connector module (schema cn) as the "connector" worker
+  # The Connector: the listener meters dial into, composing the Device Communication module (schema dc) as the "connector" worker
   # identity. No Compose profile: Visual Studio's Compose launch passes none and fails on a service it
-  # cannot find. It never migrates: Hosts.All applies the cn migrations, and the Connector
+  # cannot find. It never migrates: Hosts.All applies the dc migrations, and the Connector
   # refuses to start until they exist (its schema check, which waits up to 120 s in Development), and restarts until the
   # app container has migrated.
   sergin.connector:
@@ -111,7 +111,7 @@ services:
     container_name: Sergin.Connector
     build:
       context: ..
-      dockerfile: src/Hosts/Sergin.MeterMinder.Hosts.Connector/Dockerfile
+      dockerfile: src/Hosts/Sergin.MeterMinder.Hosts.DeviceCommunication.Connector/Dockerfile
     ports:
       - 127.0.0.1:4056:4056
       # The Goldcard DCU listener. Keep it on this machine: a DCU's login proves nothing, and its password goes over in clear.

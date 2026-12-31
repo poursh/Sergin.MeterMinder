@@ -133,7 +133,7 @@ public sealed partial class TaskRunsPageTests(SerginWebApiFactory<Program> facto
             $"expected Administration > Task runs in {strip}");
     }
 
-    /// <summary>The real host runs tasks in two modules (dm and cn), so the page offers the module selector.</summary>
+    /// <summary>The real host runs tasks in two modules (dm and dc), so the page offers the module selector.</summary>
     [Fact]
     public async Task ModuleSelector_ShownWithTwoModules()
     {

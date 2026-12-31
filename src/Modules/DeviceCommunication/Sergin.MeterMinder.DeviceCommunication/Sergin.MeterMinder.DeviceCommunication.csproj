@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<ItemGroup>
+		<ProjectReference Include="..\..\..\SharedKernel\Sergin.SharedKernel.Modules\Sergin.SharedKernel.Modules.csproj" />
+		<ProjectReference Include="..\Integrations\Sergin.MeterMinder.DeviceCommunication.Integrations.Fid2\Sergin.MeterMinder.DeviceCommunication.Integrations.Fid2.csproj" />
+		<ProjectReference Include="..\Integrations\Sergin.MeterMinder.DeviceCommunication.Integrations.Goldcard\Sergin.MeterMinder.DeviceCommunication.Integrations.Goldcard.csproj" />
+		<ProjectReference Include="..\Sergin.MeterMinder.DeviceCommunication.Application.Configurations\Sergin.MeterMinder.DeviceCommunication.Application.Configurations.csproj" />
+		<ProjectReference Include="..\Sergin.MeterMinder.DeviceCommunication.Infrastructure\Sergin.MeterMinder.DeviceCommunication.Infrastructure.csproj" />
+		<ProjectReference Include="..\Sergin.MeterMinder.DeviceCommunication.Presentation.WebApi\Sergin.MeterMinder.DeviceCommunication.Presentation.WebApi.csproj" />
+		<ProjectReference Include="..\Sergin.MeterMinder.DeviceCommunication.Presentation.Blazor\Sergin.MeterMinder.DeviceCommunication.Presentation.Blazor.csproj" />
+	</ItemGroup>
+	<ItemGroup>
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+	</ItemGroup>
+</Project>

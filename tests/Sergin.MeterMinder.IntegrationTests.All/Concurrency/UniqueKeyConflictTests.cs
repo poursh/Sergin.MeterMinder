@@ -8,8 +8,8 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Sergin.MeterMinder.Connector.Application.Contracts.FirmwareObjectLists.Commands.Create;
-using Sergin.MeterMinder.Connector.Domain.Devices;
+using Sergin.MeterMinder.DeviceCommunication.Application.Contracts.FirmwareObjectLists.Commands.Create;
+using Sergin.MeterMinder.DeviceCommunication.Domain.Devices;
 using Sergin.MeterMinder.DeviceManagement.Domain.Devices;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers;
 using Sergin.MeterMinder.DeviceManagement.Domain.Manufacturers.DeviceModels;
@@ -254,7 +254,7 @@ public sealed class UniqueKeyConflictRaceTests(SerginWebApiFactory<Program> fact
         {
             var firmware = Guid.CreateVersion7();
             await ExecuteAsync(
-                "INSERT INTO cn.firmware_version (firmware_version_id, device_model_id, version, source_occurred_at_utc) VALUES (@firmware, @model, '1.0.0', now());",
+                "INSERT INTO dc.firmware_version (firmware_version_id, device_model_id, version, source_occurred_at_utc) VALUES (@firmware, @model, '1.0.0', now());",
                 new { firmware, model = Guid.CreateVersion7() });
 
             ErrorOr<CreateFirmwareObjectListCommandResponse>[] results = await Task.WhenAll(
